@@ -93,41 +93,49 @@ namespace Orts.Simulation.Commanding
 
             if (replayCommandList.Count > 0)
             {
-                var c = replayCommandList[0];
-                // Without a small margin, an activity event can pause simulator just before the ResumeActicityCommand is due, 
-                // so resume never happens.
-                double margin = (Simulator.GamePaused) ? 0.5 : 0;   // margin of 0.5 seconds
-                if (elapsedTime >= c.Time - margin)
+                while (replayCommandList.Count > 0)
                 {
-                    if (c is PausedCommand)
+                    ICommand c = replayCommandList[0];
+                    // Without a small margin, an activity event can pause simulator just before the ResumeActicityCommand is due,
+                    // so resume never happens.
+                    double margin = (Simulator.GamePaused) ? 0.5 : 0;   // margin of 0.5 seconds
+                    if (elapsedTime >= c.Time - margin)
                     {
-                        // Wait for the right duration and then action the command.
-                        // ActivityCommands need dedicated code as the clock is no longer advancing.
-                        if (resumeTime == null)
+                        // When the player uses a camera command during replay, replay continues but any camera commands in the
+                        // replayCommandList are skipped until the player pauses and exit from the Quit Menu.
+                        // This allows some editing of the camera during a replay.
+                        if (c is CameraCommand && CameraReplaySuspended)
                         {
-                            var resumeCommand = (PausedCommand)c;
-                            resumeTime = DateTime.UtcNow.AddSeconds(resumeCommand.PauseDurationS);
+                            replayCommandList.RemoveAt(0);
+                            completeTime = elapsedTime + completeDelayS;
+                            continue;
+                        }
+
+                        if (c is PausedCommand command)
+                        {
+                            // Wait for the right duration and then action the command.
+                            // ActivityCommands need dedicated code as the clock is no longer advancing.
+                            if (resumeTime == null)
+                            {
+                                PausedCommand resumeCommand = command;
+                                resumeTime = DateTime.UtcNow.AddSeconds(resumeCommand.PauseDurationS);
+                            }
+                            else
+                            {
+                                if (DateTime.UtcNow >= resumeTime)
+                                {
+                                    resumeTime = null;  // cancel trigger
+                                    ReplayCommand(elapsedTime, replayCommandList, c);
+                                }
+                            }
                         }
                         else
                         {
-                            if (DateTime.UtcNow >= resumeTime)
-                            {
-                                resumeTime = null;  // cancel trigger
-                                ReplayCommand(elapsedTime, replayCommandList, c);
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // When the player uses a camera command during replay, replay continues but any camera commands in the 
-                        // replayCommandList are skipped until the player pauses and exit from the Quit Menu.
-                        // This allows some editing of the camera during a replay.
-                        if (!(c is CameraCommand && CameraReplaySuspended))
-                        {
                             ReplayCommand(elapsedTime, replayCommandList, c);
+                            completeTime = elapsedTime + completeDelayS;  // Postpone the time for "Replay complete" message
                         }
-                        completeTime = elapsedTime + completeDelayS;  // Postpone the time for "Replay complete" message
                     }
+                    break;
                 }
             }
             else
@@ -201,8 +209,7 @@ namespace Orts.Simulation.Commanding
             }
             finally
             {
-                if (stream != null)
-                { stream.Close(); }
+                stream?.Close();
             }
         }
 

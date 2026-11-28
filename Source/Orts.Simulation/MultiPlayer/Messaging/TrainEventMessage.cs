@@ -1,9 +1,11 @@
 ﻿using System.Diagnostics;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Online.Operations;
 
 using MemoryPack;
 
+using Orts.Simulation.Commanding;
 using Orts.Simulation.Physics;
 
 namespace Orts.Simulation.Multiplayer.Messaging
@@ -20,16 +22,31 @@ namespace Orts.Simulation.Multiplayer.Messaging
             if (train == null)
                 return;
 
+            WiperState wiperState = TrainEvent switch
+            {
+                TrainEvent.WiperOn => new WiperState(true),
+                TrainEvent.WiperOff => new WiperState(false),
+                _ => null,
+            };
+
             if (CarIndex > -1)
             {
                 if (CarIndex < train.Cars.Count)
-                    train.Cars[CarIndex].SignalEvent(TrainEvent);
+                {
+                    if (wiperState != null)
+                        WiperStateHandler.ApplyWiperState(train.Cars[CarIndex], wiperState);
+                    else
+                        train.Cars[CarIndex].SignalEvent(TrainEvent);
+                }
                 else
                     Trace.TraceError($"Invalid TrainCar Index {CarIndex}");
             }
             else
             {
-                train.SignalEvent(TrainEvent);
+                if (wiperState != null)
+                    WiperStateHandler.ApplyWiperState(train, wiperState);
+                else
+                    train.SignalEvent(TrainEvent);
             }
         }
     }

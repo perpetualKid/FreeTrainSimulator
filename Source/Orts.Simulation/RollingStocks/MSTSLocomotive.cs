@@ -52,6 +52,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.DebugInfo;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Online.Operations;
 
 using Microsoft.Xna.Framework;
 
@@ -4908,7 +4909,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void ToggleWipers(bool newState)
         {
-            SignalEvent(newState ? TrainEvent.WiperOn : TrainEvent.WiperOff);
+            WiperStateHandler.ApplyWiperState(this, new WiperState(newState));
         }
 
         public void SetBailOff(bool bailOff)
