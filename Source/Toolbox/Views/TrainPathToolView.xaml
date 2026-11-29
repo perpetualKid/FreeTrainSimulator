@@ -157,11 +157,22 @@
                 SelectionChanged="PathEditorTabs_SelectionChanged"
                 SelectedIndex="{Binding SelectedTabIndex, Mode=OneWay}">
         <TabItem x:Name="PathsTab">
-            <Grid Margin="6">
+            <Grid x:Name="PathsLayout" Margin="6">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="2*" />
+                    <RowDefinition Height="2*">
+                        <RowDefinition.Style>
+                            <Style TargetType="RowDefinition">
+                                <Setter Property="MaxHeight" Value="0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.HasActivePath, ElementName=PathsLayout}" Value="True">
+                                        <Setter Property="MaxHeight" Value="Infinity" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </RowDefinition.Style>
+                    </RowDefinition>
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0">
@@ -172,6 +183,7 @@
                           PreviewMouseRightButtonDown="PathList_PreviewMouseRightButtonDown"
                           ContextMenuOpening="PathList_ContextMenuOpening"
                           SelectionChanged="PathList_SelectionChanged"
+                          SizeChanged="PathList_SizeChanged"
                           behaviors:GridViewColumnBehavior.StretchListView="True">
                     <ListView.ContextMenu>
                         <ContextMenu />
@@ -211,13 +223,15 @@
                     </ListView.View>
                     </ListView>
                 </DockPanel>
-                <GridSplitter Grid.Row="1"
+                <GridSplitter x:Name="PathDetailsSplitter" Grid.Row="1"
+                              Visibility="{Binding HasActivePath, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}"
                               Height="4"
                               HorizontalAlignment="Stretch"
                               VerticalAlignment="Center"
                               ResizeBehavior="PreviousAndNext"
                               ResizeDirection="Rows" />
-                <DockPanel Grid.Row="2" Margin="0,4,0,0">
+                <DockPanel x:Name="PathDetailsPanel" Grid.Row="2" Margin="0,4,0,0"
+                           Visibility="{Binding HasActivePath, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
                     <TextBlock x:Name="PathDetailsHeading" DockPanel.Dock="Top"
                                Margin="0,2,0,4"
                                FontWeight="Bold" />
@@ -354,6 +368,7 @@
                           SelectedItem="{Binding SelectedNode, Mode=OneWay}"
                           PreviewMouseLeftButtonDown="NodeList_PreviewMouseLeftButtonDown"
                           SelectionChanged="NodeList_SelectionChanged"
+                          SizeChanged="PathList_SizeChanged"
                           behaviors:GridViewColumnBehavior.StretchListView="True">
                     <ListView.ContextMenu>
                         <ContextMenu Closed="NodeActions_Closed" />

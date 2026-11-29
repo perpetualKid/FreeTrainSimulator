@@ -1585,7 +1585,22 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                         TrainPathToolView view = new TrainPathToolView() { DataContext = viewModel };
                         window = new Window { Content = view, Width = 520, Height = 520, ShowInTaskbar = false };
                         window.Show();
-                        window.UpdateLayout();
+                        SettleLayout(window);
+                        Grid pathsLayout = (Grid)view.FindName("PathsLayout");
+                        DockPanel details = (DockPanel)view.FindName("PathDetailsPanel");
+                        GridSplitter splitter = (GridSplitter)view.FindName("PathDetailsSplitter");
+                        Assert.AreEqual(Visibility.Collapsed, details.Visibility);
+                        Assert.AreEqual(Visibility.Collapsed, splitter.Visibility);
+                        Assert.AreEqual(pathsLayout.ActualHeight, pathsLayout.RowDefinitions[0].ActualHeight, 0.1);
+
+                        FieldInfo snapshot = typeof(TrainPathToolWindow).GetField("snapshot", BindingFlags.Instance | BindingFlags.NonPublic);
+                        snapshot.SetValue(bridge, TrainPathSnapshot.Empty with { SelectedPathId = PathEditor.NewPathId });
+                        viewModel.Start();
+                        SettleLayout(window);
+                        Assert.IsTrue(details.IsVisible);
+                        Assert.IsTrue(splitter.IsVisible);
+                        Assert.IsTrue(pathsLayout.RowDefinitions[2].ActualHeight > 0);
+
                         TextBox editor = Descendants(view).OfType<TextBox>().Single(element => AutomationProperties.GetName(element) == "Path name");
                         TextBox nextEditor = Descendants(view).OfType<TextBox>().Single(element => AutomationProperties.GetName(element) == "Path start");
                         Assert.IsTrue(editor.Focus());
@@ -1601,6 +1616,13 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                         Assert.IsTrue(nextEditor.Focus());
 
                         Assert.AreEqual("Latest name", viewModel.PathName);
+
+                        snapshot.SetValue(bridge, TrainPathSnapshot.Empty);
+                        viewModel.Start();
+                        SettleLayout(window);
+                        Assert.AreEqual(Visibility.Collapsed, details.Visibility);
+                        Assert.AreEqual(Visibility.Collapsed, splitter.Visibility);
+                        Assert.AreEqual(pathsLayout.ActualHeight, pathsLayout.RowDefinitions[0].ActualHeight, 0.1);
                     }
                 }
             }
@@ -2106,6 +2128,73 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                         Assert.AreEqual((true, false, false, true, null), (firstState, secondState, path.IsCompared, path.HasUnsavedChanges, viewModel.SelectedPath));
                         Assert.AreSame(Brushes.Transparent, path.ComparisonBrush);
                     }
+                }
+            }
+            finally
+            {
+                window?.Close();
+            }
+        }
+
+        [TestMethod]
+        [Timeout(15000, CooperativeCancellation = true)]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void WhenPathEditorListShrinksThenTheSelectedRowRemainsInTheViewport(bool nodes)
+        {
+            Window window = null;
+            try
+            {
+                TrainPathToolWindow bridge = new TrainPathToolWindow(() => null, () => null, _ => { }, () => { }, () => { }, _ => { }, () => { }, () => { });
+                FieldInfo snapshot = typeof(TrainPathToolWindow).GetField("snapshot", BindingFlags.Instance | BindingFlags.NonPublic);
+                const int selectedIndex = 8;
+                TrainPathSnapshot initial = TrainPathSnapshot.Empty with
+                {
+                    Paths = Enumerable.Range(0, 30).Select(index => new TrainPathListRow($"path{index}", $"Path {index}", PathValidationState.NotValidated)).ToImmutableArray(),
+                    Nodes = Enumerable.Range(0, 30).Select(index => new TrainPathNodeRow(index, PathNodeType.Via, true, 1, -1, -1, null, null)).ToImmutableArray(),
+                    SelectedPathId = nodes ? "path8" : null,
+                    SelectedNodeIndex = nodes ? selectedIndex : -1,
+                };
+                snapshot.SetValue(bridge, initial);
+                using (ToolWindowRefreshScheduler scheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
+                using (TrainPathToolWindowViewModel model = new TrainPathToolWindowViewModel(bridge, scheduler))
+                {
+                    model.Start();
+                    model.SelectedTabIndex = nodes ? TrainPathToolWindowViewModel.EditorTabIndex : TrainPathToolWindowViewModel.PathsTabIndex;
+                    TrainPathToolView view = new TrainPathToolView { DataContext = model };
+                    Expander details = (Expander)view.FindName("NodeDetailsExpander");
+                    if (nodes)
+                        details.IsExpanded = false;
+                    window = new Window { Content = view, Width = 520, Height = 520, ShowInTaskbar = false };
+                    window.Show();
+                    SettleLayout(window);
+
+                    ListView list = nodes ? (ListView)view.FindName("PathNodesList") :
+                        Descendants(view).OfType<ListView>().Single(element => ReferenceEquals(element.ItemsSource, model.Paths));
+                    ScrollViewer scrollViewer = Descendants(list).OfType<ScrollViewer>().Single(element => ReferenceEquals(element.TemplatedParent, list));
+                    ScrollContentPresenter viewport = Descendants(scrollViewer).OfType<ScrollContentPresenter>().Single(element => ReferenceEquals(element.TemplatedParent, scrollViewer));
+                    ListViewItem row = (ListViewItem)list.ItemContainerGenerator.ContainerFromIndex(selectedIndex);
+                    Assert.IsNotNull(row, "The target row should be visible before the list shrinks.");
+                    double previousRowBottom = row.TranslatePoint(new Point(0, row.ActualHeight), viewport).Y;
+                    Assert.IsGreaterThanOrEqualTo(-0.5, previousRowBottom - row.ActualHeight);
+                    Assert.IsLessThanOrEqualTo(viewport.ActualHeight + 0.5, previousRowBottom);
+
+                    if (nodes)
+                        details.IsExpanded = true;
+                    else
+                    {
+                        snapshot.SetValue(bridge, initial with { SelectedPathId = "path8" });
+                        model.Start();
+                    }
+                    SettleLayout(window);
+
+                    Assert.IsLessThan(previousRowBottom, viewport.ActualHeight, "The old row position no longer fits.");
+                    Assert.AreEqual(selectedIndex, list.SelectedIndex);
+                    row = (ListViewItem)list.ItemContainerGenerator.ContainerFromIndex(selectedIndex);
+                    Assert.IsNotNull(row, "The selected row must be realized after scrolling.");
+                    double top = row.TranslatePoint(new Point(), viewport).Y;
+                    Assert.IsGreaterThanOrEqualTo(-0.5, top);
+                    Assert.IsLessThanOrEqualTo(viewport.ActualHeight + 0.5, top + row.ActualHeight);
                 }
             }
             finally

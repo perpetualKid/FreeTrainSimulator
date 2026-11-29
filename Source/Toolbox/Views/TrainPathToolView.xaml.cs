@@ -7,6 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Toolbox.PathEditing;
@@ -35,6 +36,20 @@ namespace FreeTrainSimulator.Toolbox.Views
             AddHandler(Keyboard.LostKeyboardFocusEvent, new KeyboardFocusChangedEventHandler(Editor_LostKeyboardFocus), true);
             DataContextChanged += (_, _) => CloseNodeActions();
             Unloaded += (_, _) => Dispose();
+        }
+
+        private void PathList_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (sender is not ListView list || e.NewSize.Height <= 0 || e.NewSize.Height >= e.PreviousSize.Height)
+                return;
+
+            // Let the scrolling viewport finish arranging before asking it to reveal the selection.
+            _ = list.Dispatcher.InvokeAsync(() =>
+            {
+                if (list.IsLoaded && list.IsVisible && list.SelectedItem is { } selected
+                    && selected is not TrainPathListItemViewModel { IsVisible: false })
+                    list.ScrollIntoView(selected);
+            }, DispatcherPriority.Loaded);
         }
 
         internal void RefreshLocalization()

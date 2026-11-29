@@ -19,7 +19,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                 XNamespace xaml = document.Root.GetNamespaceOfPrefix("x");
                 XElement menu = new XElement(document.Descendants(presentation + "Menu")
                     .Single(element => (string)element.Attribute(xaml + "Name") == "MainMenu"));
-                // Load only the production menu: the full shell constructs the GPU host.
+                // Load the File branch with its menu bindings, without the GPU shell or its View menu event handlers.
+                menu.Elements(presentation + "MenuItem").Where(element => (string)element.Attribute("Header") != "_File").Remove();
                 foreach (XAttribute declaration in document.Root.Attributes().Where(attribute => attribute.IsNamespaceDeclaration))
                 {
                     if (menu.Attribute(declaration.Name) == null)

@@ -1044,6 +1044,8 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             private set => SetProperty(ref statusMessageIsWarning, value);
         }
 
+        public bool HasActivePath => snapshotSelectedPathId != null;
+
         public TrainPathListItemViewModel SelectedPath
         {
             get => selectedPath;
@@ -1191,8 +1193,11 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
 
             if (!string.Equals(snapshotSelectedPathId, snapshot.SelectedPathId, StringComparison.Ordinal))
             {
+                bool hadActivePath = HasActivePath;
                 snapshotSelectedPathId = snapshot.SelectedPathId;
                 UpdateSelectedPathFromSnapshot();
+                if (hadActivePath != HasActivePath)
+                    OnPropertyChanged(nameof(HasActivePath));
             }
             if (canCombineSelectedPaths != snapshot.CanCombineSelectedPaths || isCombiningPaths != snapshot.IsCombiningPaths)
             {

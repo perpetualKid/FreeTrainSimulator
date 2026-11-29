@@ -123,6 +123,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
 
                             snapshot.SetValue(bridge, TrainPathSnapshot.Empty with
                             {
+                                SelectedPathId = "path",
                                 Nodes = Enumerable.Range(0, 8).Select(index => new TrainPathNodeRow(index, PathNodeType.Via,
                                     true, 1, -1, -1, index == 0 ? 31725 : null, null)).ToImmutableArray(),
                                 SelectedNodeIndex = 0,

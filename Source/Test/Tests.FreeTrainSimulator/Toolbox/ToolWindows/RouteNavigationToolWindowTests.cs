@@ -310,40 +310,42 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
         public async Task RouteReplacementClearsResultsAndRejectsQueuedLookupsEvenWhileInactive(bool unloadBeforeReload)
         {
             using (ToolboxInspectionFixture first = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
-            using (ToolboxInspectionFixture second = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
             {
-                Queue<Action> commands = new Queue<Action>();
-                RouteNavigationToolWindow tool = new RouteNavigationToolWindow(commands.Enqueue);
-                tool.UpdateContext(new TestTrackNodeInfoContext { Content = first.Content });
-                RouteNavigationToken firstRoute = tool.CaptureRouteNavigationSnapshot().RouteIdentity;
-                Assert.IsNotNull(firstRoute);
-                tool.UpdateContext(new TestTrackNodeInfoContext { Content = first.Content });
-                Assert.AreSame(firstRoute, tool.CaptureRouteNavigationSnapshot().RouteIdentity);
-
-                tool.SearchTrackNodeByIndex("1", false, firstRoute);
-                commands.Dequeue()();
-                Assert.HasCount(1, tool.CaptureRouteNavigationSnapshot().Results);
-                tool.SearchTrackItemByIndex("0", true, firstRoute);
-
-                if (unloadBeforeReload)
+                using (ToolboxInspectionFixture second = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
                 {
+                    Queue<Action> commands = new Queue<Action>();
+                    RouteNavigationToolWindow tool = new RouteNavigationToolWindow(commands.Enqueue);
+                    tool.UpdateContext(new TestTrackNodeInfoContext { Content = first.Content });
+                    RouteNavigationToken firstRoute = tool.CaptureRouteNavigationSnapshot().RouteIdentity;
+                    Assert.IsNotNull(firstRoute);
+                    tool.UpdateContext(new TestTrackNodeInfoContext { Content = first.Content });
+                    Assert.AreSame(firstRoute, tool.CaptureRouteNavigationSnapshot().RouteIdentity);
+
+                    tool.SearchTrackNodeByIndex("1", false, firstRoute);
+                    commands.Dequeue()();
+                    Assert.HasCount(1, tool.CaptureRouteNavigationSnapshot().Results);
+                    tool.SearchTrackItemByIndex("0", true, firstRoute);
+
+                    if (unloadBeforeReload)
+                    {
+                        tool.UpdateContext(null);
+                        Assert.IsNull(tool.CaptureRouteNavigationSnapshot().RouteIdentity);
+                    }
+
+                    ToolboxInspectionFixture current = unloadBeforeReload ? first : second;
+                    int fitCount = current.Camera.FitCount;
+                    tool.UpdateContext(new TestTrackNodeInfoContext { Content = current.Content });
+                    RouteNavigationSnapshot replacement = tool.CaptureRouteNavigationSnapshot();
+                    Assert.IsNotNull(replacement.RouteIdentity);
+                    Assert.AreNotSame(firstRoute, replacement.RouteIdentity);
+                    Assert.IsEmpty(replacement.Results);
+                    commands.Dequeue()();
+                    Assert.AreSame(replacement, tool.CaptureRouteNavigationSnapshot());
+                    Assert.AreEqual(fitCount, current.Camera.FitCount);
+
                     tool.UpdateContext(null);
-                    Assert.IsNull(tool.CaptureRouteNavigationSnapshot().RouteIdentity);
+                    Assert.AreSame(RouteNavigationSnapshot.Empty, tool.CaptureRouteNavigationSnapshot());
                 }
-
-                ToolboxInspectionFixture current = unloadBeforeReload ? first : second;
-                int fitCount = current.Camera.FitCount;
-                tool.UpdateContext(new TestTrackNodeInfoContext { Content = current.Content });
-                RouteNavigationSnapshot replacement = tool.CaptureRouteNavigationSnapshot();
-                Assert.IsNotNull(replacement.RouteIdentity);
-                Assert.AreNotSame(firstRoute, replacement.RouteIdentity);
-                Assert.IsEmpty(replacement.Results);
-                commands.Dequeue()();
-                Assert.AreSame(replacement, tool.CaptureRouteNavigationSnapshot());
-                Assert.AreEqual(fitCount, current.Camera.FitCount);
-
-                tool.UpdateContext(null);
-                Assert.AreSame(RouteNavigationSnapshot.Empty, tool.CaptureRouteNavigationSnapshot());
             }
         }
 
