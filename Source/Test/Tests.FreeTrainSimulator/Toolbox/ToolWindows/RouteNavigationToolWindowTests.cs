@@ -51,7 +51,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
                 ImmutableArray.Create<ModelItem>(
                     new PlatformTrackItem(platformStart) { TrackItemIndex = 0, NodeIndex = 1, LinkedPlatformItem = 1, StationName = "Test Station", PlatformName = "Platform 1" },
                     new PlatformTrackItem(platformEnd) { TrackItemIndex = 1, NodeIndex = 1, LinkedPlatformItem = 0, StationName = "Test Station", PlatformName = "Platform 1" }),
-                ImmutableArray<ModelItem>.Empty))
+                ImmutableArray<ModelItem>.Empty).ConfigureAwait(false))
             {
                 using (ToolWindowRefreshScheduler scheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
                 {

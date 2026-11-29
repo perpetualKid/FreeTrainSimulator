@@ -735,6 +735,7 @@ namespace FreeTrainSimulator.Toolbox
             if (ReferenceEquals(pane, pathChartMinimumPane))
                 return;
 
+#pragma warning disable CA1508 // Avoid dead conditional code // null checks create false positives for the static analysis tool, but are valid for runtime.
             if (pathChartMinimumPane != null)
             {
                 pathChartMinimumPane.DockMinHeight = previousPathChartDockMinimum;
@@ -756,6 +757,7 @@ namespace FreeTrainSimulator.Toolbox
                     pane.DockHeight = new GridLength(Views.PathChartToolView.MinimumDockHeight);
                 }
             }
+#pragma warning restore CA1508 // Avoid dead conditional code
         }
 
         private void ToolWindowAnchorable_PropertyChanged(object sender, PropertyChangedEventArgs e)
