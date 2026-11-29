@@ -244,7 +244,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     Assert.IsNull(typeof(MainWindow).GetField("MapHost", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(shell));
 
                     model.SettingsTool.ColorItems.Single(item => item.Setting == ColorSetting.Background).UserSelectColorName("Black");
-                    model.SettingsTool.TrackVisibilityItems.Single(item => item.Setting == MapContentType.Tracks).IsVisible = false;
+                    model.SettingsTool.TrackVisibilityGroup.Items.Single(item => item.Setting == MapContentType.Tracks).IsVisible = false;
                     ProfileToolboxSettingsModel activeWorkspace = (ProfileToolboxSettingsModel)typeof(MainWindow).GetField("toolboxSettings", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(shell);
                     activeWorkspace.RouteId = "toolbox-route";
                     activeWorkspace.PathId = "toolbox-path";
@@ -676,12 +676,12 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     Assert.IsFalse(settings.EnableLogging);
                     Assert.IsTrue(settings.RestoreLastView);
                     Assert.AreEqual("Black", settings.ColorItems.Single(item => item.Setting == ColorSetting.Background).SelectedColorName);
-                    Assert.IsFalse(settings.TrackVisibilityItems.Single(item => item.Setting == MapContentType.Tracks).IsVisible);
+                    Assert.IsFalse(settings.TrackVisibilityGroup.Items.Single(item => item.Setting == MapContentType.Tracks).IsVisible);
                     if (editPreferences)
                     {
                         settings.RestoreLastView = false;
                         settings.RealTrackWidth = true;
-                        settings.TrackVisibilityItems.Single(item => item.Setting == MapContentType.Tracks).IsVisible = true;
+                        settings.TrackVisibilityGroup.Items.Single(item => item.Setting == MapContentType.Tracks).IsVisible = true;
                     }
 
                     Assert.AreEqual(!editPreferences, stale.RestoreLastView, "The map will receive the same populated settings model.");
@@ -769,14 +769,14 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 Button create = (Button)settings.FindName("CreateProfileButton");
                 TextBlock status = (TextBlock)settings.FindName("ProfileStatus");
                 PumpMenuUntil(() => create.IsEnabled);
-                Assert.IsTrue(profiles.Items.OfType<ProfileRow>().Any(row => row.Name == active.Name));
-                Assert.IsFalse(profiles.Items.OfType<ListBoxItem>().Any());
+                Assert.Contains(row => row.Name == active.Name, profiles.Items.OfType<ProfileRow>());
+                Assert.IsEmpty(profiles.Items.OfType<ListBoxItem>());
                 create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 (TextBox name, _, _) = ProfileDraftControls(profiles);
                 Assert.IsTrue(name.IsVisible);
                 name.Text = created.Name;
                 PressProfileDraftKey(name, Key.Escape);
-                Assert.IsFalse(profiles.Items.OfType<ListBoxItem>().Any());
+                Assert.IsEmpty(profiles.Items.OfType<ListBoxItem>());
                 Assert.AreEqual(active.Name, profiles.SelectedValue);
                 Assert.IsNull(active.RefreshProfiles(cancellationToken).GetAwaiter().GetResult().GetByName(created.Name));
 
@@ -787,7 +787,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 PressProfileDraftKey(name, Key.Enter);
                 PumpMenuUntil(() => save.IsEnabled);
                 Assert.Contains("valid profile name", status.Text, StringComparison.Ordinal);
-                Assert.IsFalse(profiles.Items.OfType<ProfileRow>().Any(row => row.Name == "CON"));
+                Assert.DoesNotContain(row => row.Name == "CON", profiles.Items.OfType<ProfileRow>());
                 Assert.AreEqual("CON", name.Text);
                 name.Text = active.Name.ToUpperInvariant();
                 PressProfileDraftKey(name, Key.Enter);
@@ -796,8 +796,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 name.Text = created.Name;
                 PressProfileDraftKey(name, Key.Enter);
                 PumpMenuUntil(() => create.IsEnabled);
-                Assert.IsFalse(profiles.Items.OfType<ListBoxItem>().Any());
-                Assert.IsTrue(profiles.Items.OfType<ProfileRow>().Any(row => row.Name == created.Name));
+                Assert.IsEmpty(profiles.Items.OfType<ListBoxItem>());
+                Assert.Contains(row => row.Name == created.Name, profiles.Items.OfType<ProfileRow>());
                 Assert.IsTrue(active.RefreshProfiles(cancellationToken).GetAwaiter().GetResult().Any(profile => profile.Name == created.Name));
                 Assert.AreEqual(active.Name, active.Current(cancellationToken).GetAwaiter().GetResult().Name);
                 Assert.AreEqual("saved-route", active.LoadSettingsModel<ProfileToolboxSettingsModel>(cancellationToken).GetAwaiter().GetResult().RouteId);
@@ -871,6 +871,32 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
         }
 
         [STATestMethod]
+        public void WhenSavedLayoutContainsLocationPaneThenRestoreRetiresItWithoutLosingSettings()
+        {
+            MainWindow shell = CreateShutdownShell(null);
+            AvalonDock.DockingManager manager = (AvalonDock.DockingManager)typeof(MainWindow)
+                .GetField("DockingManager", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(shell);
+            LayoutAnchorable settings = new LayoutAnchorable { ContentId = "SettingsToolWindow", Content = new Border() };
+            LayoutAnchorable location = new LayoutAnchorable { ContentId = "LocationToolWindow", Content = new Border() };
+            LayoutAnchorablePane pane = new LayoutAnchorablePane(settings);
+            manager.Layout.RootPanel.Children.Add(pane);
+            pane.Children.Insert(0, location);
+            location.IsSelected = true;
+            try
+            {
+                string saved = (string)typeof(MainWindow).GetMethod("SerializeDockLayout", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(shell, null);
+                typeof(MainWindow).GetMethod("DeserializeDockLayout", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(shell, [saved]);
+                LayoutAnchorable restored = manager.Layout.Descendents().OfType<LayoutAnchorable>().Single();
+                Assert.AreEqual("SettingsToolWindow", restored.ContentId);
+                Assert.AreSame(settings.Content, restored.Content);
+            }
+            finally
+            {
+                ShutdownChartShell(shell);
+            }
+        }
+
+        [STATestMethod]
         public void WhenSavedLayoutContainsMapThenShellRemovesOnlyMapDocumentUntilRequested()
         {
             MainWindow shell = CreateShutdownShell(null);
@@ -935,10 +961,10 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 (string ContentId, RelayCommand Command)[] windows =
                 [
                     ("RouteToolWindow", viewModel.ToggleRouteToolCommand),
-                    ("LocationToolWindow", viewModel.ToggleLocationToolCommand),
                     ("DebugToolWindow", viewModel.ToggleDebugToolCommand),
                     ("LogToolWindow", viewModel.ToggleLogToolCommand),
                     ("RouteNavigationToolWindow", viewModel.ToggleRouteNavigationToolCommand),
+                    ("MapInspectorToolWindow", viewModel.ToggleMapInspectorToolCommand),
                     ("HelpToolWindow", viewModel.ToggleHelpToolCommand),
                     ("SettingsToolWindow", viewModel.ToggleSettingsToolCommand),
                     ("TrainPathToolWindow", viewModel.ToggleTrainPathToolCommand),
@@ -947,7 +973,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 MethodInfo find = typeof(MainWindow).GetMethod("FindToolWindowAnchorable", BindingFlags.Instance | BindingFlags.NonPublic);
                 foreach ((string contentId, RelayCommand command) in windows)
                 {
-                    AvalonDock.Layout.LayoutAnchorable window = (AvalonDock.Layout.LayoutAnchorable)find.Invoke(shell, [contentId]);
+                    LayoutAnchorable window = find.Invoke(shell, [contentId]) as AvalonDock.Layout.LayoutAnchorable;
                     bool visible = window.IsVisible;
                     Assert.IsTrue(command.CanExecute(null), contentId);
                     command.Execute(null);
@@ -999,8 +1025,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     startup = scope.Game.InvokeOnGameThreadAsync(scope.Session.StartAsync);
                     await loading.Task.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
                     ToolboxMenuSnapshot state = scope.Game.HostedMenu.Current;
-                    Assert.AreEqual((folder.Id, route.Id, ToolboxMenuStatus.LoadingRoute),
-                        (state.AcceptedFolder.FolderId, state.PendingRoute.RouteId, state.Status));
+                    Assert.AreEqual((folder.Id, route.Id, ToolboxMenuStatus.LoadingRoute), (state.AcceptedFolder.FolderId, state.PendingRoute.RouteId, state.Status));
                     Assert.AreEqual(automaticRestoration, scope.Game.ToolboxSettings.RestoreLastView, "Explicit loading must not enable automatic startup.");
                     await scope.Host.OnOwnerAsync(() => { }).ConfigureAwait(false);
                     IOException failure = new IOException("Stop before creating GPU resources.");

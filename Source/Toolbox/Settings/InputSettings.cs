@@ -29,7 +29,7 @@ namespace FreeTrainSimulator.Toolbox.Settings
                 UserCommand.ZoomIn => new UserCommandModifiableKeyInput(Keys.PageUp, moveFast, moveSlow),
                 UserCommand.ZoomOut => new UserCommandModifiableKeyInput(Keys.PageDown, moveFast, moveSlow),
                 UserCommand.DisplayDebugScreen => new UserCommandModifiableKeyInput(Keys.F5, windowTab),
-                UserCommand.DisplayLocationWindow => new UserCommandModifiableKeyInput(Keys.F12, windowTab),
+                UserCommand.ToggleMapInspectorFreeze => new UserCommandKeyInput(Keys.F6),
                 UserCommand.DisplayHelpWindow => new UserCommandModifiableKeyInput(Keys.F1, windowTab),
                 UserCommand.DisplaySettingsWindow => new UserCommandModifiableKeyInput(Keys.F10, windowTab),
                 UserCommand.DisplayLogWindow => new UserCommandModifiableKeyInput(Keys.F11, windowTab),

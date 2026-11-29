@@ -28,6 +28,8 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         private ITrackNodeInfoContext trackNodeInfoContext;
         private ITrackItemInfoContext trackItemInfoContext;
         private volatile StatusBarSnapshot snapshot = StatusBarSnapshot.Empty;
+        private PointD? lastLocationPoint;
+        private string geographicCoordinates;
 
         /// <summary>Latest status bar content; safe to read from the WPF UI thread.</summary>
         public StatusBarSnapshot CaptureSnapshot() => snapshot;
@@ -60,12 +62,28 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
 
         private void AppendLocationFields(ImmutableArray<StatusBarField>.Builder fields)
         {
-            PointD worldPoint = locationContext?.WorldPosition ?? PointD.None;
+            if (locationContext == null)
+                return;
+
+            PointD worldPoint = locationContext.WorldPosition;
+            if (!double.IsFinite(worldPoint.X) || !double.IsFinite(worldPoint.Y))
+                return;
             WorldLocation location = PointD.ToWorldLocation(worldPoint);
 
             fields.Add(new StatusBarField { Key = "Tile", Value = $"{location.Tile.X}, {location.Tile.Z}" });
-            fields.Add(new StatusBarField { Key = "LocationX", Value = $"{location.Location.X,4:F1}" });
-            fields.Add(new StatusBarField { Key = "LocationZ", Value = $"{location.Location.Z,4:F1}" });
+            fields.Add(new StatusBarField { Key = "LocalCoordinates", Value = $"{location.Location.X:F1}, {location.Location.Z:F1}" });
+            if (lastLocationPoint != worldPoint)
+            {
+                lastLocationPoint = worldPoint;
+                geographicCoordinates = null;
+                if (EarthCoordinates.ConvertWTC(location.Tile, location.Location, out double latitude, out double longitude) == 1)
+                {
+                    (string latitudeText, string longitudeText) = EarthCoordinates.ToString(latitude, longitude);
+                    geographicCoordinates = $"{latitudeText} {longitudeText}";
+                }
+            }
+            if (geographicCoordinates != null)
+                fields.Add(new StatusBarField { Key = "GeographicCoordinates", Value = geographicCoordinates });
         }
 
         private void AppendTrackNodeFields(ImmutableArray<StatusBarField>.Builder fields)

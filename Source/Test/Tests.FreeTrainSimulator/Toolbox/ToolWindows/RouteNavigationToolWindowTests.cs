@@ -1,9 +1,28 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.DebugInfo;
+using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics.MapView;
+using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.ToolWindows;
+using FreeTrainSimulator.Toolbox.ViewModels;
+using FreeTrainSimulator.Toolbox.Views;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+using Tests.FreeTrainSimulator.Graphics.MapView;
+
+using ModelItem = FreeTrainSimulator.Models.Track.TrackItemBase;
+using Vector3 = Microsoft.Xna.Framework.Vector3;
 
 namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
 {
@@ -17,9 +36,88 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             int invocations = 0;
             RouteNavigationToolWindow routeNavigationToolWindow = new RouteNavigationToolWindow(_ => invocations++);
 
-            routeNavigationToolWindow.SearchTrackItemByIndex("abc", false);
+            routeNavigationToolWindow.SearchTrackItemByIndex("abc", false, null);
 
             Assert.AreEqual(0, invocations);
+        }
+
+        [STATestMethod(UseSTASynchronizationContext = true)]
+        public async Task StationResultSurvivesMapHoverAndIsHiddenOnAnEmptyTab()
+        {
+            Tile tile = new Tile(1, 0);
+            WorldLocation platformStart = new WorldLocation(tile, new Vector3(100, 0, 120));
+            WorldLocation platformEnd = new WorldLocation(tile, new Vector3(100, 0, 150));
+            using (ToolboxInspectionFixture fixture = await ToolboxInspectionFixture.CreateAsync(
+                ImmutableArray.Create<ModelItem>(
+                    new PlatformTrackItem(platformStart) { TrackItemIndex = 0, NodeIndex = 1, LinkedPlatformItem = 1, StationName = "Test Station", PlatformName = "Platform 1" },
+                    new PlatformTrackItem(platformEnd) { TrackItemIndex = 1, NodeIndex = 1, LinkedPlatformItem = 0, StationName = "Test Station", PlatformName = "Platform 1" }),
+                ImmutableArray<ModelItem>.Empty))
+            {
+                using (ToolWindowRefreshScheduler scheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
+                {
+                    RouteNavigationToolWindow tool = new RouteNavigationToolWindow(action => action());
+                    tool.UpdateContext(new TestTrackNodeInfoContext { Content = fixture.Content });
+                    fixture.Content.UpdateItemVisiblity(MapContentType.Tracks, true);
+                    fixture.Content.UpdatePointerLocation(PointD.FromWorldLocation(platformStart), new Tile(0, -1), new Tile(3, 1));
+                    InformationDictionary hover = fixture.Content.TrackNodeInfo.DetailInfo;
+                    Assert.AreEqual("Vector Section", hover["Node Type"]);
+
+                    using (RouteNavigationToolWindowViewModel model = new RouteNavigationToolWindowViewModel(tool, scheduler))
+                    {
+                        model.Start();
+                        tool.RefreshSnapshot();
+                        model.Start();
+                        Assert.HasCount(1, model.Stations);
+                        model.UserSelectStation(model.Stations[0]);
+                        Assert.AreSame(hover, fixture.Content.TrackNodeInfo.DetailInfo);
+
+                        RouteNavigationToolView view = new RouteNavigationToolView { DataContext = model };
+                        Grid layout = (Grid)view.FindName("NavigationLayout");
+                        TabControl tabs = (TabControl)view.FindName("NavigationTabs");
+                        DockPanel result = (DockPanel)view.FindName("SelectedResult");
+                        TextBlock resultHeader = (TextBlock)view.FindName("SelectedResultHeader");
+                        model.Start();
+                        MeasureNavigation(view);
+                        Assert.AreEqual(Visibility.Visible, result.Visibility);
+                        Assert.AreEqual("Selected Station", resultHeader.Text);
+                        Assert.IsGreaterThanOrEqualTo(80, layout.RowDefinitions[2].ActualHeight);
+                        Assert.AreEqual(model.PropertyLabel, ((GridViewColumnHeader)view.FindName("ResultPropertyHeader")).Content);
+                        Assert.AreEqual(model.ValueLabel, ((GridViewColumnHeader)view.FindName("ResultValueHeader")).Content);
+                        Assert.AreEqual("Test Station", model.DetailRows.Single(row => row.Name == "Name").Value);
+                        RouteNavigationSnapshot stationResult = tool.CaptureRouteNavigationSnapshot();
+
+                        fixture.Content.UpdatePointerLocation(PointD.FromWorldLocation(platformEnd), new Tile(0, -1), new Tile(3, 1));
+                        tool.RefreshSnapshot();
+                        Assert.AreSame(stationResult, tool.CaptureRouteNavigationSnapshot());
+                        tabs.SelectedIndex = (int)RouteNavigationToolWindow.Tab.TrackNode;
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                        MeasureNavigation(view);
+                        Assert.AreEqual(Visibility.Collapsed, result.Visibility);
+                        Assert.AreEqual(0d, layout.RowDefinitions[2].ActualHeight);
+                        Assert.IsEmpty(model.DetailRows);
+
+                        model.TrackNodeSearchText = "1";
+                        model.TrackNodeSearchCommand.Execute(null);
+                        model.Start();
+                        Assert.AreEqual(Visibility.Visible, result.Visibility);
+                        Assert.AreEqual("Selected Track Node", resultHeader.Text);
+
+                        tabs.SelectedIndex = (int)RouteNavigationToolWindow.Tab.Stations;
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                        Assert.AreEqual(Visibility.Visible, result.Visibility);
+                        Assert.AreEqual("Selected Station", resultHeader.Text);
+                        Assert.AreEqual("Test Station", model.DetailRows.Single(row => row.Name == "Name").Value);
+                    }
+                }
+            }
+        }
+
+        private static void MeasureNavigation(RouteNavigationToolView view)
+        {
+            Size size = new Size(520, 560);
+            view.Measure(size);
+            view.Arrange(new Rect(size));
+            view.UpdateLayout();
         }
 
         [TestMethod]
@@ -28,7 +126,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             int invocations = 0;
             RouteNavigationToolWindow routeNavigationToolWindow = new RouteNavigationToolWindow(_ => invocations++);
 
-            routeNavigationToolWindow.SearchTrackItemByIndex("-1", false);
+            routeNavigationToolWindow.SearchTrackItemByIndex("-1", false, null);
 
             Assert.AreEqual(0, invocations);
         }
@@ -44,7 +142,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             });
             routeNavigationToolWindow.UpdateContext(new TestTrackNodeInfoContext());
 
-            routeNavigationToolWindow.SearchTrackItemByIndex("12", false);
+            routeNavigationToolWindow.SearchTrackItemByIndex("12", false, null);
 
             Assert.AreEqual(1, invocations);
         }
@@ -60,7 +158,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             });
             routeNavigationToolWindow.UpdateContext(new TestTrackNodeInfoContext());
 
-            routeNavigationToolWindow.SearchTrackItemByIndex("3", true);
+            routeNavigationToolWindow.SearchTrackItemByIndex("3", true, null);
 
             Assert.AreEqual(1, invocations);
         }
@@ -75,7 +173,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
                 action();
             });
 
-            routeNavigationToolWindow.SearchTrackItemByIndex("0", false);
+            routeNavigationToolWindow.SearchTrackItemByIndex("0", false, null);
 
             Assert.AreEqual(1, invocations);
         }
@@ -86,7 +184,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             int invocations = 0;
             RouteNavigationToolWindow routeNavigationToolWindow = new RouteNavigationToolWindow(_ => invocations++);
 
-            routeNavigationToolWindow.SearchTrackNodeByIndex("abc", false);
+            routeNavigationToolWindow.SearchTrackNodeByIndex("abc", false, null);
 
             Assert.AreEqual(0, invocations);
         }
@@ -102,7 +200,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             });
             routeNavigationToolWindow.UpdateContext(new TestTrackNodeInfoContext());
 
-            routeNavigationToolWindow.SearchTrackNodeByIndex("5", true);
+            routeNavigationToolWindow.SearchTrackNodeByIndex("5", true, null);
 
             Assert.AreEqual(1, invocations);
         }
@@ -113,7 +211,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             int invocations = 0;
             RouteNavigationToolWindow routeNavigationToolWindow = new RouteNavigationToolWindow(_ => invocations++);
 
-            routeNavigationToolWindow.NavigateToStation(-1);
+            routeNavigationToolWindow.NavigateToStation(-1, null);
 
             Assert.AreEqual(0, invocations);
         }
@@ -124,7 +222,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             int invocations = 0;
             RouteNavigationToolWindow routeNavigationToolWindow = new RouteNavigationToolWindow(_ => invocations++);
 
-            routeNavigationToolWindow.NavigateToPlatform(-1);
+            routeNavigationToolWindow.NavigateToPlatform(-1, null);
 
             Assert.AreEqual(0, invocations);
         }
@@ -135,7 +233,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             int invocations = 0;
             RouteNavigationToolWindow routeNavigationToolWindow = new RouteNavigationToolWindow(_ => invocations++);
 
-            routeNavigationToolWindow.NavigateToSiding(-1);
+            routeNavigationToolWindow.NavigateToSiding(-1, null);
 
             Assert.AreEqual(0, invocations);
         }
@@ -151,7 +249,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
             });
             routeNavigationToolWindow.UpdateContext(new TestTrackNodeInfoContext());
 
-            routeNavigationToolWindow.NavigateToStation(0);
+            routeNavigationToolWindow.NavigateToStation(0, null);
 
             Assert.AreEqual(1, invocations);
         }
@@ -178,7 +276,61 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
                 Active = false,
             };
 
-            Assert.IsEmpty(routeNavigationToolWindow.CaptureRouteNavigationSnapshot().DetailRows);
+            Assert.IsEmpty(routeNavigationToolWindow.CaptureRouteNavigationSnapshot().Results);
+        }
+
+        [TestMethod]
+        public async Task SuccessfulLookupsPublishOnlyToTheirOwnTab()
+        {
+            using (ToolboxInspectionFixture fixture = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
+            {
+                RouteNavigationToolWindow tool = new RouteNavigationToolWindow(action => action()) { Active = true };
+                tool.UpdateContext(new TestTrackNodeInfoContext { Content = fixture.Content });
+                object route = tool.CaptureRouteNavigationSnapshot().RouteIdentity;
+
+                tool.SearchTrackItemByIndex("0", true, route);
+                RouteNavigationSnapshot itemResult = tool.CaptureRouteNavigationSnapshot();
+                Assert.HasCount(1, itemResult.Results);
+                Assert.IsTrue(itemResult.Results.ContainsKey(RouteNavigationToolWindow.Tab.TrackItem));
+
+                tool.SearchTrackNodeByIndex("1", false, route);
+                RouteNavigationSnapshot nodeResult = tool.CaptureRouteNavigationSnapshot();
+                Assert.HasCount(2, nodeResult.Results);
+                Assert.AreEqual(itemResult.Results[RouteNavigationToolWindow.Tab.TrackItem], nodeResult.Results[RouteNavigationToolWindow.Tab.TrackItem]);
+                Assert.IsTrue(nodeResult.Results.ContainsKey(RouteNavigationToolWindow.Tab.TrackNode));
+
+                tool.SearchTrackNodeByIndex("99", true, route);
+                Assert.AreSame(nodeResult, tool.CaptureRouteNavigationSnapshot());
+            }
+        }
+
+        [TestMethod]
+        public async Task RouteReplacementClearsResultsAndRejectsQueuedLookupsEvenWhileInactive()
+        {
+            using (ToolboxInspectionFixture first = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
+            using (ToolboxInspectionFixture second = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
+            {
+                Queue<Action> commands = new Queue<Action>();
+                RouteNavigationToolWindow tool = new RouteNavigationToolWindow(commands.Enqueue);
+                tool.UpdateContext(new TestTrackNodeInfoContext { Content = first.Content });
+                object firstRoute = tool.CaptureRouteNavigationSnapshot().RouteIdentity;
+
+                tool.SearchTrackNodeByIndex("1", false, firstRoute);
+                commands.Dequeue()();
+                Assert.HasCount(1, tool.CaptureRouteNavigationSnapshot().Results);
+                tool.SearchTrackItemByIndex("0", true, firstRoute);
+
+                tool.UpdateContext(new TestTrackNodeInfoContext { Content = second.Content });
+                RouteNavigationSnapshot replacement = tool.CaptureRouteNavigationSnapshot();
+                Assert.AreNotSame(firstRoute, replacement.RouteIdentity);
+                Assert.IsEmpty(replacement.Results);
+                commands.Dequeue()();
+                Assert.AreSame(replacement, tool.CaptureRouteNavigationSnapshot());
+                Assert.AreEqual(0, second.Camera.FitCount);
+
+                tool.UpdateContext(null);
+                Assert.AreSame(RouteNavigationSnapshot.Empty, tool.CaptureRouteNavigationSnapshot());
+            }
         }
 
         private sealed class TestTrackNodeInfoContext : ITrackNodeInfoContext
@@ -189,7 +341,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
 
             public IMapHostControl HostControl => null;
 
-            public ToolboxContent Content => null;
+            public ToolboxContent Content { get; init; }
 
             public TrackWorld TrackWorld => null;
         }

@@ -15,43 +15,13 @@
         </ResourceDictionary.MergedDictionaries>
         <!-- Encounters are separate ListView rows; this template renders only the run header. -->
         <ControlTemplate x:Key="StationRunExpanderTemplate" TargetType="{x:Type Expander}">
-            <ToggleButton x:Name="HeaderSite" MinHeight="18" Padding="0" Margin="0"
+            <ToggleButton x:Name="HeaderSite" MinHeight="18" Padding="0" Margin="0" Background="Transparent"
                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                           Foreground="{TemplateBinding Foreground}" FontWeight="{TemplateBinding FontWeight}"
                           Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
                           IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                          ToolTip="{TemplateBinding ToolTip}" AutomationProperties.Name="{Binding ExpansionActionText}">
-                <ToggleButton.Template>
-                    <ControlTemplate TargetType="{x:Type ToggleButton}">
-                        <Grid MinHeight="18" Background="Transparent">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="18" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border x:Name="DisclosureBorder" Width="16" Height="18" BorderThickness="1"
-                                    BorderBrush="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Path x:Name="DisclosureGlyph" Width="6" Height="6" Data="M1.5,0 L4.5,3 L1.5,6"
-                                      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.2"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ContentPresenter x:Name="HeaderContent" Grid.Column="1" ContentSource="Content"
-                                              HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="DisclosureGlyph" Property="Data" Value="M0,1.5 L3,4.5 L6,1.5" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="DisclosureBorder" Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="DisclosureBorder" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </ToggleButton.Template>
-            </ToggleButton>
+                          Template="{StaticResource ToolWindowDisclosureTemplate}"
+                          ToolTip="{TemplateBinding ToolTip}" AutomationProperties.Name="{Binding ExpansionActionText}" />
         </ControlTemplate>
         <DataTemplate x:Key="StationNameCellTemplate">
             <Grid MinHeight="18">

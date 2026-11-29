@@ -4,6 +4,8 @@ using System.Collections.ObjectModel;
 
 using FreeTrainSimulator.Toolbox.ToolWindows;
 
+using GetText;
+
 namespace FreeTrainSimulator.Toolbox.ViewModels
 {
     /// <summary>
@@ -27,6 +29,11 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         private RouteNavigationItemViewModel selectedPlatform;
         private RouteNavigationItemViewModel selectedSiding;
         private bool suppressSelectionCommand;
+        private int selectedTabIndex;
+        private string propertyLabel = CatalogManager.Catalog.GetString("Property");
+        private string valueLabel = CatalogManager.Catalog.GetString("Value");
+        private RouteNavigationSnapshot displayed = RouteNavigationSnapshot.Empty;
+        private ImmutableArray<ToolWindowRow> displayedRows = ImmutableArray<ToolWindowRow>.Empty;
 
         public RouteNavigationToolWindowViewModel(RouteNavigationToolWindow toolWindow, ToolWindowRefreshScheduler scheduler)
             : base(scheduler, ToolWindowRefreshScheduler.BaseInterval)
@@ -34,8 +41,8 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             ArgumentNullException.ThrowIfNull(toolWindow);
 
             this.toolWindow = toolWindow;
-            TrackItemSearchCommand = new RelayCommand(_ => toolWindow.SearchTrackItemByIndex(TrackItemSearchText, SearchItemRoads));
-            TrackNodeSearchCommand = new RelayCommand(_ => toolWindow.SearchTrackNodeByIndex(TrackNodeSearchText, SearchRoads));
+            TrackItemSearchCommand = new RelayCommand(_ => toolWindow.SearchTrackItemByIndex(TrackItemSearchText, SearchItemRoads, displayed.RouteIdentity));
+            TrackNodeSearchCommand = new RelayCommand(_ => toolWindow.SearchTrackNodeByIndex(TrackNodeSearchText, SearchRoads, displayed.RouteIdentity));
         }
 
         public string Title => toolWindow.Title;
@@ -46,8 +53,43 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
 
         public ObservableCollection<RouteNavigationItemViewModel> Sidings { get; } = new ObservableCollection<RouteNavigationItemViewModel>();
 
-        /// <summary>Name/value detail rows for the selected (pinned) entity, or the item currently hovered on the map.</summary>
+        /// <summary>Detail rows for the active tab's last successful result.</summary>
         public ObservableCollection<DebugToolWindowRowViewModel> DetailRows { get; } = new ObservableCollection<DebugToolWindowRowViewModel>();
+
+        public bool HasResult => !displayedRows.IsDefaultOrEmpty;
+
+        public string SelectedResultLabel => (RouteNavigationToolWindow.Tab)SelectedTabIndex switch
+        {
+            RouteNavigationToolWindow.Tab.Stations => CatalogManager.Catalog.GetString("Selected Station"),
+            RouteNavigationToolWindow.Tab.Platforms => CatalogManager.Catalog.GetString("Selected Platform"),
+            RouteNavigationToolWindow.Tab.Sidings => CatalogManager.Catalog.GetString("Selected Siding"),
+            RouteNavigationToolWindow.Tab.TrackItem => CatalogManager.Catalog.GetString("Selected Track Item"),
+            RouteNavigationToolWindow.Tab.TrackNode => CatalogManager.Catalog.GetString("Selected Track Node"),
+            _ => string.Empty,
+        };
+
+        public string PropertyLabel => propertyLabel;
+        public string ValueLabel => valueLabel;
+
+        public int SelectedTabIndex
+        {
+            get => selectedTabIndex;
+            set
+            {
+                if (SetProperty(ref selectedTabIndex, value))
+                {
+                    OnPropertyChanged(nameof(SelectedResultLabel));
+                    Refresh();
+                }
+            }
+        }
+
+        internal void RefreshLocalization()
+        {
+            OnPropertyChanged(nameof(SelectedResultLabel));
+            OnPropertyChanged(nameof(PropertyLabel));
+            OnPropertyChanged(nameof(ValueLabel));
+        }
 
         public RelayCommand TrackItemSearchCommand { get; }
 
@@ -138,7 +180,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 return;
 
             SelectedStation = station;
-            toolWindow.NavigateToStation(station.Index);
+            toolWindow.NavigateToStation(station.Index, displayed.RouteIdentity);
         }
 
         /// <summary>Handles a user-initiated platform pick; see <see cref="UserSelectStation"/>.</summary>
@@ -148,7 +190,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 return;
 
             SelectedPlatform = platform;
-            toolWindow.NavigateToPlatform(platform.Index);
+            toolWindow.NavigateToPlatform(platform.Index, displayed.RouteIdentity);
         }
 
         /// <summary>Handles a user-initiated siding pick; see <see cref="UserSelectStation"/>.</summary>
@@ -158,7 +200,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 return;
 
             SelectedSiding = siding;
-            toolWindow.NavigateToSiding(siding.Index);
+            toolWindow.NavigateToSiding(siding.Index, displayed.RouteIdentity);
         }
 
         protected override void OnStarted() => toolWindow.Active = true;
@@ -168,11 +210,34 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         protected override void Refresh()
         {
             RouteNavigationSnapshot snapshot = toolWindow.CaptureRouteNavigationSnapshot();
+            if (!ReferenceEquals(snapshot, displayed))
+            {
+                if (!ReferenceEquals(snapshot.RouteIdentity, displayed.RouteIdentity))
+                {
+                    SelectedStation = null;
+                    SelectedPlatform = null;
+                    SelectedSiding = null;
+                }
 
-            Sync(Stations, snapshot.Stations, stationFilter);
-            Sync(Platforms, snapshot.Platforms, platformFilter);
-            Sync(Sidings, snapshot.Sidings, sidingFilter);
-            DebugToolWindowRowViewModel.Sync(DetailRows, snapshot.DetailRows);
+                if (snapshot.Stations != displayed.Stations)
+                    Sync(Stations, snapshot.Stations, stationFilter);
+                if (snapshot.Platforms != displayed.Platforms)
+                    Sync(Platforms, snapshot.Platforms, platformFilter);
+                if (snapshot.Sidings != displayed.Sidings)
+                    Sync(Sidings, snapshot.Sidings, sidingFilter);
+                displayed = snapshot;
+            }
+
+            if (!snapshot.Results.TryGetValue((RouteNavigationToolWindow.Tab)SelectedTabIndex, out ImmutableArray<ToolWindowRow> rows))
+                rows = ImmutableArray<ToolWindowRow>.Empty;
+            if (rows != displayedRows)
+            {
+                bool hadResult = HasResult;
+                displayedRows = rows;
+                DebugToolWindowRowViewModel.Sync(DetailRows, rows);
+                if (HasResult != hadResult)
+                    OnPropertyChanged(nameof(HasResult));
+            }
         }
 
         private void Sync(ObservableCollection<RouteNavigationItemViewModel> target, ImmutableArray<RouteNavigationRow> rows, string filter)

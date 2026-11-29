@@ -1,11 +1,72 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Collections.ObjectModel;
+using System.Linq;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Graphics;
 
 namespace FreeTrainSimulator.Toolbox.ViewModels
 {
+    internal sealed class VisibilityGroupViewModel : ObservableObject
+    {
+        private readonly ImmutableArray<MapContentType> settings;
+        private readonly Action<ImmutableArray<MapContentType>, bool> apply;
+        private bool updatingGroup;
+        private bool? isVisible;
+        private string label;
+        private string toggleHint;
+
+        public VisibilityGroupViewModel(ReadOnlyCollection<VisibilityItemViewModel> items, Action<ImmutableArray<MapContentType>, bool> apply)
+        {
+            Items = items;
+            settings = items.Select(item => item.Setting).ToImmutableArray();
+            this.apply = apply;
+            foreach (VisibilityItemViewModel item in items)
+                item.PropertyChanged += (_, _) => { if (!updatingGroup) RefreshState(); };
+            RefreshState();
+        }
+
+        public ReadOnlyCollection<VisibilityItemViewModel> Items { get; }
+
+        public string Label => label;
+
+        public string ToggleHint => toggleHint;
+
+        public bool? IsVisible
+        {
+            get => isVisible;
+            set
+            {
+                if (value is not bool visible || value == isVisible)
+                    return;
+
+                updatingGroup = true;
+                try
+                {
+                    foreach (VisibilityItemViewModel item in Items)
+                        item.Refresh(visible);
+                }
+                finally
+                {
+                    updatingGroup = false;
+                }
+                RefreshState();
+                apply(settings, visible);
+            }
+        }
+
+        internal void RefreshLocalization(string localizedLabel, string localizedToggleHint)
+        {
+            SetProperty(ref label, localizedLabel, nameof(Label));
+            SetProperty(ref toggleHint, localizedToggleHint, nameof(ToggleHint));
+        }
+
+        private void RefreshState()
+            => SetProperty(ref isVisible, Items.All(item => item.IsVisible) ? true : Items.Any(item => item.IsVisible) ? null : false, nameof(IsVisible));
+    }
+
     /// <summary>
     /// Bindable item for a single map content-type visibility toggle in the settings tool window. Uses an
     /// optimistic local backing field so the checkbox reflects the user's choice immediately; the actual write

@@ -51,8 +51,11 @@ namespace FreeTrainSimulator.Toolbox
             GettextExtension.DefaultCatalog = catalog;
 
             Localizer.Localize(this, catalog, wpfLocalizationStore);
+            MapInspectorMenuItem?.Header = catalog.GetString("Map Inspector");
+            ResumeLiveInspectionMenuItem?.Header = catalog.GetString("Resume Live Inspection");
             RefreshDockingTitles(catalog);
             viewModel.Menu?.RefreshLocalization();
+            viewModel.RouteNavigationTool?.RefreshLocalization();
             viewModel.SettingsTool?.RefreshLocalization();
             viewModel.TrainPathTool?.RefreshLocalization();
             viewModel.PathChartTool?.RefreshLocalization();
@@ -60,6 +63,8 @@ namespace FreeTrainSimulator.Toolbox
                 pathView.RefreshLocalization();
             if (PathChartToolAnchorable.Content is Views.PathChartToolView chartView)
                 chartView.RefreshLocalization();
+            if (MapInspectorToolAnchorable?.Content is Views.MapInspectorToolView inspectorView)
+                inspectorView.RefreshLocalization();
         }
 
         private void RefreshDockingTitles(Catalog catalog)

@@ -111,9 +111,10 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
             manager.Layout.RootPanel.Children.Add(pane);
             (string Field, string ContentId)[] tools = new[]
             {
-                ("RouteToolAnchorable", "RouteToolWindow"), ("LocationToolAnchorable", "LocationToolWindow"),
+                ("RouteToolAnchorable", "RouteToolWindow"),
                 ("DebugToolAnchorable", "DebugToolWindow"), ("LogToolAnchorable", "LogToolWindow"),
                 ("RouteNavigationToolAnchorable", "RouteNavigationToolWindow"), ("HelpToolAnchorable", "HelpToolWindow"),
+                ("MapInspectorToolAnchorable", "MapInspectorToolWindow"),
                 ("SettingsToolAnchorable", "SettingsToolWindow"), ("TrainPathToolAnchorable", "TrainPathToolWindow"),
                 ("PathChartToolAnchorable", "PathChartToolWindow"),
             };

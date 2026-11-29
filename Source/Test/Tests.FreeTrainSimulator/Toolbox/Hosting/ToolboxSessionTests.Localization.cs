@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -259,12 +261,21 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                             Assert.IsLessThanOrEqualTo(pathInspector.ViewportWidth + 1,
                                 pathName.TranslatePoint(new Point(pathName.ActualWidth, 0), pathInspector).X);
 
-                            metadata.IsExpanded = false;
+                            ToggleButton metadataHeader = (ToggleButton)metadata.Template.FindName("HeaderSite", metadata);
+                            System.Windows.Shapes.Path chevron = (System.Windows.Shapes.Path)metadataHeader.Template.FindName("DisclosureGlyph", metadataHeader);
+                            Assert.AreEqual(metadata.ActualWidth, metadataHeader.ActualWidth, 0.1);
+                            Assert.AreEqual(6d, chevron.ActualWidth, 1 / System.Windows.Media.VisualTreeHelper.GetDpi(chevron).DpiScaleX);
+                            Assert.IsTrue(metadataHeader.Focusable);
+                            IToggleProvider toggle = (IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(metadataHeader).GetPattern(PatternInterface.Toggle);
+                            System.Windows.Media.Geometry expandedChevron = chevron.Data;
+                            toggle.Toggle();
                             PumpMenuBindings();
+                            Assert.IsFalse(metadata.IsExpanded);
+                            Assert.AreNotSame(expandedChevron, chevron.Data);
                             Assert.IsFalse(pathName.IsVisible);
                             Assert.IsTrue(summaryRows.IsVisible);
 
-                            metadata.IsExpanded = true;
+                            toggle.Toggle();
                             summary.IsExpanded = false;
                             PumpMenuBindings();
                             Assert.IsTrue(pathName.IsVisible);
@@ -300,9 +311,10 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     documents.Children.Add(map);
                     (string ContentId, string Source)[] titles =
                     [
-                        ("RouteToolWindow", "Routes"), ("LocationToolWindow", "Location"),
+                        ("RouteToolWindow", "Routes"),
                         ("DebugToolWindow", "Debug Information"), ("LogToolWindow", "Logging"),
                         ("RouteNavigationToolWindow", "Route Navigation"), ("HelpToolWindow", "Help"),
+                        ("MapInspectorToolWindow", "Map Inspector"),
                         ("SettingsToolWindow", "Settings"), ("TrainPathToolWindow", "Path Editor"),
                         ("PathChartToolWindow", "Path Chart"),
                     ];

@@ -18,6 +18,7 @@
         <ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="/Toolbox;component/Themes/SharedResources.xaml" />
         </ResourceDictionary.MergedDictionaries>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <Style x:Key="RouteNavigationRowStyle" TargetType="ListViewItem">
             <Setter Property="Visibility" Value="Visible" />
             <Style.Triggers>
@@ -28,13 +29,25 @@
         </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Margin="6">
+    <Grid x:Name="NavigationLayout" Margin="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="2*" MinHeight="120" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" MinHeight="80" />
+            <RowDefinition Height="*">
+                <RowDefinition.Style>
+                    <Style TargetType="RowDefinition">
+                        <Setter Property="MaxHeight" Value="0" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding DataContext.HasResult, ElementName=NavigationLayout}" Value="True">
+                                <Setter Property="MaxHeight" Value="Infinity" />
+                                <Setter Property="MinHeight" Value="80" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </RowDefinition.Style>
+            </RowDefinition>
         </Grid.RowDefinitions>
-        <TabControl Grid.Row="0">
+        <TabControl x:Name="NavigationTabs" Grid.Row="0" SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
         <TabItem Header="Stations">
             <DockPanel>
                 <TextBox DockPanel.Dock="Top"
@@ -168,20 +181,34 @@
                       HorizontalAlignment="Stretch"
                       VerticalAlignment="Center"
                       ResizeBehavior="PreviousAndNext"
-                      ResizeDirection="Rows" />
-        <DockPanel Grid.Row="2">
-            <TextBlock DockPanel.Dock="Top"
+                      ResizeDirection="Rows"
+                      Visibility="{Binding HasResult, Converter={StaticResource BooleanToVisibilityConverter}}" />
+        <DockPanel x:Name="SelectedResult" Grid.Row="2" Visibility="{Binding HasResult, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <TextBlock x:Name="SelectedResultHeader"
+                       DockPanel.Dock="Top"
                        Margin="0,2,0,4"
                        FontWeight="Bold"
-                       Text="Details" />
+                       Text="{Binding SelectedResultLabel}" />
             <ListView ItemsSource="{Binding DetailRows}"
                       ItemContainerStyle="{StaticResource ToolWindowRowItemStyle}"
                       behaviors:GridViewColumnBehavior.EqualColumnWidth="True"
                       behaviors:GridViewColumnBehavior.StretchListView="True">
                 <ListView.View>
                     <GridView>
-                        <GridViewColumn Header="Name" Width="250" CellTemplate="{StaticResource ToolWindowNameCellTemplate}" />
-                        <GridViewColumn Header="Value" Width="250" CellTemplate="{StaticResource ToolWindowValueCellTemplate}" />
+                        <GridViewColumn Width="250" CellTemplate="{StaticResource ToolWindowNameCellTemplate}">
+                            <GridViewColumn.Header>
+                                <GridViewColumnHeader x:Name="ResultPropertyHeader"
+                                                      Content="{Binding DataContext.PropertyLabel, ElementName=NavigationLayout}"
+                                                      Style="{StaticResource PropertyInspectorColumnHeaderStyle}" />
+                            </GridViewColumn.Header>
+                        </GridViewColumn>
+                        <GridViewColumn Width="250" CellTemplate="{StaticResource ToolWindowValueCellTemplate}">
+                            <GridViewColumn.Header>
+                                <GridViewColumnHeader x:Name="ResultValueHeader"
+                                                      Content="{Binding DataContext.ValueLabel, ElementName=NavigationLayout}"
+                                                      Style="{StaticResource PropertyInspectorColumnHeaderStyle}" />
+                            </GridViewColumn.Header>
+                        </GridViewColumn>
                     </GridView>
                 </ListView.View>
             </ListView>

@@ -116,9 +116,9 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             AvailableLanguages = toolWindow.AvailableLanguages;
             selectedLanguage = FindLanguage(toolWindow.Language);
 
-            TrackVisibilityItems = CreateVisibilityItems(trackVisibilityItems);
-            RoadVisibilityItems = CreateVisibilityItems(roadVisibilityItems);
-            InteractiveVisibilityItems = CreateVisibilityItems(interactiveVisibilityItems);
+            TrackVisibilityGroup = new VisibilityGroupViewModel(CreateVisibilityItems(trackVisibilityItems), toolWindow.SetGroupVisibility);
+            RoadVisibilityGroup = new VisibilityGroupViewModel(CreateVisibilityItems(roadVisibilityItems), toolWindow.SetGroupVisibility);
+            InteractiveVisibilityGroup = new VisibilityGroupViewModel(CreateVisibilityItems(interactiveVisibilityItems), toolWindow.SetGroupVisibility);
             OtherVisibilityItems = CreateVisibilityItems(otherVisibilityItems);
             ColorItems = CreateColorItems();
             UpdateLocalizedLabels();
@@ -161,6 +161,10 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         private void UpdateLocalizedLabels()
         {
             Catalog catalog = CatalogManager.Catalog;
+            string visibilityHint = catalog.GetString("Show or hide all items in this group");
+            TrackVisibilityGroup.RefreshLocalization(catalog.GetString("Track Items"), visibilityHint);
+            RoadVisibilityGroup.RefreshLocalization(catalog.GetString("Road Items"), visibilityHint);
+            InteractiveVisibilityGroup.RefreshLocalization(catalog.GetString("Interactives"), visibilityHint);
             SetProperty(ref reopenLastRouteLabel, catalog.GetString("Reopen last route on startup"), nameof(ReopenLastRouteLabel));
             SetProperty(ref reopenLastRouteTooltip, catalog.GetString("Reopens the last route and restores its saved path and map view."), nameof(ReopenLastRouteTooltip));
             SetProperty(ref profilesLabel, catalog.GetString("Profiles"), nameof(ProfilesLabel));
@@ -193,11 +197,11 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         /// <summary>UI languages available for selection (system default plus installed locales).</summary>
         public ImmutableArray<LanguageOption> AvailableLanguages { get; }
 
-        public ReadOnlyCollection<VisibilityItemViewModel> TrackVisibilityItems { get; }
+        public VisibilityGroupViewModel TrackVisibilityGroup { get; }
 
-        public ReadOnlyCollection<VisibilityItemViewModel> RoadVisibilityItems { get; }
+        public VisibilityGroupViewModel RoadVisibilityGroup { get; }
 
-        public ReadOnlyCollection<VisibilityItemViewModel> InteractiveVisibilityItems { get; }
+        public VisibilityGroupViewModel InteractiveVisibilityGroup { get; }
 
         public ReadOnlyCollection<VisibilityItemViewModel> OtherVisibilityItems { get; }
 
@@ -312,9 +316,9 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             SetProperty(ref realTrackWidth, toolWindow.RealTrackWidth, nameof(RealTrackWidth));
             SetProperty(ref selectedLanguage, FindLanguage(toolWindow.Language), nameof(SelectedLanguage));
 
-            RefreshVisibilityItems(TrackVisibilityItems);
-            RefreshVisibilityItems(RoadVisibilityItems);
-            RefreshVisibilityItems(InteractiveVisibilityItems);
+            RefreshVisibilityItems(TrackVisibilityGroup.Items);
+            RefreshVisibilityItems(RoadVisibilityGroup.Items);
+            RefreshVisibilityItems(InteractiveVisibilityGroup.Items);
             RefreshVisibilityItems(OtherVisibilityItems);
             foreach (ColorItemViewModel item in ColorItems)
                 item.Refresh(toolWindow.GetColorPreference(item.Setting));

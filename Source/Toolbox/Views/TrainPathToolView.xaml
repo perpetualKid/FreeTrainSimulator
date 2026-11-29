@@ -394,7 +394,7 @@
                 <Expander x:Name="NodeDetailsExpander" Grid.Row="3" Margin="0,4,0,0" HorizontalContentAlignment="Stretch" IsExpanded="True"
                           Expanded="NodeDetails_LayoutChanged" Collapsed="NodeDetails_LayoutChanged" IsVisibleChanged="NodeDetails_VisibilityChanged">
                     <Expander.Style>
-                        <Style TargetType="Expander">
+                        <Style TargetType="Expander" BasedOn="{StaticResource ToolWindowExpanderStyle}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding SelectedNode}" Value="{x:Null}">
                                     <Setter Property="Visibility" Value="Collapsed" />

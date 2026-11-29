@@ -24,7 +24,7 @@ namespace FreeTrainSimulator.Toolbox
         [Description("Reset Zoom and Center Location")] ResetZoomAndLocation,
         [Description("Screenshot")] PrintScreen,
         [Description("Debug Information (Tab)")] DisplayDebugScreen,
-        [Description("Location Window (Tab)")] DisplayLocationWindow,
+        [Description("Freeze or resume map inspection (map focus)")] ToggleMapInspectorFreeze,
         [Description("Help Window (Tab)")] DisplayHelpWindow,
         [Description("Settings Window (Tab)")] DisplaySettingsWindow,
         [Description("Log Window (Tab)")] DisplayLogWindow,

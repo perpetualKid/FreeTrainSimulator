@@ -31,10 +31,10 @@ namespace FreeTrainSimulator.Toolbox
     public partial class MainWindow : Window, IDisposable
     {
         private const string RouteToolWindowContentId = "RouteToolWindow";
-        private const string LocationToolWindowContentId = "LocationToolWindow";
         private const string DebugToolWindowContentId = "DebugToolWindow";
         private const string LogToolWindowContentId = "LogToolWindow";
         private const string RouteNavigationToolWindowContentId = "RouteNavigationToolWindow";
+        private const string MapInspectorToolWindowContentId = "MapInspectorToolWindow";
         private const string HelpToolWindowContentId = "HelpToolWindow";
         private const string SettingsToolWindowContentId = "SettingsToolWindow";
         private const string TrainPathToolWindowContentId = "TrainPathToolWindow";
@@ -84,6 +84,13 @@ namespace FreeTrainSimulator.Toolbox
             shortcutInputManager.PreProcessInput += InputManager_PreProcessInput;
             shortcutApplication?.Deactivated += ShortcutApplication_Deactivated;
             DockingManager.ActiveContentChanged += DockingManager_ActiveContentChanged;
+        }
+
+        private void ViewMenu_SubmenuOpened(object sender, RoutedEventArgs e)
+        {
+            // The inspector may have been hidden when F6 captured its data.
+            ResumeLiveInspectionMenuItem.IsEnabled = viewModel.MapInspectorTool != null;
+            viewModel.MapInspectorTool?.ResumeLiveInspectionCommand.RaiseCanExecuteChanged();
         }
 
         private MainWindow(ProfileModel profile, (string Folder, string Route) route, string status) : this()
@@ -231,9 +238,9 @@ namespace FreeTrainSimulator.Toolbox
 
         private Task StartMapAsync()
         {
-            if (!shellInitialized || isShuttingDown || shutdownTask != null)
-                throw new InvalidOperationException("The Toolbox shell is not available for map startup.");
-            return mapStartupTask ??= StartMapCoreAsync();
+            return !shellInitialized || isShuttingDown || shutdownTask != null
+                ? throw new InvalidOperationException("The Toolbox shell is not available for map startup.")
+                : (mapStartupTask ??= StartMapCoreAsync());
         }
 
         private async Task StartMapCoreAsync()
@@ -288,10 +295,10 @@ namespace FreeTrainSimulator.Toolbox
             viewModel.ShowRouteToolCommand = new RelayCommand(_ => OpenRouteWorkspace(), _ => CanOpenRouteWorkspace());
             viewModel.ExitCommand = new RelayCommand(_ => Close(), _ => !isShuttingDown);
             viewModel.ShowAboutCommand = new RelayCommand(_ => MapHost_AboutRequested(this, EventArgs.Empty), _ => !isShuttingDown);
-            viewModel.ToggleLocationToolCommand = new RelayCommand(_ => ToggleToolWindow(LocationToolWindowContentId), _ => !isShuttingDown && shutdownTask == null);
             viewModel.ToggleDebugToolCommand = new RelayCommand(_ => ToggleToolWindow(DebugToolWindowContentId), _ => !isShuttingDown && shutdownTask == null);
             viewModel.ToggleLogToolCommand = new RelayCommand(_ => ToggleToolWindow(LogToolWindowContentId), _ => !isShuttingDown && shutdownTask == null);
             viewModel.ToggleRouteNavigationToolCommand = new RelayCommand(_ => ToggleToolWindow(RouteNavigationToolWindowContentId), _ => !isShuttingDown && shutdownTask == null);
+            viewModel.ToggleMapInspectorToolCommand = new RelayCommand(_ => ToggleToolWindow(MapInspectorToolWindowContentId), _ => !isShuttingDown && shutdownTask == null);
             viewModel.ToggleHelpToolCommand = new RelayCommand(_ => ToggleToolWindow(HelpToolWindowContentId), _ => !isShuttingDown && shutdownTask == null);
             viewModel.ToggleSettingsToolCommand = new RelayCommand(_ => ToggleToolWindow(SettingsToolWindowContentId), _ => !isShuttingDown && shutdownTask == null);
             viewModel.ToggleTrainPathToolCommand = new RelayCommand(_ => ToggleToolWindow(TrainPathToolWindowContentId), _ => !isShuttingDown && shutdownTask == null);
@@ -305,22 +312,22 @@ namespace FreeTrainSimulator.Toolbox
             toolWindowDescriptors = new[]
             {
                 new ToolWindowDescriptor(RouteToolWindowContentId, "Routes", () => RouteToolAnchorable, value => viewModel.IsRouteToolVisible = value),
-                new ToolWindowDescriptor(LocationToolWindowContentId, "Location", () => LocationToolAnchorable, value => viewModel.IsLocationToolVisible = value,
-                    () => viewModel.LocationTool, () => viewModel.LocationTool.Start(), () => viewModel.LocationTool.Stop()),
                 new ToolWindowDescriptor(DebugToolWindowContentId, "Debug Information", () => DebugToolAnchorable, value => viewModel.IsDebugToolVisible = value,
-                    () => viewModel.DebugTool, () => viewModel.DebugTool.Start(), () => viewModel.DebugTool.Stop()),
+                    () => viewModel.DebugTool, viewModel.DebugTool.Start, viewModel.DebugTool.Stop),
                 new ToolWindowDescriptor(LogToolWindowContentId, "Logging", () => LogToolAnchorable, value => viewModel.IsLogToolVisible = value,
-                    () => viewModel.LogTool, () => viewModel.LogTool.Start(), () => viewModel.LogTool.Stop()),
+                    () => viewModel.LogTool, viewModel.LogTool.Start, viewModel.LogTool.Stop),
                 new ToolWindowDescriptor(RouteNavigationToolWindowContentId, "Route Navigation", () => RouteNavigationToolAnchorable, value => viewModel.IsRouteNavigationToolVisible = value,
-                    () => viewModel.RouteNavigationTool, () => viewModel.RouteNavigationTool.Start(), () => viewModel.RouteNavigationTool.Stop()),
+                    () => viewModel.RouteNavigationTool, viewModel.RouteNavigationTool.Start, viewModel.RouteNavigationTool.Stop),
                 new ToolWindowDescriptor(HelpToolWindowContentId, "Help", () => HelpToolAnchorable, value => viewModel.IsHelpToolVisible = value,
-                    () => viewModel.HelpTool, () => viewModel.HelpTool.Start(), () => viewModel.HelpTool.Stop()),
+                    () => viewModel.HelpTool, viewModel.HelpTool.Start, viewModel.HelpTool.Stop),
+                new ToolWindowDescriptor(MapInspectorToolWindowContentId, "Map Inspector", () => MapInspectorToolAnchorable, value => viewModel.IsMapInspectorToolVisible = value,
+                    () => viewModel.MapInspectorTool, viewModel.MapInspectorTool.Start, viewModel.MapInspectorTool.Stop),
                 new ToolWindowDescriptor(SettingsToolWindowContentId, "Settings", () => SettingsToolAnchorable, value => viewModel.IsSettingsToolVisible = value,
-                    () => viewModel.SettingsTool, () => viewModel.SettingsTool.Start(), () => viewModel.SettingsTool.Stop()),
+                    () => viewModel.SettingsTool, viewModel.SettingsTool.Start, viewModel.SettingsTool.Stop),
                 new ToolWindowDescriptor(TrainPathToolWindowContentId, "Path Editor", () => TrainPathToolAnchorable, value => viewModel.IsTrainPathToolVisible = value,
-                    () => viewModel.TrainPathTool, () => viewModel.TrainPathTool.Start(), () => viewModel.TrainPathTool.Stop()),
+                    () => viewModel.TrainPathTool, viewModel.TrainPathTool.Start, viewModel.TrainPathTool.Stop),
                 new ToolWindowDescriptor(PathChartToolWindowContentId, "Path Chart", () => PathChartToolAnchorable, value => viewModel.IsPathChartToolVisible = value,
-                    () => viewModel.PathChartTool, () => viewModel.PathChartTool.Start(), () => viewModel.PathChartTool.Stop()),
+                    () => viewModel.PathChartTool, viewModel.PathChartTool.Start, viewModel.PathChartTool.Stop),
             };
         }
 
@@ -371,10 +378,10 @@ namespace FreeTrainSimulator.Toolbox
         {
             viewModel.ToggleRouteToolCommand?.RaiseCanExecuteChanged();
             viewModel.ShowRouteToolCommand?.RaiseCanExecuteChanged();
-            viewModel.ToggleLocationToolCommand?.RaiseCanExecuteChanged();
             viewModel.ToggleDebugToolCommand?.RaiseCanExecuteChanged();
             viewModel.ToggleLogToolCommand?.RaiseCanExecuteChanged();
             viewModel.ToggleRouteNavigationToolCommand?.RaiseCanExecuteChanged();
+            viewModel.ToggleMapInspectorToolCommand?.RaiseCanExecuteChanged();
             viewModel.ToggleHelpToolCommand?.RaiseCanExecuteChanged();
             viewModel.ToggleSettingsToolCommand?.RaiseCanExecuteChanged();
             viewModel.ToggleTrainPathToolCommand?.RaiseCanExecuteChanged();
@@ -532,7 +539,7 @@ namespace FreeTrainSimulator.Toolbox
             if (e is null || e.Items.IsDefaultOrEmpty)
                 return;
 
-            System.Windows.Point offset = DeviceToLogicalUnits(e.X, e.Y);
+            Point offset = DeviceToLogicalUnits(e.X, e.Y);
             System.Windows.Controls.ContextMenu contextMenu = new System.Windows.Controls.ContextMenu
             {
                 PlacementTarget = MapHost,
@@ -619,7 +626,7 @@ namespace FreeTrainSimulator.Toolbox
         private void MapHost_HostedToolWindowsReady(object sender, EventArgs e)
         {
             HostedToolboxServices services = MapHost.HostedServices;
-            if (services is null || services.DebugToolWindow is null || services.LocationToolWindow is null || services.LogToolWindow is null
+            if (services is null || services.DebugToolWindow is null || services.LogToolWindow is null
                 || services.HelpToolWindow is null
                 || services.SettingsToolWindow is null || services.TrainPathToolWindow is null || services.StatusBarToolWindow is null
                 || services.RouteNavigationToolWindow is null)
@@ -627,10 +634,11 @@ namespace FreeTrainSimulator.Toolbox
 
             refreshScheduler = new ToolWindowRefreshScheduler(Dispatcher);
 
-            viewModel.LocationTool = new LocationToolWindowViewModel(services.LocationToolWindow, refreshScheduler);
             viewModel.DebugTool = new DebugToolWindowViewModel(services.DebugToolWindow, refreshScheduler);
             viewModel.LogTool = new LogToolWindowViewModel(services.LogToolWindow, refreshScheduler);
             viewModel.RouteNavigationTool = new RouteNavigationToolWindowViewModel(services.RouteNavigationToolWindow, refreshScheduler);
+            if (services.MapInspectorToolWindow != null)
+                viewModel.MapInspectorTool = new MapInspectorToolWindowViewModel(services.MapInspectorToolWindow, refreshScheduler);
             viewModel.HelpTool = new HelpToolWindowViewModel(services.HelpToolWindow, refreshScheduler);
             BindSettings(services.SettingsToolWindow);
             viewModel.TrainPathTool = new TrainPathToolWindowViewModel(services.TrainPathToolWindow, refreshScheduler, MapHost.ToolboxSettings?.PathEditorSelectedTabIndex ?? TrainPathToolWindowViewModel.PathsTabIndex)
@@ -676,7 +684,7 @@ namespace FreeTrainSimulator.Toolbox
             else if (!anchorable.IsVisible)
             {
                 anchorable.Show();
-                if (anchorable.ContentId == PathChartToolWindowContentId)
+                if (anchorable.ContentId is PathChartToolWindowContentId or MapInspectorToolWindowContentId)
                     anchorable.IsSelected = true;
             }
             else
@@ -793,7 +801,10 @@ namespace FreeTrainSimulator.Toolbox
                 return null;
 
             LayoutAnchorablePane pane;
-            if (string.Equals(descriptor.ContentId, PathChartToolWindowContentId, StringComparison.Ordinal))
+            bool isMapInspector = descriptor.ContentId == MapInspectorToolWindowContentId;
+            if (isMapInspector)
+                pane = FindOrCreateMapInspectorPane(DockingManager.Layout.RootPanel);
+            else if (string.Equals(descriptor.ContentId, PathChartToolWindowContentId, StringComparison.Ordinal))
             {
                 pane = FindToolWindowAnchorable(LogToolWindowContentId)?.Parent as LayoutAnchorablePane;
                 if (pane == null)
@@ -822,7 +833,14 @@ namespace FreeTrainSimulator.Toolbox
             if (pane is null)
                 return null;
 
-            if (!pane.Children.Contains(template))
+            if (isMapInspector)
+            {
+                // A missing inspector is new to this layout; keep any previously selected tab in this pane.
+                LayoutContent selected = pane.SelectedContent;
+                pane.Children.Insert(0, template);
+                (selected ?? template).IsSelected = true;
+            }
+            else if (!pane.Children.Contains(template))
                 pane.Children.Insert(0, template);
 
             template.ContentId = descriptor.ContentId;
@@ -832,6 +850,63 @@ namespace FreeTrainSimulator.Toolbox
             ApplyDefaultFloatingSize(template);
 
             return template;
+        }
+
+        private LayoutAnchorablePane FindOrCreateMapInspectorPane(LayoutPanel rootPanel)
+        {
+            // Hidden or floated neighbors can still point back to their original dock. Never add the
+            // inspector to a floating window or auto-hide group; leave those preferences untouched.
+            LayoutAnchorablePane pane = FindDockedPane(rootPanel, HelpToolWindowContentId)
+                ?? FindDockedPane(rootPanel, DebugToolWindowContentId);
+            if (pane != null)
+                return pane;
+
+            pane = new LayoutAnchorablePane { DockHeight = new GridLength(2, GridUnitType.Star) };
+            LayoutAnchorablePane navigationPane = FindDockedPane(rootPanel, RouteNavigationToolWindowContentId);
+            if (navigationPane?.Parent is LayoutAnchorablePaneGroup { Orientation: System.Windows.Controls.Orientation.Vertical } rightGroup)
+            {
+                rightGroup.Children.Add(pane);
+            }
+            else
+            {
+                LayoutAnchorablePaneGroup group = new LayoutAnchorablePaneGroup(pane)
+                {
+                    Orientation = System.Windows.Controls.Orientation.Vertical,
+                    DockWidth = new GridLength(340),
+                };
+                if (rootPanel.Orientation != System.Windows.Controls.Orientation.Horizontal)
+                {
+                    LayoutPanel horizontal = new LayoutPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+                    DockingManager.Layout.RootPanel = horizontal;
+                    horizontal.Children.Add(rootPanel);
+                    rootPanel = horizontal;
+                }
+                rootPanel.Children.Add(group);
+            }
+
+            return pane;
+        }
+
+        private LayoutAnchorablePane FindDockedPane(LayoutPanel rootPanel, string contentId)
+        {
+            LayoutAnchorable anchorable = FindToolWindowAnchorable(contentId);
+            LayoutAnchorablePane pane = anchorable?.Parent as LayoutAnchorablePane;
+            if (IsInsideDockedPanel(pane, rootPanel))
+                return pane;
+
+            pane = ((anchorable as ILayoutPreviousContainer)?.PreviousContainer
+                ?? (anchorable?.Parent as ILayoutPreviousContainer)?.PreviousContainer) as LayoutAnchorablePane;
+            return IsInsideDockedPanel(pane, rootPanel) ? pane : null;
+        }
+
+        private static bool IsInsideDockedPanel(LayoutAnchorablePane pane, LayoutPanel rootPanel)
+        {
+            for (ILayoutContainer parent = pane?.Parent; parent != null; parent = parent.Parent)
+            {
+                if (ReferenceEquals(parent, rootPanel))
+                    return true;
+            }
+            return false;
         }
 
         private void UpdateToolWindowLifecycle(ToolWindowDescriptor descriptor)
@@ -957,8 +1032,7 @@ namespace FreeTrainSimulator.Toolbox
             LayoutAnchorablePane pane = pathChartMinimumPane;
             double minimum = pane?.DockMinHeight ?? 0;
             GridLength height = pane?.DockHeight ?? default;
-            bool temporarilyGrown = pathChartHeightBeforeAutomaticGrowth.HasValue
-                && height == new GridLength(Views.PathChartToolView.MinimumDockHeight);
+            bool temporarilyGrown = pathChartHeightBeforeAutomaticGrowth.HasValue && height == new GridLength(Views.PathChartToolView.MinimumDockHeight);
             if (pane != null)
             {
                 pane.DockMinHeight = previousPathChartDockMinimum;
@@ -997,6 +1071,18 @@ namespace FreeTrainSimulator.Toolbox
                 JsonLayoutSerializer serializer = new JsonLayoutSerializer(DockingManager);
                 serializer.Deserialize(stream);
             }
+
+            LayoutRoot layout = DockingManager.Layout;
+            LayoutAnchorable[] retiredLocationPanes = layout.Descendents().OfType<LayoutAnchorable>()
+                .Where(anchorable => anchorable.ContentId == "LocationToolWindow").ToArray();
+            foreach (LayoutAnchorable anchorable in retiredLocationPanes)
+                anchorable.Parent?.RemoveChild(anchorable);
+            if (retiredLocationPanes.Length > 0)
+                layout.CollectGarbage();
+
+            ToolWindowDescriptor inspector = FindToolWindowDescriptor(MapInspectorToolWindowContentId);
+            if (inspector != null && FindToolWindowAnchorable(MapInspectorToolWindowContentId) == null)
+                EnsureToolWindowAnchorable(inspector);
         }
 
         private async Task SaveDockLayoutAsync()
@@ -1234,10 +1320,10 @@ namespace FreeTrainSimulator.Toolbox
         {
             routeBrowser?.Stop();
             viewModel.Menu?.Dispose();
-            viewModel.LocationTool?.Dispose();
             viewModel.DebugTool?.Dispose();
             viewModel.LogTool?.Dispose();
             viewModel.RouteNavigationTool?.Dispose();
+            viewModel.MapInspectorTool?.Dispose();
             viewModel.HelpTool?.Dispose();
             viewModel.SettingsTool?.Dispose();
             viewModel.TrainPathTool?.Dispose();

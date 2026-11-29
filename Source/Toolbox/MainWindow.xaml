@@ -36,15 +36,11 @@
                 <Separator />
                 <MenuItem Header="E_xit" Command="{Binding DataContext.ExitCommand, ElementName=RootWindow}" />
             </MenuItem>
-            <MenuItem Header="_View">
+            <MenuItem Header="_View" SubmenuOpened="ViewMenu_SubmenuOpened">
                 <MenuItem Header="_Routes"
                           IsCheckable="True"
                           IsChecked="{Binding DataContext.IsRouteToolVisible, ElementName=RootWindow, Mode=OneWay}"
                           Command="{Binding DataContext.ToggleRouteToolCommand, ElementName=RootWindow}" />
-                <MenuItem Header="_Location Window"
-                          IsCheckable="True"
-                          IsChecked="{Binding DataContext.IsLocationToolVisible, ElementName=RootWindow, Mode=OneWay}"
-                          Command="{Binding DataContext.ToggleLocationToolCommand, ElementName=RootWindow}" />
                 <MenuItem Header="_Debug Window"
                           IsCheckable="True"
                           IsChecked="{Binding DataContext.IsDebugToolVisible, ElementName=RootWindow, Mode=OneWay}"
@@ -57,6 +53,13 @@
                           IsCheckable="True"
                           IsChecked="{Binding DataContext.IsRouteNavigationToolVisible, ElementName=RootWindow, Mode=OneWay}"
                           Command="{Binding DataContext.ToggleRouteNavigationToolCommand, ElementName=RootWindow}" />
+                <MenuItem x:Name="MapInspectorMenuItem"
+                          IsCheckable="True"
+                          IsChecked="{Binding DataContext.IsMapInspectorToolVisible, ElementName=RootWindow, Mode=OneWay}"
+                          Command="{Binding DataContext.ToggleMapInspectorToolCommand, ElementName=RootWindow}" />
+                <MenuItem x:Name="ResumeLiveInspectionMenuItem"
+                          IsEnabled="False"
+                          Command="{Binding DataContext.MapInspectorTool.ResumeLiveInspectionCommand, ElementName=RootWindow}" />
                 <MenuItem Header="_Help Window"
                           IsCheckable="True"
                           IsChecked="{Binding DataContext.IsHelpToolVisible, ElementName=RootWindow, Mode=OneWay}"
@@ -157,20 +160,12 @@
                         </avalonLayout:LayoutPanel>
                         <avalonLayout:LayoutAnchorablePaneGroup Orientation="Vertical" DockWidth="340">
                             <avalonLayout:LayoutAnchorablePane DockHeight="3*">
-                                <avalonLayout:LayoutAnchorable x:Name="LocationToolAnchorable"
-                                                              ContentId="LocationToolWindow"
-                                                              Title="Location"
-                                                              CanClose="False"
-                                                              CanHide="True"
-                                                              IsSelected="True">
-                                    <views:LocationToolView DataContext="{Binding DataContext.LocationTool, ElementName=RootWindow}" />
-                                </avalonLayout:LayoutAnchorable>
                                 <avalonLayout:LayoutAnchorable x:Name="RouteNavigationToolAnchorable"
                                                               ContentId="RouteNavigationToolWindow"
                                                               Title="Route Navigation"
                                                               CanClose="False"
                                                               CanHide="True"
-                                                              IsVisible="False">
+                                                              IsSelected="True">
                                     <views:RouteNavigationToolView DataContext="{Binding DataContext.RouteNavigationTool, ElementName=RootWindow}" />
                                 </avalonLayout:LayoutAnchorable>
                                 <avalonLayout:LayoutAnchorable x:Name="SettingsToolAnchorable"
@@ -183,12 +178,19 @@
                                 </avalonLayout:LayoutAnchorable>
                             </avalonLayout:LayoutAnchorablePane>
                             <avalonLayout:LayoutAnchorablePane DockHeight="2*">
+                                <avalonLayout:LayoutAnchorable x:Name="MapInspectorToolAnchorable"
+                                                              ContentId="MapInspectorToolWindow"
+                                                              Title="Map Inspector"
+                                                              CanClose="False"
+                                                              CanHide="True"
+                                                              IsSelected="True">
+                                    <views:MapInspectorToolView DataContext="{Binding DataContext.MapInspectorTool, ElementName=RootWindow}" />
+                                </avalonLayout:LayoutAnchorable>
                                 <avalonLayout:LayoutAnchorable x:Name="HelpToolAnchorable"
                                                               ContentId="HelpToolWindow"
                                                               Title="Help"
                                                               CanClose="False"
-                                                              CanHide="True"
-                                                              IsSelected="True">
+                                                              CanHide="True">
                                     <views:HelpToolView DataContext="{Binding DataContext.HelpTool, ElementName=RootWindow}" />
                                 </avalonLayout:LayoutAnchorable>
                                 <avalonLayout:LayoutAnchorable x:Name="DebugToolAnchorable"

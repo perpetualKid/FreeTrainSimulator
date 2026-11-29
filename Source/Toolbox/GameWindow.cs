@@ -144,7 +144,6 @@ namespace FreeTrainSimulator.Toolbox
         private DebugToolWindow hostedDebugToolWindow;
 
         // Non-null only in hosted mode; exposed to the WPF host for read-only map location information.
-        private LocationToolWindow hostedLocationToolWindow;
 
         // Non-null only in hosted mode; exposed to the WPF host for read-only log file content.
         private LogToolWindow hostedLogToolWindow;
@@ -157,7 +156,7 @@ namespace FreeTrainSimulator.Toolbox
 
         // Non-null only in hosted mode; exposed to the WPF host for train-path browsing/editing.
         private TrainPathToolWindow hostedTrainPathToolWindow;
-        private PathChartToolWindow hostedPathChartToolWindow;
+        private readonly PathChartToolWindow hostedPathChartToolWindow;
 
         // Non-null only in hosted mode; exposed to the WPF host for the bottom status bar (mouse-driven
         // tile/location coordinates and nearest track node/item).
@@ -166,6 +165,7 @@ namespace FreeTrainSimulator.Toolbox
         // Non-null only in hosted mode; exposed to the WPF host for combined route navigation
         // (station/platform/siding centering plus by-id track item/node lookups).
         private RouteNavigationToolWindow hostedRouteNavigationToolWindow;
+        private readonly MapInspectorToolWindow hostedMapInspectorToolWindow;
 
         private HostedToolboxServices hostedServices;
         private Task sessionExitTask;
@@ -181,13 +181,24 @@ namespace FreeTrainSimulator.Toolbox
 
         private void RequestToolWindowShortcut(UserCommand command)
         {
-            // Pointer activation can leave map polling enabled while WPF owns the keyboard. Only the
-            // native window's actual focus grants this adapter permission to request a shell command.
-            if (windowForm.IsDisposed || !windowForm.Focused
-                || !ToolWindowShortcutRouter.IsNewPress(command, Microsoft.Xna.Framework.Input.Keyboard.GetState(), previousShortcutKeyboardState))
-                return;
+            if (IsNewMapKeyPress(command))
+                ToolWindowShortcutRequested?.Invoke(this, new ToolWindowShortcutRequestedEventArgs(command));
+        }
 
-            ToolWindowShortcutRequested?.Invoke(this, new ToolWindowShortcutRequestedEventArgs(command));
+        private bool IsNewMapKeyPress(UserCommand command)
+        {
+            // Pointer activation can leave map polling enabled while WPF owns the keyboard. Only the
+            // native window's actual focus grants permission for these shortcuts.
+            return !windowForm.IsDisposed && windowForm.Focused
+                && ToolWindowShortcutRouter.IsNewPress(command, Microsoft.Xna.Framework.Input.Keyboard.GetState(), previousShortcutKeyboardState);
+        }
+
+        private void ToggleMapInspectorFreeze()
+        {
+            if (hostedMapInspectorToolWindow != null && !InputCaptured && IsNewMapKeyPress(UserCommand.ToggleMapInspectorFreeze)
+                && (hostedMapInspectorToolWindow.CaptureSnapshot().IsFrozen
+                    || windowForm.RectangleToScreen(windowForm.ClientRectangle).Contains(Cursor.Position)))
+                hostedMapInspectorToolWindow.ToggleFreeze();
         }
 
         internal GameWindow(ProfileModel profile, ProfileUserSettingsModel userSettings, ProfileToolboxSettingsModel toolboxSettings, string logFileName)
@@ -251,7 +262,6 @@ namespace FreeTrainSimulator.Toolbox
                 SystemInfo.SetGraphicAdapterInformation(graphicsDeviceManager.GraphicsDevice.Adapter.Description);
                 debugInfo = new CommonDebugInfo(this);
                 hostedDebugToolWindow = new DebugToolWindow(debugInfo, graphicsDebugInfo);
-                hostedLocationToolWindow = new LocationToolWindow(ToolboxSettings);
                 hostedLogToolWindow = new LogToolWindow(() => LogFileName);
                 hostedHelpToolWindow = new HelpToolWindow();
                 hostedSettingsToolWindow = new SettingsToolWindow(ToolboxSettings, ToolboxUserSettings, this, InvokeSessionCommandAsync);
@@ -264,18 +274,19 @@ namespace FreeTrainSimulator.Toolbox
                     (version, index, action) => session.SelectPathCombinationAsync(version, index, action));
                 hostedStatusBarToolWindow = new StatusBarToolWindow();
                 hostedRouteNavigationToolWindow = new RouteNavigationToolWindow(InvokeOnGameThread);
+                hostedMapInspectorToolWindow = new MapInspectorToolWindow(InvokeOnGameThread);
                 hostedPathChartToolWindow = new PathChartToolWindow(() => HostedPathEditor, () => HostedTrainPathToolingContext, InvokeSessionCommand);
                 hostedServices = new HostedToolboxServices
                 {
                     Menu = hostedMenu,
                     DebugToolWindow = hostedDebugToolWindow,
-                    LocationToolWindow = hostedLocationToolWindow,
                     LogToolWindow = hostedLogToolWindow,
                     HelpToolWindow = hostedHelpToolWindow,
                     SettingsToolWindow = hostedSettingsToolWindow,
                     TrainPathToolWindow = hostedTrainPathToolWindow,
                     StatusBarToolWindow = hostedStatusBarToolWindow,
                     RouteNavigationToolWindow = hostedRouteNavigationToolWindow,
+                    MapInspectorToolWindow = hostedMapInspectorToolWindow,
                     PathChartToolWindow = hostedPathChartToolWindow,
                 };
                 OnContentAreaChanged += GameWindow_OnContentAreaChanged;
@@ -400,7 +411,6 @@ namespace FreeTrainSimulator.Toolbox
         /// Hosted-mode location tool-window bridge that the WPF shell pulls read-only location snapshots
         /// from. Null in standalone mode.
         /// </summary>
-        internal LocationToolWindow HostedLocationToolWindow => hostedLocationToolWindow;
 
         /// <summary>
         /// Hosted-mode log tool-window bridge that the WPF shell pulls read-only log content from. Null in
@@ -960,6 +970,7 @@ namespace FreeTrainSimulator.Toolbox
             userCommandController.AddEvent(UserCommand.ZoomIn, KeyEventType.KeyDown, ZoomIn);
             userCommandController.AddEvent(UserCommand.ZoomOut, KeyEventType.KeyDown, ZoomOut);
             userCommandController.AddEvent(UserCommand.ResetZoomAndLocation, KeyEventType.KeyPressed, ResetZoomAndLocation);
+            userCommandController.AddEvent(UserCommand.ToggleMapInspectorFreeze, KeyEventType.KeyPressed, ToggleMapInspectorFreeze);
             userCommandController.AddEvent(UserCommand.DisplayDebugScreen, KeyEventType.KeyPressed, (UserCommandArgs userCommandArgs) =>
             {
                 if (userCommandArgs is not ModifiableKeyCommandArgs)
@@ -979,11 +990,6 @@ namespace FreeTrainSimulator.Toolbox
             userCommandController.AddEvent(UserCommand.NextRouteCandidate, KeyEventType.KeyPressed, NextRouteCandidate);
             userCommandController.AddEvent(UserCommand.PreviousRouteCandidate, KeyEventType.KeyPressed, PreviousRouteCandidate);
             userCommandController.AddEvent(UserCommand.AcceptRouteCandidate, KeyEventType.KeyPressed, AcceptRouteCandidate);
-            userCommandController.AddEvent(UserCommand.DisplayLocationWindow, KeyEventType.KeyPressed, (UserCommandArgs userCommandArgs) =>
-            {
-                if (userCommandArgs is ModifiableKeyCommandArgs keyCommandArgs && (keyCommandArgs.AdditionalModifiers & KeyModifiers.Shift) == KeyModifiers.Shift)
-                    hostedLocationToolWindow?.ToggleCoordinateMode();
-            });
             #endregion
 
             #region popup windows
@@ -1081,10 +1087,10 @@ namespace FreeTrainSimulator.Toolbox
                 && e.ContentArea.WindowSize.Y == appliedHostedGeometry.Value.ClientSize.Height
                 ? e.ContentArea : null;
 
-            hostedLocationToolWindow?.UpdateLocationContext(e.LocationContext);
             hostedTrainPathToolWindow?.InvalidatePaths();
             hostedStatusBarToolWindow?.UpdateContexts(e.LocationContext, e.TrackNodeInfoContext, e.TrackItemInfoContext);
             hostedRouteNavigationToolWindow?.UpdateContext(e.TrackNodeInfoContext);
+            hostedMapInspectorToolWindow?.UpdateContexts(e.TrackNodeInfoContext, e.TrackItemInfoContext);
             hostedPathChartToolWindow?.UpdateContext(e.TrackNodeInfoContext);
         }
 
@@ -1099,12 +1105,12 @@ namespace FreeTrainSimulator.Toolbox
 
             // Rebuild hosted tool-window snapshots on the game thread once providers have updated this frame.
             hostedDebugToolWindow?.RefreshSnapshot();
-            hostedLocationToolWindow?.RefreshSnapshot();
             hostedLogToolWindow?.RefreshSnapshot();
             hostedHelpToolWindow?.RefreshSnapshot();
             hostedTrainPathToolWindow?.RefreshSnapshot();
             hostedStatusBarToolWindow?.RefreshSnapshot();
             hostedRouteNavigationToolWindow?.RefreshSnapshot();
+            hostedMapInspectorToolWindow?.RefreshSnapshot();
             hostedPathChartToolWindow?.RefreshSnapshot();
         }
 
