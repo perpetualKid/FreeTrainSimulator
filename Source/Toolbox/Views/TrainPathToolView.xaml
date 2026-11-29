@@ -47,103 +47,6 @@
                 </StackPanel>
             </CheckBox>
         </DataTemplate>
-        <DataTemplate x:Key="TrainPathMetadataNameCellTemplate">
-            <TextBlock Text="{Binding Name}"
-                       TextWrapping="Wrap">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock" BasedOn="{StaticResource ToolWindowSelectedPrimaryTextStyle}">
-                        <Setter Property="Padding" Value="4,0,0,0" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding Bold}" Value="True">
-                                <Setter Property="Padding" Value="0,2,0,2" />
-                                <Setter Property="FontWeight" Value="Bold" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </TextBlock.Style>
-            </TextBlock>
-        </DataTemplate>
-        <!-- The Wait row is the single editor for the wait time used by the map context menu. Other node
-             properties remain read-only diagnostic values. -->
-        <DataTemplate x:Key="TrainPathNodeDetailValueCellTemplate">
-            <Border BorderBrush="Gainsboro"
-                    BorderThickness="1,0,0,0"
-                    Margin="-6,0,0,0">
-                <!-- An empty TextBox otherwise measures to nearly zero width inside a GridView cell, making a
-                     normal node's blank Wait value impossible to click. The minimum width gives the value cell
-                     a stable property-grid editing surface even before it contains text. -->
-                <Grid MinWidth="200">
-                    <TextBlock Text="{Binding Value}"
-                               Padding="4,0,0,0"
-                               VerticalAlignment="Center"
-                               TextWrapping="Wrap">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Name}" Value="Wait">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBox MinWidth="200"
-                             HorizontalAlignment="Stretch"
-                             VerticalAlignment="Stretch"
-                             VerticalContentAlignment="Center"
-                             Padding="4,0"
-                             MaxLength="10"
-                             PreviewTextInput="WaitTimeTextBox_PreviewTextInput"
-                             DataObject.Pasting="WaitTimeTextBox_Pasting"
-                             Text="{Binding DataContext.SelectedNodeWaitTime, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                             ToolTip="{gt:Gettext 'Basic wait time: 1 to 29999 seconds. Larger values may encode legacy AI operations. Clear the value or enter zero to remove existing wait data.'}">
-                        <TextBox.Style>
-                            <Style TargetType="TextBox">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="BorderBrush" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="0" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Name}" Value="Wait">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding DataContext.IsRepairMode, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
-                                        <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
-                                    <Trigger Property="IsKeyboardFocused" Value="True">
-                                        <Setter Property="Background" Value="White" />
-                                        <Setter Property="BorderBrush" Value="#FF007ACC" />
-                                        <Setter Property="BorderThickness" Value="1" />
-                                        <!-- Compensate for the focus border so the text does not move when editing. -->
-                                        <Setter Property="Padding" Value="3,0" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBox.Style>
-                    </TextBox>
-                </Grid>
-            </Border>
-        </DataTemplate>
-        <DataTemplate x:Key="TrainPathMetadataValueCellTemplate">
-            <Border BorderBrush="Gainsboro"
-                    BorderThickness="1,0,0,0"
-                    Margin="-6,0,0,0"
-                    Padding="4,0,0,0">
-                <TextBlock Text="{Binding Value}"
-                           TextWrapping="Wrap" />
-            </Border>
-        </DataTemplate>
-        <Style x:Key="TrainPathMetadataRowItemStyle"
-               TargetType="ListViewItem"
-               BasedOn="{StaticResource ToolWindowRowItemStyle}">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding Bold}" Value="True">
-                    <Setter Property="Background" Value="#FFEFEFEF" />
-                    <Setter Property="Padding" Value="0,3" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
         <DataTemplate x:Key="TrainPathValidityCellTemplate">
             <TextBlock HorizontalAlignment="Center"
                        FontWeight="Bold">
@@ -248,6 +151,7 @@
                    TextWrapping="Wrap" Background="Moccasin" Foreground="DarkRed"
                    Visibility="{Binding IsRepairMode, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}" />
         <TextBox Grid.Row="3" Text="{Binding StatusMessage, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                 Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibilityConverter}, FallbackValue=Collapsed}"
                  MaxHeight="54" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                  AutomationProperties.Name="Command feedback" Margin="0,3,0,0" />
     <TabControl x:Name="PathEditorTabs" Grid.Row="2"
@@ -315,55 +219,51 @@
                               ResizeBehavior="PreviousAndNext"
                               ResizeDirection="Rows" />
                 <DockPanel Grid.Row="2" Margin="0,4,0,0">
-                    <TextBlock DockPanel.Dock="Top"
+                    <TextBlock x:Name="PathDetailsHeading" DockPanel.Dock="Top"
                                Margin="0,2,0,4"
-                               FontWeight="Bold"
-                               Text="Path Details" />
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Row="0" Text="Name" Margin="4,3,8,3" VerticalAlignment="Center" />
-                        <TextBox Grid.Row="0" Grid.Column="1" Margin="3" AutomationProperties.Name="Path name" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus" Text="{Binding PathName, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
-                        <TextBlock Grid.Row="1" Text="Start" Margin="4,3,8,3" VerticalAlignment="Center" />
-                        <TextBox Grid.Row="1" Grid.Column="1" Margin="3" AutomationProperties.Name="Path start" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus" Text="{Binding PathStart, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
-                        <TextBlock Grid.Row="2" Text="End" Margin="4,3,8,3" VerticalAlignment="Center" />
-                        <TextBox Grid.Row="2" Grid.Column="1" Margin="3" AutomationProperties.Name="Path end" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus" Text="{Binding PathEnd, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
-                        <TextBlock Grid.Row="3" Text="Player Path" Margin="4,3,8,3" VerticalAlignment="Center" />
-                        <CheckBox Grid.Row="3" Grid.Column="1" Margin="3" VerticalAlignment="Center" Click="MetadataEditor_Click" IsChecked="{Binding PlayerPath, Mode=TwoWay}" />
-                    </Grid>
-                    <ListView ItemsSource="{Binding Metadata}"
-                              ItemContainerStyle="{StaticResource TrainPathMetadataRowItemStyle}"
-                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                              behaviors:GridViewColumnBehavior.EqualColumnWidth="True"
-                              behaviors:GridViewColumnBehavior.StretchListView="True">
-                        <ListView.View>
-                            <GridView>
-                                <GridViewColumn Header="Setting" Width="250" CellTemplate="{StaticResource TrainPathMetadataNameCellTemplate}" />
-                                <GridViewColumn Header="Value" Width="250" CellTemplate="{StaticResource TrainPathMetadataValueCellTemplate}" />
-                            </GridView>
-                        </ListView.View>
-                    </ListView>
+                               FontWeight="Bold" />
+                    <Border Style="{StaticResource PropertyInspectorFrameStyle}">
+                        <ScrollViewer x:Name="PathInspectorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <HeaderedContentControl Style="{StaticResource PropertyInspectorColumnBandStyle}">
+                                    <HeaderedContentControl.Header>
+                                        <GridViewColumnHeader x:Name="PathPropertyHeader" Style="{StaticResource PropertyInspectorColumnHeaderStyle}" />
+                                    </HeaderedContentControl.Header>
+                                    <GridViewColumnHeader x:Name="PathValueHeader" Style="{StaticResource PropertyInspectorColumnHeaderStyle}" />
+                                </HeaderedContentControl>
+                                <TextBlock x:Name="PathMetadataHeading" Style="{StaticResource PropertyInspectorGroupStyle}" />
+                                <HeaderedContentControl x:Name="PathNameRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                    <TextBox x:Name="PathNameEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
+                                             Text="{Binding PathName, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+                                </HeaderedContentControl>
+                                <HeaderedContentControl x:Name="PathStartRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                    <TextBox x:Name="PathStartEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
+                                             Text="{Binding PathStart, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+                                </HeaderedContentControl>
+                                <HeaderedContentControl x:Name="PathEndRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                    <TextBox x:Name="PathEndEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
+                                             Text="{Binding PathEnd, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+                                </HeaderedContentControl>
+                                <HeaderedContentControl x:Name="PlayerPathRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                    <CheckBox x:Name="PlayerPathEditor" Click="MetadataEditor_Click" IsChecked="{Binding PlayerPath, Mode=TwoWay}" />
+                                </HeaderedContentControl>
+                                <TextBlock x:Name="PathSummaryHeading" Style="{StaticResource PropertyInspectorGroupStyle}" />
+                                <ItemsControl ItemsSource="{Binding Metadata}" ItemTemplate="{StaticResource PropertyInspectorReadOnlyRowTemplate}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
                 </DockPanel>
             </Grid>
         </TabItem>
         <TabItem x:Name="EditorTab">
-            <Grid Margin="6">
+            <Grid x:Name="EditorLayout" Margin="6" SizeChanged="NodeDetailsSpace_SizeChanged">
                 <Grid.RowDefinitions>
+                    <RowDefinition x:Name="EditorActionsRow" Height="Auto" />
+                    <RowDefinition x:Name="PathNodesRow" Height="*" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition x:Name="NodeDetailsRow" Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel Grid.Row="0">
+                <StackPanel Grid.Row="0" SizeChanged="NodeDetailsSpace_SizeChanged">
                     <StackPanel Visibility="{Binding IsCombinationPanelVisible, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <TextBlock x:Name="CombinationInstructions" TextWrapping="Wrap" />
                         <ListView x:Name="CombinationCandidatesList" MaxHeight="140" ItemsSource="{Binding CombinationCandidates}"
@@ -444,7 +344,7 @@
                         </ToolBarTray>
                     </Border>
                 </StackPanel>
-                <ListView Grid.Row="1"
+                <ListView x:Name="PathNodesList" Grid.Row="1"
                           ContextMenuOpening="PathNodes_ContextMenuOpening"
                           ItemsSource="{Binding Nodes}"
                           SelectedItem="{Binding SelectedNode, Mode=OneWay}"
@@ -483,122 +383,176 @@
                         </GridView>
                     </ListView.View>
                 </ListView>
-                <GridSplitter Grid.Row="2"
-                              Height="4"
-                              HorizontalAlignment="Stretch"
-                              VerticalAlignment="Center"
-                              ResizeBehavior="PreviousAndNext"
-                              ResizeDirection="Rows" />
-                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <GridSplitter x:Name="NodeDetailsSplitter" Grid.Row="2" Height="6" Visibility="Collapsed"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                              ResizeBehavior="PreviousAndNext" ResizeDirection="Rows"
+                              Background="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}" />
+                <Expander x:Name="NodeDetailsExpander" Grid.Row="3" Margin="0,4,0,0" HorizontalContentAlignment="Stretch" IsExpanded="True"
+                          Expanded="NodeDetails_LayoutChanged" Collapsed="NodeDetails_LayoutChanged" IsVisibleChanged="NodeDetails_VisibilityChanged">
+                    <Expander.Style>
+                        <Style TargetType="Expander">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedNode}" Value="{x:Null}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Expander.Style>
+                    <Border Style="{StaticResource PropertyInspectorFrameStyle}">
+                    <ScrollViewer x:Name="NodeInspectorScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <StackPanel Margin="0,3">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{gt:Gettext 'Wait operation'}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <ComboBox x:Name="WaitOperationSelector" Grid.Column="1" ItemsSource="{Binding WaitOperationOptions}"
+                        <HeaderedContentControl Style="{StaticResource PropertyInspectorColumnBandStyle}">
+                            <HeaderedContentControl.Header>
+                                <GridViewColumnHeader x:Name="NodePropertyHeader" Style="{StaticResource PropertyInspectorColumnHeaderStyle}" />
+                            </HeaderedContentControl.Header>
+                            <GridViewColumnHeader x:Name="NodeValueHeader" Style="{StaticResource PropertyInspectorColumnHeaderStyle}" />
+                        </HeaderedContentControl>
+                        <TextBlock x:Name="NodePropertiesHeading" Style="{StaticResource PropertyInspectorGroupStyle}" />
+                        <ItemsControl ItemsSource="{Binding SelectedNodeDetailRows}" ItemTemplate="{StaticResource PropertyInspectorReadOnlyRowTemplate}" />
+
+                        <TextBlock x:Name="WaitOperationHeading" Style="{StaticResource PropertyInspectorGroupStyle}" />
+                        <HeaderedContentControl x:Name="ReadOnlyWaitOperationRow">
+                            <HeaderedContentControl.Style>
+                                <Style TargetType="HeaderedContentControl" BasedOn="{StaticResource PropertyInspectorRowStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CanEditWaitOperation}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </HeaderedContentControl.Style>
+                            <TextBlock x:Name="ReadOnlyWaitOperationText" TextWrapping="Wrap" Text="{Binding ReadOnlyWaitOperationSummary}" />
+                        </HeaderedContentControl>
+                        <StackPanel x:Name="WaitOperationFields"
+                                    GotKeyboardFocus="WaitFields_GotKeyboardFocus" LostKeyboardFocus="WaitFields_LostKeyboardFocus"
+                                    Visibility="{Binding CanSelectWaitOperation, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
+                            <HeaderedContentControl x:Name="WaitOperationTypeRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                <ComboBox x:Name="WaitOperationSelector" ItemsSource="{Binding WaitOperationOptions}"
                                           SelectedItem="{Binding SelectedWaitOperationOption, Mode=TwoWay}"
-                                          DisplayMemberPath="DisplayName" IsEnabled="{Binding CanSetSelectedWaitPoint}"
-                                          AutomationProperties.Name="{gt:Gettext 'Wait operation'}" />
-                            </Grid>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
+                                          AutomationProperties.Name="{Binding Header, ElementName=WaitOperationTypeRow}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding DisplayName}" TextWrapping="Wrap" /></DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                    <ComboBox.ItemContainerStyle>
+                                        <Style TargetType="ComboBoxItem">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding OperationType}" Value="Unknown">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Setter Property="IsEnabled" Value="False" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding DataContext.CanEditWaitOperation, RelativeSource={RelativeSource AncestorType=ComboBox}}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Setter Property="IsEnabled" Value="False" />
+                                                </DataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding OperationType}" Value="None" />
+                                                        <Condition Binding="{Binding DataContext.CanSelectNoWaitPoint, RelativeSource={RelativeSource AncestorType=ComboBox}}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Setter Property="IsEnabled" Value="True" />
+                                                </MultiDataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding OperationType}" Value="None" />
+                                                        <Condition Binding="{Binding DataContext.CanSelectNoWaitPoint, RelativeSource={RelativeSource AncestorType=ComboBox}}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Setter Property="IsEnabled" Value="False" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ComboBox.ItemContainerStyle>
+                                </ComboBox>
+                            </HeaderedContentControl>
+                            <StackPanel Visibility="{Binding CanEditWaitOperation, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <HeaderedContentControl x:Name="WaitDurationRow" Style="{StaticResource PropertyInspectorRowStyle}"
                                         Visibility="{Binding IsBasicWaitOperation, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock Text="{gt:Gettext 'Wait (seconds)'}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBox x:Name="WaitTimeEditor" Width="100" MaxLength="5"
+                                <TextBox x:Name="WaitTimeEditor" MaxLength="5" TextAlignment="Right"
                                          IsEnabled="{Binding CanEditSelectedNodeWaitTime}"
-                                         Text="{Binding SelectedNodeWaitTime, Mode=TwoWay, UpdateSourceTrigger=Explicit}"
-                                         LostKeyboardFocus="WaitTimeEditor_LostKeyboardFocus" GotKeyboardFocus="WaitTimeEditor_GotKeyboardFocus"
+                                         Text="{Binding DraftBasicWaitTime, Mode=TwoWay, UpdateSourceTrigger=Explicit}"
                                          PreviewTextInput="WaitTimeTextBox_PreviewTextInput" DataObject.Pasting="WaitTimeTextBox_Pasting"
                                          ToolTip="{gt:Gettext 'Basic wait time: 1 to 29999 seconds.'}"
                                          AutomationProperties.Name="{gt:Gettext 'Wait time in seconds'}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
+                            </HeaderedContentControl>
+                            <HeaderedContentControl x:Name="WaitUntilRow" Style="{StaticResource PropertyInspectorRowStyle}"
                                         Visibility="{Binding IsWaitUntilOperation, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock Text="{gt:Gettext 'Wait until (HH:MM)'}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBox Width="35" MaxLength="2" Text="{Binding SelectedWaitUntilHour, UpdateSourceTrigger=PropertyChanged}"
-                                         PreviewTextInput="WaitTimeTextBox_PreviewTextInput" AutomationProperties.Name="{gt:Gettext 'Wait until hour'}" />
-                                <TextBlock Text=":" VerticalAlignment="Center" Margin="3,0" />
-                                <TextBox Width="35" MaxLength="2" Text="{Binding SelectedWaitUntilMinute, UpdateSourceTrigger=PropertyChanged}"
-                                         PreviewTextInput="WaitTimeTextBox_PreviewTextInput" AutomationProperties.Name="{gt:Gettext 'Wait until minute'}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="WaitHourEditor" MaxLength="2" TextAlignment="Right" Text="{Binding SelectedWaitUntilHour, StringFormat=D2, UpdateSourceTrigger=Explicit}"
+                                             PreviewTextInput="WaitTimeTextBox_PreviewTextInput" DataObject.Pasting="WaitTimeTextBox_Pasting" AutomationProperties.Name="{gt:Gettext 'Wait until hour'}" />
+                                    <TextBlock Grid.Column="1" Text=":" VerticalAlignment="Center" Margin="3,0" />
+                                    <TextBox x:Name="WaitMinuteEditor" Grid.Column="2" MaxLength="2" TextAlignment="Right" Text="{Binding SelectedWaitUntilMinute, StringFormat=D2, UpdateSourceTrigger=Explicit}"
+                                             PreviewTextInput="WaitTimeTextBox_PreviewTextInput" DataObject.Pasting="WaitTimeTextBox_Pasting" AutomationProperties.Name="{gt:Gettext 'Wait until minute'}" />
+                                </Grid>
+                            </HeaderedContentControl>
+                            <StackPanel
                                         Visibility="{Binding IsUncoupleOperation, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock Text="{gt:Gettext 'Keep'}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBox Width="35" MaxLength="2" Text="{Binding SelectedUncoupleCarCount, UpdateSourceTrigger=PropertyChanged}"
-                                         PreviewTextInput="WaitTimeTextBox_PreviewTextInput" AutomationProperties.Name="{gt:Gettext 'Cars to keep'}" />
-                                <TextBlock Text="{gt:Gettext 'cars, then wait'}" VerticalAlignment="Center" Margin="6,0" />
-                                <TextBox Width="35" MaxLength="2" Text="{Binding SelectedWaitOperationSeconds, UpdateSourceTrigger=PropertyChanged}"
-                                         PreviewTextInput="WaitTimeTextBox_PreviewTextInput" AutomationProperties.Name="{gt:Gettext 'Uncouple wait seconds'}" />
-                                <TextBlock Text="{gt:Gettext 'seconds'}" VerticalAlignment="Center" Margin="6,0" />
-                                <CheckBox Content="{gt:Gettext 'Keep rear'}" IsChecked="{Binding SelectedUncoupleKeepRear}" VerticalAlignment="Center" />
+                                <HeaderedContentControl x:Name="CarsToKeepRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                    <TextBox x:Name="CarsToKeepEditor" MaxLength="2" TextAlignment="Right" Text="{Binding SelectedUncoupleCarCount, UpdateSourceTrigger=Explicit}"
+                                             PreviewTextInput="WaitTimeTextBox_PreviewTextInput" DataObject.Pasting="WaitTimeTextBox_Pasting" AutomationProperties.Name="{Binding Header, ElementName=CarsToKeepRow}" />
+                                </HeaderedContentControl>
+                                <HeaderedContentControl x:Name="UncoupleWaitRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                    <TextBox x:Name="UncoupleWaitEditor" MaxLength="2" TextAlignment="Right" Text="{Binding SelectedWaitOperationSeconds, UpdateSourceTrigger=Explicit}"
+                                             PreviewTextInput="WaitTimeTextBox_PreviewTextInput" DataObject.Pasting="WaitTimeTextBox_Pasting" AutomationProperties.Name="{Binding Header, ElementName=UncoupleWaitRow}" />
+                                </HeaderedContentControl>
+                                <HeaderedContentControl x:Name="KeepRearRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                    <ComboBox x:Name="KeepRearEditor" SelectedIndex="{Binding KeepRearChoiceIndex, UpdateSourceTrigger=Explicit}"
+                                              AutomationProperties.Name="{Binding Header, ElementName=KeepRearRow}">
+                                        <ComboBoxItem x:Name="KeepRearNo" />
+                                        <ComboBoxItem x:Name="KeepRearYes" />
+                                    </ComboBox>
+                                </HeaderedContentControl>
                             </StackPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0"
-                                        Visibility="{Binding IsHornOperation, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <TextBlock Text="{gt:Gettext 'Blow horn for'}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBox Width="35" MaxLength="2" Text="{Binding SelectedHornSeconds, UpdateSourceTrigger=PropertyChanged}"
-                                         PreviewTextInput="WaitTimeTextBox_PreviewTextInput" AutomationProperties.Name="{gt:Gettext 'Horn duration seconds'}" />
-                                <TextBlock Text="{gt:Gettext 'seconds (11 = American sequence)'}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            <StackPanel Visibility="{Binding IsHornOperation, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                <HeaderedContentControl x:Name="HornPatternRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                    <ComboBox x:Name="HornPatternEditor" SelectedIndex="{Binding HornPatternChoiceIndex, UpdateSourceTrigger=Explicit}"
+                                              AutomationProperties.Name="{Binding Header, ElementName=HornPatternRow}">
+                                        <ComboBoxItem x:Name="HornSingleBlast" />
+                                        <ComboBoxItem x:Name="HornAmericanSequence" />
+                                    </ComboBox>
+                                </HeaderedContentControl>
+                                <HeaderedContentControl x:Name="HornDurationRow">
+                                    <HeaderedContentControl.Style>
+                                        <Style TargetType="HeaderedContentControl" BasedOn="{StaticResource PropertyInspectorRowStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedIndex, ElementName=HornPatternEditor}" Value="1">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </HeaderedContentControl.Style>
+                                    <TextBox x:Name="HornDurationEditor" MaxLength="2" TextAlignment="Right" Text="{Binding DraftHornSeconds, UpdateSourceTrigger=Explicit}"
+                                             PreviewTextInput="WaitTimeTextBox_PreviewTextInput" DataObject.Pasting="WaitTimeTextBox_Pasting" AutomationProperties.Name="{gt:Gettext 'Horn duration seconds'}" />
+                                </HeaderedContentControl>
                             </StackPanel>
-                            <TextBlock Text="{gt:Gettext 'This operation uses a single encoded command and has no parameters.'}"
-                                       Margin="0,4,0,0"
-                                       Visibility="{Binding IsParameterlessWaitOperation, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Visibility="{Binding IsUnknownWaitOperation, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                       Text="{Binding SelectedWaitRawCodeDescription}" />
-                            <WrapPanel Margin="0,4,0,0">
-                                <Button x:Name="ApplyWaitOperationButton" Command="{Binding ApplyWaitOperationCommand}" Style="{StaticResource PathEditorActionButtonStyle}" />
-                                <Button x:Name="ClearWaitPointButton" Command="{Binding ClearWaitPointCommand}" Style="{StaticResource PathEditorActionButtonStyle}" />
-                            </WrapPanel>
+                            </StackPanel>
                         </StackPanel>
-                        <TextBlock Text="{Binding SelectedNode.Validation}" TextWrapping="Wrap" />
-                        <Expander Header="{gt:Gettext 'Details'}" IsExpanded="True">
-                            <Border BorderBrush="DarkGray" BorderThickness="1" SnapsToDevicePixels="True" Margin="0,4,0,0">
-                            <StackPanel Grid.IsSharedSizeScope="True">
-                                <Border BorderBrush="Gainsboro" BorderThickness="0,0,0,1">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" SharedSizeGroup="NodeDetailNames" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <GridViewColumnHeader Content="{gt:Gettext 'Name'}" IsHitTestVisible="False" Focusable="False" />
-                                        <GridViewColumnHeader Grid.Column="1" Content="{gt:Gettext 'Value'}" IsHitTestVisible="False" Focusable="False" />
-                                    </Grid>
-                                </Border>
-                            <ItemsControl ItemsSource="{Binding SelectedNodeDetailRows}"
-                                          HorizontalContentAlignment="Stretch">
-                                <ItemsControl.ItemContainerStyle>
-                                    <Style TargetType="ContentPresenter">
-                                        <Setter Property="HorizontalAlignment" Value="Stretch" />
-                                    </Style>
-                                </ItemsControl.ItemContainerStyle>
-                                <ItemsControl.ItemTemplate><DataTemplate>
-                                    <Border BorderBrush="Gainsboro" BorderThickness="0,0,0,1">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="NodeDetailNames" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" MaxWidth="155" Padding="4,3" />
-                                            <Border Grid.Column="1" BorderBrush="Gainsboro" BorderThickness="1,0,0,0" Padding="4,3">
-                                                <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
-                                            </Border>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate></ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            </StackPanel>
-                            </Border>
+
+                        <Expander x:Name="TechnicalNodeDetailsExpander" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" HorizontalContentAlignment="Stretch">
+                            <ItemsControl ItemsSource="{Binding SelectedNodeTechnicalRows}" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                                          ItemTemplate="{StaticResource PropertyInspectorReadOnlyRowTemplate}" />
                         </Expander>
-                <Expander x:Name="IssuesExpander" Margin="0,6,0,0" IsExpanded="{Binding IsIssuesExpanded, Mode=TwoWay}">
-                    <Expander.Header><StackPanel Orientation="Horizontal"><TextBlock Text="Issues" /><TextBlock Text="{Binding VisibleDiagnostics.Count, StringFormat= ({0})}" /></StackPanel></Expander.Header>
-            <StackPanel>
-                <ListView x:Name="DiagnosticList" ItemsSource="{Binding VisibleDiagnostics}"
+                    </StackPanel>
+                    </ScrollViewer>
+                    </Border>
+                </Expander>
+            </Grid>
+        </TabItem>
+        <TabItem x:Name="IssuesTab" Header="{Binding IssuesTabHeader}">
+            <Grid Margin="6">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ListView x:Name="DiagnosticList" ItemsSource="{Binding Diagnostics}"
                           SelectedItem="{Binding SelectedDiagnostic, Mode=OneWay}"
-                          SelectionChanged="DiagnosticList_SelectionChanged"
-                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                          MaxHeight="120" Margin="0,4,0,0" AutomationProperties.Name="Path issues">
+                          SelectionChanged="DiagnosticList_SelectionChanged" Loaded="DiagnosticList_Loaded"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -625,7 +579,19 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-                <Border Padding="6" Margin="0,6,0,0" BorderBrush="Gainsboro" BorderThickness="1">
+                <TextBlock x:Name="NoPathIssuesText" Margin="8" TextWrapping="Wrap" IsHitTestVisible="False">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Diagnostics.Count}" Value="0">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Border Grid.Row="1" Padding="6" Margin="0,6,0,0" BorderBrush="Gainsboro" BorderThickness="1">
                     <Border.Style>
                         <Style TargetType="Border">
                             <Style.Triggers>
@@ -635,8 +601,9 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                <StackPanel>
-                    <TextBlock FontWeight="Bold"
+                <ScrollViewer MaxHeight="184" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <StackPanel>
+                    <TextBlock x:Name="DiagnosticMessageLabel" FontWeight="Bold"
                                Text="{gt:Gettext 'Message'}" />
                     <TextBlock Margin="0,2,0,6"
                                Text="{Binding SelectedDiagnostic.Message}"
@@ -673,12 +640,14 @@
                             </Style>
                         </Button.Style>
                     </Button>
-                </StackPanel>
-                </Border>
-            </StackPanel>
-                </Expander>
-                    </StackPanel>
+                    <WrapPanel Margin="0,4,0,0"
+                               Visibility="{Binding SelectedDiagnostic.IsAmbiguousRoute, Converter={StaticResource BooleanToVisibilityConverter}, FallbackValue=Collapsed}">
+                        <Button x:Name="ShowRouteCandidatesButton" Command="{Binding ShowDiagnosticRouteCandidatesCommand}"
+                                Style="{StaticResource PathEditorActionButtonStyle}" />
+                    </WrapPanel>
+                  </StackPanel>
                 </ScrollViewer>
+                </Border>
             </Grid>
         </TabItem>
     </TabControl>

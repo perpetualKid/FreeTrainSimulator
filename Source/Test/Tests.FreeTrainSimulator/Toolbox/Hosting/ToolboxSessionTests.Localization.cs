@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 using AvalonDock;
@@ -11,6 +14,7 @@ using AvalonDock.Layout;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Toolbox;
 using FreeTrainSimulator.Toolbox.Dialogs;
 using FreeTrainSimulator.Toolbox.PathEditing;
@@ -117,7 +121,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
 
                             snapshot.SetValue(bridge, TrainPathSnapshot.Empty with
                             {
-                                Nodes = [new TrainPathNodeRow(0, PathNodeType.Via | PathNodeType.Wait, true, 1, -1, -1, 31725, null)],
+                                Nodes = Enumerable.Range(0, 8).Select(index => new TrainPathNodeRow(index, PathNodeType.Via,
+                                    true, 1, -1, -1, index == 0 ? 31725 : null, null)).ToImmutableArray(),
                                 SelectedNodeIndex = 0,
                                 CanSetSelectedWaitPoint = true,
                                 CanClearSelectedWaitPoint = true,
@@ -154,22 +159,92 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                             Assert.IsFalse(toolbar.HasOverflowItems);
                             Assert.IsTrue(start.IsVisible && end.IsVisible && continuePath.IsVisible && nodeActions.IsVisible);
                             window.Width = 220;
+                            window.Height = 390;
                             PumpMenuBindings();
 
-                            Button apply = (Button)editor.FindName("ApplyWaitOperationButton");
-                            Button clear = (Button)editor.FindName("ClearWaitPointButton");
-                            double originalApplyHeight = apply.ActualHeight;
-                            catalogScope.Catalog.Translations["Apply Operation"] = ["[Åþþļý ţĥé šéļéçţéð ôþéřåţîôñ ţô ţĥîš ŵåîţ þôîñţ !!!]"];
+                            Expander nodeDetails = (Expander)editor.FindName("NodeDetailsExpander");
+                            GridSplitter splitter = (GridSplitter)editor.FindName("NodeDetailsSplitter");
+                            ListView nodes = (ListView)editor.FindName("PathNodesList");
+                            Assert.IsTrue(nodeDetails.IsVisible);
+                            Assert.IsTrue(nodeDetails.IsExpanded);
+                            Assert.IsTrue(splitter.IsVisible);
+                            double defaultListHeight = nodes.ActualHeight;
+                            ListViewItem firstNode = (ListViewItem)nodes.ItemContainerGenerator.ContainerFromIndex(0);
+                            ListViewItem thirdNode = (ListViewItem)nodes.ItemContainerGenerator.ContainerFromIndex(2);
+                            double thirdNodeBottom = thirdNode.TranslatePoint(new Point(0, thirdNode.ActualHeight), nodes).Y;
+                            Assert.IsLessThanOrEqualTo(defaultListHeight, thirdNodeBottom);
+                            Assert.IsLessThan(firstNode.ActualHeight, defaultListHeight - thirdNodeBottom);
+                            Assert.IsGreaterThan(defaultListHeight, nodeDetails.ActualHeight);
+
+                            window.Height = 620;
+                            PumpMenuBindings();
+                            Assert.AreEqual(defaultListHeight, nodes.ActualHeight, 1);
+                            window.Height = 390;
+                            PumpMenuBindings();
+                            splitter.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+                            splitter.RaiseEvent(new DragDeltaEventArgs(0, -20) { RoutedEvent = Thumb.DragDeltaEvent });
+                            splitter.RaiseEvent(new DragCompletedEventArgs(0, -20, false) { RoutedEvent = Thumb.DragCompletedEvent });
+                            PumpMenuBindings();
+                            Assert.AreEqual(defaultListHeight - 20, nodes.ActualHeight, 1);
+
+                            splitter.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(splitter), Environment.TickCount, Key.Down)
+                            {
+                                RoutedEvent = Keyboard.KeyDownEvent,
+                            });
+                            PumpMenuBindings();
+                            double resizedListHeight = nodes.ActualHeight;
+                            Assert.AreEqual(defaultListHeight - 20 + splitter.KeyboardIncrement, resizedListHeight, 1);
+
+                            nodeDetails.IsExpanded = false;
+                            PumpMenuBindings();
+                            Assert.IsFalse(splitter.IsVisible);
+                            Assert.IsGreaterThan(180, nodes.ActualHeight);
+                            nodeDetails.IsExpanded = true;
+                            PumpMenuBindings();
+                            Assert.AreEqual(resizedListHeight, nodes.ActualHeight, 1);
+
+                            catalogScope.Catalog.Translations["American sequence"] = ["Translated American sequence"];
+                            catalogScope.Catalog.Translations["No wait point"] = ["Translated no wait point"];
+                            catalogScope.Catalog.Translations["Yes"] = ["Translated yes"];
+                            catalogScope.Catalog.Translations["Issues ({0})"] = ["{0} — translated issues"];
+                            catalogScope.Catalog.Translations["Node details"] = ["Translated node details"];
+                            catalogScope.Catalog.Translations["Resize node list and details"] = ["Translated splitter label"];
+                            catalogScope.Catalog.Translations["Property"] = ["Translated property heading"];
+                            catalogScope.Catalog.Translations["Wait until (HH:MM)"] = ["Translated time of day (HH:MM)"];
                             editor.RefreshLocalization();
+                            model.RefreshLocalization();
                             PumpMenuBindings();
                             window.UpdateLayout();
-                            WrapPanel waitRow = (WrapPanel)apply.Parent;
-                            Point applyOrigin = apply.TranslatePoint(new Point(), waitRow);
-                            Assert.IsTrue(apply.IsVisible);
-                            Assert.IsTrue(clear.IsVisible);
-                            Assert.IsGreaterThan(originalApplyHeight, apply.ActualHeight);
-                            Assert.IsLessThanOrEqualTo(waitRow.ActualWidth + 0.5, applyOrigin.X + apply.ActualWidth);
-                            Assert.IsGreaterThan(applyOrigin.Y, clear.TranslatePoint(new Point(), waitRow).Y);
+                            Assert.AreEqual("Translated no wait point", model.WaitOperationOptions.Single(option => option.OperationType == WaitOperationType.None).DisplayName);
+                            Assert.AreEqual("Translated American sequence", ((ComboBoxItem)editor.FindName("HornAmericanSequence")).Content);
+                            Assert.AreEqual("Translated yes", ((ComboBoxItem)editor.FindName("KeepRearYes")).Content);
+                            Assert.AreEqual("0 — translated issues", ((TabItem)editor.FindName("IssuesTab")).Header);
+                            Assert.AreEqual("Translated node details", nodeDetails.Header);
+                            Assert.AreEqual("Translated splitter label", AutomationProperties.GetName(splitter));
+                            Assert.AreEqual("Translated splitter label", splitter.ToolTip);
+                            ScrollViewer nodeInspector = (ScrollViewer)editor.FindName("NodeInspectorScroll");
+                            GridViewColumnHeader nodePropertyHeader = (GridViewColumnHeader)editor.FindName("NodePropertyHeader");
+                            GridViewColumnHeader nodeValueHeader = (GridViewColumnHeader)editor.FindName("NodeValueHeader");
+                            ComboBox operation = (ComboBox)editor.FindName("WaitOperationSelector");
+                            HeaderedContentControl waitUntil = (HeaderedContentControl)editor.FindName("WaitUntilRow");
+                            Assert.AreEqual("Translated property heading", nodePropertyHeader.Content);
+                            Assert.AreEqual("Translated time of day (HH:MM)", waitUntil.Header);
+                            Assert.IsFalse(((Expander)editor.FindName("TechnicalNodeDetailsExpander")).IsExpanded);
+                            double valueColumn = nodeValueHeader.TranslatePoint(new Point(), nodeInspector).X;
+                            Assert.IsGreaterThanOrEqualTo(valueColumn, operation.TranslatePoint(new Point(), nodeInspector).X);
+                            Assert.IsLessThanOrEqualTo(nodeInspector.ViewportWidth + 1,
+                                operation.TranslatePoint(new Point(operation.ActualWidth, 0), nodeInspector).X);
+
+                            model.SelectedTabIndex = TrainPathToolWindowViewModel.PathsTabIndex;
+                            PumpMenuBindings();
+                            ScrollViewer pathInspector = (ScrollViewer)editor.FindName("PathInspectorScroll");
+                            GridViewColumnHeader pathValueHeader = (GridViewColumnHeader)editor.FindName("PathValueHeader");
+                            TextBox pathName = (TextBox)editor.FindName("PathNameEditor");
+                            Assert.AreEqual("Translated property heading", ((GridViewColumnHeader)editor.FindName("PathPropertyHeader")).Content);
+                            Assert.IsTrue(pathName.IsVisible);
+                            Assert.AreEqual(valueColumn, pathValueHeader.TranslatePoint(new Point(), pathInspector).X, 1);
+                            Assert.IsLessThanOrEqualTo(pathInspector.ViewportWidth + 1,
+                                pathName.TranslatePoint(new Point(pathName.ActualWidth, 0), pathInspector).X);
                         }
                         finally
                         {

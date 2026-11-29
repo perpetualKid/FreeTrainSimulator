@@ -301,11 +301,10 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
         }
 
         [TestMethod]
-        [DataRow(-1, "direct,span,other")]
-        [DataRow(0, "direct,span")]
-        [DataRow(2, "span")]
-        [DataRow(1, "other")]
-        public void WhenDiagnosticScopeIsAppliedThenOnlyDirectAndIncidentIssuesAreVisible(int selectedIndex, string expected)
+        [DataRow(-1)]
+        [DataRow(0)]
+        [DataRow(2)]
+        public void WhenANodeIsSelectedThenIssuesStillCoverTheWholePath(int selectedIndex)
         {
             TrainPathToolWindow bridge = CreateBridge(_ => { });
             SetBridgeSnapshot(bridge, CreateIssueScopeSnapshot(selectedIndex));
@@ -315,13 +314,14 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                 {
                     viewModel.Start();
 
-                    Assert.AreEqual(expected, string.Join(",", viewModel.VisibleDiagnostics.Select(issue => issue.Message)));
+                    Assert.AreEqual("direct,span,other", string.Join(",", viewModel.Diagnostics.Select(issue => issue.Message)));
+                    Assert.IsNull(viewModel.SelectedDiagnostic);
                 }
             }
         }
 
         [TestMethod]
-        public void WhenNodeSelectionIsClearedThenAllDiagnosticRowsReturnWithoutChangingTheSource()
+        public void WhenNodeSelectionChangesThenAnUnrelatedIssueRemainsSelected()
         {
             TrainPathToolWindow bridge = CreateBridge(_ => { });
             SetBridgeSnapshot(bridge, CreateIssueScopeSnapshot(0));
@@ -330,37 +330,42 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                 using (TrainPathToolWindowViewModel viewModel = new TrainPathToolWindowViewModel(bridge, scheduler))
                 {
                     viewModel.Start();
-                    TrainPathDiagnosticItemViewModel[] source = viewModel.Diagnostics.ToArray();
+                    TrainPathDiagnosticItemViewModel issue = viewModel.Diagnostics[2];
+                    viewModel.UserSelectDiagnostic(issue);
 
                     viewModel.UserSelectNode(null);
 
-                    Assert.AreSequenceEqual(source, viewModel.VisibleDiagnostics.ToArray());
+                    Assert.AreSame(issue, viewModel.SelectedDiagnostic);
                 }
             }
         }
 
         [TestMethod]
-        [DataRow(0, "direct")]
-        [DataRow(3, null)]
-        public void WhenADifferentNodeIsSelectedThenUnrelatedDiagnosticDetailIsReplacedOrCleared(int selectedIndex, string expected)
+        public void WhenIssuesAreReorderedThenRefreshRetainsTheSelectedTargetWithoutNavigating()
         {
             TrainPathToolWindow bridge = CreateBridge(_ => { });
-            SetBridgeSnapshot(bridge, CreateIssueScopeSnapshot(1));
+            TrainPathSnapshot snapshot = CreateIssueScopeSnapshot(1);
+            SetBridgeSnapshot(bridge, snapshot);
             using (ToolWindowRefreshScheduler scheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
             {
                 using (TrainPathToolWindowViewModel viewModel = new TrainPathToolWindowViewModel(bridge, scheduler))
                 {
                     viewModel.Start();
 
-                    viewModel.UserSelectNode(viewModel.Nodes[selectedIndex]);
+                    viewModel.SelectedTabIndex = TrainPathToolWindowViewModel.IssuesTabIndex;
+                    viewModel.UserSelectDiagnostic(viewModel.Diagnostics[2]);
+                    SetBridgeSnapshot(bridge, snapshot with { Diagnostics = [snapshot.Diagnostics[2], snapshot.Diagnostics[0]] });
+                    viewModel.Start();
 
-                    Assert.AreEqual(expected, viewModel.SelectedDiagnostic?.Message);
+                    Assert.AreSame(viewModel.Diagnostics[0], viewModel.SelectedDiagnostic);
+                    Assert.AreEqual("other", viewModel.SelectedDiagnostic.Message);
+                    Assert.AreEqual(TrainPathToolWindowViewModel.IssuesTabIndex, viewModel.SelectedTabIndex);
                 }
             }
         }
 
         [TestMethod]
-        public void WhenScopedDiagnosticsPollThenNoHighlightOrPreviewCommandsAreRequested()
+        public void WhenDiagnosticsPollThenNoHighlightOrPreviewCommandsAreRequested()
         {
             int commands = 0;
             TrainPathToolWindow bridge = CreateBridge(_ => commands++);
@@ -382,7 +387,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
         }
 
         [TestMethod]
-        public void WhenAScopedAmbiguousIssueIsExplicitlySelectedThenCandidateNavigationStillRuns()
+        public void WhenAnAmbiguousIssueIsSelectedThenCandidateNavigationRequiresAnExplicitCommand()
         {
             int commands = 0;
             TrainPathToolWindow bridge = CreateBridge(_ => commands++);
@@ -396,7 +401,12 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                 {
                     viewModel.Start();
 
-                    viewModel.UserSelectDiagnostic(viewModel.SelectedDiagnostic);
+                    viewModel.SelectedTabIndex = TrainPathToolWindowViewModel.IssuesTabIndex;
+                    viewModel.UserSelectDiagnostic(viewModel.Diagnostics[1]);
+
+                    Assert.AreEqual(1, commands);
+                    Assert.AreEqual(TrainPathToolWindowViewModel.IssuesTabIndex, viewModel.SelectedTabIndex);
+                    viewModel.ShowDiagnosticRouteCandidatesCommand.Execute(null);
 
                     Assert.AreEqual(2, commands);
                 }
@@ -429,7 +439,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
         [DataRow(0, 0)]
         [DataRow(1, 1)]
         [DataRow(-1, 0)]
-        [DataRow(2, 0)]
+        [DataRow(2, 2)]
+        [DataRow(3, 0)]
         public void WhenConstructedWithSavedTabThenTabIsRestoredBeforePolling(int savedTabIndex, int expectedTabIndex)
         {
             TrainPathToolWindow bridge = CreateBridge(action => action());
@@ -460,6 +471,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
         [TestMethod]
         [DataRow(0)]
         [DataRow(1)]
+        [DataRow(2)]
         public async Task WhenLastTabIsCapturedAndProfileReloadedThenNewViewModelRestoresLastTab(int lastTabIndex)
         {
             ProfileModel profile = new ProfileModel("last-tab-" + Guid.NewGuid().ToString("N"));
@@ -467,7 +479,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
             TrainPathToolWindow bridge = CreateBridge(action => action());
             using (ToolWindowRefreshScheduler scheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
             {
-                using (TrainPathToolWindowViewModel viewModel = new TrainPathToolWindowViewModel(bridge, scheduler, 1 - lastTabIndex))
+                using (TrainPathToolWindowViewModel viewModel = new TrainPathToolWindowViewModel(bridge, scheduler, (lastTabIndex + 1) % 3))
                 {
                     viewModel.SelectedTabIndex = lastTabIndex;
                     settings.PathEditorSelectedTabIndex = viewModel.SelectedTabIndex;
@@ -913,8 +925,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
 
                     Assert.IsTrue(viewModel.StatusMessageIsWarning);
                     Assert.AreEqual("Path cannot be saved because a node is off track.", viewModel.StatusMessage);
-                    Assert.AreEqual(TrainPathToolWindowViewModel.EditorTabIndex, viewModel.SelectedTabIndex);
-                    Assert.IsTrue(viewModel.IsIssuesExpanded);
+                    Assert.AreEqual(TrainPathToolWindowViewModel.IssuesTabIndex, viewModel.SelectedTabIndex);
                     Assert.AreEqual(PathRouteDiagnosticCode.AnchorNotOnTrack, viewModel.SelectedDiagnostic?.Code);
                 }
             }
@@ -1135,9 +1146,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                 {
                     trainPathToolWindowViewModel.UserSelectNode(new TrainPathNodeItemViewModel(new TrainPathNodeRow(2, PathNodeType.End, false, 0, -1, -1, null, "NotOnTrack", 42, 3, 1.25)));
 
-                    Assert.AreEqual("42", trainPathToolWindowViewModel.SelectedNodeDetailRows.Single(row => row.Name == "Nearest Track Node").Value);
-                    Assert.AreEqual("3 (1.25 m)", trainPathToolWindowViewModel.SelectedNodeDetailRows.Single(row => row.Name == "Nearest Track Section").Value);
-                    Assert.DoesNotContain(row => row.Name == "Nearest Track Distance", trainPathToolWindowViewModel.SelectedNodeDetailRows);
+                    Assert.AreEqual("42", trainPathToolWindowViewModel.SelectedNodeTechnicalRows.Single(row => row.Name == "Nearest Track Node").Value);
+                    Assert.AreEqual("3 (1.25 m)", trainPathToolWindowViewModel.SelectedNodeTechnicalRows.Single(row => row.Name == "Nearest Track Section").Value);
+                    Assert.DoesNotContain(row => row.Name == "Nearest Track Distance", trainPathToolWindowViewModel.SelectedNodeTechnicalRows);
                 }
             }
         }
@@ -1157,7 +1168,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                     viewModel.UserSelectNode(new TrainPathNodeItemViewModel(new TrainPathNodeRow(0, PathNodeType.Via,
                         true, 1, -1, -1, null, null, 1, section, distance)));
 
-                    Assert.AreEqual(expected, viewModel.SelectedNodeDetailRows.Single(row => row.Name == "Nearest Track Section").Value);
+                    Assert.AreEqual(expected, viewModel.SelectedNodeTechnicalRows.Single(row => row.Name == "Nearest Track Section").Value);
                 }
             }
         }
@@ -1170,9 +1181,10 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
             {
                 using (TrainPathToolWindowViewModel viewModel = new TrainPathToolWindowViewModel(bridge, scheduler))
                 {
-                    string[] names = ["Index", "Type", "Track Node", "Wait", "Next Main", "Next Siding", "Validation",
-                        "Nearest Track Node", "Nearest Track Section"];
+                    string[] names = ["Index", "Type", "Validation"];
+                    string[] technicalNames = ["Track Node", "Next Main", "Next Siding", "Nearest Track Node", "Nearest Track Section"];
                     Assert.AreSequenceEqual(names, viewModel.SelectedNodeDetailRows.Select(row => row.Name).ToArray());
+                    Assert.AreSequenceEqual(technicalNames, viewModel.SelectedNodeTechnicalRows.Select(row => row.Name).ToArray());
                     viewModel.UserSelectNode(new TrainPathNodeItemViewModel(new TrainPathNodeRow(2, PathNodeType.Via,
                         false, 7, 3, -1, 45, "Off track", 42, 3, 1.25)));
                     object[] originalRows = viewModel.SelectedNodeDetailRows.Cast<object>().ToArray();
@@ -1182,6 +1194,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                     Assert.AreSequenceEqual(names, viewModel.SelectedNodeDetailRows.Select(row => row.Name).ToArray());
                     Assert.AreSequenceEqual(originalRows, viewModel.SelectedNodeDetailRows.Cast<object>().ToArray());
                     Assert.IsTrue(viewModel.SelectedNodeDetailRows.All(row => string.IsNullOrEmpty(row.Value) && !row.Bold));
+                    Assert.IsTrue(viewModel.SelectedNodeTechnicalRows.All(row => string.IsNullOrEmpty(row.Value)));
                     Assert.IsFalse(viewModel.CanEditSelectedNodeWaitTime);
                 }
             }
@@ -1269,7 +1282,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
         }
 
         [TestMethod]
-        public void WhenAmbiguousDiagnosticSelectedThenMatchingRouteCandidateIsSelected()
+        public void WhenRouteCandidatesAreRequestedFromAnIssueThenMatchingRouteCandidateIsSelected()
         {
             TrainPathToolWindow bridge = CreateBridge(action => action());
             using (ToolWindowRefreshScheduler refreshScheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
@@ -1282,6 +1295,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
 
                     viewModel.UserSelectDiagnostic(new TrainPathDiagnosticItemViewModel(new TrainPathDiagnosticRow(PathRouteDiagnosticSeverity.Warning, PathRouteDiagnosticCode.AmbiguousRoute, "Several routes are available.",
                         -1, 1, 4, "Choose a route candidate.", false)));
+                    viewModel.ShowDiagnosticRouteCandidatesCommand.Execute(null);
 
                     Assert.AreSame(matchingCandidate, viewModel.SelectedRouteCandidate);
                     Assert.AreEqual(TrainPathToolWindowViewModel.EditorTabIndex, viewModel.SelectedTabIndex);
@@ -1290,7 +1304,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
         }
 
         [TestMethod]
-        public void WhenAmbiguousDiagnosticSelectedThenHighlightAndCandidatePreviewAreMarshaled()
+        public void WhenAmbiguousDiagnosticAndRouteCandidatesAreRequestedThenHighlightAndPreviewAreMarshaled()
         {
             int marshaledInvocations = 0;
             TrainPathToolWindow bridge = CreateBridge(action =>
@@ -1306,6 +1320,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
 
                     viewModel.UserSelectDiagnostic(new TrainPathDiagnosticItemViewModel(new TrainPathDiagnosticRow(PathRouteDiagnosticSeverity.Warning,
                         PathRouteDiagnosticCode.AmbiguousRoute, "Several routes are available.", -1, 1, 4, "Choose a route candidate.", false)));
+                    viewModel.ShowDiagnosticRouteCandidatesCommand.Execute(null);
 
                     Assert.AreEqual(2, marshaledInvocations);
                 }
@@ -1371,6 +1386,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                     viewModel.Start();
 
                     viewModel.UserSelectDiagnostic(viewModel.Diagnostics[0]);
+                    viewModel.ShowDiagnosticRouteCandidatesCommand.Execute(null);
 
                     Assert.AreSequenceEqual(expected01, viewModel.VisibleRouteCandidates.Select(candidate => candidate.CandidateIndex).ToArray());
                     Assert.IsTrue(viewModel.VisibleRouteCandidates.All(candidate => candidate.FromNodeIndex == 2 && candidate.ToNodeIndex == 3));
@@ -1634,7 +1650,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                         viewModel.Start();
 
                         Assert.IsNull(editor.TryCaptureCurrentPathModel().PathNodes[1].WaitInfo);
-                        Assert.AreEqual(WaitOperationType.BasicWait, viewModel.SelectedWaitOperationType);
+                        Assert.AreEqual(WaitOperationType.None, viewModel.SelectedWaitOperationType);
                         Assert.IsNull(viewModel.SelectedNodeWaitTime);
                         Assert.IsTrue(viewModel.StatusMessageIsWarning);
                     }
@@ -1973,7 +1989,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                 {
                     viewModel.Start();
 
-                    Assert.AreEqual((true, true, -1), (viewModel.IsIssuesExpanded, viewModel.SelectedNode == null, viewModel.SelectedDiagnostic?.NodeIndex));
+                    Assert.AreEqual((TrainPathToolWindowViewModel.IssuesTabIndex, true, -1),
+                        (viewModel.SelectedTabIndex, viewModel.SelectedNode == null, viewModel.SelectedDiagnostic?.NodeIndex));
                 }
             }
         }
@@ -2107,7 +2124,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
         }
 
         [TestMethod]
-        public void WhenIssueInspectionIsCanceledThenTheSameIssueCanBeSelectedAgain()
+        public void WhenCandidateInspectionIsCanceledThenTheSelectedIssueCanReopenIt()
         {
             TrainPathToolWindow bridge = CreateBridge(_ => { });
             SetBridgeSnapshot(bridge, TrainPathSnapshot.Empty with
@@ -2123,12 +2140,13 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
                     viewModel.Start();
                     TrainPathDiagnosticItemViewModel issue = viewModel.Diagnostics[0];
                     viewModel.UserSelectDiagnostic(issue);
+                    viewModel.ShowDiagnosticRouteCandidatesCommand.Execute(null);
                     viewModel.CancelPathInteractionCommand.Execute(null);
 
-                    Assert.IsNull(viewModel.SelectedDiagnostic);
+                    Assert.AreSame(issue, viewModel.SelectedDiagnostic);
                     Assert.IsFalse(viewModel.IsCandidatePanelVisible);
 
-                    viewModel.UserSelectDiagnostic(issue);
+                    viewModel.ShowDiagnosticRouteCandidatesCommand.Execute(null);
 
                     Assert.AreSame(issue, viewModel.SelectedDiagnostic);
                     Assert.IsTrue(viewModel.IsCandidatePanelVisible);

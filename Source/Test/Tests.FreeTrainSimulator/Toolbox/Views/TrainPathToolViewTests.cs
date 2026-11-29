@@ -9,6 +9,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -99,6 +100,11 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                                 window.Show();
                                 SettleLayout(window);
                                 DrainCommands(commands);
+                                ((Expander)view.FindName("NodeDetailsExpander")).IsExpanded = true;
+                                ComboBox operation = (ComboBox)view.FindName("WaitOperationSelector");
+                                Assert.IsTrue(operation.Focus());
+                                operation.SelectedItem = viewModel.WaitOperationOptions.Single(option => option.OperationType == WaitOperationType.BasicWait);
+                                SettleLayout(window);
                                 TextBox input = (TextBox)view.FindName("WaitTimeEditor");
                                 Assert.IsTrue(input.Focus());
                                 input.Text = "37";
@@ -1000,6 +1006,49 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
 
         [TestMethod]
         [Timeout(15000, CooperativeCancellation = true)]
+        public void WhenCommandFeedbackIsClearedThenItsBoxNoLongerTakesSpace()
+        {
+            TrainPathToolWindow bridge = new TrainPathToolWindow(() => null, () => null, _ => { }, () => { }, () => { }, _ => { }, () => { }, () => { });
+            FieldInfo snapshot = typeof(TrainPathToolWindow).GetField("snapshot", BindingFlags.Instance | BindingFlags.NonPublic);
+            using (ToolWindowRefreshScheduler scheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
+            {
+                using (TrainPathToolWindowViewModel model = new TrainPathToolWindowViewModel(bridge, scheduler))
+                {
+                    using (TrainPathToolView view = new TrainPathToolView { DataContext = model })
+                    {
+                        Window window = new Window { Content = view, Width = 320, Height = 400, ShowInTaskbar = false };
+                        try
+                        {
+                            window.Show();
+                            SettleLayout(window);
+                            TextBox feedback = Descendants(view).OfType<TextBox>().Single(element => AutomationProperties.GetName(element) == "Command feedback");
+                            Assert.AreEqual(Visibility.Collapsed, feedback.Visibility);
+
+                            const string message = "Path cannot be saved.";
+                            snapshot.SetValue(bridge, TrainPathSnapshot.Empty with { BlockedSaveMessage = message, BlockedSaveFeedbackVersion = 1 });
+                            model.Start();
+                            SettleLayout(window);
+                            Assert.IsTrue(feedback.IsVisible);
+                            Assert.IsTrue(feedback.IsReadOnly);
+                            Assert.AreEqual(message, feedback.Text);
+
+                            snapshot.SetValue(bridge, TrainPathSnapshot.Empty with { BlockedSaveFeedbackVersion = 2 });
+                            model.Start();
+                            SettleLayout(window);
+                            Assert.AreEqual(Visibility.Collapsed, feedback.Visibility);
+                            Assert.AreEqual(0, feedback.DesiredSize.Height);
+                        }
+                        finally
+                        {
+                            window.Close();
+                        }
+                    }
+                }
+            }
+        }
+
+        [TestMethod]
+        [Timeout(15000, CooperativeCancellation = true)]
         public void WhenGuidedViaHasNoPreviewThenWpfConfirmationIsDisabledUntilAuthoritativePreviewArrives()
         {
             Window window = null;
@@ -1246,9 +1295,10 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
 
         [TestMethod]
         [Timeout(15000, CooperativeCancellation = true)]
-        [DataRow(false)]
-        [DataRow(true)]
-        public void WhenOnlyWaitClearIsAvailableThenInspectorDisablesPositiveEditingAndOffersClear(bool repairMode)
+        [DataRow(30, false, false, "Basic wait (30 s)")]
+        [DataRow(31725, true, false, "Wait until 17:25")]
+        [DataRow(61234, false, true, "Imported operation code 61234 is not editable here; clear it or preserve it unchanged.")]
+        public void WhenWaitIsClearOnlyOrUnknownThenInspectorShowsCommittedValueAndOffersClear(int code, bool repairMode, bool canSet, string expectedSummary)
         {
             Window window = null;
             try
@@ -1259,8 +1309,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                 typeof(TrainPathToolWindow).GetField("snapshot", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(bridge,
                     TrainPathSnapshot.Empty with
                     {
-                        Nodes = [new TrainPathNodeRow(0, global::FreeTrainSimulator.Common.PathNodeType.Via, false, 1, -1, -1, 30, null)],
+                        Nodes = [new TrainPathNodeRow(0, global::FreeTrainSimulator.Common.PathNodeType.Via, false, 1, -1, -1, code, null)],
                         SelectedNodeIndex = 0,
+                        CanSetSelectedWaitPoint = canSet,
                         CanClearSelectedWaitPoint = true,
                         IsRepairMode = repairMode,
                     });
@@ -1273,12 +1324,31 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                         window = new Window { Content = view, Width = 320, Height = 700, ShowInTaskbar = false };
                         window.Show();
                         SettleLayout(window);
-                        TextBox editor = (TextBox)view.FindName("WaitTimeEditor");
-                        Button clear = Descendants(view).OfType<Button>().Single(button => ReferenceEquals(button.Command, viewModel.ClearWaitPointCommand));
-
-                        InvokeButton(clear, window);
-
-                        Assert.AreEqual((false, true, 1), (editor.IsEnabled, clear.IsEnabled, invocations));
+                        ((Expander)view.FindName("NodeDetailsExpander")).IsExpanded = true;
+                        SettleLayout(window);
+                        TextBlock summary = (TextBlock)view.FindName("ReadOnlyWaitOperationText");
+                        ComboBox selector = (ComboBox)view.FindName("WaitOperationSelector");
+                        object clear = viewModel.WaitOperationOptions.Single(option => option.OperationType == WaitOperationType.None);
+                        Assert.IsFalse(((TextBox)view.FindName("WaitTimeEditor")).IsVisible);
+                        Assert.IsFalse(((TextBox)view.FindName("WaitHourEditor")).IsVisible);
+                        Assert.IsTrue(summary.IsVisible);
+                        Assert.AreEqual(expectedSummary, summary.Text);
+                        Assert.AreEqual(code, viewModel.SelectedNode.WaitTime);
+                        Assert.AreEqual(0, invocations, "Inspecting the operation must not submit an edit.");
+                        Assert.IsTrue(selector.Focus());
+                        selector.IsDropDownOpen = true;
+                        SettleLayout(window);
+                        Assert.IsTrue(((ComboBoxItem)selector.ItemContainerGenerator.ContainerFromItem(clear)).IsVisible);
+                        Assert.IsFalse(((ComboBoxItem)selector.ItemContainerGenerator.ContainerFromIndex(0)).IsVisible);
+                        selector.IsDropDownOpen = false;
+                        selector.SelectedItem = clear;
+                        Assert.AreEqual(0, invocations);
+                        PressWaitKey(selector, Key.Escape);
+                        Assert.AreNotSame(clear, selector.SelectedItem);
+                        Assert.AreEqual(0, invocations);
+                        selector.SelectedItem = clear;
+                        PressWaitKey(selector, Key.Enter);
+                        Assert.AreEqual(1, invocations);
                     }
                 }
             }
@@ -1290,7 +1360,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
 
         [TestMethod]
         [Timeout(15000, CooperativeCancellation = true)]
-        public void WhenImportedAdvancedWaitIsSelectedThenOperationInspectorShowsAndAppliesIt()
+        public void WhenWaitFieldsAreEditedThenOnlyAnAcceptedValidDraftIsSubmitted()
         {
             Window window = null;
             try
@@ -1302,7 +1372,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                     TrainPathSnapshot.Empty with
                     {
                         Nodes = [new TrainPathNodeRow(0, global::FreeTrainSimulator.Common.PathNodeType.Via | global::FreeTrainSimulator.Common.PathNodeType.Wait,
-                            true, 1, -1, -1, 31725, null)],
+                            true, 1, -1, -1, 30700, null)],
                         SelectedNodeIndex = 0,
                         CanSetSelectedWaitPoint = true,
                         CanClearSelectedWaitPoint = true,
@@ -1318,13 +1388,36 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                         window.Show();
                         SettleLayout(window);
 
+                        Assert.IsTrue(((Expander)view.FindName("NodeDetailsExpander")).IsExpanded);
                         ComboBox selector = (ComboBox)view.FindName("WaitOperationSelector");
-                        Button apply = (Button)view.FindName("ApplyWaitOperationButton");
-                        InvokeButton(apply, window);
+                        TextBox hour = (TextBox)view.FindName("WaitHourEditor");
+                        TextBox minute = (TextBox)view.FindName("WaitMinuteEditor");
+                        Assert.AreEqual(("07", "00"), (hour.Text, minute.Text));
+                        Assert.AreEqual((TextAlignment.Right, TextAlignment.Right), (hour.TextAlignment, minute.TextAlignment));
+                        Assert.IsTrue(selector.Focus());
+                        selector.SelectedIndex = 0;
+                        Assert.IsTrue(((ListView)view.FindName("PathNodesList")).Focus());
+                        Assert.AreEqual(0, invocations);
+                        Assert.AreEqual(WaitOperationType.WaitUntil, viewModel.SelectedWaitOperationType);
 
-                        Assert.AreEqual((WaitOperationType.WaitUntil, 17, 25, 7, true, 1),
-                            (viewModel.SelectedWaitOperationType, viewModel.SelectedWaitUntilHour, viewModel.SelectedWaitUntilMinute,
-                                selector.Items.Count, apply.IsEnabled, invocations));
+                        Assert.IsTrue(hour.Focus());
+                        hour.Text = "18";
+                        Assert.IsTrue(minute.Focus());
+                        Assert.AreEqual(0, invocations, "Moving between fields must not commit a partial operation.");
+                        minute.Text = "99";
+                        PressWaitKey(minute, Key.Enter);
+                        Assert.AreEqual(0, invocations);
+                        Assert.IsTrue(viewModel.StatusMessage.Contains("0 to 59", StringComparison.Ordinal));
+                        PressWaitKey(minute, Key.Escape);
+                        Assert.AreEqual(("07", "00"), (hour.Text, minute.Text));
+
+                        hour.Text = "9";
+                        minute.Text = "4";
+                        PressWaitKey(minute, Key.Enter);
+                        Assert.AreEqual(1, invocations);
+                        Assert.AreEqual(("09", "04"), (hour.Text, minute.Text));
+                        PressWaitKey(minute, Key.Enter);
+                        Assert.AreEqual(1, invocations);
                     }
                 }
             }
@@ -1333,6 +1426,108 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                 window?.Close();
             }
         }
+
+        [STATestMethod(UseSTASynchronizationContext = true)]
+        [Timeout(15000, CooperativeCancellation = true)]
+        public async Task WhenHornIsAddedAndClearedFromTheInspectorThenEachChangeIsUndoable()
+        {
+            using (SeparatedPassingFixture fixture = await SeparatedPassingFixture.CreateAsync().ConfigureAwait(true))
+            {
+                using (PathEditor editor = new PathEditor(fixture.Content))
+                {
+                    PathModel source = SeparatedPassingFixture.CreateMain();
+                    Assert.IsTrue(await editor.InitializePathAsync(source, TestContext.CancellationToken).ConfigureAwait(true));
+                    int nodeIndex = SeparatedPassingFixture.Index(source, 4);
+                    editor.SelectAuthoredNode(nodeIndex);
+                    Queue<Action> commands = new Queue<Action>();
+                    TrainPathToolWindow bridge = new TrainPathToolWindow(() => editor, () => null, commands.Enqueue,
+                        () => { }, () => { }, _ => { }, () => { }, () => { }) { Active = true };
+                    bridge.RefreshSnapshot();
+                    using (ToolWindowRefreshScheduler scheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
+                    {
+                        using (TrainPathToolWindowViewModel model = new TrainPathToolWindowViewModel(bridge, scheduler, TrainPathToolWindowViewModel.EditorTabIndex))
+                        {
+                            model.Start();
+                            TrainPathToolView view = new TrainPathToolView { DataContext = model };
+                            Window window = new Window { Content = view, Width = 520, Height = 700, ShowInTaskbar = false };
+                            try
+                            {
+                                window.Show();
+                                SettleLayout(window);
+                                DrainCommands(commands);
+                                ComboBox operation = (ComboBox)view.FindName("WaitOperationSelector");
+                                ComboBox pattern = (ComboBox)view.FindName("HornPatternEditor");
+                                TextBox duration = (TextBox)view.FindName("HornDurationEditor");
+                                object clear = model.WaitOperationOptions.Single(option => option.OperationType == WaitOperationType.None);
+                                Assert.AreSame(clear, operation.SelectedItem);
+                                Assert.IsTrue(operation.Focus());
+                                operation.IsDropDownOpen = true;
+                                SettleLayout(window);
+                                Assert.IsTrue(((ComboBoxItem)operation.ItemContainerGenerator.ContainerFromItem(clear)).IsVisible);
+                                operation.IsDropDownOpen = false;
+                                PressWaitKey(operation, Key.Enter);
+                                Assert.IsEmpty(commands, "Accepting the existing empty state must not queue an edit.");
+
+                                operation.SelectedItem = model.WaitOperationOptions.Single(option => option.OperationType == WaitOperationType.JoinSplit);
+                                PressWaitKey(operation, Key.Enter);
+                                DrainCommands(commands);
+                                model.Start();
+                                Assert.AreEqual(60001, model.SelectedNode.WaitTime);
+                                operation.SelectedItem = model.WaitOperationOptions.Single(option => option.OperationType == WaitOperationType.Horn);
+                                SettleLayout(window);
+                                Assert.IsTrue(duration.IsVisible);
+                                Assert.IsTrue(pattern.Focus());
+                                ToggleButton toggle = Descendants(pattern).OfType<ToggleButton>().Single();
+                                toggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                                Assert.AreEqual(WaitOperationType.Horn, model.SelectedWaitOperationType);
+                                Assert.IsTrue(pattern.IsVisible);
+                                IExpandCollapseProvider popup = (IExpandCollapseProvider)new ComboBoxAutomationPeer(pattern).GetPattern(PatternInterface.ExpandCollapse);
+                                popup.Expand();
+                                SettleLayout(window);
+                                Assert.IsTrue(pattern.IsDropDownOpen);
+                                pattern.SelectedIndex = 1;
+                                popup.Collapse();
+                                SettleLayout(window);
+                                Assert.IsFalse(duration.IsVisible);
+                                Assert.IsEmpty(commands);
+
+                                Assert.IsTrue(((ListView)view.FindName("PathNodesList")).Focus());
+                                Assert.HasCount(1, commands);
+                                DrainCommands(commands);
+                                Assert.AreEqual(60021, bridge.CaptureTrainPathSnapshot().Nodes[nodeIndex].WaitTime);
+
+                                model.Start();
+                                SettleLayout(window);
+                                Assert.IsTrue(operation.Focus());
+                                operation.SelectedItem = clear;
+                                Assert.IsEmpty(commands);
+                                Assert.IsTrue(((ListView)view.FindName("PathNodesList")).Focus());
+                                Assert.HasCount(1, commands);
+                                DrainCommands(commands);
+                                Assert.IsNull(bridge.CaptureTrainPathSnapshot().Nodes[nodeIndex].WaitTime);
+
+                                Assert.IsTrue(editor.Undo());
+                                bridge.RefreshSnapshot();
+                                Assert.AreEqual(60021, bridge.CaptureTrainPathSnapshot().Nodes[nodeIndex].WaitTime);
+                                Assert.IsTrue(editor.Undo());
+                                bridge.RefreshSnapshot();
+                                Assert.AreEqual(60001, bridge.CaptureTrainPathSnapshot().Nodes[nodeIndex].WaitTime);
+                            }
+                            finally
+                            {
+                                window.Close();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void PressWaitKey(Control editor, Key key)
+            => editor.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(editor), Environment.TickCount, key)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+            });
 
         [TestMethod]
         [Timeout(15000, CooperativeCancellation = true)]
@@ -1623,7 +1818,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
         [Timeout(15000, CooperativeCancellation = true)]
         [DataRow(320)]
         [DataRow(520)]
-        public void WhenIssuesAreExpandedThenTheListAndSelectedMessageRemainVisible(int width)
+        public void WhenIssuesTabIsOpenThenTheListAndSelectedMessageRemainVisible(int width)
         {
             Window window = null;
             try
@@ -1638,17 +1833,13 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                             global::FreeTrainSimulator.Runtime.Track.PathRouteDiagnosticCode.AnchorNotOnTrack,
                             "The selected node is off track.", 0, -1, -1, "Move the node onto track.", true));
                         viewModel.Diagnostics.Add(issue);
-                        viewModel.SelectedTabIndex = TrainPathToolWindowViewModel.EditorTabIndex;
-                        viewModel.IsIssuesExpanded = true;
+                        viewModel.SelectedTabIndex = TrainPathToolWindowViewModel.IssuesTabIndex;
                         TrainPathToolView view = new TrainPathToolView() { DataContext = viewModel };
-                        window = new Window { Content = view, Width = width, Height = 900, ShowInTaskbar = false };
+                        window = new Window { Content = view, Width = width, Height = 400, ShowInTaskbar = false };
                         window.Show();
                         SettleLayout(window);
-                        Expander details = Descendants(view).OfType<Expander>().Single(element => Equals(element.Header, "Details"));
-                        details.IsExpanded = false;
-                        SettleLayout(window);
-                        ListView list = Descendants(view).OfType<ListView>().Single(element => ReferenceEquals(element.ItemsSource, viewModel.VisibleDiagnostics));
-                        TextBlock message = Descendants(view).OfType<TextBlock>().Single(element => element.Text == "Message");
+                        ListView list = (ListView)view.FindName("DiagnosticList");
+                        TextBlock message = (TextBlock)view.FindName("DiagnosticMessageLabel");
                         Assert.IsFalse(message.IsVisible);
 
                         list.SelectedItem = issue;

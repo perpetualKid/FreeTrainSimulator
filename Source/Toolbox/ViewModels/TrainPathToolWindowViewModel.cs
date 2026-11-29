@@ -58,6 +58,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         private int? pendingWaitNodeIndex;
         private string pendingWaitPathId;
         private int? pendingWaitTime;
+        private Task<TrainPathSnapshot> pendingWaitSubmission;
         private PathNodeWaitInfo pendingWaitOperation;
         private int pendingWaitResultVersion;
         private TrainPathWaitOperationOption selectedWaitOperationOption;
@@ -97,22 +98,14 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         private string pathEnd = string.Empty;
         private bool playerPath;
         private bool hasPendingAmbiguousSpanCommit;
-        private bool isIssuesExpanded;
         private int? inspectedCandidateFromNodeIndex;
         private int? inspectedCandidateToNodeIndex;
         private TrainPathSnapshot presentationSnapshot = TrainPathSnapshot.Empty;
         private Task<TrainPathSnapshot> pendingInlineInput;
-        private bool syncingDiagnostics;
 
         public const int PathsTabIndex = 0;
         public const int EditorTabIndex = 1;
-
-        /// <summary>Whether independent issue inspection is expanded.</summary>
-        public bool IsIssuesExpanded
-        {
-            get => isIssuesExpanded;
-            set => SetProperty(ref isIssuesExpanded, value);
-        }
+        public const int IssuesTabIndex = 2;
 
         /// <summary>Candidate rows scoped to the current decision or explicitly inspected issue.</summary>
         public ObservableCollection<TrainPathRouteCandidateItemViewModel> VisibleRouteCandidates { get; } = new ObservableCollection<TrainPathRouteCandidateItemViewModel>();
@@ -271,11 +264,8 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             ValidateAllPathsCommand = new RelayCommand(_ => ValidateAllPaths(), _ => CanValidatePaths);
             AcceptRouteCandidateCommand = new RelayCommand(_ => AcceptRouteCandidate(), _ => CanAcceptRouteCandidate);
             RepairDiagnosticCommand = new RelayCommand(_ => RepairDiagnostic(), _ => CanRepairDiagnostic);
-            Diagnostics.CollectionChanged += (_, _) =>
-            {
-                if (!syncingDiagnostics)
-                    UpdateVisibleDiagnostics();
-            };
+            ShowDiagnosticRouteCandidatesCommand = new RelayCommand(_ => NavigateToRouteCandidates(SelectedDiagnostic), _ => SelectedDiagnostic?.IsAmbiguousRoute == true);
+            Diagnostics.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IssuesTabHeader));
             RefreshWaitOperationOptions();
             UpdateSelectedNodeDetailRows();
         }
@@ -298,6 +288,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 if (!SetProperty(ref selectedNodeWaitTime, value))
                     return;
 
+                OnPropertyChanged(nameof(DraftBasicWaitTime));
                 ApplyWaitOperationCommand?.RaiseCanExecuteChanged();
                 OnPropertyChanged(nameof(CanApplySelectedWaitOperation));
                 if (suppressWaitTimeCommand)
@@ -307,13 +298,13 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 {
                     TrackSubmittedWaitCommand(value);
                     int nodeIndex = SelectedNode.Index;
-                    ExecuteInlineInput(bridge => bridge.SetWaitPoint(nodeIndex, waitTime));
+                    pendingWaitSubmission = ExecuteInlineInput(bridge => bridge.SetWaitPoint(nodeIndex, waitTime));
                 }
                 else if ((!value.HasValue || value.Value == 0) && CanClearSelectedWaitPoint)
                 {
                     TrackSubmittedWaitCommand(value);
                     int nodeIndex = SelectedNode.Index;
-                    ExecuteInlineInput(bridge => bridge.ClearWaitPoint(nodeIndex));
+                    pendingWaitSubmission = ExecuteInlineInput(bridge => bridge.ClearWaitPoint(nodeIndex));
                 }
                 else
                 {
@@ -323,6 +314,12 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                     SetStatusMessage(CatalogManager.Catalog.GetString("Wait time cannot be changed on this node. Use Clear Wait Point to remove existing wait data when available."), true);
                 }
             }
+        }
+
+        public int? DraftBasicWaitTime
+        {
+            get => SelectedNodeWaitTime;
+            set => SetProperty(ref selectedNodeWaitTime, value);
         }
 
         public string Title => toolWindow.Title;
@@ -351,6 +348,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         public bool IsAdvancedWaitOperation => SelectedWaitOperationType is WaitOperationType.WaitUntil or WaitOperationType.Uncouple
             or WaitOperationType.JoinSplit or WaitOperationType.PassRedSignal or WaitOperationType.Horn;
         public bool IsParameterlessWaitOperation => SelectedWaitOperationType is WaitOperationType.JoinSplit or WaitOperationType.PassRedSignal;
+        internal bool IsClearWaitDraft => SelectedWaitOperationOption?.OperationType == WaitOperationType.None;
         public int? SelectedWaitRawCode => SelectedNode?.WaitTime;
         public string SelectedWaitRawCodeDescription => SelectedWaitRawCode.HasValue
             ? CatalogManager.Catalog.GetString("Imported operation code {0} is not editable here; clear it or preserve it unchanged.", SelectedWaitRawCode.Value)
@@ -402,7 +400,10 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             set
             {
                 if (SetProperty(ref selectedUncoupleKeepRear, value))
+                {
+                    OnPropertyChanged(nameof(KeepRearChoiceIndex));
                     ApplyWaitOperationCommand?.RaiseCanExecuteChanged();
+                }
             }
         }
 
@@ -412,8 +413,30 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             set
             {
                 if (SetProperty(ref selectedHornSeconds, value))
+                {
+                    OnPropertyChanged(nameof(DraftHornSeconds));
+                    OnPropertyChanged(nameof(HornPatternChoiceIndex));
                     ApplyWaitOperationCommand?.RaiseCanExecuteChanged();
+                }
             }
+        }
+
+        public int KeepRearChoiceIndex
+        {
+            get => SelectedUncoupleKeepRear ? 1 : 0;
+            set => SelectedUncoupleKeepRear = value == 1;
+        }
+
+        public int HornPatternChoiceIndex
+        {
+            get => SelectedHornSeconds == 11 ? 1 : 0;
+            set => SelectedHornSeconds = value == 1 ? 11 : DraftHornSeconds;
+        }
+
+        public int? DraftHornSeconds
+        {
+            get => SelectedHornSeconds == 11 ? 1 : SelectedHornSeconds;
+            set => SelectedHornSeconds = value;
         }
 
         public ObservableCollection<TrainPathListItemViewModel> Paths { get; } = new ObservableCollection<TrainPathListItemViewModel>();
@@ -421,6 +444,36 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         public ObservableCollection<TrainPathNodeItemViewModel> Nodes { get; } = new ObservableCollection<TrainPathNodeItemViewModel>();
 
         public ObservableCollection<DebugToolWindowRowViewModel> SelectedNodeDetailRows { get; } = new ObservableCollection<DebugToolWindowRowViewModel>();
+        public ObservableCollection<DebugToolWindowRowViewModel> SelectedNodeTechnicalRows { get; } = new ObservableCollection<DebugToolWindowRowViewModel>();
+
+        public bool CanEditWaitOperation => CanSetSelectedWaitPoint && CommittedWaitOperation?.WaitOperation != WaitOperationType.Unknown;
+        public bool CanSelectNoWaitPoint => CanClearSelectedWaitPoint || CanEditWaitOperation && !SelectedWaitRawCode.HasValue;
+        public bool CanSelectWaitOperation => CanEditWaitOperation || CanClearSelectedWaitPoint;
+
+        public string ReadOnlyWaitOperationSummary
+        {
+            get
+            {
+                Catalog catalog = CatalogManager.Catalog;
+                PathNodeWaitInfo operation = CommittedWaitOperation;
+                return operation == null
+                    ? catalog.GetString("No wait operation.")
+                    : operation.WaitOperation switch
+                {
+                    WaitOperationType.Unknown => SelectedWaitRawCodeDescription,
+                    WaitOperationType.BasicWait => catalog.GetString("Basic wait ({0} s)", (int)operation.Duration.TotalSeconds),
+                    WaitOperationType.WaitUntil => catalog.GetString("Wait until {0}", operation.TimeOfDay.ToString(@"hh\:mm", System.Globalization.CultureInfo.InvariantCulture)),
+                    WaitOperationType.Horn when operation.Duration.TotalSeconds == 11 => catalog.GetString("American sequence"),
+                    WaitOperationType.Horn => catalog.GetString("Blow horn ({0} s)", (int)operation.Duration.TotalSeconds),
+                    WaitOperationType.Uncouple => operation.KeepRear
+                        ? catalog.GetString("Keep {0} rear cars and wait {1} s", operation.CarCount, (int)operation.Duration.TotalSeconds)
+                        : catalog.GetString("Keep {0} front cars and wait {1} s", operation.CarCount, (int)operation.Duration.TotalSeconds),
+                    _ => WaitOperationOptions.First(option => option.OperationType == operation.WaitOperation).DisplayName,
+                };
+            }
+        }
+
+        private PathNodeWaitInfo CommittedWaitOperation => SelectedWaitRawCode is int code ? PathWaitOperationCodec.FromMstsWaitTime(code) : null;
 
         public ObservableCollection<DebugToolWindowRowViewModel> Metadata { get; } = new ObservableCollection<DebugToolWindowRowViewModel>();
 
@@ -517,8 +570,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         /// <summary>Resolver, Simulator-event, and blocked-save diagnostics of the current path.</summary>
         public ObservableCollection<TrainPathDiagnosticItemViewModel> Diagnostics { get; } = new ObservableCollection<TrainPathDiagnosticItemViewModel>();
 
-        /// <summary>All issues when no node is selected; otherwise direct and incident-span issues for that node.</summary>
-        public ObservableCollection<TrainPathDiagnosticItemViewModel> VisibleDiagnostics { get; } = new ObservableCollection<TrainPathDiagnosticItemViewModel>();
+        public string IssuesTabHeader => CatalogManager.Catalog.GetString("Issues ({0})", Diagnostics.Count);
 
         public RelayCommand UndoCommand { get; }
 
@@ -583,6 +635,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         public RelayCommand AcceptRouteCandidateCommand { get; }
 
         public RelayCommand RepairDiagnosticCommand { get; }
+        public RelayCommand ShowDiagnosticRouteCandidatesCommand { get; }
 
         public bool CanAcceptRouteCandidate => (!IsRepairMode || HasPendingAmbiguousSpanCommit)
             && SelectedRouteCandidate != null && VisibleRouteCandidates.Contains(SelectedRouteCandidate);
@@ -717,7 +770,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         public int SelectedTabIndex
         {
             get => selectedTabIndex;
-            set => SetProperty(ref selectedTabIndex, value is PathsTabIndex or EditorTabIndex ? value : PathsTabIndex);
+            set => SetProperty(ref selectedTabIndex, value is PathsTabIndex or EditorTabIndex or IssuesTabIndex ? value : PathsTabIndex);
         }
 
         /// <summary>Currently selected resolver diagnostic.</summary>
@@ -727,7 +780,10 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             private set
             {
                 if (SetProperty(ref selectedDiagnostic, value))
+                {
                     RepairDiagnosticCommand.RaiseCanExecuteChanged();
+                    ShowDiagnosticRouteCandidatesCommand.RaiseCanExecuteChanged();
+                }
             }
         }
 
@@ -763,8 +819,6 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             int fromNodeIndex = value.FromNodeIndex;
             int toNodeIndex = value.ToNodeIndex;
             toolWindow.ExecuteDisplayedPathCommand(presentationSnapshot, bridge => bridge.HighlightDiagnosticTarget(nodeIndex, fromNodeIndex, toNodeIndex));
-            if (value.IsAmbiguousRoute)
-                NavigateToRouteCandidates(value);
         }
 
         /// <summary>
@@ -1022,10 +1076,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             private set
             {
                 if (SetProperty(ref selectedNode, value))
-                {
                     NotifySelectedNodeEventCapabilities();
-                    UpdateVisibleDiagnostics();
-                }
             }
         }
 
@@ -1089,7 +1140,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             DebugToolWindowRowViewModel.Sync(Metadata, snapshot.Metadata);
             SyncEditableMetadata(snapshot);
             SyncRouteCandidates(snapshot.RouteCandidates);
-            SyncDiagnostics(snapshot.Diagnostics);
+            SyncDiagnostics(snapshot.Diagnostics, string.Equals(snapshot.SelectedPathId, presentationSnapshot.SelectedPathId, StringComparison.Ordinal));
             SyncCombinationCandidates(snapshot);
             ApplyPresentationSnapshot(snapshot);
             AcceptPathCombinationCommand.RaiseCanExecuteChanged();
@@ -1183,7 +1234,9 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         /// <summary>Rebinds localized choice rows after a catalog switch without issuing editor commands.</summary>
         internal void RefreshLocalization()
         {
+            OnPropertyChanged(nameof(IssuesTabHeader));
             RefreshWaitOperationOptions();
+            UpdateSelectedNodeDetailRows();
             if (combinationCandidates.IsEmpty)
                 return;
             suppressSelectionCommand = true;
@@ -1203,7 +1256,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
 
         private void RefreshWaitOperationOptions()
         {
-            WaitOperationType selectedType = SelectedWaitOperationOption?.OperationType ?? WaitOperationType.BasicWait;
+            WaitOperationType selectedType = SelectedWaitOperationType;
             WaitOperationOptions.Clear();
             WaitOperationOptions.Add(new TrainPathWaitOperationOption(WaitOperationType.BasicWait, CatalogManager.Catalog.GetString("Basic wait")));
             WaitOperationOptions.Add(new TrainPathWaitOperationOption(WaitOperationType.WaitUntil, CatalogManager.Catalog.GetString("Wait until time")));
@@ -1212,6 +1265,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             WaitOperationOptions.Add(new TrainPathWaitOperationOption(WaitOperationType.PassRedSignal, CatalogManager.Catalog.GetString("Request to pass red signal")));
             WaitOperationOptions.Add(new TrainPathWaitOperationOption(WaitOperationType.Horn, CatalogManager.Catalog.GetString("Blow horn")));
             WaitOperationOptions.Add(new TrainPathWaitOperationOption(WaitOperationType.Unknown, CatalogManager.Catalog.GetString("Imported operation")));
+            WaitOperationOptions.Add(new TrainPathWaitOperationOption(WaitOperationType.None, CatalogManager.Catalog.GetString("No wait point")));
             suppressWaitOperationCommand = true;
             try
             {
@@ -1222,6 +1276,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 suppressWaitOperationCommand = false;
             }
             OnPropertyChanged(nameof(SelectedWaitRawCodeDescription));
+            OnPropertyChanged(nameof(ReadOnlyWaitOperationSummary));
         }
 
         private void InitializeWaitOperationParameters(WaitOperationType operationType)
@@ -1231,6 +1286,8 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             {
                 if (operationType == WaitOperationType.BasicWait && SelectedNodeWaitTime is null or >= 30000)
                     SelectedNodeWaitTime = 30;
+                else if (operationType == WaitOperationType.BasicWait)
+                    OnPropertyChanged(nameof(DraftBasicWaitTime));
                 SelectedWaitUntilHour = operationType == WaitOperationType.WaitUntil ? 12 : null;
                 SelectedWaitUntilMinute = operationType == WaitOperationType.WaitUntil ? 0 : null;
                 SelectedUncoupleCarCount = operationType == WaitOperationType.Uncouple ? 1 : null;
@@ -1318,6 +1375,9 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         {
             OnPropertyChanged(nameof(CanSetSelectedWaitPoint));
             OnPropertyChanged(nameof(CanClearSelectedWaitPoint));
+            OnPropertyChanged(nameof(CanEditWaitOperation));
+            OnPropertyChanged(nameof(CanSelectNoWaitPoint));
+            OnPropertyChanged(nameof(CanSelectWaitOperation));
             OnPropertyChanged(nameof(CanSetSelectedReversalPoint));
             OnPropertyChanged(nameof(CanClearSelectedReversalPoint));
             OnPropertyChanged(nameof(CanToggleSelectedReversalPoint));
@@ -1346,7 +1406,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         private bool IsPendingWaitSubmissionCurrent()
         {
             if (pendingWaitOperation == null)
-                return SelectedNodeWaitTime == pendingWaitTime;
+                return SelectedNodeWaitTime == pendingWaitTime || pendingWaitTime == null && IsClearWaitDraft;
 
             return TryBuildSelectedWaitOperation(out PathNodeWaitInfo current, out _)
                 && PathWaitOperationCodec.GetMstsWaitCode(current) == PathWaitOperationCodec.GetMstsWaitCode(pendingWaitOperation);
@@ -1354,21 +1414,25 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
 
         private void ApplyCommandResultFeedback(TrainPathSnapshot snapshot)
         {
-            if (snapshot.CommandResultVersion == commandResultVersion)
-                return;
-
-            commandResultVersion = snapshot.CommandResultVersion;
-            if (pendingWaitNodeIndex.HasValue && snapshot.CommandResultVersion != pendingWaitResultVersion)
+            if (pendingWaitNodeIndex.HasValue && pendingWaitSubmission is { IsCompletedSuccessfully: true }
+                && (pendingWaitSubmission.Result is not TrainPathSnapshot acknowledged
+                    || snapshot.CommandResultVersion >= acknowledged.CommandResultVersion && snapshot.CommandResultVersion != pendingWaitResultVersion))
             {
                 // A rejected command need not change the row's WaitTime, so SyncNodes alone cannot acknowledge
                 // the submission. Do not replace a later selection or an edit that has not been submitted.
                 if (SelectedNode?.Index == pendingWaitNodeIndex.Value
                     && string.Equals(snapshot.SelectedPathId, pendingWaitPathId, StringComparison.Ordinal)
+                    && (pendingWaitOperation == null || SelectedWaitRawCode != pendingWaitTime)
                     && IsPendingWaitSubmissionCurrent())
                     SyncWaitTimeFromSelectedNode();
                 pendingWaitNodeIndex = null;
                 pendingWaitOperation = null;
+                pendingWaitSubmission = null;
             }
+            if (snapshot.CommandResultVersion == commandResultVersion)
+                return;
+
+            commandResultVersion = snapshot.CommandResultVersion;
             if (!string.IsNullOrWhiteSpace(snapshot.CommandResultMessage))
                 SetStatusMessage(snapshot.CommandResultMessage, snapshot.CommandResultIsWarning);
         }
@@ -1394,26 +1458,28 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
 
             blockedSaveStatusMessage = snapshot.BlockedSaveMessage;
             SetStatusMessage(snapshot.BlockedSaveMessage, true);
-            SelectedTabIndex = EditorTabIndex;
-            IsIssuesExpanded = true;
-
-            if (snapshot.BlockedSaveDiagnostic is not TrainPathDiagnosticRow diagnostic)
-                return;
-
-            RestoreNodeSelection(diagnostic.NodeIndex >= 0 ? diagnostic.NodeIndex : diagnostic.FromNodeIndex);
             RestoreDiagnosticSelection(null);
-            ActivateDiagnostic(Diagnostics.FirstOrDefault(item => item.Code == diagnostic.Code
-                && item.NodeIndex == diagnostic.NodeIndex
-                && item.FromNodeIndex == diagnostic.FromNodeIndex
-                && item.ToNodeIndex == diagnostic.ToNodeIndex));
+            if (snapshot.BlockedSaveDiagnostic is TrainPathDiagnosticRow diagnostic)
+            {
+                RestoreNodeSelection(diagnostic.NodeIndex >= 0 ? diagnostic.NodeIndex : diagnostic.FromNodeIndex);
+                ActivateDiagnostic(Diagnostics.FirstOrDefault(item => item.Code == diagnostic.Code
+                    && item.NodeIndex == diagnostic.NodeIndex
+                    && item.FromNodeIndex == diagnostic.FromNodeIndex
+                    && item.ToNodeIndex == diagnostic.ToNodeIndex));
+            }
+            SelectedTabIndex = IssuesTabIndex;
         }
 
-        private void SyncDiagnostics(ImmutableArray<TrainPathDiagnosticRow> rows)
+        private void SyncDiagnostics(ImmutableArray<TrainPathDiagnosticRow> rows, bool samePath)
         {
             if (rows.IsDefault)
                 rows = ImmutableArray<TrainPathDiagnosticRow>.Empty;
 
-            syncingDiagnostics = true;
+            // Rows are reused by position, but the selected issue must not silently become a different target.
+            (PathRouteDiagnosticCode Code, int Node, int From, int To)? selectedTarget = samePath && SelectedDiagnostic is { } selected
+                ? (selected.Code, selected.NodeIndex, selected.FromNodeIndex, selected.ToNodeIndex) : null;
+            bool previousSuppression = suppressSelectionCommand;
+            suppressSelectionCommand = true;
             try
             {
                 for (int i = 0; i < rows.Length; i++)
@@ -1426,38 +1492,10 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
 
                 for (int i = Diagnostics.Count - 1; i >= rows.Length; i--)
                     Diagnostics.RemoveAt(i);
-            }
-            finally
-            {
-                syncingDiagnostics = false;
-            }
-
-            UpdateVisibleDiagnostics();
-        }
-
-        private void UpdateVisibleDiagnostics()
-        {
-            TrainPathDiagnosticItemViewModel[] visible = Diagnostics.Where(item => SelectedNode == null
-                || item.NodeIndex == SelectedNode.Index || item.FromNodeIndex == SelectedNode.Index
-                || item.ToNodeIndex == SelectedNode.Index).ToArray();
-
-            bool previousSuppression = suppressSelectionCommand;
-            suppressSelectionCommand = true;
-            try
-            {
-                for (int i = VisibleDiagnostics.Count - 1; i >= 0; i--)
-                {
-                    if (!visible.Contains(VisibleDiagnostics[i]))
-                        VisibleDiagnostics.RemoveAt(i);
-                }
-                for (int i = 0; i < visible.Length; i++)
-                {
-                    if (i >= VisibleDiagnostics.Count || VisibleDiagnostics[i] != visible[i])
-                        VisibleDiagnostics.Insert(i, visible[i]);
-                }
-
-                if (SelectedDiagnostic == null || !visible.Contains(SelectedDiagnostic))
-                    SelectedDiagnostic = SelectedNode == null ? null : visible.FirstOrDefault();
+                SelectedDiagnostic = selectedTarget.HasValue
+                    ? Diagnostics.FirstOrDefault(item => (item.Code, item.NodeIndex, item.FromNodeIndex, item.ToNodeIndex) == selectedTarget.Value)
+                    : null;
+                RepairDiagnosticCommand.RaiseCanExecuteChanged();
             }
             finally
             {
@@ -1608,9 +1646,6 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             else
                 toolWindow.ExecuteDisplayedPathCommand(presentationSnapshot, bridge => bridge.ClearRouteCandidatePreview());
 
-            // Clearing the issue selection allows its next mouse or keyboard selection to reopen the panel.
-            if (inspectedCandidateFromNodeIndex.HasValue)
-                RestoreDiagnosticSelection(null);
             inspectedCandidateFromNodeIndex = null;
             inspectedCandidateToNodeIndex = null;
             RestoreRouteCandidateSelection(null);
@@ -1667,9 +1702,77 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 return;
             }
 
+            SubmitWaitOperation(operation);
+        }
+
+        internal bool CommitWaitDraft(bool invalidCell, bool singleBlast)
+        {
+            if (IsClearWaitDraft)
+            {
+                if (!CanSelectNoWaitPoint)
+                    return false;
+
+                ClearWaitDraftError();
+                int? currentWait = pendingWaitNodeIndex == SelectedNode.Index ? pendingWaitTime : SelectedWaitRawCode;
+                if (currentWait.HasValue)
+                {
+                    TrackSubmittedWaitCommand(null);
+                    int nodeIndex = SelectedNode.Index;
+                    pendingWaitSubmission = ExecuteInlineInput(bridge => bridge.ClearWaitPoint(nodeIndex));
+                }
+                return true;
+            }
+
+            if (!CanEditWaitOperation)
+                return false;
+
+            if (invalidCell || singleBlast && SelectedHornSeconds == 11
+                || !TryBuildSelectedWaitOperation(out PathNodeWaitInfo operation, out _))
+            {
+                Catalog catalog = CatalogManager.Catalog;
+                waitDraftError = SelectedWaitOperationType switch
+                {
+                    WaitOperationType.BasicWait => catalog.GetString("Enter a wait duration from 1 to 29,999 seconds, or choose No wait point."),
+                    WaitOperationType.WaitUntil => catalog.GetString("Enter an hour from 0 to 23 and a minute from 0 to 59."),
+                    WaitOperationType.Uncouple => catalog.GetString("Enter 1 to 99 cars and a wait from 0 to 99 seconds."),
+                    WaitOperationType.Horn => catalog.GetString("Enter a horn duration from 1 to 10 seconds for a single blast."),
+                    _ => catalog.GetString("Choose a supported wait operation."),
+                };
+                SetStatusMessage(waitDraftError, true);
+                return false;
+            }
+
+            ClearWaitDraftError();
+            int? currentCode = pendingWaitNodeIndex == SelectedNode.Index ? pendingWaitTime : SelectedWaitRawCode;
+            if (PathWaitOperationCodec.GetMstsWaitCode(operation) != currentCode)
+                SubmitWaitOperation(operation);
+            return true;
+        }
+
+        private string waitDraftError;
+
+        private void ClearWaitDraftError()
+        {
+            if (waitDraftError != null && StatusMessage == waitDraftError)
+                SetStatusMessage(string.Empty, false);
+            waitDraftError = null;
+        }
+
+        internal void CancelWaitDraft()
+        {
+            ClearWaitDraftError();
+            // Until the game owner acknowledges the edit, the submitted value is newer than the displayed row.
+            if (pendingWaitNodeIndex == SelectedNode?.Index && pendingWaitNodeIndex.HasValue)
+                SyncWaitTime(pendingWaitTime);
+            else
+                SyncWaitTimeFromSelectedNode();
+        }
+
+        private void SubmitWaitOperation(PathNodeWaitInfo operation)
+        {
             TrackSubmittedWaitOperation(operation);
             int nodeIndex = SelectedNode.Index;
-            ExecuteInlineInput(bridge => bridge.SetWaitOperation(nodeIndex, operation));
+            pendingWaitSubmission = ExecuteInlineInput(bridge => bridge.SetWaitOperation(nodeIndex, operation));
         }
 
         private void ToggleReversalPoint()
@@ -1862,7 +1965,13 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 if (SelectedNode == null || SelectedNode.Index != selectedIndex)
                     RestoreNodeSelection(selectedIndex);
                 else if (SelectedNode.WaitTime != previousSelectedWaitTime)
-                    SyncWaitTimeFromSelectedNode();
+                {
+                    if (pendingWaitOperation != null && pendingWaitNodeIndex == selectedIndex && pendingWaitTime == SelectedNode.WaitTime
+                        && string.Equals(pendingWaitPathId, snapshotSelectedPathId, StringComparison.Ordinal))
+                        NotifyCommittedWaitChanged();
+                    else
+                        SyncWaitTimeFromSelectedNode();
+                }
             }
             else if (SelectedNode != null)
             {
@@ -1911,6 +2020,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             {
                 pendingWaitNodeIndex = null;
                 pendingWaitOperation = null;
+                pendingWaitSubmission = null;
                 SelectedNode = Nodes.FirstOrDefault(n => n.Index == index);
                 SyncWaitTimeFromSelectedNode();
                 UpdateSelectedNodeDetailRows();
@@ -1922,13 +2032,16 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         }
 
         private void SyncWaitTimeFromSelectedNode()
+            => SyncWaitTime(SelectedNode?.WaitTime);
+
+        private void SyncWaitTime(int? waitCode)
         {
             suppressWaitTimeCommand = true;
             suppressWaitOperationCommand = true;
             try
             {
-                SelectedNodeWaitTime = SelectedNode?.WaitTime;
-                SyncWaitOperationFromSelectedNode();
+                SelectedNodeWaitTime = waitCode;
+                SyncWaitOperationFromSelectedNode(waitCode);
             }
             finally
             {
@@ -1937,41 +2050,47 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             }
         }
 
-        private void SyncWaitOperationFromSelectedNode()
+        private void SyncWaitOperationFromSelectedNode(int? rawCode)
         {
-            int rawCode = SelectedNode?.WaitTime ?? 1;
-            PathNodeWaitInfo operation = PathWaitOperationCodec.FromMstsWaitTime(rawCode);
-            SelectedWaitOperationOption = WaitOperationOptions.FirstOrDefault(option => option.OperationType == operation.WaitOperation)
-                ?? WaitOperationOptions.First();
-            SelectedWaitUntilHour = operation.WaitOperation == WaitOperationType.WaitUntil ? operation.TimeOfDay.Hours : null;
-            SelectedWaitUntilMinute = operation.WaitOperation == WaitOperationType.WaitUntil ? operation.TimeOfDay.Minutes : null;
-            SelectedUncoupleCarCount = operation.WaitOperation == WaitOperationType.Uncouple ? operation.CarCount : null;
-            SelectedWaitOperationSeconds = operation.WaitOperation == WaitOperationType.Uncouple ? (int)operation.Duration.TotalSeconds : null;
-            SelectedUncoupleKeepRear = operation.KeepRear;
-            SelectedHornSeconds = operation.WaitOperation == WaitOperationType.Horn ? (int)operation.Duration.TotalSeconds : null;
+            PathNodeWaitInfo operation = rawCode.HasValue ? PathWaitOperationCodec.FromMstsWaitTime(rawCode.Value) : null;
+            WaitOperationType type = operation?.WaitOperation ?? WaitOperationType.None;
+            SelectedWaitOperationOption = WaitOperationOptions.First(option => option.OperationType == type);
+            SelectedWaitUntilHour = type == WaitOperationType.WaitUntil ? operation.TimeOfDay.Hours : null;
+            SelectedWaitUntilMinute = type == WaitOperationType.WaitUntil ? operation.TimeOfDay.Minutes : null;
+            SelectedUncoupleCarCount = type == WaitOperationType.Uncouple ? operation.CarCount : null;
+            SelectedWaitOperationSeconds = type == WaitOperationType.Uncouple ? (int)operation.Duration.TotalSeconds : null;
+            SelectedUncoupleKeepRear = operation?.KeepRear == true;
+            SelectedHornSeconds = type == WaitOperationType.Horn ? (int)operation.Duration.TotalSeconds : null;
+            NotifyCommittedWaitChanged();
+        }
+
+        private void NotifyCommittedWaitChanged()
+        {
             OnPropertyChanged(nameof(SelectedWaitRawCode));
             OnPropertyChanged(nameof(SelectedWaitRawCodeDescription));
+            OnPropertyChanged(nameof(ReadOnlyWaitOperationSummary));
+            OnPropertyChanged(nameof(CanEditWaitOperation));
+            OnPropertyChanged(nameof(CanSelectNoWaitPoint));
+            OnPropertyChanged(nameof(CanSelectWaitOperation));
         }
 
         private void UpdateSelectedNodeDetailRows()
         {
-            ImmutableArray<ToolWindowRow> rows = BuildSelectedNodeDetailRows(SelectedNode);
-            DebugToolWindowRowViewModel.Sync(SelectedNodeDetailRows, rows);
-        }
-
-        private static ImmutableArray<ToolWindowRow> BuildSelectedNodeDetailRows(TrainPathNodeItemViewModel selectedNode)
-        {
-            ImmutableArray<ToolWindowRow>.Builder builder = ImmutableArray.CreateBuilder<ToolWindowRow>();
-            builder.Add(new ToolWindowRow { Name = "Index", Value = selectedNode?.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty });
-            builder.Add(new ToolWindowRow { Name = "Type", Value = selectedNode?.NodeType.ToString() ?? string.Empty });
-            builder.Add(new ToolWindowRow { Name = "Track Node", Value = selectedNode?.TrackNodeIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty });
-            builder.Add(new ToolWindowRow { Name = "Wait", Value = selectedNode?.WaitTime?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty });
-            builder.Add(new ToolWindowRow { Name = "Next Main", Value = selectedNode?.NextMainNode.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty });
-            builder.Add(new ToolWindowRow { Name = "Next Siding", Value = selectedNode?.NextSidingNode.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty });
-            builder.Add(new ToolWindowRow { Name = "Validation", Value = selectedNode?.Validation ?? string.Empty, Bold = selectedNode?.Valid == false });
-            builder.Add(new ToolWindowRow { Name = "Nearest Track Node", Value = selectedNode?.NearestTrackNodeIndex?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty });
-            builder.Add(new ToolWindowRow { Name = "Nearest Track Section", Value = FormatNearestTrackSection(selectedNode?.NearestTrackSectionIndex, selectedNode?.NearestTrackDistanceMeters) });
-            return builder.ToImmutable();
+            Catalog catalog = CatalogManager.Catalog;
+            DebugToolWindowRowViewModel.Sync(SelectedNodeDetailRows,
+            [
+                new ToolWindowRow { Name = catalog.GetString("Index"), Value = selectedNode?.Index.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty },
+                new ToolWindowRow { Name = catalog.GetString("Type"), Value = selectedNode?.NodeType.ToString() ?? string.Empty },
+                new ToolWindowRow { Name = catalog.GetString("Validation"), Value = selectedNode?.Validation ?? string.Empty, Bold = selectedNode?.Valid == false },
+            ]);
+            DebugToolWindowRowViewModel.Sync(SelectedNodeTechnicalRows,
+            [
+                new ToolWindowRow { Name = catalog.GetString("Track Node"), Value = selectedNode?.TrackNodeIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty },
+                new ToolWindowRow { Name = catalog.GetString("Next Main"), Value = selectedNode?.NextMainNode.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty },
+                new ToolWindowRow { Name = catalog.GetString("Next Siding"), Value = selectedNode?.NextSidingNode.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty },
+                new ToolWindowRow { Name = catalog.GetString("Nearest Track Node"), Value = selectedNode?.NearestTrackNodeIndex?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty },
+                new ToolWindowRow { Name = catalog.GetString("Nearest Track Section"), Value = FormatNearestTrackSection(selectedNode?.NearestTrackSectionIndex, selectedNode?.NearestTrackDistanceMeters) },
+            ]);
         }
 
         private static string FormatNearestTrackSection(int? sectionIndex, double? distanceMeters)

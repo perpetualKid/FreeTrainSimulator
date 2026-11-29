@@ -17,11 +17,13 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Toolbox.Settings
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public class ProfileToolboxSettingsModelTests
     {
         [TestMethod]
         [DataRow(0)]
         [DataRow(1)]
+        [DataRow(2)]
         public void WhenTabPreferenceRoundTripsThenSelectedTabIsPreserved(int selectedTabIndex)
         {
             ProfileToolboxSettingsModel settings = new ProfileToolboxSettingsModel() { PathEditorSelectedTabIndex = selectedTabIndex };
@@ -65,7 +67,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Settings
 
         [TestMethod]
         [DataRow(-1)]
-        [DataRow(2)]
+        [DataRow(3)]
         [DataRow(int.MaxValue)]
         public void WhenSerializedTabIsInvalidThenPathsTabIsRestored(int invalidTabIndex)
         {

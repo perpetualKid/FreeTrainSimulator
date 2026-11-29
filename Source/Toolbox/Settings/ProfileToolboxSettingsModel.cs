@@ -119,7 +119,7 @@ namespace FreeTrainSimulator.Toolbox.Settings
         public int PathEditorSelectedTabIndex
         {
             get => pathEditorSelectedTabIndex;
-            set => pathEditorSelectedTabIndex = value is 0 or 1 ? value : 0;
+            set => pathEditorSelectedTabIndex = value is 0 or 1 or 2 ? value : 0;
         }
 
         /// <summary>Last selected tab in the Settings tool window. Older profiles start on General (0).</summary>

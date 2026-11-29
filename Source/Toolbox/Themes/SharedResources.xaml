@@ -6,6 +6,72 @@
     <viewModels:BoolToFontWeightConverter x:Key="BoolToFontWeightConverter" />
     <viewModels:ColorNameToBrushConverter x:Key="ColorNameToBrushConverter" />
     <viewModels:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
+    <Style x:Key="PropertyInspectorFrameStyle" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.WindowBrushKey}}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+    <Style x:Key="PropertyInspectorRowStyle" TargetType="HeaderedContentControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Padding" Value="5,2" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <Border Background="{TemplateBinding Background}" BorderThickness="0,0,0,1"
+                            BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter ContentSource="Header" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" BorderThickness="1,0,0,0" Padding="{TemplateBinding Padding}"
+                                    BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="HeaderTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="PropertyInspectorColumnBandStyle" TargetType="HeaderedContentControl" BasedOn="{StaticResource PropertyInspectorRowStyle}">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HeaderTemplate" Value="{x:Null}" />
+    </Style>
+    <Style x:Key="PropertyInspectorColumnHeaderStyle" TargetType="GridViewColumnHeader">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="PropertyInspectorGroupStyle" TargetType="TextBlock">
+        <Setter Property="Padding" Value="5,3" />
+        <Setter Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <DataTemplate x:Key="PropertyInspectorReadOnlyRowTemplate">
+        <HeaderedContentControl Header="{Binding Name}" Style="{StaticResource PropertyInspectorRowStyle}"
+                                Foreground="{Binding Color, Converter={StaticResource DrawingColorToBrushConverter}}"
+                                FontWeight="{Binding Bold, Converter={StaticResource BoolToFontWeightConverter}}">
+            <TextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+        </HeaderedContentControl>
+    </DataTemplate>
     <Style x:Key="ToolWindowToolbarBandStyle" TargetType="Border">
         <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}" />

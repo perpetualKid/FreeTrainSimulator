@@ -5,8 +5,10 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 
+using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Toolbox.PathEditing;
 using FreeTrainSimulator.Toolbox.ToolWindows;
 using FreeTrainSimulator.Toolbox.ViewModels;
@@ -16,7 +18,7 @@ using GetText;
 namespace FreeTrainSimulator.Toolbox.Views
 {
     /// <summary>
-    /// Designable view for the Path Editor dockable tool window (Paths and Editor tabs).
+    /// Designable view for the Path Editor dockable tool window.
     /// Its DataContext is supplied by the shell as a <see cref="ViewModels.TrainPathToolWindowViewModel"/>, so
     /// all bindings are relative to that view model.
     /// </summary>
@@ -52,6 +54,41 @@ namespace FreeTrainSimulator.Toolbox.Views
 
             PathsTab.Header = catalog.GetString("Paths");
             EditorTab.Header = catalog.GetString("Editor");
+            PathDetailsHeading.Text = catalog.GetString("Path Details");
+            PathPropertyHeader.Content = NodePropertyHeader.Content = catalog.GetString("Property");
+            PathValueHeader.Content = NodeValueHeader.Content = catalog.GetString("Value");
+            PathMetadataHeading.Text = catalog.GetString("Metadata");
+            PathSummaryHeading.Text = catalog.GetString("Summary");
+            PathNameRow.Header = catalog.GetString("Name");
+            PathStartRow.Header = catalog.GetString("Start");
+            PathEndRow.Header = catalog.GetString("End");
+            PlayerPathRow.Header = catalog.GetString("Player Path");
+            AutomationProperties.SetName(PathNameEditor, catalog.GetString("Path name"));
+            AutomationProperties.SetName(PathStartEditor, catalog.GetString("Path start"));
+            AutomationProperties.SetName(PathEndEditor, catalog.GetString("Path end"));
+            AutomationProperties.SetName(PlayerPathEditor, (string)PlayerPathRow.Header);
+            NodeDetailsExpander.Header = catalog.GetString("Node details");
+            NodePropertiesHeading.Text = catalog.GetString("Node properties");
+            WaitOperationHeading.Text = catalog.GetString("Wait operation");
+            ReadOnlyWaitOperationRow.Header = catalog.GetString("Stored operation");
+            WaitOperationTypeRow.Header = catalog.GetString("Operation type");
+            WaitDurationRow.Header = UncoupleWaitRow.Header = catalog.GetString("Wait (seconds)");
+            WaitUntilRow.Header = catalog.GetString("Wait until (HH:MM)");
+            CarsToKeepRow.Header = catalog.GetString("Cars to keep");
+            KeepRearRow.Header = catalog.GetString("Keep rear");
+            HornDurationRow.Header = catalog.GetString("Horn duration (seconds)");
+            HornPatternRow.Header = catalog.GetString("Horn pattern");
+            HornSingleBlast.Content = catalog.GetString("Single blast");
+            HornAmericanSequence.Content = catalog.GetString("American sequence");
+            KeepRearNo.Content = catalog.GetString("No");
+            KeepRearYes.Content = catalog.GetString("Yes");
+            TechnicalNodeDetailsExpander.Header = catalog.GetString("Technical details");
+            string resizeNodeDetails = catalog.GetString("Resize node list and details");
+            AutomationProperties.SetName(NodeDetailsSplitter, resizeNodeDetails);
+            NodeDetailsSplitter.ToolTip = resizeNodeDetails;
+            NoPathIssuesText.Text = catalog.GetString("No issues to show.");
+            AutomationProperties.SetName(DiagnosticList, catalog.GetString("Path issues"));
+            ShowRouteCandidatesButton.Content = catalog.GetString("Show route candidates");
             SetStartButton.Content = catalog.GetString("Set start");
             SetEndButton.Content = catalog.GetString("Set end");
             ContinuePathButton.Content = catalog.GetString("Continue path");
@@ -82,14 +119,15 @@ namespace FreeTrainSimulator.Toolbox.Views
             CancelRejoinButton.Content = cancel;
             CancelPassingViaButton.Content = cancel;
             CancelCandidateButton.Content = cancel;
-            ApplyWaitOperationButton.Content = catalog.GetString("Apply Operation");
-            ClearWaitPointButton.Content = catalog.GetString("Clear Wait Point");
-            ClearWaitPointButton.ToolTip = catalog.GetString("Remove wait flags and wait data from the selected node.");
         }
 
+        private const double MinimumExpandedRowHeight = 56;
+        private const double DefaultExpandedNodeListHeight = 86; // Column headers and about three single-line rows.
+        private GridLength expandedNodeListHeight = new GridLength(DefaultExpandedNodeListHeight);
         private int? waitEditorNodeIndex;
         private TrainPathSnapshot waitEditorSnapshot;
         private TrainPathToolWindowViewModel waitEditorViewModel;
+        private WaitOperationType? invalidWaitDraftType;
         private TextBox metadataEditor;
         private TrainPathSnapshot metadataEditorSnapshot;
         private TrainPathToolWindowViewModel metadataEditorViewModel;
@@ -154,8 +192,10 @@ namespace FreeTrainSimulator.Toolbox.Views
             if (IsComparisonControl(source))
                 return;
 
-            if (!IsWithinEditor(WaitTimeEditor, source))
+            if (!IsWithinEditor(WaitOperationFields, source) && !IsWaitDropDownOpen)
                 CommitWaitEditor();
+            else if (IsWithinEditor(WaitOperationFields, source) && waitEditorSnapshot == null)
+                CaptureWaitEditor();
 
             if (metadataEditor != null && !IsWithinEditor(metadataEditor, source))
                 CommitMetadataEditor();
@@ -186,18 +226,19 @@ namespace FreeTrainSimulator.Toolbox.Views
         {
             if (IsComparisonControl(e.OriginalSource as DependencyObject))
                 return;
-            if (e.Key == Key.Enter && WaitTimeEditor.IsKeyboardFocusWithin)
+            if (WaitOperationFields.IsKeyboardFocusWithin)
             {
-                CommitWaitEditor();
-
-                if (DataContext is TrainPathToolWindowViewModel viewModel)
+                if (waitEditorSnapshot == null)
+                    CaptureWaitEditor();
+                if (IsWaitDropDownOpen)
+                    return;
+                if (e.Key == Key.Enter || e.Key == Key.Escape)
                 {
-                    waitEditorNodeIndex = viewModel.SelectedNode?.Index;
-                    waitEditorSnapshot = viewModel.DisplayedSnapshot;
-                    waitEditorViewModel = viewModel;
+                    FinishWaitEditor(e.Key == Key.Enter, e.Key == Key.Escape);
+                    CaptureWaitEditor();
+                    e.Handled = true;
                 }
-
-                e.Handled = true;
+                return;
             }
             else if (e.Key == Key.Tab || e.Key == Key.Enter || e.Key == Key.Space && Keyboard.FocusedElement is not TextBox)
             {
@@ -208,13 +249,20 @@ namespace FreeTrainSimulator.Toolbox.Views
 
         private void EditorAction_PreviewClick(object sender, RoutedEventArgs e)
         {
-            if (IsComparisonControl(e.OriginalSource as DependencyObject))
+            DependencyObject source = e.OriginalSource as DependencyObject;
+            if (IsComparisonControl(source) || IsWithinEditor(WaitOperationFields, source))
                 return;
             CommitWaitEditor();
             CommitMetadataEditor();
         }
 
-        private void WaitTimeEditor_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        private void WaitFields_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            if (waitEditorSnapshot == null)
+                CaptureWaitEditor();
+        }
+
+        private void CaptureWaitEditor()
         {
             if (DataContext is TrainPathToolWindowViewModel viewModel)
             {
@@ -224,24 +272,81 @@ namespace FreeTrainSimulator.Toolbox.Views
             }
         }
 
-        private void WaitTimeEditor_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        private void WaitFields_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
-            CommitWaitEditor();
+            if (IsWaitDropDownOpen)
+                return;
+            if (!IsWithinEditor(WaitOperationFields, e.NewFocus as DependencyObject))
+                CommitWaitEditor();
         }
 
-        private void CommitWaitEditor()
-        {
-            if (waitEditorNodeIndex.HasValue && DataContext is TrainPathToolWindowViewModel viewModel
-                && ReferenceEquals(viewModel, waitEditorViewModel) && viewModel.IsDisplayedPathCurrent(waitEditorSnapshot)
-                && waitEditorNodeIndex == viewModel.SelectedNode?.Index
-                && viewModel.CanEditSelectedNodeWaitTime)
-                WaitTimeEditor.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-            else if (waitEditorSnapshot != null)
-                WaitTimeEditor.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+        private void CommitWaitEditor() => FinishWaitEditor(false, false);
 
+        private bool IsWaitDropDownOpen => WaitOperationSelector.IsDropDownOpen || KeepRearEditor.IsDropDownOpen || HornPatternEditor.IsDropDownOpen;
+
+        private BindingExpression[] GetWaitParameterBindings(TrainPathToolWindowViewModel model) => model.SelectedWaitOperationType switch
+        {
+            WaitOperationType.BasicWait => [WaitTimeEditor.GetBindingExpression(TextBox.TextProperty)],
+            WaitOperationType.WaitUntil => [WaitHourEditor.GetBindingExpression(TextBox.TextProperty), WaitMinuteEditor.GetBindingExpression(TextBox.TextProperty)],
+            WaitOperationType.Uncouple => [CarsToKeepEditor.GetBindingExpression(TextBox.TextProperty), UncoupleWaitEditor.GetBindingExpression(TextBox.TextProperty),
+                KeepRearEditor.GetBindingExpression(ComboBox.SelectedIndexProperty)],
+            WaitOperationType.Horn when HornPatternEditor.SelectedIndex == 1 => [HornPatternEditor.GetBindingExpression(ComboBox.SelectedIndexProperty)],
+            WaitOperationType.Horn => [HornDurationEditor.GetBindingExpression(TextBox.TextProperty), HornPatternEditor.GetBindingExpression(ComboBox.SelectedIndexProperty)],
+            _ => [],
+        };
+
+        private void FinishWaitEditor(bool acceptDefaults, bool cancel)
+        {
+            TrainPathToolWindowViewModel model = waitEditorViewModel;
+            TrainPathSnapshot snapshot = waitEditorSnapshot;
+            int? nodeIndex = waitEditorNodeIndex;
             waitEditorNodeIndex = null;
             waitEditorSnapshot = null;
             waitEditorViewModel = null;
+            if (snapshot == null || !ReferenceEquals(model, DataContext))
+            {
+                invalidWaitDraftType = null;
+                return;
+            }
+
+            BindingExpression[] bindings = GetWaitParameterBindings(model);
+            if (!model.IsDisplayedPathCurrent(snapshot) || !nodeIndex.HasValue || nodeIndex != model.SelectedNode?.Index
+                || !(model.IsClearWaitDraft ? model.CanSelectNoWaitPoint : model.CanEditWaitOperation))
+            {
+                foreach (BindingExpression binding in bindings)
+                    binding?.UpdateTarget();
+                invalidWaitDraftType = null;
+                return;
+            }
+
+            if (cancel || !acceptDefaults && invalidWaitDraftType != model.SelectedWaitOperationType && !model.IsParameterlessWaitOperation && !model.IsClearWaitDraft
+                && !bindings.Any(binding => binding?.IsDirty == true))
+            {
+                model.CancelWaitDraft();
+                foreach (BindingExpression binding in bindings)
+                    binding?.UpdateTarget();
+                invalidWaitDraftType = null;
+                return;
+            }
+
+            bool singleBlast = model.IsHornOperation && HornPatternEditor.SelectedIndex == 0;
+            bool invalidCell = singleBlast && int.TryParse(HornDurationEditor.Text, out int duration) && duration == 11;
+            if (!invalidCell)
+            {
+                foreach (BindingExpression binding in bindings)
+                    binding?.UpdateSource();
+                invalidCell = bindings.Any(binding => binding?.HasError == true);
+            }
+            if (model.CommitWaitDraft(invalidCell, singleBlast))
+            {
+                invalidWaitDraftType = null;
+                foreach (BindingExpression binding in bindings)
+                    binding?.UpdateTarget();
+            }
+            else
+            {
+                invalidWaitDraftType = model.SelectedWaitOperationType;
+            }
         }
 
         private void NodeActions_SubmenuOpened(object sender, RoutedEventArgs e)
@@ -508,8 +613,59 @@ namespace FreeTrainSimulator.Toolbox.Views
 
         private void DiagnosticList_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (DataContext is TrainPathToolWindowViewModel viewModel && ToolWindowSelection.TryGetAddedItem(e, out TrainPathDiagnosticItemViewModel item))
+            if (!ToolWindowSelection.TryGetAddedItem(e, out TrainPathDiagnosticItemViewModel item))
+                return;
+
+            DiagnosticList.ScrollIntoView(item);
+            if (DataContext is TrainPathToolWindowViewModel viewModel && item != viewModel.SelectedDiagnostic)
                 viewModel.UserSelectDiagnostic(item);
+        }
+
+        private void DiagnosticList_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (DiagnosticList.SelectedItem is { } issue)
+                DiagnosticList.ScrollIntoView(issue);
+        }
+
+        private void NodeDetails_LayoutChanged(object sender, RoutedEventArgs e)
+        {
+            if (e.Source == NodeDetailsExpander)
+                UpdateNodeDetailsHeight();
+        }
+
+        private void NodeDetails_VisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateNodeDetailsHeight();
+
+        private void NodeDetailsSpace_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateExpandedNodeListLimit();
+
+        private void UpdateExpandedNodeListLimit()
+        {
+            if (NodeDetailsSplitter?.Visibility == Visibility.Visible)
+            {
+                PathNodesRow.MaxHeight = Math.Max(MinimumExpandedRowHeight,
+                    EditorLayout.ActualHeight - EditorActionsRow.ActualHeight - NodeDetailsSplitter.Height - MinimumExpandedRowHeight);
+            }
+        }
+
+        private void UpdateNodeDetailsHeight()
+        {
+            if (NodeDetailsExpander == null)
+                return;
+
+            bool expanded = NodeDetailsExpander.IsExpanded && NodeDetailsExpander.IsVisible;
+            if (expanded == NodeDetailsRow.Height.IsStar)
+                return;
+
+            if (!expanded)
+                expandedNodeListHeight = PathNodesRow.Height;
+
+            PathNodesRow.MinHeight = NodeDetailsRow.MinHeight = expanded ? MinimumExpandedRowHeight : 0;
+            NodeDetailsSplitter.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            PathNodesRow.Height = expanded ? expandedNodeListHeight : new GridLength(1, GridUnitType.Star);
+            NodeDetailsRow.Height = expanded ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+            if (expanded)
+                UpdateExpandedNodeListLimit();
+            else
+                PathNodesRow.MaxHeight = double.PositiveInfinity;
         }
 
         private void RouteCandidateList_SelectionChanged(object sender, SelectionChangedEventArgs e)
