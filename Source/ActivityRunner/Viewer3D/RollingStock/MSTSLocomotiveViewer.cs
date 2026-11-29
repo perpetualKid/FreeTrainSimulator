@@ -95,25 +95,37 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         protected virtual void StartGearBoxIncrease()
         {
             if (locomotive.GearBoxController != null)
+            {
+                Viewer.TakeOverReplayForLiveInput();
                 locomotive.StartGearBoxIncrease();
+            }
         }
 
         protected virtual void StopGearBoxIncrease()
         {
             if (locomotive.GearBoxController != null)
+            {
+                Viewer.TakeOverReplayForLiveInput();
                 locomotive.StopGearBoxIncrease();
+            }
         }
 
         protected virtual void StartGearBoxDecrease()
         {
             if (locomotive.GearBoxController != null)
+            {
+                Viewer.TakeOverReplayForLiveInput();
                 locomotive.StartGearBoxDecrease();
+            }
         }
 
         protected virtual void StopGearBoxDecrease()
         {
             if (locomotive.GearBoxController != null)
+            {
+                Viewer.TakeOverReplayForLiveInput();
                 locomotive.StopGearBoxDecrease();
+            }
         }
 
         protected virtual void ReverserControlForwards()
@@ -125,6 +137,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 Viewer.Simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
                 return;
             }
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ReverserCommand(Viewer.Log, true);    // No harm in trying to engage Forward when already engaged.
         }
 
@@ -137,6 +150,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 Viewer.Simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
                 return;
             }
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ReverserCommand(Viewer.Log, false);    // No harm in trying to engage Reverse when already engaged.
         }
 
@@ -162,91 +176,71 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         public override void RegisterUserCommandHandling()
         {
             Viewer.UserCommandController.AddEvent(UserCommand.CameraToggleShowCab, KeyEventType.KeyPressed, ShowCabCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.DebugResetWheelSlip, KeyEventType.KeyPressed, DebugResetWheelSlipCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed, DebugToggleAdvancedAdhesionCommand, true);
+            DrivingKeys.Add(UserCommand.DebugResetWheelSlip, KeyEventType.KeyPressed, DebugResetWheelSlipCommand);
+            DrivingKeys.Add(UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed, DebugToggleAdvancedAdhesionCommand);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserForward, KeyEventType.KeyPressed, ReverserControlForwards, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyPressed, ReverserControlBackwards, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlThrottleIncrease, KeyEventType.KeyPressed, locomotive.StartThrottleIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlThrottleDecrease, KeyEventType.KeyPressed, locomotive.StartThrottleDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlThrottleIncrease, KeyEventType.KeyReleased, locomotive.StopThrottleIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlThrottleDecrease, KeyEventType.KeyReleased, locomotive.StopThrottleDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlThrottleZero, KeyEventType.KeyPressed, locomotive.ThrottleToZero, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed, locomotive.StartTrainBrakeIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTrainBrakeDecrease, KeyEventType.KeyPressed, locomotive.StartTrainBrakeDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyReleased, locomotive.StopTrainBrakeIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTrainBrakeDecrease, KeyEventType.KeyReleased, locomotive.StopTrainBrakeDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTrainBrakeZero, KeyEventType.KeyPressed, locomotive.StartTrainBrakeZero, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlEngineBrakeIncrease, KeyEventType.KeyPressed, locomotive.StartEngineBrakeIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlEngineBrakeDecrease, KeyEventType.KeyPressed, locomotive.StartEngineBrakeDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlEngineBrakeIncrease, KeyEventType.KeyReleased, locomotive.StopEngineBrakeIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlEngineBrakeDecrease, KeyEventType.KeyReleased, locomotive.StopEngineBrakeDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBrakemanBrakeIncrease, KeyEventType.KeyPressed, locomotive.StartBrakemanBrakeIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBrakemanBrakeDecrease, KeyEventType.KeyPressed, locomotive.StartBrakemanBrakeDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBrakemanBrakeIncrease, KeyEventType.KeyReleased, locomotive.StopBrakemanBrakeIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBrakemanBrakeDecrease, KeyEventType.KeyReleased, locomotive.StopBrakemanBrakeDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDynamicBrakeIncrease, KeyEventType.KeyPressed, locomotive.StartDynamicBrakeIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDynamicBrakeDecrease, KeyEventType.KeyPressed, locomotive.StartDynamicBrakeDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDynamicBrakeIncrease, KeyEventType.KeyReleased, locomotive.StopDynamicBrakeIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDynamicBrakeDecrease, KeyEventType.KeyReleased, locomotive.StopDynamicBrakeDecrease, true);
+            DrivingKeys.Add(UserCommand.ControlThrottleIncrease, locomotive.StartThrottleIncrease, locomotive.StopThrottleIncrease);
+            DrivingKeys.Add(UserCommand.ControlThrottleDecrease, locomotive.StartThrottleDecrease, locomotive.StopThrottleDecrease);
+            DrivingKeys.Add(UserCommand.ControlThrottleZero, KeyEventType.KeyPressed, locomotive.ThrottleToZero);
+            DrivingKeys.Add(UserCommand.ControlTrainBrakeIncrease, locomotive.StartTrainBrakeIncrease, locomotive.StopTrainBrakeIncrease);
+            DrivingKeys.Add(UserCommand.ControlTrainBrakeDecrease, locomotive.StartTrainBrakeDecrease, locomotive.StopTrainBrakeDecrease);
+            DrivingKeys.Add(UserCommand.ControlTrainBrakeZero, KeyEventType.KeyPressed, locomotive.StartTrainBrakeZero);
+            DrivingKeys.Add(UserCommand.ControlEngineBrakeIncrease, locomotive.StartEngineBrakeIncrease, locomotive.StopEngineBrakeIncrease);
+            DrivingKeys.Add(UserCommand.ControlEngineBrakeDecrease, locomotive.StartEngineBrakeDecrease, locomotive.StopEngineBrakeDecrease);
+            DrivingKeys.Add(UserCommand.ControlBrakemanBrakeIncrease, locomotive.StartBrakemanBrakeIncrease, locomotive.StopBrakemanBrakeIncrease);
+            DrivingKeys.Add(UserCommand.ControlBrakemanBrakeDecrease, locomotive.StartBrakemanBrakeDecrease, locomotive.StopBrakemanBrakeDecrease);
+            DrivingKeys.Add(UserCommand.ControlDynamicBrakeIncrease, locomotive.StartDynamicBrakeIncrease, locomotive.StopDynamicBrakeIncrease);
+            DrivingKeys.Add(UserCommand.ControlDynamicBrakeDecrease, locomotive.StartDynamicBrakeDecrease, locomotive.StopDynamicBrakeDecrease);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearUp, KeyEventType.KeyPressed, StartGearBoxIncrease, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearDown, KeyEventType.KeyPressed, StartGearBoxDecrease, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearUp, KeyEventType.KeyReleased, StopGearBoxIncrease, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearDown, KeyEventType.KeyReleased, StopGearBoxDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSteamHeatIncrease, KeyEventType.KeyPressed, locomotive.StartSteamHeatIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSteamHeatDecrease, KeyEventType.KeyPressed, locomotive.StartSteamHeatDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSteamHeatIncrease, KeyEventType.KeyReleased, locomotive.StopSteamHeatIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSteamHeatDecrease, KeyEventType.KeyReleased, locomotive.StopSteamHeatDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBailOff, KeyEventType.KeyPressed, BailOffOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBailOff, KeyEventType.KeyReleased, BailOffOffCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed, InitializeBrakesCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlHandbrakeNone, KeyEventType.KeyPressed, HandbrakeNoneCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlHandbrakeFull, KeyEventType.KeyPressed, HandbrakeFullCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlRetainersOff, KeyEventType.KeyPressed, RetainersOffCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlRetainersOn, KeyEventType.KeyPressed, RetainersOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBrakeHoseConnect, KeyEventType.KeyPressed, BrakeHoseConnectCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBrakeHoseDisconnect, KeyEventType.KeyPressed, BrakeHoseDisconnectCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlEmergencyPushButton, KeyEventType.KeyPressed, EmergencyPushButtonCommand, true);
+            DrivingKeys.Add(UserCommand.ControlSteamHeatIncrease, locomotive.StartSteamHeatIncrease, locomotive.StopSteamHeatIncrease);
+            DrivingKeys.Add(UserCommand.ControlSteamHeatDecrease, locomotive.StartSteamHeatDecrease, locomotive.StopSteamHeatDecrease);
+            DrivingKeys.Add(UserCommand.ControlBailOff, BailOffOnCommand, BailOffOffCommand);
+            DrivingKeys.Add(UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed, InitializeBrakesCommand);
+            DrivingKeys.Add(UserCommand.ControlHandbrakeNone, KeyEventType.KeyPressed, HandbrakeNoneCommand);
+            DrivingKeys.Add(UserCommand.ControlHandbrakeFull, KeyEventType.KeyPressed, HandbrakeFullCommand);
+            DrivingKeys.Add(UserCommand.ControlRetainersOff, KeyEventType.KeyPressed, RetainersOffCommand);
+            DrivingKeys.Add(UserCommand.ControlRetainersOn, KeyEventType.KeyPressed, RetainersOnCommand);
+            DrivingKeys.Add(UserCommand.ControlBrakeHoseConnect, KeyEventType.KeyPressed, BrakeHoseConnectCommand);
+            DrivingKeys.Add(UserCommand.ControlBrakeHoseDisconnect, KeyEventType.KeyPressed, BrakeHoseDisconnectCommand);
+            DrivingKeys.Add(UserCommand.ControlEmergencyPushButton, KeyEventType.KeyPressed, EmergencyPushButtonCommand);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlEOTEmergencyBrake, KeyEventType.KeyPressed, EOTEmergencyBrakeCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSander, KeyEventType.KeyPressed, SanderOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSander, KeyEventType.KeyReleased, SanderOffCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSanderToggle, KeyEventType.KeyPressed, SanderToogleCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlWiper, KeyEventType.KeyPressed, WiperCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlHorn, KeyEventType.KeyPressed, HornOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlHorn, KeyEventType.KeyReleased, HornOffCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBell, KeyEventType.KeyPressed, BellOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBell, KeyEventType.KeyReleased, BellOffCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBellToggle, KeyEventType.KeyPressed, BellToggleCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlAlerter, KeyEventType.KeyPressed, AlerterOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlAlerter, KeyEventType.KeyReleased, AlerterOffCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlHeadlightIncrease, KeyEventType.KeyPressed, HeadlightIncreaseCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlHeadlightDecrease, KeyEventType.KeyPressed, HeadlightDecreaseCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlLight, KeyEventType.KeyPressed, ToggleCabLightCommand, true);
+            DrivingKeys.Add(UserCommand.ControlSander, SanderOnCommand, SanderOffCommand);
+            DrivingKeys.Add(UserCommand.ControlSanderToggle, KeyEventType.KeyPressed, SanderToogleCommand);
+            DrivingKeys.Add(UserCommand.ControlWiper, KeyEventType.KeyPressed, WiperCommand);
+            DrivingKeys.Add(UserCommand.ControlHorn, HornOnCommand, HornOffCommand);
+            DrivingKeys.Add(UserCommand.ControlBell, BellOnCommand, BellOffCommand);
+            DrivingKeys.Add(UserCommand.ControlBellToggle, KeyEventType.KeyPressed, BellToggleCommand);
+            DrivingKeys.Add(UserCommand.ControlAlerter, AlerterOnCommand, AlerterOffCommand);
+            DrivingKeys.Add(UserCommand.ControlHeadlightIncrease, KeyEventType.KeyPressed, HeadlightIncreaseCommand);
+            DrivingKeys.Add(UserCommand.ControlHeadlightDecrease, KeyEventType.KeyPressed, HeadlightDecreaseCommand);
+            DrivingKeys.Add(UserCommand.ControlLight, KeyEventType.KeyPressed, ToggleCabLightCommand);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlRefill, KeyEventType.KeyPressed, AttemptToRefillOrUnload, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlRefill, KeyEventType.KeyReleased, StopRefillingOrUnloading, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyPressed, AttemptToRefillOrUnloadContainer, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyReleased, StopRefillingOrUnloadingContainer, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlImmediateRefill, KeyEventType.KeyPressed, ImmediateRefill, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlWaterScoop, KeyEventType.KeyPressed, ToggleWaterScoopCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlOdoMeterReset, KeyEventType.KeyPressed, ResetOdometerOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlOdoMeterReset, KeyEventType.KeyReleased, ResetOdometerOffCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlOdoMeterDirection, KeyEventType.KeyPressed, ToggleOdometerDirectionCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlCabRadio, KeyEventType.KeyPressed, CabRadioCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDieselHelper, KeyEventType.KeyPressed, ToggleHelpersEngineCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlGenericItem1, KeyEventType.KeyPressed, ToggleGenericCommand1, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlGenericItem2, KeyEventType.KeyPressed, ToggleGenericCommand2, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTCSGeneric1, KeyEventType.KeyPressed, TCSGenericCommand1On, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTCSGeneric1, KeyEventType.KeyReleased, TCSGenericCommand1Off, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTCSGeneric2, KeyEventType.KeyPressed, TCSGenericCommand2On, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlTCSGeneric2, KeyEventType.KeyReleased, TCSGenericCommand2Off, true);
+            DrivingKeys.Add(UserCommand.ControlWaterScoop, KeyEventType.KeyPressed, ToggleWaterScoopCommand);
+            DrivingKeys.Add(UserCommand.ControlOdoMeterReset, ResetOdometerOnCommand, ResetOdometerOffCommand);
+            DrivingKeys.Add(UserCommand.ControlOdoMeterDirection, KeyEventType.KeyPressed, ToggleOdometerDirectionCommand);
+            DrivingKeys.Add(UserCommand.ControlCabRadio, KeyEventType.KeyPressed, CabRadioCommand);
+            DrivingKeys.Add(UserCommand.ControlDieselHelper, KeyEventType.KeyPressed, ToggleHelpersEngineCommand);
+            DrivingKeys.Add(UserCommand.ControlGenericItem1, KeyEventType.KeyPressed, ToggleGenericCommand1);
+            DrivingKeys.Add(UserCommand.ControlGenericItem2, KeyEventType.KeyPressed, ToggleGenericCommand2);
+            DrivingKeys.Add(UserCommand.ControlTCSGeneric1, TCSGenericCommand1On, TCSGenericCommand1Off);
+            DrivingKeys.Add(UserCommand.ControlTCSGeneric2, TCSGenericCommand2On, TCSGenericCommand2Off);
 
             //Distributed power
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDistributedPowerMoveToFront, KeyEventType.KeyPressed, DistributedPowerMoveToFront, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDistributedPowerMoveToBack, KeyEventType.KeyPressed, DistributedPowerMoveToBack, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDistributedPOwerTraction, KeyEventType.KeyPressed, DistributedPowerTraction, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDistributedPowerIdle, KeyEventType.KeyPressed, DistributedPowerIdle, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDistributedPowerBrake, KeyEventType.KeyPressed, DistributedPowerBrake, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDistributedIncrease, KeyEventType.KeyPressed, DistributedPowerIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDistributedPowerDecrease, KeyEventType.KeyPressed, DistributedPowerDecrease, true);
+            DrivingKeys.Add(UserCommand.ControlDistributedPowerMoveToFront, KeyEventType.KeyPressed, DistributedPowerMoveToFront);
+            DrivingKeys.Add(UserCommand.ControlDistributedPowerMoveToBack, KeyEventType.KeyPressed, DistributedPowerMoveToBack);
+            DrivingKeys.Add(UserCommand.ControlDistributedPOwerTraction, KeyEventType.KeyPressed, DistributedPowerTraction);
+            DrivingKeys.Add(UserCommand.ControlDistributedPowerIdle, KeyEventType.KeyPressed, DistributedPowerIdle);
+            DrivingKeys.Add(UserCommand.ControlDistributedPowerBrake, KeyEventType.KeyPressed, DistributedPowerBrake);
+            DrivingKeys.Add(UserCommand.ControlDistributedIncrease, KeyEventType.KeyPressed, DistributedPowerIncrease);
+            DrivingKeys.Add(UserCommand.ControlDistributedPowerDecrease, KeyEventType.KeyPressed, DistributedPowerDecrease);
 
             Viewer.UserCommandController.AddEvent(AnalogUserCommand.Light, LightSwitchCommand);
             Viewer.UserCommandController.AddEvent(AnalogUserCommand.Wiper, WiperSwitchCommand);
@@ -264,90 +258,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         public override void UnregisterUserCommandHandling()
         {
+            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlEOTEmergencyBrake, KeyEventType.KeyPressed, EOTEmergencyBrakeCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.CameraToggleShowCab, KeyEventType.KeyPressed, ShowCabCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.DebugResetWheelSlip, KeyEventType.KeyPressed, DebugResetWheelSlipCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed, DebugToggleAdvancedAdhesionCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlReverserForward, KeyEventType.KeyPressed, ReverserControlForwards);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyPressed, ReverserControlBackwards);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlThrottleIncrease, KeyEventType.KeyPressed, locomotive.StartThrottleIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlThrottleDecrease, KeyEventType.KeyPressed, locomotive.StartThrottleDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlThrottleIncrease, KeyEventType.KeyReleased, locomotive.StopThrottleIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlThrottleDecrease, KeyEventType.KeyReleased, locomotive.StopThrottleDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlThrottleZero, KeyEventType.KeyPressed, locomotive.ThrottleToZero);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed, locomotive.StartTrainBrakeIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTrainBrakeDecrease, KeyEventType.KeyPressed, locomotive.StartTrainBrakeDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyReleased, locomotive.StopTrainBrakeIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTrainBrakeDecrease, KeyEventType.KeyReleased, locomotive.StopTrainBrakeDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTrainBrakeZero, KeyEventType.KeyPressed, locomotive.StartTrainBrakeZero);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlEngineBrakeIncrease, KeyEventType.KeyPressed, locomotive.StartEngineBrakeIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlEngineBrakeDecrease, KeyEventType.KeyPressed, locomotive.StartEngineBrakeDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlEngineBrakeIncrease, KeyEventType.KeyReleased, locomotive.StopEngineBrakeIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlEngineBrakeDecrease, KeyEventType.KeyReleased, locomotive.StopEngineBrakeDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBrakemanBrakeIncrease, KeyEventType.KeyPressed, locomotive.StartBrakemanBrakeIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBrakemanBrakeDecrease, KeyEventType.KeyPressed, locomotive.StartBrakemanBrakeDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBrakemanBrakeIncrease, KeyEventType.KeyReleased, locomotive.StopBrakemanBrakeIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBrakemanBrakeDecrease, KeyEventType.KeyReleased, locomotive.StopBrakemanBrakeDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDynamicBrakeIncrease, KeyEventType.KeyPressed, locomotive.StartDynamicBrakeIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDynamicBrakeDecrease, KeyEventType.KeyPressed, locomotive.StartDynamicBrakeDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDynamicBrakeIncrease, KeyEventType.KeyReleased, locomotive.StopDynamicBrakeIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDynamicBrakeDecrease, KeyEventType.KeyReleased, locomotive.StopDynamicBrakeDecrease);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlGearUp, KeyEventType.KeyPressed, StartGearBoxIncrease);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlGearDown, KeyEventType.KeyPressed, StartGearBoxDecrease);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlGearUp, KeyEventType.KeyReleased, StopGearBoxIncrease);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlGearDown, KeyEventType.KeyReleased, StopGearBoxDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSteamHeatIncrease, KeyEventType.KeyPressed, locomotive.StartSteamHeatIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSteamHeatDecrease, KeyEventType.KeyPressed, locomotive.StartSteamHeatDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSteamHeatIncrease, KeyEventType.KeyReleased, locomotive.StopSteamHeatIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSteamHeatDecrease, KeyEventType.KeyReleased, locomotive.StopSteamHeatDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBailOff, KeyEventType.KeyPressed, BailOffOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBailOff, KeyEventType.KeyReleased, BailOffOffCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed, InitializeBrakesCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlHandbrakeNone, KeyEventType.KeyPressed, HandbrakeNoneCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlHandbrakeFull, KeyEventType.KeyPressed, HandbrakeFullCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlRetainersOff, KeyEventType.KeyPressed, RetainersOffCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlRetainersOn, KeyEventType.KeyPressed, RetainersOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBrakeHoseConnect, KeyEventType.KeyPressed, BrakeHoseConnectCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBrakeHoseDisconnect, KeyEventType.KeyPressed, BrakeHoseDisconnectCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlEmergencyPushButton, KeyEventType.KeyPressed, EmergencyPushButtonCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlEOTEmergencyBrake, KeyEventType.KeyPressed, EOTEmergencyBrakeCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSander, KeyEventType.KeyPressed, SanderOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSander, KeyEventType.KeyReleased, SanderOffCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSanderToggle, KeyEventType.KeyPressed, SanderToogleCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlWiper, KeyEventType.KeyPressed, WiperCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlHorn, KeyEventType.KeyPressed, HornOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlHorn, KeyEventType.KeyReleased, HornOffCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBell, KeyEventType.KeyPressed, BellOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBell, KeyEventType.KeyReleased, BellOffCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBellToggle, KeyEventType.KeyPressed, BellToggleCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlAlerter, KeyEventType.KeyPressed, AlerterOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlAlerter, KeyEventType.KeyReleased, AlerterOffCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlHeadlightIncrease, KeyEventType.KeyPressed, HeadlightIncreaseCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlHeadlightDecrease, KeyEventType.KeyPressed, HeadlightDecreaseCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlLight, KeyEventType.KeyPressed, ToggleCabLightCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlRefill, KeyEventType.KeyPressed, AttemptToRefillOrUnload);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlRefill, KeyEventType.KeyReleased, StopRefillingOrUnloading);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyPressed, AttemptToRefillOrUnloadContainer);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyReleased, StopRefillingOrUnloadingContainer);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlImmediateRefill, KeyEventType.KeyPressed, ImmediateRefill);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlWaterScoop, KeyEventType.KeyPressed, ToggleWaterScoopCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlOdoMeterReset, KeyEventType.KeyPressed, ResetOdometerOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlOdoMeterReset, KeyEventType.KeyReleased, ResetOdometerOffCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlOdoMeterDirection, KeyEventType.KeyPressed, ToggleOdometerDirectionCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlCabRadio, KeyEventType.KeyPressed, CabRadioCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDieselHelper, KeyEventType.KeyPressed, ToggleHelpersEngineCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlGenericItem1, KeyEventType.KeyPressed, ToggleGenericCommand1);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlGenericItem2, KeyEventType.KeyPressed, ToggleGenericCommand2);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTCSGeneric1, KeyEventType.KeyPressed, TCSGenericCommand1On);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTCSGeneric1, KeyEventType.KeyReleased, TCSGenericCommand1Off);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTCSGeneric2, KeyEventType.KeyPressed, TCSGenericCommand2On);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTCSGeneric2, KeyEventType.KeyReleased, TCSGenericCommand2Off);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDistributedPowerMoveToFront, KeyEventType.KeyPressed, DistributedPowerMoveToFront);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDistributedPowerMoveToBack, KeyEventType.KeyPressed, DistributedPowerMoveToBack);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDistributedPOwerTraction, KeyEventType.KeyPressed, DistributedPowerTraction);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDistributedPowerIdle, KeyEventType.KeyPressed, DistributedPowerIdle);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDistributedPowerBrake, KeyEventType.KeyPressed, DistributedPowerBrake);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDistributedIncrease, KeyEventType.KeyPressed, DistributedPowerIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDistributedPowerDecrease, KeyEventType.KeyPressed, DistributedPowerDecrease);
             Viewer.UserCommandController.RemoveEvent(AnalogUserCommand.Light, LightSwitchCommand);
             Viewer.UserCommandController.RemoveEvent(AnalogUserCommand.Wiper, WiperSwitchCommand);
             Viewer.UserCommandController.RemoveEvent(AnalogUserCommand.Direction, DirectionHandleCommand);
@@ -384,7 +307,14 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void BrakeHoseConnectCommand() => _ = new BrakeHoseConnectCommand(Viewer.Log, true);
         private void BrakeHoseDisconnectCommand() => _ = new BrakeHoseConnectCommand(Viewer.Log, false);
         private void EmergencyPushButtonCommand() => _ = new EmergencyPushButtonCommand(Viewer.Log, !locomotive.EmergencyButtonPressed);
-        private void EOTEmergencyBrakeCommand() => _ = new ToggleEOTEmergencyBrakeCommand(Viewer.Log);
+        private void EOTEmergencyBrakeCommand()
+        {
+            if (locomotive.Train.EndOfTrainDevice?.State != EndOfTrainState.ArmedTwoWay)
+                return;
+
+            Viewer.TakeOverReplayForLiveInput();
+            _ = new ToggleEOTEmergencyBrakeCommand(Viewer.Log);
+        }
         private void SanderOnCommand() => _ = new SanderCommand(Viewer.Log, true);
         private void SanderOffCommand() => _ = new SanderCommand(Viewer.Log, false);
         private void SanderToogleCommand() => _ = new SanderCommand(Viewer.Log, !locomotive.Sander);
@@ -486,8 +416,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void LightSwitchCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
-            if (commandArgs is UserCommandArgs<int> switchCommandArgs)
+            if (commandArgs is UserCommandArgs<int>)
             {
+                Viewer.TakeOverReplayForLiveInput();
                 // changing Headlight more than one step at a time doesn't work for some reason
                 if (locomotive.Headlight < HeadLightState.HeadlightOn)
                 {
@@ -512,23 +443,30 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         {
             if (commandArgs is UserCommandArgs<int> switchCommandArgs)
             {
-                if (switchCommandArgs.Value == 1 && locomotive.Wiper)
-                    locomotive.SignalEvent(TrainEvent.WiperOff);
-                else if (switchCommandArgs.Value != 1 && !locomotive.Wiper)
-                    locomotive.SignalEvent(TrainEvent.WiperOn);
+                bool enabled = switchCommandArgs.Value != 1;
+                if (locomotive.Wiper != enabled)
+                {
+                    Viewer.TakeOverReplayForLiveInput();
+                    locomotive.SignalEvent(enabled ? TrainEvent.WiperOn : TrainEvent.WiperOff);
+                }
             }
         }
 
-        private protected virtual void DirectionHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
+        private void DirectionHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
             if (commandArgs is UserCommandArgs<float> handleCommandArgs)
             {
-                if (handleCommandArgs.Value > 50)
-                    locomotive.SetDirection(MidpointDirection.Forward);
-                else if (handleCommandArgs.Value < -50)
-                    locomotive.SetDirection(MidpointDirection.Reverse);
-                else
-                    locomotive.SetDirection(MidpointDirection.N);
+                ApplyLiveDirectionHandle(handleCommandArgs.Value);
+            }
+        }
+
+        private protected virtual void ApplyLiveDirectionHandle(float value)
+        {
+            MidpointDirection direction = value > 50 ? MidpointDirection.Forward : value < -50 ? MidpointDirection.Reverse : MidpointDirection.N;
+            if (locomotive.Direction != direction && locomotive.ThrottlePercent < 1)
+            {
+                Viewer.TakeOverReplayForLiveInput();
+                locomotive.SetDirection(direction);
             }
         }
 
@@ -536,46 +474,56 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         {
             if (commandArgs is UserCommandArgs<float> handleCommandArgs)
             {
+                Viewer.TakeOverReplayForLiveInput();
                 locomotive.SetThrottlePercentWithSound(handleCommandArgs.Value);
             }
         }
 
         private void DynamicBrakeHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
-            if (commandArgs is UserCommandArgs<float> handleCommandArgs)
+            if (commandArgs is UserCommandArgs<float> handleCommandArgs && locomotive.CombinedControlType != CombinedControl.ThrottleAir &&
+                locomotive.DynamicBrakeController != null && locomotive.ThrottlePercent == 0)
             {
-                if (locomotive.CombinedControlType != CombinedControl.ThrottleAir)
-                    locomotive.SetDynamicBrakePercentWithSound(handleCommandArgs.Value);
+                Viewer.TakeOverReplayForLiveInput();
+                locomotive.SetDynamicBrakePercentWithSound(handleCommandArgs.Value);
             }
         }
 
         private void TrainBrakeHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
-            if (commandArgs is UserCommandArgs<float> handleCommandArgs)
+            if (commandArgs is UserCommandArgs<float> handleCommandArgs && locomotive.TrainBrakeController?.IsValid() == true)
             {
+                Viewer.TakeOverReplayForLiveInput();
                 locomotive.SetTrainBrakePercent(handleCommandArgs.Value);
             }
         }
 
         private void EngineBrakeHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
-            if (commandArgs is UserCommandArgs<float> handleCommandArgs)
+            if (commandArgs is UserCommandArgs<float> handleCommandArgs && locomotive.EngineBrakeController != null)
             {
+                Viewer.TakeOverReplayForLiveInput();
                 locomotive.SetEngineBrakePercent(handleCommandArgs.Value);
             }
         }
 
         private void BailOffHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
-            if (commandArgs is UserCommandArgs<bool> handleCommandArgs)
+            if (commandArgs is UserCommandArgs<bool> handleCommandArgs && locomotive.BailOff != handleCommandArgs.Value)
             {
+                Viewer.TakeOverReplayForLiveInput();
                 locomotive.SetBailOff(handleCommandArgs.Value);
             }
         }
 
         private void AlerterResetCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
-            locomotive.AlerterReset();
+            // RailDriver sends UserCommandArgs.Empty (a fresh, untyped argument) for cab activity.
+            if (commandArgs?.GetType() == typeof(UserCommandArgs))
+            {
+                Viewer.TakeOverReplayForLiveInput();
+                locomotive.AlerterReset();
+            }
         }
 
 #pragma warning restore IDE0022 // Use block body for methods
@@ -804,11 +752,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public void ImmediateRefill()
         {
-            if (ApplyImmediateRefill())
+            if (ApplyImmediateRefill(liveInput: true))
                 _ = ImmediateRefillCommand.RecordAppliedRefill(Viewer.Log);
         }
 
-        internal bool ApplyImmediateRefill()
+        internal bool ApplyImmediateRefill() => ApplyImmediateRefill(liveInput: false);
+
+        private bool ApplyImmediateRefill(bool liveInput)
         {
             MSTSLocomotive loco = this.locomotive;
 
@@ -822,6 +772,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 // Electric locomotives may have steam heat boilers fitted, and they can refill these
                 if (car is MSTSDieselLocomotive || car is MSTSSteamLocomotive || (car is MSTSElectricLocomotive && loco.IsSteamHeatFitted))
                 {
+                    if (liveInput && !applied)
+                        Viewer.TakeOverReplayForLiveInput();
                     Viewer.Simulator.Confirmer.Message(ConfirmLevel.None, Viewer.Catalog.GetString("Refill: Immediate refill process selected, refilling immediately."));
                     (car as MSTSLocomotive).RefillImmediately();
                     applied = true;
@@ -849,7 +801,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         {
             if (MatchedWagonAndPickup != null && MatchedWagonAndPickup.Pickup.PickupType != PickupType.Container)
                 return;
-            MatchedWagonAndPickup = null;   // Ensures that releasing the T key doesn't do anything unless there is something to do.
 
             MSTSLocomotive loco = this.locomotive;
 
@@ -863,17 +814,17 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             }
 
             float distanceToPickupM = GetDistanceToM(match);
+            ContainerHandlingStation containerStation = null;
             if (match.IntakePoint.LinkedFreightAnim is FreightAnimationDiscrete)
             // for container cranes handle distance management using Z span of crane
             {
-                ContainerHandlingStation containerStation = Viewer.Simulator.ContainerManager.ContainerStations.Where(item => item.Key == match.Pickup.TrackItemIds.TrackDbItems[0]).Select(item => item.Value).First();
+                containerStation = Viewer.Simulator.ContainerManager.ContainerStations.Where(item => item.Key == match.Pickup.TrackItemIds.TrackDbItems[0]).Select(item => item.Value).First();
                 if (distanceToPickupM > containerStation.MinZSpan)
                 {
                     Simulator.Instance.Confirmer.Message(ConfirmLevel.None, Viewer.Catalog.GetString("Container crane: Distance to {0} supply is {1}.",
                         match.Pickup.PickupType.GetLocalizedDescription(), Viewer.Catalog.GetPluralString("{0} meter", "{0} meters", (long)(distanceToPickupM + 0.5f))));
                     return;
                 }
-                MSTSWagon.RefillProcess.ActivePickupObjectUID = (int)match.Pickup.UiD;
             }
             else
             {
@@ -927,6 +878,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                     TrainCar refillCar = match.SteamLocomotiveWithTender ?? (TrainCar)match.Wagon;
                     if (StartRefilling(match.Pickup, fraction, refillCar))
                     {
+                        Viewer.TakeOverReplayForLiveInput();
                         MSTSWagon.RefillProcess.OkToRefill = true;
                         MatchedWagonAndPickup = match;
                     }
@@ -953,6 +905,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                     bool unload = match.Pickup.Capacity.FeedRateKGpS < 0;
                     if (match.Wagon.StartRefillingOrUnloading(match.Pickup, match.IntakePoint, fraction, unload))
                     {
+                        Viewer.TakeOverReplayForLiveInput();
                         MSTSWagon.RefillProcess.OkToRefill = true;
                         MSTSWagon.RefillProcess.Unload = unload;
                         MatchedWagonAndPickup = match;
@@ -973,9 +926,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                     return;
                 }
 
+                if (!match.Wagon.TryStartContainerTransfer(containerStation, load, onlyUnload, Viewer.TakeOverReplayForLiveInput))
+                    return;
+
+                MSTSWagon.RefillProcess.ActivePickupObjectUID = (int)match.Pickup.UiD;
                 MSTSWagon.RefillProcess.OkToRefill = true;
                 MSTSWagon.RefillProcess.Unload = onlyUnload;
-                match.Wagon.StartLoadingOrUnloading(match.Pickup, match.IntakePoint, MSTSWagon.RefillProcess.Unload);
                 MatchedWagonAndPickup = match;  // Save away for HandleUserInput() to use when key is released.
             }
         }
@@ -1067,6 +1023,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
             if (controller == null)
                 throw new InvalidOperationException("An accepted refill has no controller.");
+            Viewer.TakeOverReplayForLiveInput();
             if (controller == match.Wagon.WeightLoadController)
                 match.Wagon.StopRefillingOrUnloading();
             else if (controller.UpdateValue >= 0)

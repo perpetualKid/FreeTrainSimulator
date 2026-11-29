@@ -50,6 +50,14 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         private bool overchargeButtonPressed;
         private bool quickReleaseButtonPressed;
 
+        private TrainBrakeInteractionObservation trainBrakeStarted;
+        private TrainBrakeInteractionObservation trainBrakeCompleted;
+        private TrainBrakeCaptureState pendingTrainBrakeCapture;
+
+        private bool TrainBrakeCaptureSupported => this is ScriptedTrainBrakeController && script is MSTSBrakeController;
+
+        internal bool ReplayTrainBrakeActive => TrainBrakeCaptureSupported && trainBrakeStarted?.Header.ReplayOrigin == true;
+
         public bool EmergencyBraking => emergencyBrakingPushButton || tcsEmergencyBraking || BrakeController.IsEmergencyState(script.State);
 
         public bool EmergencyBrakingPushButton
@@ -398,6 +406,11 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             };
 
             script.Initialize();
+            if (pendingTrainBrakeCapture != null)
+            {
+                RestoreTrainBrakeCapture(pendingTrainBrakeCapture);
+                pendingTrainBrakeCapture = null;
+            }
         }
 
         public void InitializeMoving()
@@ -407,7 +420,10 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
 
         public float Update(double elapsedSeconds)
         {
+            pendingTrainBrakeCapture = null;
             float result = script?.Update(elapsedSeconds) ?? 0;
+            if (TrainBrakeCaptureSupported && trainBrakeStarted != null && ((MSTSBrakeController)script).NotchController.UpdateValue == 0)
+                CompleteTrainBrakeInteraction(ContinuousInteractionEndReason.TargetReached);
             if (updateBrakeStatus)
             {
                 UpdateBrakeStatus();
@@ -444,13 +460,23 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         public void SignalEvent(BrakeControllerEvent evt)
         {
             if (script != null)
+            {
+                pendingTrainBrakeCapture = null;
+                PrepareTrainBrakeStart(evt, null, false);
                 script.HandleEvent(evt);
+                ObserveTrainBrakeEvent(evt);
+            }
         }
 
         public void SignalEvent(BrakeControllerEvent evt, float? value)
         {
             if (script != null)
+            {
+                pendingTrainBrakeCapture = null;
+                PrepareTrainBrakeStart(evt, value, true);
                 script.HandleEvent(evt, value);
+                ObserveTrainBrakeEvent(evt);
+            }
             else
             {
                 if (evt == BrakeControllerEvent.SetCurrentValue && value.HasValue)
@@ -545,7 +571,12 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 CurrentValue = CurrentValue,
                 EmergencyBrake = EmergencyBrakingPushButton,
                 TcsEmergencyBrake = TCSEmergencyBraking,
-                TcsFullServiceBrake = TCSFullServiceBraking,                
+                TcsFullServiceBrake = TCSFullServiceBraking,
+                TrainBrakeCapture = TrainBrakeCaptureSupported
+                    ? new TrainBrakeCaptureState(trainBrakeStarted,
+                        CaptureTrainBrakeObservation(trainBrakeStarted == null ? ContinuousInteractionPhase.Inactive : ContinuousInteractionPhase.Progress,
+                            ContinuousInteractionEndReason.None), trainBrakeCompleted)
+                    : null,
             });
         }
 
@@ -553,12 +584,105 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
+            saveState.TrainBrakeCapture?.Validate();
+            if (saveState.TrainBrakeCapture != null && script != null)
+            {
+                if (!TrainBrakeCaptureSupported)
+                    throw new NotSupportedException("Active train-brake capture requires the built-in MSTS controller.");
+                ((MSTSBrakeController)script).NotchController.ValidateBrakeMotion(saveState.TrainBrakeCapture.Current.Motion);
+            }
             SignalEvent(BrakeControllerEvent.SetCurrentValue, saveState.CurrentValue);
             EmergencyBrakingPushButton = saveState.EmergencyBrake;
             TCSEmergencyBraking = saveState.TcsEmergencyBrake;
             TCSFullServiceBraking = saveState.TcsFullServiceBrake;
 
+            trainBrakeStarted = null;
+            trainBrakeCompleted = null;
+            pendingTrainBrakeCapture = saveState.TrainBrakeCapture;
+            if (pendingTrainBrakeCapture != null && script != null)
+                RestoreTrainBrakeCapture(pendingTrainBrakeCapture);
+            else if (pendingTrainBrakeCapture == null && TrainBrakeCaptureSupported)
+            {
+                MSTSNotchController controller = ((MSTSBrakeController)script).NotchController;
+                controller.RestoreBrakeMotion(new TrainBrakeMotionState(controller.CurrentValue, controller.CurrentValue, controller.NotchIndex, 0, null, false));
+                UpdateValue = 0;
+            }
+
             return ValueTask.CompletedTask;
+        }
+
+        private void PrepareTrainBrakeStart(BrakeControllerEvent evt, float? value, bool hasValue)
+        {
+            if (!TrainBrakeCaptureSupported || trainBrakeStarted == null
+                || evt is not BrakeControllerEvent.StartIncrease and not BrakeControllerEvent.StartDecrease and not BrakeControllerEvent.StartDecreaseToZero)
+                return;
+            MSTSNotchController controller = ((MSTSBrakeController)script).NotchController;
+            float direction = evt == BrakeControllerEvent.StartIncrease ? 1 : -1;
+            float? target = hasValue ? value : controller.MovementTarget;
+            bool toZero = hasValue ? evt == BrakeControllerEvent.StartDecreaseToZero : controller.ToZero;
+            TrainBrakeMotionState start = trainBrakeStarted.Motion;
+            if (start.Direction != direction || start.Target != target || start.ToZero != toZero
+                || trainBrakeStarted.Header.ReplayOrigin != (simulator.Log?.ExecutingReplay == true))
+                CompleteTrainBrakeInteraction(ContinuousInteractionEndReason.Replaced);
+        }
+
+        private void ObserveTrainBrakeEvent(BrakeControllerEvent evt)
+        {
+            if (!TrainBrakeCaptureSupported)
+                return;
+            if (evt is BrakeControllerEvent.StartIncrease or BrakeControllerEvent.StartDecrease or BrakeControllerEvent.StartDecreaseToZero)
+            {
+                trainBrakeStarted ??= CaptureTrainBrakeObservation(ContinuousInteractionPhase.Started, ContinuousInteractionEndReason.None);
+            }
+            else if (evt is BrakeControllerEvent.StopIncrease or BrakeControllerEvent.StopDecrease)
+            {
+                CompleteTrainBrakeInteraction(ContinuousInteractionEndReason.Stopped);
+            }
+        }
+
+        private TrainBrakeInteractionObservation CaptureTrainBrakeObservation(ContinuousInteractionPhase phase, ContinuousInteractionEndReason reason)
+        {
+            bool started = phase == ContinuousInteractionPhase.Started;
+            bool inactive = phase == ContinuousInteractionPhase.Inactive;
+            ContinuousInteractionHeader header = new ContinuousInteractionHeader(
+                inactive ? Guid.Empty : started ? Guid.NewGuid() : trainBrakeStarted.Header.InteractionId,
+                inactive || started ? simulator.ClockTime : trainBrakeStarted.Header.StartClock,
+                simulator.ClockTime, phase,
+                started ? simulator.Log?.ExecutingReplay == true : !inactive && trainBrakeStarted.Header.ReplayOrigin, reason);
+            return new TrainBrakeInteractionObservation(header, ((MSTSBrakeController)script).NotchController.CaptureBrakeMotion());
+        }
+
+        private void CompleteTrainBrakeInteraction(ContinuousInteractionEndReason reason)
+        {
+            if (trainBrakeStarted == null)
+                return;
+            trainBrakeCompleted = CaptureTrainBrakeObservation(ContinuousInteractionPhase.Completed, reason);
+            trainBrakeStarted = null;
+        }
+
+        internal void InterruptReplayTrainBrake()
+        {
+            if (!ReplayTrainBrakeActive)
+                return;
+            pendingTrainBrakeCapture = null;
+            script.HandleEvent(BrakeControllerEvent.StopIncrease);
+            CompleteTrainBrakeInteraction(ContinuousInteractionEndReason.ReplayTakeover);
+        }
+
+        private void RestoreTrainBrakeCapture(TrainBrakeCaptureState capture)
+        {
+            if (!TrainBrakeCaptureSupported)
+                throw new NotSupportedException("Active train-brake capture requires the built-in MSTS controller.");
+            ArgumentNullException.ThrowIfNull(capture);
+            capture.Validate();
+            MSTSNotchController controller = ((MSTSBrakeController)script).NotchController;
+            controller.RestoreBrakeMotion(capture.Current.Motion);
+            CurrentValue = controller.CurrentValue;
+            UpdateValue = controller.UpdateValue;
+            trainBrakeStarted = capture.Started;
+            trainBrakeCompleted = capture.Completed;
+            if (trainBrakeStarted != null)
+                controller.CommandStartTime = CommandStartTime = trainBrakeStarted.Header.StartClock;
         }
 
         private protected virtual void UpdateBrakeStatus()

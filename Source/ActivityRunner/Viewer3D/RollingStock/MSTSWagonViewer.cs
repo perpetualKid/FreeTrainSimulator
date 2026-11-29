@@ -595,27 +595,21 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         public override void RegisterUserCommandHandling()
         {
             if (MSTSWagon.Pantographs.Count > 0)
-                Viewer.UserCommandController.AddEvent(UserCommand.ControlPantograph1, KeyEventType.KeyPressed, Pantograph1Command, true);
+                DrivingKeys.Add(UserCommand.ControlPantograph1, KeyEventType.KeyPressed, Pantograph1Command);
             if (MSTSWagon.Pantographs.Count > 1)
-                Viewer.UserCommandController.AddEvent(UserCommand.ControlPantograph2, KeyEventType.KeyPressed, Pantograph2Command, true);
+                DrivingKeys.Add(UserCommand.ControlPantograph2, KeyEventType.KeyPressed, Pantograph2Command);
             if (MSTSWagon.Pantographs.Count > 2)
-                Viewer.UserCommandController.AddEvent(UserCommand.ControlPantograph3, KeyEventType.KeyPressed, Pantograph3Command, true);
+                DrivingKeys.Add(UserCommand.ControlPantograph3, KeyEventType.KeyPressed, Pantograph3Command);
             if (MSTSWagon.Pantographs.Count > 3)
-                Viewer.UserCommandController.AddEvent(UserCommand.ControlPantograph4, KeyEventType.KeyPressed, Pantograph4Command, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleDoorsLeftCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleDoorsRightCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrorsCommand, true);
+                DrivingKeys.Add(UserCommand.ControlPantograph4, KeyEventType.KeyPressed, Pantograph4Command);
+            DrivingKeys.Add(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleDoorsLeftCommand);
+            DrivingKeys.Add(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleDoorsRightCommand);
+            DrivingKeys.Add(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrorsCommand);
         }
 
         public override void UnregisterUserCommandHandling()
         {
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlPantograph1, KeyEventType.KeyPressed, Pantograph1Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlPantograph2, KeyEventType.KeyPressed, Pantograph2Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlPantograph3, KeyEventType.KeyPressed, Pantograph1Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlPantograph4, KeyEventType.KeyPressed, Pantograph2Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleDoorsLeftCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleDoorsRightCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrorsCommand);
+            DrivingKeys.RemoveAll();
         }
 
         private void Pantograph1Command()

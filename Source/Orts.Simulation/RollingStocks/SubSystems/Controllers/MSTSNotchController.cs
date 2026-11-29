@@ -239,10 +239,41 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         public int NotchIndex { get; set; }
         public bool ToZero { get; private set; } // true if controller zero command;
 
-        //Does not need to persist
-        //this indicates if the controller is increasing or decreasing, 0 no changes
+        // Built-in train-brake checkpoints preserve this movement through TrainBrakeMotionState.
+        // Other scalar notch-controller snapshots still omit it.
         public float UpdateValue { get; set; }
         public double CommandStartTime { get; set; }
+
+        internal float? MovementTarget => controllerTarget;
+
+        internal TrainBrakeMotionState CaptureBrakeMotion()
+        {
+            return new TrainBrakeMotionState(CurrentValue, IntermediateValue, NotchIndex, UpdateValue, controllerTarget, ToZero);
+        }
+
+        internal void ValidateBrakeMotion(TrainBrakeMotionState state)
+        {
+            ArgumentNullException.ThrowIfNull(state);
+            if (!float.IsFinite(state.CurrentValue) || !float.IsFinite(state.IntermediateValue)
+                || (state.Target.HasValue && !float.IsFinite(state.Target.Value))
+                || state.CurrentValue < MinimumValue || state.CurrentValue > MaximumValue
+                || state.IntermediateValue < MinimumValue || state.IntermediateValue > MaximumValue
+                || state.Direction is not -1 and not 0 and not 1
+                || (Notches.Count == 0 ? state.NotchIndex != -1 : state.NotchIndex < 0 || state.NotchIndex >= Notches.Count))
+                throw new ArgumentException($"Brake motion ({state.CurrentValue}, {state.IntermediateValue}, notch {state.NotchIndex}) is incompatible with controller range [{MinimumValue}, {MaximumValue}] and {Notches.Count} notches.", nameof(state));
+        }
+
+        internal void RestoreBrakeMotion(TrainBrakeMotionState state)
+        {
+            ValidateBrakeMotion(state);
+            CurrentValue = state.CurrentValue;
+            IntermediateValue = state.IntermediateValue;
+            NotchIndex = state.NotchIndex;
+            UpdateValue = state.Direction;
+            controllerTarget = state.Target;
+            ToZero = state.ToZero;
+            previousValue = CurrentValue;
+        }
 
         #region .ctor
 

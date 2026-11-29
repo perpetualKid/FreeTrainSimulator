@@ -113,92 +113,110 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void VacuumExhausterOnCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new VacuumExhausterCommand(Viewer.Log, true);
         }
 
         private void VacuumExhausterOffCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new VacuumExhausterCommand(Viewer.Log, false);
         }
 
         private void TogglePlayerEngineCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new TogglePlayerEngineCommand(Viewer.Log);
         }
 
         private void BatterySwitchCloseOnCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new BatterySwitchCloseButtonCommand(Viewer.Log, true);
             _ = new BatterySwitchCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.BatterySwitch.CommandSwitch);
         }
         private void BatterySwitchCloseOffCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new BatterySwitchCloseButtonCommand(Viewer.Log, false);
         }
 
         private void BatterySwitchOpenOnCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new BatterySwitchOpenButtonCommand(Viewer.Log, true);
         }
 
         private void BatterySwitchOpenOffCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new BatterySwitchOpenButtonCommand(Viewer.Log, false);
         }
 
         private void MasterKeyCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ToggleMasterKeyCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
         }
 
         private void ServiceRetentionOnCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ServiceRetentionButtonCommand(Viewer.Log, true);
         }
 
         private void ServiceRetentionOffCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ServiceRetentionButtonCommand(Viewer.Log, false);
         }
 
         private void ServiceRetentionCancellationOnCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ServiceRetentionCancellationButtonCommand(Viewer.Log, true);
         }
 
         private void ServiceRetentionCancellationOffCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ServiceRetentionCancellationButtonCommand(Viewer.Log, false);
         }
 
         private void ElectricTrainSupplyButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ElectricTrainSupplyCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch);
         }
 
         private void TractionCutOffRelayClosingOnCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new TractionCutOffRelayClosingOrderCommand(Viewer.Log, !dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingOrder);
             _ = new TractionCutOffRelayClosingOrderButtonCommand(Viewer.Log, true);
         }
 
         private void TractionCutOffRelayClosingOffCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new TractionCutOffRelayClosingOrderButtonCommand(Viewer.Log, false);
         }
 
         private void TractionCutOffRelayOpeningOnCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new TractionCutOffRelayOpeningOrderButtonCommand(Viewer.Log, true);
         }
 
         private void TractionCutOffRelayOpeningOffCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new TractionCutOffRelayOpeningOrderButtonCommand(Viewer.Log, false);
         }
 
         private void TractionCutOffRelayClosingAuthorizationButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new TractionCutOffRelayClosingAuthorizationCommand(Viewer.Log, !dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingAuthorization);
         }
 

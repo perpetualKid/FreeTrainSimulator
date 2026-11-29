@@ -285,6 +285,11 @@ namespace Tests.FreeTrainSimulator.Common.Input
 
         private static Action<float> BindTrainBrake(ScriptedBrakeController brake)
         {
+            Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
+            simulator.Log = new CommandLog(simulator);
+            Viewer activityViewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
+            SetField(activityViewer, "<Simulator>k__BackingField", simulator);
+            FieldInfo viewerField = typeof(TrainCarViewer).GetField("Viewer", BindingFlags.Static | BindingFlags.NonPublic);
             RailDriverInputGameComponent component = (RailDriverInputGameComponent)RuntimeHelpers.GetUninitializedObject(typeof(RailDriverInputGameComponent));
             UserCommandController<UserCommand> controller = Bind(component);
             MSTSLocomotive locomotive = (MSTSLocomotive)RuntimeHelpers.GetUninitializedObject(typeof(MSTSDieselLocomotive));
@@ -301,7 +306,16 @@ namespace Tests.FreeTrainSimulator.Common.Input
             {
                 UserCommandArgs<float> args = new UserCommandArgs<float>();
                 typeof(UserCommandArgs<float>).GetProperty(nameof(UserCommandArgs<float>.Value)).SetValue(args, percent);
-                input(RailDriverHandleEventType.TrainBrake, new GameTime(), args);
+                object previousViewer = viewerField.GetValue(null);
+                try
+                {
+                    viewerField.SetValue(null, activityViewer);
+                    input(RailDriverHandleEventType.TrainBrake, new GameTime(), args);
+                }
+                finally
+                {
+                    viewerField.SetValue(null, previousViewer);
+                }
             };
         }
 

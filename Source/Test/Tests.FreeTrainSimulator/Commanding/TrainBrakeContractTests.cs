@@ -9,6 +9,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Commanding
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public sealed class TrainBrakeContractTests
     {
         [TestMethod]
@@ -28,8 +29,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(target, appended.Target);
             Assert.AreEqual(0, appended.Marker);
 
-            TrainBrakeAdjustment newer = MemoryPackSerializer.Deserialize<TrainBrakeAdjustment>(
-                MemoryPackSerializer.Serialize(new TrainBrakeAdjustmentV2(increase, target, 29)));
+            TrainBrakeAdjustment newer = MemoryPackSerializer.Deserialize<TrainBrakeAdjustment>(MemoryPackSerializer.Serialize(new TrainBrakeAdjustmentV2(increase, target, 29)));
             Assert.AreEqual(increase, newer.Increase);
             Assert.AreEqual(target, newer.Target);
         }

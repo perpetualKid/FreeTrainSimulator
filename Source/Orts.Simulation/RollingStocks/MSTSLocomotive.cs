@@ -1284,9 +1284,9 @@ namespace Orts.Simulation.RollingStocks
 
             ThrottleController = (MSTSNotchController)sourceLocomotive.ThrottleController.Clone();
             SteamHeatController = (MSTSNotchController)sourceLocomotive.SteamHeatController.Clone();
-            TrainBrakeController = ScriptedBrakeController.From(TrainBrakeController, this);
-            EngineBrakeController = ScriptedBrakeController.From(EngineBrakeController, this);
-            BrakemanBrakeController = ScriptedBrakeController.From(BrakemanBrakeController, this);
+            TrainBrakeController = ScriptedBrakeController.From(sourceLocomotive.TrainBrakeController, this);
+            EngineBrakeController = ScriptedBrakeController.From(sourceLocomotive.EngineBrakeController, this);
+            BrakemanBrakeController = ScriptedBrakeController.From(sourceLocomotive.BrakemanBrakeController, this);
             DynamicBrakeController = sourceLocomotive.DynamicBrakeController != null ? (MSTSNotchController)sourceLocomotive.DynamicBrakeController.Clone() : null;
             DistributedPowerThrottleController = (MSTSNotchController)ThrottleController.Clone();
             if (DynamicBrakeController != null)

@@ -144,7 +144,7 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public abstract class CameraCommand : Command
+    public abstract class CameraCommand : Command, IPresentationCommand
     {
         protected CameraCommand(CommandLog log)
             : base(log)

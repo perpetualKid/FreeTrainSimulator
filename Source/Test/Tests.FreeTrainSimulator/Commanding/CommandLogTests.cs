@@ -10,6 +10,8 @@ using Orts.Simulation.Activities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding;
+using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 
 using Simulation = Orts.Simulation.Simulator;
 
@@ -315,6 +317,52 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DoNotParallelize]
+        [DataRow(true, false, false, false)]
+        [DataRow(true, true, false, true)]
+        [DataRow(true, false, true, true)]
+        [DataRow(false, true, false, true)]
+        [DataRow(false, false, false, true)]
+        public void AngleCockCommandTakesOverWithoutReleasingIndependentPause(bool cutoff, bool userPause, bool pendingEvent, bool expectedPause)
+        {
+            CommandLog log = CreateLog();
+            log.Simulator.ReplayCommandList.Add(new TestControlCommand(101));
+            log.BeginReplay(cutoff, 1);
+            Schedule(log, 0, ReplayWaitMode.Accelerated);
+            Assert.AreEqual(cutoff, log.ReplayCutoff);
+            if (userPause)
+                log.SuspendReplay();
+            if (pendingEvent)
+            {
+                Activity activity = (Activity)RuntimeHelpers.GetUninitializedObject(typeof(Activity));
+                typeof(Activity).GetField("triggeredEvent", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(activity, new EventCategorySystemWrapper("test", "pending"));
+                typeof(Simulation).GetProperty(nameof(Simulation.ActivityRun)).SetValue(log.Simulator, activity);
+            }
+            log.Simulator.GamePaused = true;
+
+            MSTSWagon wagon = (MSTSWagon)RuntimeHelpers.GetUninitializedObject(typeof(MSTSWagon));
+            AirSinglePipe brake = (AirSinglePipe)RuntimeHelpers.GetUninitializedObject(typeof(AirSinglePipe));
+            typeof(TrainCar).GetProperty(nameof(TrainCar.BrakeSystem)).SetValue(wagon, brake);
+            MSTSWagon previousReceiver = ToggleAngleCockACommand.Receiver;
+            try
+            {
+                ToggleAngleCockACommand live = new ToggleAngleCockACommand(log, wagon, true);
+
+                Assert.IsTrue(brake.AngleCockAOpen);
+                Assert.HasCount(1, log.CommandList);
+                Assert.AreSame(live, log.CommandList[0]);
+                Assert.IsEmpty(log.Simulator.ReplayCommandList);
+                Assert.IsFalse(log.ReplayActive);
+                Assert.AreEqual(expectedPause, log.Simulator.GamePaused);
+                Assert.AreEqual(userPause, log.ManuallySuspended);
+            }
+            finally
+            {
+                ToggleAngleCockACommand.Receiver = previousReceiver;
+            }
+        }
+
+        [TestMethod]
         public void ContinueRetainsSuffixAndDebtWhileTakeoverRetainsOnlyAppliedHistoryAndCamera()
         {
             CommandLog log = CreateLog();
@@ -503,7 +551,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public void LiveControlTakesOverButCameraSaveAndRedoDoNot()
         {
             CommandLog log = CreateLog();
-            log.Simulator.ReplayCommandList.Add(new CallbackCommand(100, () => new TestPausedCommand(log, 0)));
+            log.Simulator.ReplayCommandList.Add(new CallbackCommand(100, () => _ = new TestPausedCommand(log, 0)));
             log.Simulator.ReplayCommandList.Add(new TestControlCommand(101));
             log.BeginReplay(false, 0);
             Schedule(log, 0, ReplayWaitMode.Accelerated);

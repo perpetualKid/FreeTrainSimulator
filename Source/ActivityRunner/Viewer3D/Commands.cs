@@ -107,7 +107,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
 
     [Serializable()]
-    public sealed class SelectScreenCommand : BooleanCommand
+    public sealed class SelectScreenCommand : BooleanCommand, IPresentationCommand
     {
         public static Viewer Receiver { get; set; }
 

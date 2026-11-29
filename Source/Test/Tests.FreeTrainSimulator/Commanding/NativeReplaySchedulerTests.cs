@@ -22,8 +22,8 @@ using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Simulation.Activities;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
-using Orts.Simulation.RollingStocks.SubSystems;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
 using Tests.FreeTrainSimulator.Simulator;
@@ -36,7 +36,7 @@ namespace Tests.FreeTrainSimulator.Commanding
     [TestClass]
     [DoNotParallelize]
     [OSCondition(OperatingSystems.Windows)]
-    public sealed class NativeReplaySchedulerTests
+    public sealed partial class NativeReplaySchedulerTests
     {
         public TestContext TestContext { get; set; }
 
@@ -138,6 +138,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         public async Task RunPhysicsScenarioAsync(double updateRate, bool scheduled, Dictionary<string, double> result)
         {
+            ArgumentNullException.ThrowIfNull(result, nameof(result));
             Assert.IsTrue(NativeTestIsolation.IsNativeCaseContext);
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
@@ -308,48 +309,139 @@ namespace Tests.FreeTrainSimulator.Commanding
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             BindControls(simulator);
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
-            Viewer viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
-            typeof(Viewer).GetProperty(nameof(Viewer.Simulator)).SetValue(viewer, simulator);
-            UserCommandController<UserCommand> controller = new UserCommandController<UserCommand>();
-            controller.UserCommandExecuting += typeof(Viewer).GetMethod("TakeOverReplayBeforeUserCommand", BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate<Action<UserCommand, KeyEventType, UserCommandArgs>>(viewer);
-            controller.AnalogCommandExecuting += typeof(Viewer).GetMethod("TakeOverReplayBeforeAnalogCommand", BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate<Action<AnalogUserCommand, UserCommandArgs>>(viewer);
+            Viewer viewer = CreateDrivingViewer(simulator);
             UserCommand command = brake ? UserCommand.ControlTrainBrakeIncrease : UserCommand.ControlThrottleIncrease;
             AnalogUserCommand analogCommand = brake ? AnalogUserCommand.TrainBrake : AnalogUserCommand.Throttle;
-            controller.AddEvent(command, KeyEventType.KeyPressed, () =>
-            {
-                Assert.IsFalse(simulator.Log.ReplayActive);
-                Assert.IsEmpty(simulator.ReplayCommandList);
-                if (brake)
-                    locomotive.StartTrainBrakeIncrease(null);
-                else
-                    locomotive.StartThrottleIncrease(0.8f);
-            });
-            controller.AddEvent(analogCommand, (args, gameTime) =>
-            {
-                Assert.IsFalse(simulator.Log.ReplayActive);
-                Assert.IsEmpty(simulator.ReplayCommandList);
-                if (brake)
-                    locomotive.SetTrainBrakeValue(0.6f);
-                else
-                    locomotive.SetThrottleValue(0.6f);
-            });
-            simulator.ReplayCommandList.Add(new SaveCommand(simulator.Log, "unapplied") { Time = simulator.ClockTime + 1 });
-            simulator.Log.BeginReplay(false, 0);
+            BeginQueuedReplay(simulator);
+            simulator.GamePaused = true;
+            simulator.Log.SuspendReplay();
 
             if (analog)
-            {
-                typeof(UserCommandController<UserCommand>).GetMethod("Trigger", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(AnalogUserCommand), typeof(UserCommandArgs), typeof(GameTime) }, null)
-                    .Invoke(controller, new object[] { analogCommand, UserCommandArgs.Empty, new GameTime() });
-            }
+                TriggerAnalog(viewer, analogCommand, Percentage(60));
             else
-            {
-                typeof(UserCommandController<UserCommand>).GetMethod("Trigger", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(UserCommand), typeof(KeyEventType), typeof(UserCommandArgs), typeof(GameTime) }, null)
-                    .Invoke(controller, new object[] { command, KeyEventType.KeyPressed, UserCommandArgs.Empty, new GameTime() });
-            }
+                TriggerKey(viewer, command, KeyEventType.KeyPressed);
+
+            Assert.IsTrue(simulator.GamePaused);
+            Assert.IsFalse(simulator.Log.ReplayActive);
+            Assert.IsEmpty(simulator.ReplayCommandList);
+            simulator.GamePaused = false;
             simulator.Update(0.5);
+            float value = brake ? locomotive.TrainBrakeController.CurrentValue : locomotive.ThrottleController.CurrentValue;
+            if (analog)
+                Assert.AreEqual(0.6f, value, 1e-6f);
+            else
+                Assert.IsGreaterThan(0f, value);
+        }
+
+        [TestMethod]
+        public async Task BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            BindControls(simulator);
+            Viewer viewer = CreateDrivingViewer(simulator);
+            TriggerKey(viewer, UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed);
+            simulator.Update(0.05);
+            Assert.AreEqual(1f, simulator.PlayerLocomotive.TrainBrakeController.UpdateValue);
+            BeginQueuedReplay(simulator);
+            simulator.Log.BeginReplay(true, 1);
+            simulator.Log.Update(simulator.ReplayCommandList);
+            Assert.IsTrue(simulator.Log.ReplayCutoff);
+            simulator.GamePaused = true;
+
+            TriggerKey(viewer, UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyReleased);
+
+            Assert.IsFalse(simulator.GamePaused, "The release handler must relinquish the recovery pause before recording the brake command.");
+            Assert.IsEmpty(simulator.ReplayCommandList);
+            Assert.IsFalse(simulator.Log.ReplayActive);
+            Assert.AreEqual(0f, simulator.PlayerLocomotive.TrainBrakeController.UpdateValue);
+            Assert.IsInstanceOfType<TrainBrakeCommand>(simulator.Log.CommandList[^1]);
+        }
+
+        [TestMethod]
+        public async Task CabDisplayAndWrongAnalogPayloadPreserveTheQueuedSuffixAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabDisplayAndWrongAnalogPayloadPreserveTheQueuedSuffixAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Viewer viewer = CreateDrivingViewer(simulator);
+            MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+            bool cabVisible = locomotive.ShowCab;
+            float brake = locomotive.TrainBrakeController.CurrentValue;
+            ICommand suffix = BeginQueuedReplay(simulator);
+
+            TriggerKey(viewer, UserCommand.CameraToggleShowCab, KeyEventType.KeyPressed);
+            TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, UserCommandArgs.Empty);
+
+            Assert.AreEqual(!cabVisible, locomotive.ShowCab);
+            Assert.AreEqual(brake, locomotive.TrainBrakeController.CurrentValue);
+            Assert.IsTrue(simulator.Log.ReplayActive);
+            Assert.HasCount(1, simulator.ReplayCommandList);
+            Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task HigherInputLayerBlocksRegisteredDrivingCommandsAsync(bool markHandled)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(HigherInputLayerBlocksRegisteredDrivingCommandsAsync), new object[] { markHandled }, TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Viewer viewer = CreateDrivingViewer(simulator);
+            UserCommandController<UserCommand> overlay = viewer.UserCommandController.AddTopLayerController();
+            overlay.SuppressDownLevelEventHandling = !markHandled;
+            overlay.AddEvent(UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed, (UserCommandArgs args, GameTime time) => args.Handled = markHandled);
+            overlay.AddEvent(AnalogUserCommand.TrainBrake, (args, time) => args.Handled = markHandled);
+            float brake = simulator.PlayerLocomotive.TrainBrakeController.CurrentValue;
+            ICommand suffix = BeginQueuedReplay(simulator);
+
+            TriggerKey(viewer, UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed);
+            TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(65));
+
+            Assert.AreEqual(brake, simulator.PlayerLocomotive.TrainBrakeController.CurrentValue);
+            Assert.AreEqual(0f, simulator.PlayerLocomotive.TrainBrakeController.UpdateValue);
+            Assert.IsTrue(simulator.Log.ReplayActive);
+            Assert.HasCount(1, simulator.ReplayCommandList);
+            Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
+        }
+
+        [TestMethod]
+        public async Task LocomotiveSwapMovesDrivingInputAndDeselectingRemovesItAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(LocomotiveSwapMovesDrivingInputAndDeselectingRemovesItAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Viewer viewer = CreateDrivingViewer(simulator);
+            MSTSLocomotive original = simulator.PlayerLocomotive;
+            TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(35));
+            Train replacementTrain = new Train(original.Train.Number);
+            await replacementTrain.Restore(await original.Train.Snapshot().ConfigureAwait(false)).ConfigureAwait(false);
+            MSTSLocomotive replacement = (MSTSLocomotive)replacementTrain.Cars[0];
+            viewer.PlayerLocomotive = replacement;
+            SelectLocomotiveViewer(viewer, CreateLocomotiveViewer(replacement));
+            BeginQueuedReplay(simulator);
+
+            TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(65));
 
             Assert.IsFalse(simulator.Log.ReplayActive);
-            Assert.IsTrue(brake ? locomotive.TrainBrakeController.CurrentValue > 0 : locomotive.ThrottleController.CurrentValue > 0);
+            Assert.AreEqual(0.35f, original.TrainBrakeController.CurrentValue, 1e-6f);
+            Assert.AreEqual(0.65f, replacement.TrainBrakeController.CurrentValue, 1e-6f);
+            SelectLocomotiveViewer(viewer, null);
+            ICommand suffix = BeginQueuedReplay(simulator);
+            TriggerKey(viewer, UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed);
+            TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(85));
+
+            Assert.AreEqual(0f, replacement.TrainBrakeController.UpdateValue);
+            Assert.AreEqual(0.65f, replacement.TrainBrakeController.CurrentValue, 1e-6f);
+            Assert.IsTrue(simulator.Log.ReplayActive);
+            Assert.HasCount(1, simulator.ReplayCommandList);
+            Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
         }
 
         [TestMethod]
@@ -487,21 +579,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator);
+            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
             MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
             CountingRefillLocomotive counter = (CountingRefillLocomotive)RuntimeHelpers.GetUninitializedObject(typeof(CountingRefillLocomotive));
             simulator.PlayerLocomotive.Train.Cars.Add(counter);
             locomotiveViewer.RegisterUserCommandHandling();
-            Viewer viewer = (Viewer)typeof(TrainCarViewer).GetField("Viewer", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
             locomotive.FuelController.SetValue(0.2f);
-            TriggerRefillKey(viewer, KeyEventType.KeyPressed);
+            TriggerKey(viewer, UserCommand.ControlImmediateRefill, KeyEventType.KeyPressed);
             Assert.AreEqual(1f, locomotive.FuelController.CurrentValue);
             Assert.AreEqual(1, counter.Applications);
             Assert.HasCount(1, simulator.Log.CommandList);
             Assert.AreEqual(simulator.ClockTime, simulator.Log.CommandList[0].Time);
 
             locomotive.FuelController.SetValue(0.4f);
-            TriggerRefillKey(viewer, KeyEventType.KeyReleased);
+            TriggerKey(viewer, UserCommand.ControlImmediateRefill, KeyEventType.KeyReleased);
             Assert.AreEqual(0.4f, locomotive.FuelController.CurrentValue);
             Assert.AreEqual(1, counter.Applications);
             Assert.HasCount(1, simulator.Log.CommandList);
@@ -522,7 +613,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator);
+            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out _);
             MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
             locomotive.FuelController.SetValue(0.4f);
             locomotive.FuelController.CommandStartTime = simulator.ClockTime - 5;
@@ -551,7 +642,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator);
+            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out _);
             PickupObject pickup = (PickupObject)RuntimeHelpers.GetUninitializedObject(typeof(PickupObject));
             typeof(PickupObject).GetProperty(nameof(PickupObject.PickupType)).SetValue(pickup, PickupType.FreightCoal);
             Assert.IsFalse(locomotiveViewer.StartRefilling(pickup, 0.4f, simulator.PlayerLocomotive));
@@ -592,24 +683,62 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(ReplayPlaybackState.Failed, simulator.Update(1, ReplayWaitMode.Accelerated).Status);
         }
 
-        private static MSTSLocomotiveViewer CreateRefillViewer(Simulation simulator)
+        private static Viewer CreateDrivingViewer(Simulation simulator)
         {
-            Viewer viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
+            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
+            SelectLocomotiveViewer(viewer, locomotiveViewer);
+            return viewer;
+        }
+
+        private static void SelectLocomotiveViewer(Viewer viewer, MSTSLocomotiveViewer locomotiveViewer)
+        {
+            typeof(Viewer).GetProperty(nameof(Viewer.PlayerLocomotiveViewer)).SetValue(viewer, locomotiveViewer);
+        }
+
+        private static MSTSLocomotiveViewer CreateRefillViewer(Simulation simulator, out Viewer viewer)
+        {
+            viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
             typeof(Viewer).GetProperty(nameof(Viewer.Simulator)).SetValue(viewer, simulator);
             typeof(Viewer).GetField("<UserCommandController>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, new UserCommandController<UserCommand>());
             typeof(Viewer).GetProperty(nameof(Viewer.Catalog)).SetValue(null, CatalogManager.Catalog);
             typeof(TrainCarViewer).GetField("Viewer", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, viewer);
+            return CreateLocomotiveViewer(simulator.PlayerLocomotive);
+        }
+
+        private static MSTSLocomotiveViewer CreateLocomotiveViewer(MSTSLocomotive locomotive)
+        {
             MSTSLocomotiveViewer locomotiveViewer = (MSTSLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(typeof(MSTSLocomotiveViewer));
-            typeof(MSTSLocomotiveViewer).GetField("locomotive", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(locomotiveViewer, simulator.PlayerLocomotive);
-            typeof(TrainCarViewer).GetField("<Car>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(locomotiveViewer, simulator.PlayerLocomotive);
+            typeof(MSTSLocomotiveViewer).GetField("locomotive", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(locomotiveViewer, locomotive);
+            typeof(TrainCarViewer).GetField("<Car>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(locomotiveViewer, locomotive);
             return locomotiveViewer;
         }
 
-        private static void TriggerRefillKey(Viewer viewer, KeyEventType keyEvent)
+        private static ICommand BeginQueuedReplay(Simulation simulator)
         {
-            typeof(UserCommandController<UserCommand>).GetMethod("Trigger", BindingFlags.Instance | BindingFlags.NonPublic, null,
-                new[] { typeof(UserCommand), typeof(KeyEventType), typeof(UserCommandArgs), typeof(GameTime) }, null)
-                .Invoke(viewer.UserCommandController, new object[] { UserCommand.ControlImmediateRefill, keyEvent, UserCommandArgs.Empty, new GameTime() });
+            SaveCommand suffix = new SaveCommand(simulator.Log, "unapplied") { Time = simulator.ClockTime + 1 };
+            simulator.Log.CommandList.Remove(suffix);
+            simulator.ReplayCommandList.Add(suffix);
+            simulator.Log.BeginReplay(false, 0);
+            return suffix;
+        }
+
+        private static void TriggerKey(Viewer viewer, UserCommand command, KeyEventType keyEvent)
+        {
+            typeof(UserCommandController<UserCommand>).GetMethod("Trigger", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(UserCommand), typeof(KeyEventType), typeof(UserCommandArgs), typeof(GameTime) }, null)
+                .Invoke(viewer.UserCommandController, new object[] { command, keyEvent, UserCommandArgs.Empty, new GameTime() });
+        }
+
+        private static void TriggerAnalog(Viewer viewer, AnalogUserCommand command, UserCommandArgs args)
+        {
+            typeof(UserCommandController<UserCommand>).GetMethod("Trigger", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(AnalogUserCommand), typeof(UserCommandArgs), typeof(GameTime) }, null)
+                .Invoke(viewer.UserCommandController, new object[] { command, args, new GameTime() });
+        }
+
+        private static UserCommandArgs<float> Percentage(float percent)
+        {
+            UserCommandArgs<float> args = new UserCommandArgs<float>();
+            typeof(UserCommandArgs<float>).GetProperty(nameof(args.Value)).SetValue(args, percent);
+            return args;
         }
 
         private sealed class CountingRefillLocomotive : MSTSDieselLocomotive
@@ -631,8 +760,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
-            string engineText = File.ReadAllText(engineFile);
-            File.WriteAllText(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", """
+            string engineText = await File.ReadAllTextAsync(engineFile).ConfigureAwait(false);
+            await File.WriteAllTextAsync(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", """
                 MaxDieselLevel ( 100l )
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )
@@ -649,7 +778,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         Notch ( 1 0 TrainBrakesControllerEmergencyStart )
                     ) )
                 )
-                """, StringComparison.Ordinal));
+                """, StringComparison.Ordinal), TestContext.CancellationToken).ConfigureAwait(false);
             Simulation simulator = await fixture.CreateSimulator(false, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel path = await fixture.GenerateSelectedPath(4, TestContext.CancellationToken).ConfigureAwait(false);
             simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);

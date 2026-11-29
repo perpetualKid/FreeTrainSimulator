@@ -45,4 +45,9 @@
         /// </summary>
         void Report();
     }
+
+    /// <summary>A recorded change to the view that does not take control of the simulation.</summary>
+    public interface IPresentationCommand : ICommand
+    {
+    }
 }

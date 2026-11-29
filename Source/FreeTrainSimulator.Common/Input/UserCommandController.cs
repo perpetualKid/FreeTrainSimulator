@@ -18,16 +18,6 @@ namespace FreeTrainSimulator.Common.Input
     public class UserCommandController<T> : UserCommandController where T : Enum
     {
         /// <summary>
-        /// Raised immediately before an available keyboard command handler, after higher layers have had priority.
-        /// </summary>
-        public event Action<T, KeyEventType, UserCommandArgs> UserCommandExecuting;
-
-        /// <summary>
-        /// Raised immediately before an available analog command handler, after higher layers have had priority.
-        /// </summary>
-        public event Action<AnalogUserCommand, UserCommandArgs> AnalogCommandExecuting;
-
-        /// <summary>
         /// https://stackoverflow.com/questions/16968546/assigning-a-method-to-a-delegate-where-the-delegate-has-more-parameters-than-the?noredirect=1&lq=1
         /// </summary>
         private static class DelegateConverter
@@ -89,12 +79,7 @@ namespace FreeTrainSimulator.Common.Input
                 if (topLayerControllers[i].SuppressDownLevelEventHandling || commandArgs.Handled)
                     return;
             }
-            Action<UserCommandArgs, GameTime> handler = configurableUserCommands[command, keyEventType];
-            if (handler != null)
-            {
-                UserCommandExecuting?.Invoke(command, keyEventType, commandArgs);
-                handler(commandArgs, gameTime);
-            }
+            configurableUserCommands[command, keyEventType]?.Invoke(commandArgs, gameTime);
         }
 
         internal void Trigger(CommonUserCommand command, UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifier = KeyModifiers.None)
@@ -116,12 +101,7 @@ namespace FreeTrainSimulator.Common.Input
                 if (topLayerControllers[i].SuppressDownLevelEventHandling || commandArgs.Handled)
                     return;
             }
-            Action<UserCommandArgs, GameTime> handler = analogUserCommandsArgs[command];
-            if (handler != null)
-            {
-                AnalogCommandExecuting?.Invoke(command, commandArgs);
-                handler(commandArgs, gameTime);
-            }
+            analogUserCommandsArgs[command]?.Invoke(commandArgs, gameTime);
         }
 
         #region Layering

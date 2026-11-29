@@ -279,21 +279,21 @@ namespace Orts.ActivityRunner.Viewer3D
             SoundProcess = game.SoundProcess;
 
             UserCommandController = new UserCommandController<UserCommand>();
-            UserCommandController.UserCommandExecuting += TakeOverReplayBeforeUserCommand;
-            UserCommandController.AnalogCommandExecuting += TakeOverReplayBeforeAnalogCommand;
 
-            WellKnownCameras = new List<Camera>();
-            WellKnownCameras.Add(CabCamera = new CabCamera(this));
-            WellKnownCameras.Add(FrontCamera = new TrackingCamera(this, true));
-            WellKnownCameras.Add(BackCamera = new TrackingCamera(this, false));
-            WellKnownCameras.Add(PassengerCamera = new PassengerCamera(this));
-            WellKnownCameras.Add(BrakemanCamera = new BrakemanCamera(this));
-            WellKnownCameras.Add(HeadOutForwardCamera = new HeadOutCamera(this, true));
-            WellKnownCameras.Add(HeadOutBackCamera = new HeadOutCamera(this, false));
-            WellKnownCameras.Add(TracksideCamera = new TracksideCamera(this));
-            WellKnownCameras.Add(SpecialTracksideCamera = new SpecialTracksideCamera(this));
-            WellKnownCameras.Add(new FreeRoamCamera(this, FrontCamera)); // Any existing camera will suffice to satisfy .Save() and .Restore()
-            WellKnownCameras.Add(ThreeDimCabCamera = new CabCamera3D(this));
+            WellKnownCameras = new List<Camera>
+            {
+                (CabCamera = new CabCamera(this)),
+                (FrontCamera = new TrackingCamera(this, true)),
+                (BackCamera = new TrackingCamera(this, false)),
+                (PassengerCamera = new PassengerCamera(this)),
+                (BrakemanCamera = new BrakemanCamera(this)),
+                (HeadOutForwardCamera = new HeadOutCamera(this, true)),
+                (HeadOutBackCamera = new HeadOutCamera(this, false)),
+                (TracksideCamera = new TracksideCamera(this)),
+                (SpecialTracksideCamera = new SpecialTracksideCamera(this)),
+                new FreeRoamCamera(this, FrontCamera), // Any existing camera will suffice to satisfy .Save() and .Restore()
+                (ThreeDimCabCamera = new CabCamera3D(this))
+            };
 
             ContentPath = RuntimeInfo.ContentFolder;
             Trace.Write(" ENV");
@@ -308,8 +308,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
             Simulator.AllowedSpeedRaised += (object sender, EventArgs e) =>
             {
-                var train = sender as Train;
-                if (Simulator.Confirmer != null && train != null)
+                if (Simulator.Confirmer != null && sender is Train train)
                 {
                     var message = Catalog.GetString("Allowed speed raised to {0}", FormatStrings.FormatSpeedDisplay(train.AllowedMaxSpeedMpS, MilepostUnitsMetric));
                     Simulator.Confirmer.Message(ConfirmLevel.Information, message);
@@ -663,8 +662,9 @@ namespace Orts.ActivityRunner.Viewer3D
                 {
                     Simulator.Confirmer.Warning(CabControl.ChangeCab, CabSetting.Warn2);
                 }
-                else
+                else if (PlayerTrain.IsChangeCabAvailable())
                 {
+                    TakeOverReplayForLiveInput();
                     _ = new ChangeCabCommand(Log);
                 }
             });
@@ -779,23 +779,24 @@ namespace Orts.ActivityRunner.Viewer3D
             UserCommandController.AddEvent(UserCommand.GameSwitchAhead, KeyEventType.KeyPressed, () =>
             {
                 if (PlayerTrain.ControlMode == TrainControlMode.Manual || PlayerTrain.ControlMode == TrainControlMode.Explorer)
+                {
+                    TakeOverReplayForLiveInput();
                     _ = new ToggleSwitchAheadCommand(Log);
+                }
                 else
                     Simulator.Confirmer.Warning(CabControl.SwitchAhead, CabSetting.Warn1);
             });
             UserCommandController.AddEvent(UserCommand.GameSwitchBehind, KeyEventType.KeyPressed, () =>
             {
                 if (PlayerTrain.ControlMode == TrainControlMode.Manual || PlayerTrain.ControlMode == TrainControlMode.Explorer)
+                {
+                    TakeOverReplayForLiveInput();
                     _ = new ToggleSwitchBehindCommand(Log);
+                }
                 else
                     Simulator.Confirmer.Warning(CabControl.SwitchBehind, CabSetting.Warn1);
             });
-            UserCommandController.AddEvent(UserCommand.GameClearSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Forward));
-            UserCommandController.AddEvent(UserCommand.GameClearSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Backward));
-            UserCommandController.AddEvent(UserCommand.GameResetSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Forward));
-            UserCommandController.AddEvent(UserCommand.GameResetSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Backward));
-            UserCommandController.AddEvent(UserCommand.GameSwitchManualMode, KeyEventType.KeyPressed, PlayerTrain.RequestToggleManualMode);
-            UserCommandController.AddEvent(UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed, () => _ = new ResetOutOfControlModeCommand(Log));
+            RegisterTrainRequestBindings();
 
             UserCommandController.AddEvent(UserCommand.GameMultiPlayerDispatcher, KeyEventType.KeyPressed, ToggleDispatcherView);
             UserCommandController.AddEvent(UserCommand.DebugSoundForm, KeyEventType.KeyPressed, () => SoundDebugFormEnabled = !SoundDebugFormEnabled);
@@ -834,34 +835,44 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyPressed, () =>
                 {
-                    Simulator.ActiveMovingTable = FindActiveMovingTable();
-                    if (Simulator.ActiveMovingTable != null)
+                    MovingTable table = FindActiveMovingTable();
+                    if (table != null)
                     {
-                        TurntableClockwiseCommand.Receiver = Simulator.ActiveMovingTable;
+                        TakeOverReplayForLiveInput();
+                        Simulator.ActiveMovingTable = table;
+                        TurntableClockwiseCommand.Receiver = table;
                         _ = new TurntableClockwiseCommand(Log);
                     }
+                    else
+                        Simulator.ActiveMovingTable = null;
                 });
                 UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyReleased, () =>
                 {
                     if (Simulator.ActiveMovingTable != null)
                     {
+                        TakeOverReplayForLiveInput();
                         TurntableClockwiseTargetCommand.Receiver = Simulator.ActiveMovingTable;
                         _ = new TurntableClockwiseTargetCommand(Log);
                     }
                 });
                 UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyPressed, () =>
                 {
-                    Simulator.ActiveMovingTable = FindActiveMovingTable();
-                    if (Simulator.ActiveMovingTable != null)
+                    MovingTable table = FindActiveMovingTable();
+                    if (table != null)
                     {
-                        TurntableCounterclockwiseCommand.Receiver = Simulator.ActiveMovingTable;
+                        TakeOverReplayForLiveInput();
+                        Simulator.ActiveMovingTable = table;
+                        TurntableCounterclockwiseCommand.Receiver = table;
                         _ = new TurntableCounterclockwiseCommand(Log);
                     }
+                    else
+                        Simulator.ActiveMovingTable = null;
                 });
                 UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyReleased, () =>
                 {
                     if (Simulator.ActiveMovingTable != null)
                     {
+                        TakeOverReplayForLiveInput();
                         TurntableCounterclockwiseTargetCommand.Receiver = Simulator.ActiveMovingTable;
                         _ = new TurntableCounterclockwiseTargetCommand(Log);
                     }
@@ -872,6 +883,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 switch (PlayerLocomotive.Train.TrainType)
                 {
                     case TrainType.AiPlayerHosting:
+                        TakeOverReplayForLiveInput();
                         if (((AITrain)PlayerLocomotive.Train).SwitchToPlayerControl())
                         {
                             Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Switched to player control"));
@@ -883,6 +895,7 @@ namespace Orts.ActivityRunner.Viewer3D
                             Simulator.Confirmer.Message(ConfirmLevel.Warning, Catalog.GetString("You can't switch from manual to autopilot mode"));
                         else
                         {
+                            TakeOverReplayForLiveInput();
                             if (((AITrain)PlayerLocomotive.Train).SwitchToAutopilotControl())
                             {
                                 Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Switched to autopilot"));
@@ -1160,7 +1173,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
             if (Log.PauseState == ReplayPauseState.Due)
             {
-                Pause(true);
+                OpenPauseMenu();
                 Log.PauseState = ReplayPauseState.During;
             }
             if (Log.ReplayComplete)
@@ -1361,10 +1374,8 @@ namespace Orts.ActivityRunner.Viewer3D
         /// </summary>
         public void TakeOverReplay()
         {
-            bool preservePause = Simulator.GamePaused && !Log.ReplayCutoff;
             Log.TakeOverReplay();
             SuspendedCamera = null;
-            Simulator.GamePaused = preservePause || Simulator.ActivityRun?.PendingEvent == true;
         }
 
         private void ToggleGamePause()
@@ -1381,26 +1392,36 @@ namespace Orts.ActivityRunner.Viewer3D
             }
         }
 
-        private void TakeOverReplayBeforeUserCommand(UserCommand command, KeyEventType keyEventType, UserCommandArgs commandArgs)
+        internal void TakeOverReplayForLiveInput()
         {
-            if (!Log.ReplayActive)
-                return;
-
-            // UserCommand deliberately groups simulator controls by their name prefix.
-            if (command.ToString().StartsWith("Control", StringComparison.Ordinal)
-                || command is UserCommand.GameChangeCab or UserCommand.GameSwitchAhead or UserCommand.GameSwitchBehind
-                    or UserCommand.GameSwitchPicked or UserCommand.GameSignalPicked or UserCommand.GameSwitchManualMode
-                    or UserCommand.GameResetOutOfControlMode or UserCommand.GameClearSignalForward or UserCommand.GameClearSignalBackward
-                    or UserCommand.GameResetSignalForward or UserCommand.GameResetSignalBackward or UserCommand.GameAutopilotMode
-                    or UserCommand.GameSuspendOldPlayer or UserCommand.DebugClockForwards or UserCommand.DebugClockBackwards
-                    or UserCommand.DebugResetWheelSlip or UserCommand.DebugToggleAdvancedAdhesion)
+            if (Log.ReplayOwnsInput)
                 TakeOverReplay();
         }
 
-        private void TakeOverReplayBeforeAnalogCommand(AnalogUserCommand command, UserCommandArgs commandArgs)
+        private void RegisterTrainRequestBindings()
         {
-            if (Log.ReplayActive && command != AnalogUserCommand.None)
-                TakeOverReplay();
+            UserCommandController.AddEvent(UserCommand.GameClearSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Forward, TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameClearSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Backward, TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameResetSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Forward, TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameResetSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Backward, TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameSwitchManualMode, KeyEventType.KeyPressed, () => PlayerTrain.RequestToggleManualMode(TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed, () =>
+            {
+                if (PlayerTrain.ValidateOutOfControlReset())
+                {
+                    TakeOverReplayForLiveInput();
+                    _ = new ResetOutOfControlModeCommand(Log);
+                }
+            });
+        }
+
+        internal void ShiftClockForLiveInput(double seconds)
+        {
+            if (seconds != 0)
+            {
+                TakeOverReplayForLiveInput();
+                Simulator.ClockTime += seconds;
+            }
         }
 
         public void Pause(bool pause)
@@ -1408,13 +1429,18 @@ namespace Orts.ActivityRunner.Viewer3D
             if (pause)
             {
                 Log.SuspendReplay();
-                Simulator.GamePaused = true;
-                _ = windowManager[ViewerWindowType.QuitWindow].Open();
+                OpenPauseMenu();
             }
             else
             {
                 _ = windowManager[ViewerWindowType.QuitWindow].Close();
             }
+        }
+
+        private void OpenPauseMenu()
+        {
+            Simulator.GamePaused = true;
+            _ = windowManager[ViewerWindowType.QuitWindow].Open();
         }
 
         public void ChangeCab()
@@ -1732,8 +1758,6 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 if (disposing)
                 {
-                    UserCommandController.UserCommandExecuting -= TakeOverReplayBeforeUserCommand;
-                    UserCommandController.AnalogCommandExecuting -= TakeOverReplayBeforeAnalogCommand;
                     dataDump?.Dispose();
                     dispatcherWindow?.Dispose();
                     actualCursor?.Dispose();

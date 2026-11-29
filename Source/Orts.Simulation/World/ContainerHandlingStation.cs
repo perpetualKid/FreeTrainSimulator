@@ -482,8 +482,7 @@ namespace Orts.Simulation.World
                             Movement[VectorDirection.Y] = false;
                             handledContainer = LinkedFreightAnimation.Container;
                             Target[VectorDirection.X] = PickingSurfaceRelativeTopStartPosition.X;
-                            Target[VectorDirection.Z] = PickingSurfaceRelativeTopStartPosition.Z - relativeContainerPosition.Translation.Z - handledContainer.IntrinsicShapeOffset.Z *
-                            (containerFlipped ? -1 : 1);
+                            Target[VectorDirection.Z] = UnloadPickZ(relativeContainerPosition, handledContainer, containerFlipped);
                             Status = ContainerStationStatus.UnloadHorizontallyMoveToPick;
                             relativeContainerPosition.M43 = handledContainer.IntrinsicShapeOffset.Z * (containerFlipped ? 1 : -1);
                             Movement[VectorDirection.X] = true;
@@ -569,8 +568,7 @@ namespace Orts.Simulation.World
                     if (subMissionTerminated)
                     {
                         Movement[VectorDirection.Y] = false;
-                        // Search first free position
-                        SelectUnloadPosition();
+                        PrepareUnloadStack();
                         Movement[VectorDirection.X] = Movement[VectorDirection.Z] = true;
                         Status = ContainerStationStatus.UnloadHorizontallyMoveToLayOnEarth;
                     }
@@ -621,36 +619,60 @@ namespace Orts.Simulation.World
             }
         }
 
-        public void PrepareForUnload(FreightAnimationDiscrete linkedFreightAnimation)
+        private float UnloadPickZ(Matrix relativePosition, Container container, bool flipped) =>
+            PickingSurfaceRelativeTopStartPosition.Z - relativePosition.Translation.Z - container.IntrinsicShapeOffset.Z * (flipped ? -1 : 1);
+
+        internal bool TryPrepareForUnload(FreightAnimationDiscrete linkedFreightAnimation, Action beforeStart)
         {
+            Container container = linkedFreightAnimation.Container;
+            if (container == null)
+                return false;
+            Matrix relativePosition = Matrix.Multiply(container.WorldPosition.XNAMatrix, initialInvAnimationXNAMatrix);
+            bool flipped = Math.Abs(initialInvAnimationXNAMatrix.M11 - container.WorldPosition.XNAMatrix.M11) >= 0.1f;
+            // Choose from the crane's pickup position, before the container is removed from the wagon.
+            int destination = FindUnloadPosition(container, PickingSurfaceRelativeTopStartPosition.X, UnloadPickZ(relativePosition, container, flipped));
+            if (destination < 0)
+            {
+                Simulator.Instance.Confirmer.Message(ConfirmLevel.None, Simulator.Catalog.GetString("No suitable position to unload"));
+                return false;
+            }
+
+            beforeStart();
             activeOperations++;
+            positionHorizontal = destination;
             LinkedFreightAnimation = linkedFreightAnimation;
-            relativeContainerPosition = new Matrix();
             LinkedFreightAnimation.Wagon.UpdateWorldPosition(LinkedFreightAnimation.Wagon.WorldPosition.NormalizeTo(WorldPosition.Tile));
-            var container = LinkedFreightAnimation.Container;
-            relativeContainerPosition = Matrix.Multiply(container.WorldPosition.XNAMatrix, initialInvAnimationXNAMatrix);
+            relativeContainerPosition = relativePosition;
             relativeContainerPosition.M42 += pickingSurfaceYOffset;
             relativeContainerPosition.M41 -= PickingSurfaceRelativeTopStartPosition.X;
             GeneralVerticalOffset = relativeContainerPosition.M42;
             //            RelativeContainerPosition.Translation += LinkedFreightAnimation.Offset;
-            containerFlipped = Math.Abs(initialInvAnimationXNAMatrix.M11 - container.WorldPosition.XNAMatrix.M11) >= 0.1f;
+            containerFlipped = flipped;
             Status = ContainerStationStatus.UnloadRaiseToPick;
             Target[VectorDirection.Y] = PickingSurfaceRelativeTopStartPosition.Y;
             Movement[VectorDirection.Y] = true;
             SetGrabbers(container);
+            return true;
         }
 
-        public void PrepareForLoad(FreightAnimationDiscrete linkedFreightAnimation)
+        internal bool TryPrepareForLoad(FreightAnimationDiscrete linkedFreightAnimation, Action beforeStart)
         {
+            bool flipped = Math.Abs(initialInvAnimationXNAMatrix.M11 - linkedFreightAnimation.Wagon.WorldPosition.XNAMatrix.M11) >= 0.1f;
+            int source = FindLoadPosition(linkedFreightAnimation, flipped);
+            if (source < 0)
+            {
+                Simulator.Instance.Confirmer.Message(ConfirmLevel.None, Simulator.Catalog.GetString("No suitable container to load"));
+                return false;
+            }
+
+            beforeStart();
             activeOperations++;
             LinkedFreightAnimation = linkedFreightAnimation;
-            SelectedStackLocationIndex = SelectLoadPosition();
-            if (SelectedStackLocationIndex == -1)
-                return;
+            SelectedStackLocationIndex = source;
             handledContainer = StackLocations[SelectedStackLocationIndex].Containers[^1];
             relativeContainerPosition = Matrix.Multiply(handledContainer.WorldPosition.XNAMatrix, initialInvAnimationXNAMatrix);
             containerFlipped = Math.Abs(initialInvAnimationXNAMatrix.M11 - handledContainer.WorldPosition.XNAMatrix.M11) >= 0.1f;
-            wagonFlipped = Math.Abs(initialInvAnimationXNAMatrix.M11 - LinkedFreightAnimation.Wagon.WorldPosition.XNAMatrix.M11) >= 0.1f;
+            wagonFlipped = flipped;
             relativeContainerPosition.M41 = handledContainer.IntrinsicShapeOffset.X * (containerFlipped ? 1 : -1);
             relativeContainerPosition.M42 = handledContainer.IntrinsicShapeOffset.Y * (containerFlipped ? 1 : -1);
             relativeContainerPosition.M43 = handledContainer.IntrinsicShapeOffset.Z * (containerFlipped ? 1 : -1);
@@ -658,6 +680,7 @@ namespace Orts.Simulation.World
             Target[VectorDirection.Y] = PickingSurfaceRelativeTopStartPosition.Y;
             Movement[VectorDirection.Y] = true;
             SetGrabbers(handledContainer);
+            return true;
         }
 
         public float ComputeTargetYBase(int positionVertical, int positionHorizontal = 0)
@@ -702,78 +725,62 @@ namespace Orts.Simulation.World
             MoveGrabber = true;
         }
 
-        private void SelectUnloadPosition()
+        private int FindUnloadPosition(Container container, double pickX, double pickZ)
         {
-            int checkLength = handledContainer.LengthM > Container.Length20ftM + 0.01f && stackLocationsLength + 0.01f >= Container.Length40ftM ? StackLocationsCount / 2 : StackLocationsCount;
+            int checkLength = container.LengthM > Container.Length20ftM + 0.01f && stackLocationsLength + 0.01f >= Container.Length40ftM ? StackLocationsCount / 2 : StackLocationsCount;
             double squaredDistanceToWagon = double.MaxValue;
             int eligibleLocationIndex = -1;
             for (int i = 0; i < checkLength; i++)
             {
                 if (!StackLocations[i].Usable)
                     continue;
-                if (StackLocations[i].Containers?.Count >= StackLocations[i].MaxStackedContainers)
+                if ((StackLocations[i].Containers?.Count ?? 0) >= StackLocations[i].MaxStackedContainers)
                     continue;
-                if (StackLocations[i].Length + 0.01f < handledContainer.LengthM)
+                if (StackLocations[i].Length + 0.01f < container.LengthM)
                     continue;
-                if (StackLocations[i].Containers?.Count > 0 && StackLocations[i].Containers[0]?.LengthM != handledContainer.LengthM)
+                if (StackLocations[i].Containers?.Count > 0 && StackLocations[i].Containers[0]?.LengthM != container.LengthM)
                     continue;
-                double thisDistanceToWagon = (ActualX - StackLocations[i].Position.X) * (ActualX - StackLocations[i].Position.X) +
-                    (ActualZ - StackLocations[i].Position.Z) * (ActualZ - StackLocations[i].Position.Z);
+                double thisDistanceToWagon = (pickX - StackLocations[i].Position.X) * (pickX - StackLocations[i].Position.X) +
+                    (pickZ - StackLocations[i].Position.Z) * (pickZ - StackLocations[i].Position.Z);
                 if (thisDistanceToWagon > squaredDistanceToWagon)
                     continue;
                 eligibleLocationIndex = i;
                 squaredDistanceToWagon = thisDistanceToWagon;
             }
-            if (eligibleLocationIndex == -1)
-            {
-                Simulator.Instance.Confirmer.Message(ConfirmLevel.None, Simulator.Catalog.GetString("No suitable position to unload"));
-                // add return on wagon
-                return;
-            }
-            positionHorizontal = eligibleLocationIndex;
-            if (StackLocations[eligibleLocationIndex].Containers == null)
-                StackLocations[eligibleLocationIndex].Containers = new ContainerStack();
-            freePositionVertical = StackLocations[eligibleLocationIndex].Containers.Count;
-            if (handledContainer.ContainerType == ContainerType.C20ft && stackLocationsLength + 0.01f >= Container.Length40ftM && eligibleLocationIndex < StackLocationsCount / 2)
-                StackLocations[eligibleLocationIndex + StackLocationsCount / 2].Usable = true;
-            Target[VectorDirection.X] = StackLocations[eligibleLocationIndex].Position.X;
-            Target[VectorDirection.Z] = StackLocations[eligibleLocationIndex].Position.Z + handledContainer.LengthM * (StackLocations[eligibleLocationIndex].Flipped ? -1 : 1) / 2;
+            return eligibleLocationIndex;
+        }
+
+        private void PrepareUnloadStack()
+        {
+            ContainerStackLocation stack = StackLocations[positionHorizontal];
+            stack.Containers ??= new ContainerStack();
+            freePositionVertical = stack.Containers.Count;
+            if (handledContainer.ContainerType == ContainerType.C20ft && stackLocationsLength + 0.01f >= Container.Length40ftM && positionHorizontal < StackLocationsCount / 2)
+                StackLocations[positionHorizontal + StackLocationsCount / 2].Usable = true;
+            Target[VectorDirection.X] = stack.Position.X;
+            Target[VectorDirection.Z] = stack.Position.Z + handledContainer.LengthM * (stack.Flipped ? -1 : 1) / 2;
         }
 
         public bool CheckForEligibleStackPosition(Container container)
         {
             ArgumentNullException.ThrowIfNull(container);
 
-            int checkLength = container.LengthM > Container.Length20ftM + 0.01f && stackLocationsLength + 0.01f >= Container.Length40ftM ? StackLocationsCount / 2 : StackLocationsCount;
-            for (int i = 0; i < checkLength; i++)
-            {
-                if (!StackLocations[i].Usable)
-                    continue;
-                if (StackLocations[i].Length + 0.02 < container.LengthM)
-                    continue;
-                if (StackLocations[i].Containers?.Count >= StackLocations[i].MaxStackedContainers)
-                    continue;
-                if (StackLocations[i].Containers?.Count > 0 && StackLocations[i].Containers[0]?.LengthM != container.LengthM)
-                    continue;
-                return true;
-            }
-            return false;
+            return FindUnloadPosition(container, ActualX, ActualZ) >= 0;
         }
 
-        private int SelectLoadPosition()
+        private int FindLoadPosition(FreightAnimationDiscrete animation, bool flipped)
         {
             var squaredDistanceToWagon = float.MaxValue;
             int eligibleLocationIndex = -1;
-            var relativeAnimationPosition = Matrix.Multiply(LinkedFreightAnimation.Wagon.WorldPosition.XNAMatrix, initialInvAnimationXNAMatrix);
-            var animationZ = PickingSurfaceRelativeTopStartPosition.Z - relativeAnimationPosition.Translation.Z - LinkedFreightAnimation.Offset.Z *
-                (wagonFlipped ? -1 : 1);
+            var relativeAnimationPosition = Matrix.Multiply(animation.Wagon.WorldPosition.XNAMatrix, initialInvAnimationXNAMatrix);
+            var animationZ = PickingSurfaceRelativeTopStartPosition.Z - relativeAnimationPosition.Translation.Z - animation.Offset.Z * (flipped ? -1 : 1);
 
             for (int i = 0; i < StackLocationsCount; i++)
             {
                 if (StackLocations[i].Containers?.Count > 0)
                 {
-                    if (!LinkedFreightAnimation.FreightAnimations.Validity(LinkedFreightAnimation.Wagon, StackLocations[i].Containers[StackLocations[i].Containers.Count - 1],
-                        LinkedFreightAnimation.LoadPosition, LinkedFreightAnimation.Offset, LinkedFreightAnimation.LoadingAreaLength, out Vector3 offset))
+                    if (!animation.FreightAnimations.Validity(animation.Wagon, StackLocations[i].Containers[^1],
+                        animation.LoadPosition, animation.Offset, animation.LoadingAreaLength, out _))
                         continue;
                     // FixThis
                     var thisDistanceToWagon = (PickingSurfaceRelativeTopStartPosition.X - StackLocations[i].Position.X) * (PickingSurfaceRelativeTopStartPosition.X - StackLocations[i].Position.X) +
@@ -783,12 +790,6 @@ namespace Orts.Simulation.World
                     eligibleLocationIndex = i;
                     squaredDistanceToWagon = thisDistanceToWagon;
                 }
-            }
-            if (eligibleLocationIndex == -1)
-            {
-                Simulator.Instance.Confirmer.Message(ConfirmLevel.None, Simulator.Catalog.GetString("No suitable container to load"));
-                // add return on wagon
-                return eligibleLocationIndex;
             }
             return eligibleLocationIndex;
         }

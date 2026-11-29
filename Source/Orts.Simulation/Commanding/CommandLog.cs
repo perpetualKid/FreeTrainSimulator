@@ -25,6 +25,10 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization.Formatters.Binary;
 
+using Orts.Simulation.Physics;
+using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+
 namespace Orts.Simulation.Commanding
 {
     /// <summary>
@@ -64,8 +68,13 @@ namespace Orts.Simulation.Commanding
         private bool workBudgetPending;
         private bool executingReplay;
 
+        internal bool ExecutingReplay => executingReplay;
+
         /// <summary>True until the suffix and accepted elapsed debt have drained, or takeover ends replay.</summary>
         public bool ReplayActive => replayStarted && !completionReported;
+
+        /// <summary>Whether playback or a captured replay-origin brake interaction still owns simulation input.</summary>
+        public bool ReplayOwnsInput => ReplayActive || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
 
         /// <summary>Whether the exclusive frozen replay boundary has been reached.</summary>
         public bool ReplayCutoff { get; private set; }
@@ -76,7 +85,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Whether accepted elapsed debt or bounded dispatch work needs drainage without resubmitting time.</summary>
         public bool PendingReplayWork => ReplayActive && (pendingClockSeconds > 0 || workBudgetPending);
 
-        /// <summary>Current scheduling state; native GamePaused ownership is not changed by replay controls.</summary>
+        /// <summary>Current replay scheduling state, separate from the simulator's native pause.</summary>
         public ReplayPlaybackState Status { get; private set; }
 
         /// <summary>
@@ -94,7 +103,7 @@ namespace Orts.Simulation.Commanding
         public void CommandAdd(ICommand command)
         {
             ArgumentNullException.ThrowIfNull(command, nameof(command));
-            if (ReplayActive && !executingReplay && command is not CameraCommand && command is not SaveCommand)
+            if (!executingReplay && command is not IPresentationCommand && command is not SaveCommand && ReplayOwnsInput)
                 TakeOverReplay();
             command.Time = Simulator.ClockTime; // Note time that command was issued
             CommandList.Add(command);
@@ -135,12 +144,17 @@ namespace Orts.Simulation.Commanding
                 CompleteReplay();
         }
 
-        /// <summary>Abandons unapplied commands and debt, preserving applied history and camera ownership.</summary>
+        /// <summary>Abandons unapplied commands and debt, releasing only the cutoff's pause.</summary>
         public void TakeOverReplay()
         {
+            foreach (ScriptedBrakeController controller in EnumerateTrainBrakeControllers())
+                controller.InterruptReplayTrainBrake();
             replayCommands?.Clear();
             replayStarted = false;
-            manuallySuspended = false;
+            if (Simulator.ActivityRun?.PendingEvent == true)
+                Simulator.GamePaused = true;
+            else if (ReplayCutoff && !manuallySuspended)
+                Simulator.GamePaused = false;
             cutoffEnabled = false;
             ReplayCutoff = false;
             failed = false;
@@ -152,6 +166,23 @@ namespace Orts.Simulation.Commanding
             ReplayComplete = false;
             PauseState = ReplayPauseState.Done;
             Status = ReplayPlaybackState.Inactive;
+        }
+
+        private IEnumerable<ScriptedBrakeController> EnumerateTrainBrakeControllers()
+        {
+            if (Simulator.Trains != null)
+            {
+                foreach (Train train in Simulator.Trains)
+                {
+                    foreach (TrainCar car in train.Cars)
+                    {
+                        if (car is MSTSLocomotive locomotive && locomotive.TrainBrakeController != null)
+                            yield return locomotive.TrainBrakeController;
+                    }
+                }
+            }
+            if (Simulator.PlayerLocomotive?.TrainBrakeController != null)
+                yield return Simulator.PlayerLocomotive.TrainBrakeController;
         }
 
         /// <summary>Disables the frozen cutoff while retaining the suffix, debt, and independent manual suspension.</summary>

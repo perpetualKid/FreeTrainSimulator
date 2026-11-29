@@ -346,24 +346,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
             return ControlDiscrete.MouseControl & DestinationRectangle.Contains(mousePoint.X, mousePoint.Y);
         }
 
-        private float UpdateCommandValue(float value, GenericButtonEventType buttonEventType, Vector2 delta)
-        {
-            switch (ControlDiscrete.ControlStyle)
-            {
-                case CabViewControlStyle.OnOff:
-                    return buttonEventType == GenericButtonEventType.Pressed ? 1 - value : value;
-                case CabViewControlStyle.While_Pressed:
-                case CabViewControlStyle.Pressed:
-                    return buttonEventType == GenericButtonEventType.Pressed ? 1 : 0;
-                case CabViewControlStyle.None:
-                    IntermediateValue %= 0.5f;
-                    IntermediateValue += (ControlDiscrete.Orientation > 0 ? delta.Y / control.Bounds.Height : delta.X / control.Bounds.Width) * (ControlDiscrete.Direction > 0 ? -1 : 1);
-                    return IntermediateValue > 0.5f ? 1 : IntermediateValue < -0.5f ? -1 : 0;
-                default:
-                    return value + (ControlDiscrete.Orientation > 0 ? delta.Y / control.Bounds.Height : delta.X / control.Bounds.Width) * (ControlDiscrete.Direction > 0 ? -1 : 1);
-            }
-        }
-
         public string GetControlName(Point mousePoint)
         {
             return ControlDiscrete.ControlType.CabViewControlType == CabViewControlType.Orts_TCS
@@ -373,13 +355,60 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
 
         public string ControlLabel => control.Label;
 
+        private CommandLog BeginCabSimulationCommand()
+        {
+            viewer.TakeOverReplayForLiveInput();
+            return viewer.Log;
+        }
+
         /// <summary>
         /// Handles cabview mouse events, and changes the corresponding locomotive control values.
         /// </summary>
         public void HandleUserInput(GenericButtonEventType buttonEventType, Point position, Vector2 delta)
         {
-            if (viewer.Log.ReplayActive && buttonEventType != GenericButtonEventType.None)
-                viewer.TakeOverReplay();
+            if (buttonEventType is not (GenericButtonEventType.Pressed or GenericButtonEventType.Down or GenericButtonEventType.Released))
+                return;
+
+            if (ControlDiscrete.ControlStyle is not (CabViewControlStyle.OnOff or CabViewControlStyle.While_Pressed or CabViewControlStyle.Pressed) &&
+                (ControlDiscrete.Orientation > 0 ? control.Bounds.Height <= 0 || !float.IsFinite(delta.Y) : control.Bounds.Width <= 0 || !float.IsFinite(delta.X)))
+                return;
+
+            // Some switches produce two commands from one pointer event. Accumulate that event's motion only once.
+            float? notchStep = null;
+            float UpdateCommandValue(float value, GenericButtonEventType inputEvent, Vector2 movement)
+            {
+                switch (ControlDiscrete.ControlStyle)
+                {
+                    case CabViewControlStyle.OnOff:
+                        return inputEvent == GenericButtonEventType.Pressed ? 1 - value : value;
+                    case CabViewControlStyle.While_Pressed:
+                    case CabViewControlStyle.Pressed:
+                        return inputEvent == GenericButtonEventType.Pressed ? 1 : 0;
+                    case CabViewControlStyle.None:
+                        if (!notchStep.HasValue)
+                        {
+                            IntermediateValue += RelativeMovement(movement);
+                            notchStep = IntermediateValue > 0.5f ? 1 : IntermediateValue < -0.5f ? -1 : 0;
+                            if (notchStep != 0)
+                                IntermediateValue %= 0.5f;
+                        }
+                        return notchStep.Value;
+                    default:
+                        return value + RelativeMovement(movement);
+                }
+            }
+
+            float RelativeMovement(Vector2 movement) => (ControlDiscrete.Orientation > 0 ? movement.Y / control.Bounds.Height : movement.X / control.Bounds.Width) * (ControlDiscrete.Direction > 0 ? -1 : 1);
+
+            void SetCabControlValue(float currentValue, Action<float> setValue)
+            {
+                float value = UpdateCommandValue(currentValue, buttonEventType, delta);
+                if (float.IsFinite(value) && value != currentValue)
+                {
+                    viewer.TakeOverReplayForLiveInput();
+                    setValue(value);
+                }
+            }
 
             switch (control.ControlType.CabViewControlType)
             {
@@ -389,6 +418,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         && (locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed &&
                         locomotive.CruiseControl.SelectedSpeedMpS == 0))
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
                             locomotive.CruiseControl.SetSpeed(0);
                         if (locomotive.ThrottleController.CurrentValue == 0)
@@ -401,58 +431,58 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     if (locomotive.CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto
                         && locomotive.CruiseControl.SelectedMaxAccelerationPercent != 0 && locomotive.CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                         break;
-                    locomotive.SetThrottleValue(UpdateCommandValue(locomotive.ThrottleController.IntermediateValue, buttonEventType, delta));
+                    SetCabControlValue(locomotive.ThrottleController.IntermediateValue, locomotive.SetThrottleValue);
                     break;
                 case CabViewControlType.Engine_Brake:
-                    locomotive.SetEngineBrakeValue(UpdateCommandValue(locomotive.EngineBrakeController.IntermediateValue, buttonEventType, delta));
+                    SetCabControlValue(locomotive.EngineBrakeController.IntermediateValue, locomotive.SetEngineBrakeValue);
                     break;
                 case CabViewControlType.Brakeman_Brake:
-                    locomotive.SetBrakemanBrakeValue(UpdateCommandValue(locomotive.BrakemanBrakeController.IntermediateValue, buttonEventType, delta));
+                    SetCabControlValue(locomotive.BrakemanBrakeController.IntermediateValue, locomotive.SetBrakemanBrakeValue);
                     break;
                 case CabViewControlType.Train_Brake:
-                    locomotive.SetTrainBrakeValue(UpdateCommandValue(locomotive.TrainBrakeController.IntermediateValue, buttonEventType, delta));
+                    SetCabControlValue(locomotive.TrainBrakeController.IntermediateValue, locomotive.SetTrainBrakeValue);
                     break;
                 case CabViewControlType.Dynamic_Brake:
-                    locomotive.SetDynamicBrakeValue(UpdateCommandValue(locomotive.DynamicBrakeController.IntermediateValue, buttonEventType, delta));
+                    SetCabControlValue(locomotive.DynamicBrakeController.IntermediateValue, locomotive.SetDynamicBrakeValue);
                     break;
                 case CabViewControlType.Gears:
-                    locomotive.SetGearBoxValue(UpdateCommandValue(locomotive.GearBoxController.IntermediateValue, buttonEventType, delta));
+                    SetCabControlValue(locomotive.GearBoxController.IntermediateValue, locomotive.SetGearBoxValue);
                     break;
                 case CabViewControlType.Direction:
                     float dir = UpdateCommandValue(0, buttonEventType, delta);
                     if (dir != 0)
-                        _ = new ReverserCommand(viewer.Log, dir > 0);
+                        _ = new ReverserCommand(BeginCabSimulationCommand(), dir > 0);
                     break;
                 case CabViewControlType.Front_HLight:
                     float hl = UpdateCommandValue(0, buttonEventType, delta);
                     if (hl != 0)
-                        _ = new HeadlightCommand(viewer.Log, hl > 0);
+                        _ = new HeadlightCommand(BeginCabSimulationCommand(), hl > 0);
                     break;
                 case CabViewControlType.Whistle:
                 case CabViewControlType.Horn:
-                    _ = new HornCommand(viewer.Log, UpdateCommandValue(locomotive.Horn ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new HornCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Horn ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Vacuum_Exhauster:
-                    _ = new VacuumExhausterCommand(viewer.Log, UpdateCommandValue(locomotive.VacuumExhausterPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new VacuumExhausterCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.VacuumExhausterPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Bell:
-                    _ = new BellCommand(viewer.Log, UpdateCommandValue(locomotive.Bell ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new BellCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Bell ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Sanders:
                 case CabViewControlType.Sanding:
-                    _ = new SanderCommand(viewer.Log, UpdateCommandValue(locomotive.Sander ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new SanderCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Sander ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Pantograph:
-                    _ = new PantographCommand(viewer.Log, 1, UpdateCommandValue(locomotive.Pantographs[1].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new PantographCommand(BeginCabSimulationCommand(), 1, UpdateCommandValue(locomotive.Pantographs[1].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Pantograph2:
-                    _ = new PantographCommand(viewer.Log, 2, UpdateCommandValue(locomotive.Pantographs[2].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new PantographCommand(BeginCabSimulationCommand(), 2, UpdateCommandValue(locomotive.Pantographs[2].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Pantograph3:
-                    _ = new PantographCommand(viewer.Log, 3, UpdateCommandValue(locomotive.Pantographs[3].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new PantographCommand(BeginCabSimulationCommand(), 3, UpdateCommandValue(locomotive.Pantographs[3].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Pantograph4:
-                    _ = new PantographCommand(viewer.Log, 4, UpdateCommandValue(locomotive.Pantographs[4].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new PantographCommand(BeginCabSimulationCommand(), 4, UpdateCommandValue(locomotive.Pantographs[4].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Pantographs_4C:
                 case CabViewControlType.Pantographs_4:
@@ -463,81 +493,82 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         if (locomotive.Pantographs[1].State == PantographState.Down && locomotive.Pantographs[2].State == PantographState.Down)
                         {
                             if (pantos > 0)
-                                _ = new PantographCommand(viewer.Log, 1, true);
+                                _ = new PantographCommand(BeginCabSimulationCommand(), 1, true);
                             else if (control.ControlType.CabViewControlType == CabViewControlType.Pantographs_4C)
-                                _ = new PantographCommand(viewer.Log, 2, true);
+                                _ = new PantographCommand(BeginCabSimulationCommand(), 2, true);
                         }
                         else if (locomotive.Pantographs[1].State == PantographState.Up && locomotive.Pantographs[2].State == PantographState.Down)
                         {
                             if (pantos > 0)
-                                _ = new PantographCommand(viewer.Log, 2, true);
+                                _ = new PantographCommand(BeginCabSimulationCommand(), 2, true);
                             else
-                                _ = new PantographCommand(viewer.Log, 1, false);
+                                _ = new PantographCommand(BeginCabSimulationCommand(), 1, false);
                         }
                         else if (locomotive.Pantographs[1].State == PantographState.Up && locomotive.Pantographs[2].State == PantographState.Up)
                         {
                             if (pantos > 0)
-                                _ = new PantographCommand(viewer.Log, 1, false);
+                                _ = new PantographCommand(BeginCabSimulationCommand(), 1, false);
                             else
-                                _ = new PantographCommand(viewer.Log, 2, false);
+                                _ = new PantographCommand(BeginCabSimulationCommand(), 2, false);
                         }
                         else if (locomotive.Pantographs[1].State == PantographState.Down && locomotive.Pantographs[2].State == PantographState.Up)
                         {
                             if (pantos < 0)
-                                _ = new PantographCommand(viewer.Log, 1, true);
+                                _ = new PantographCommand(BeginCabSimulationCommand(), 1, true);
                             else if (control.ControlType.CabViewControlType == CabViewControlType.Pantographs_4C)
-                                _ = new PantographCommand(viewer.Log, 2, false);
+                                _ = new PantographCommand(BeginCabSimulationCommand(), 2, false);
                         }
 #pragma warning restore CA1508 // Avoid dead conditional code
                     }
                     break;
                 case CabViewControlType.Steam_Heat:
-                    locomotive.SetSteamHeatValue(UpdateCommandValue(locomotive.SteamHeatController.IntermediateValue, buttonEventType, delta));
+                    SetCabControlValue(locomotive.SteamHeatController.IntermediateValue, locomotive.SetSteamHeatValue);
                     break;
                 case CabViewControlType.Orts_Water_Scoop:
                     if (((locomotive as MSTSSteamLocomotive).WaterScoopDown ? 1 : 0) != UpdateCommandValue(locomotive.WaterScoopDown ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleWaterScoopCommand(viewer.Log);
+                        _ = new ToggleWaterScoopCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Order:
-                    _ = new CircuitBreakerClosingOrderCommand(viewer.Log, UpdateCommandValue((locomotive as MSTSElectricLocomotive).ElectricPowerSupply.CircuitBreaker.DriverClosingOrder ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new CircuitBreakerClosingOrderCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSElectricLocomotive).ElectricPowerSupply.CircuitBreaker.DriverClosingOrder ? 1 : 0, buttonEventType, delta) > 0);
                     _ = new CircuitBreakerClosingOrderButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Circuit_Breaker_Driver_Opening_Order:
-                    _ = new CircuitBreakerOpeningOrderButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new CircuitBreakerOpeningOrderButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Authorization:
-                    _ = new CircuitBreakerClosingAuthorizationCommand(viewer.Log, UpdateCommandValue((locomotive as MSTSElectricLocomotive).ElectricPowerSupply.CircuitBreaker.DriverClosingAuthorization ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new CircuitBreakerClosingAuthorizationCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSElectricLocomotive).ElectricPowerSupply.CircuitBreaker.DriverClosingAuthorization ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Closing_Order:
-                    _ = new TractionCutOffRelayClosingOrderCommand(viewer.Log, UpdateCommandValue((locomotive as MSTSDieselLocomotive).DieselPowerSupply.TractionCutOffRelay.DriverClosingOrder ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new TractionCutOffRelayClosingOrderCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSDieselLocomotive).DieselPowerSupply.TractionCutOffRelay.DriverClosingOrder ? 1 : 0, buttonEventType, delta) > 0);
                     _ = new TractionCutOffRelayClosingOrderButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Opening_Order:
-                    _ = new TractionCutOffRelayOpeningOrderButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new TractionCutOffRelayOpeningOrderButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Closing_Authorization:
-                    _ = new TractionCutOffRelayClosingAuthorizationCommand(viewer.Log, UpdateCommandValue((locomotive as MSTSDieselLocomotive).DieselPowerSupply.TractionCutOffRelay.DriverClosingAuthorization ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new TractionCutOffRelayClosingAuthorizationCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSDieselLocomotive).DieselPowerSupply.TractionCutOffRelay.DriverClosingAuthorization ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Emergency_Brake:
                     if ((locomotive.EmergencyButtonPressed ? 1 : 0) != UpdateCommandValue(locomotive.EmergencyButtonPressed ? 1 : 0, buttonEventType, delta))
-                        _ = new EmergencyPushButtonCommand(viewer.Log, !locomotive.EmergencyButtonPressed);
+                        _ = new EmergencyPushButtonCommand(BeginCabSimulationCommand(), !locomotive.EmergencyButtonPressed);
                     break;
                 case CabViewControlType.Orts_Bailoff:
-                    _ = new BailOffCommand(viewer.Log, UpdateCommandValue(locomotive.BailOff ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new BailOffCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.BailOff ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_QuickRelease:
-                    _ = new QuickReleaseCommand(viewer.Log, UpdateCommandValue(locomotive.TrainBrakeController.QuickReleaseButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new QuickReleaseCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.TrainBrakeController.QuickReleaseButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Overcharge:
-                    _ = new BrakeOverchargeCommand(viewer.Log, UpdateCommandValue(locomotive.TrainBrakeController.OverchargeButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new BrakeOverchargeCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.TrainBrakeController.OverchargeButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Reset:
-                    _ = new AlerterCommand(viewer.Log, UpdateCommandValue(locomotive.TrainControlSystem.AlerterButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new AlerterCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.TrainControlSystem.AlerterButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Cp_Handle:
                     if (locomotive.CruiseControl?.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto
                          && (locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && locomotive.CruiseControl.SelectedSpeedMpS == 0))
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
                             locomotive.CruiseControl.SetSpeed(0);
                         if (locomotive.ThrottleController.CurrentValue == 0)
@@ -550,66 +581,74 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     if (locomotive.CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto
                         && locomotive.CruiseControl.SelectedMaxAccelerationPercent != 0 && locomotive.CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                         break;
-                    locomotive.SetCombinedHandleValue(UpdateCommandValue(locomotive.GetCombinedHandleValue(true), buttonEventType, delta));
+                    SetCabControlValue(locomotive.GetCombinedHandleValue(true), locomotive.SetCombinedHandleValue);
                     break;
                 // Steam locomotives only:
                 case CabViewControlType.CutOff:
-                    (locomotive as MSTSSteamLocomotive).SetCutoffValue(UpdateCommandValue((locomotive as MSTSSteamLocomotive).CutoffController.IntermediateValue, buttonEventType, delta));
+                    MSTSSteamLocomotive steam = (MSTSSteamLocomotive)locomotive;
+                    SetCabControlValue(steam.CutoffController.IntermediateValue, steam.SetCutoffValue);
                     break;
                 case CabViewControlType.Blower:
-                    (locomotive as MSTSSteamLocomotive).SetBlowerValue(UpdateCommandValue((locomotive as MSTSSteamLocomotive).BlowerController.IntermediateValue, buttonEventType, delta));
+                    steam = (MSTSSteamLocomotive)locomotive;
+                    SetCabControlValue(steam.BlowerController.IntermediateValue, steam.SetBlowerValue);
                     break;
                 case CabViewControlType.Dampers_Front:
-                    (locomotive as MSTSSteamLocomotive).SetDamperValue(UpdateCommandValue((locomotive as MSTSSteamLocomotive).DamperController.IntermediateValue, buttonEventType, delta));
+                    steam = (MSTSSteamLocomotive)locomotive;
+                    SetCabControlValue(steam.DamperController.IntermediateValue, steam.SetDamperValue);
                     break;
                 case CabViewControlType.FireHole:
-                    (locomotive as MSTSSteamLocomotive).SetFireboxDoorValue(UpdateCommandValue((locomotive as MSTSSteamLocomotive).FireboxDoorController.IntermediateValue, buttonEventType, delta));
+                    steam = (MSTSSteamLocomotive)locomotive;
+                    SetCabControlValue(steam.FireboxDoorController.IntermediateValue, steam.SetFireboxDoorValue);
                     break;
                 case CabViewControlType.Water_Injector1:
-                    (locomotive as MSTSSteamLocomotive).SetInjector1Value(UpdateCommandValue((locomotive as MSTSSteamLocomotive).Injector1Controller.IntermediateValue, buttonEventType, delta));
+                    steam = (MSTSSteamLocomotive)locomotive;
+                    SetCabControlValue(steam.Injector1Controller.IntermediateValue, steam.SetInjector1Value);
                     break;
                 case CabViewControlType.Water_Injector2:
-                    (locomotive as MSTSSteamLocomotive).SetInjector2Value(UpdateCommandValue((locomotive as MSTSSteamLocomotive).Injector2Controller.IntermediateValue, buttonEventType, delta));
+                    steam = (MSTSSteamLocomotive)locomotive;
+                    SetCabControlValue(steam.Injector2Controller.IntermediateValue, steam.SetInjector2Value);
                     break;
                 case CabViewControlType.Cyl_Cocks:
                     if (((locomotive as MSTSSteamLocomotive).CylinderCocksAreOpen ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).CylinderCocksAreOpen ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleCylinderCocksCommand(viewer.Log);
+                        _ = new ToggleCylinderCocksCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_BlowDown_Valve:
                     if (((locomotive as MSTSSteamLocomotive).BlowdownValveOpen ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).BlowdownValveOpen ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleBlowdownValveCommand(viewer.Log);
+                        _ = new ToggleBlowdownValveCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_Cyl_Comp:
                     if (((locomotive as MSTSSteamLocomotive).CylinderCompoundOn ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).CylinderCompoundOn ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleCylinderCompoundCommand(viewer.Log);
+                        _ = new ToggleCylinderCompoundCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Steam_Inj1:
                     if (((locomotive as MSTSSteamLocomotive).Injector1IsOn ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).Injector1IsOn ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleInjectorCommand(viewer.Log, 1);
+                        _ = new ToggleInjectorCommand(BeginCabSimulationCommand(), 1);
                     break;
                 case CabViewControlType.Steam_Inj2:
                     if (((locomotive as MSTSSteamLocomotive).Injector2IsOn ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).Injector2IsOn ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleInjectorCommand(viewer.Log, 2);
+                        _ = new ToggleInjectorCommand(BeginCabSimulationCommand(), 2);
                     break;
                 case CabViewControlType.Small_Ejector:
-                    (locomotive as MSTSSteamLocomotive).SetSmallEjectorValue(UpdateCommandValue((locomotive as MSTSSteamLocomotive).SmallEjectorController.IntermediateValue, buttonEventType, delta));
+                    steam = (MSTSSteamLocomotive)locomotive;
+                    SetCabControlValue(steam.SmallEjectorController.IntermediateValue, steam.SetSmallEjectorValue);
                     break;
                 case CabViewControlType.Orts_Large_Ejector:
-                    (locomotive as MSTSSteamLocomotive).SetLargeEjectorValue(UpdateCommandValue((locomotive as MSTSSteamLocomotive).LargeEjectorController.IntermediateValue, buttonEventType, delta));
+                    steam = (MSTSSteamLocomotive)locomotive;
+                    SetCabControlValue(steam.LargeEjectorController.IntermediateValue, steam.SetLargeEjectorValue);
                     break;
                 //
                 case CabViewControlType.Cab_Radio:
-                    _ = new CabRadioCommand(viewer.Log, UpdateCommandValue(locomotive.CabRadioOn ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new CabRadioCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.CabRadioOn ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Wipers:
-                    _ = new WipersCommand(viewer.Log, UpdateCommandValue(locomotive.Wiper ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new WipersCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Wiper ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Player_Diesel_Engine:
                     MSTSDieselLocomotive dieselLoco = locomotive as MSTSDieselLocomotive;
                     if ((dieselLoco.DieselEngines[0].State == DieselEngineState.Running ||
                                 dieselLoco.DieselEngines[0].State == DieselEngineState.Stopped) &&
                                 UpdateCommandValue(1, buttonEventType, delta) == 0)
-                        _ = new TogglePlayerEngineCommand(viewer.Log);
+                        _ = new TogglePlayerEngineCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_Helpers_Diesel_Engines:
                     foreach (TrainCar car in locomotive.Train.Cars)
@@ -622,7 +661,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                                 if ((dieselLoco.DieselEngines[1].State == DieselEngineState.Running ||
                                             dieselLoco.DieselEngines[1].State == DieselEngineState.Stopped) &&
                                             UpdateCommandValue(1, buttonEventType, delta) == 0)
-                                    _ = new ToggleHelpersEngineCommand(viewer.Log);
+                                    _ = new ToggleHelpersEngineCommand(BeginCabSimulationCommand());
                                 break;
                             }
                             else if (car != viewer.Simulator.PlayerLocomotive && dieselLoco.RemoteControlGroup >= 0)
@@ -630,7 +669,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                                 if ((dieselLoco.DieselEngines[0].State == DieselEngineState.Running ||
                                             dieselLoco.DieselEngines[0].State == DieselEngineState.Stopped) &&
                                             UpdateCommandValue(1, buttonEventType, delta) == 0)
-                                    _ = new ToggleHelpersEngineCommand(viewer.Log);
+                                    _ = new ToggleHelpersEngineCommand(BeginCabSimulationCommand());
                                 break;
                             }
                         }
@@ -640,17 +679,17 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     dieselLoco = locomotive as MSTSDieselLocomotive;
                     if (dieselLoco.DieselEngines[0].State == DieselEngineState.Stopped &&
                                 UpdateCommandValue(1, buttonEventType, delta) == 0)
-                        _ = new TogglePlayerEngineCommand(viewer.Log);
+                        _ = new TogglePlayerEngineCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_Player_Diesel_Engine_Stopper:
                     dieselLoco = locomotive as MSTSDieselLocomotive;
                     if (dieselLoco.DieselEngines[0].State == DieselEngineState.Running &&
                                 UpdateCommandValue(1, buttonEventType, delta) == 0)
-                        _ = new TogglePlayerEngineCommand(viewer.Log);
+                        _ = new TogglePlayerEngineCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_CabLight:
                     if ((locomotive.CabLightOn ? 1 : 0) != UpdateCommandValue(locomotive.CabLightOn ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleCabLightCommand(viewer.Log);
+                        _ = new ToggleCabLightCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_LeftDoor:
                 case CabViewControlType.Orts_RightDoor:
@@ -661,51 +700,51 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         if (open != UpdateCommandValue(open, buttonEventType, delta))
                         {
                             if (right)
-                                _ = new ToggleDoorsRightCommand(viewer.Log);
+                                _ = new ToggleDoorsRightCommand(BeginCabSimulationCommand());
                             else
-                                _ = new ToggleDoorsLeftCommand(viewer.Log);
+                                _ = new ToggleDoorsLeftCommand(BeginCabSimulationCommand());
                         }
                     }
                     break;
                 case CabViewControlType.Orts_Mirros:
                     if ((locomotive.MirrorOpen ? 1 : 0) != UpdateCommandValue(locomotive.MirrorOpen ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleMirrorsCommand(viewer.Log);
+                        _ = new ToggleMirrorsCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_Battery_Switch_Command_Switch:
-                    _ = new BatterySwitchCommand(viewer.Log, UpdateCommandValue(locomotive.LocomotivePowerSupply.BatterySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new BatterySwitchCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.LocomotivePowerSupply.BatterySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Battery_Switch_Command_Button_Close:
-                    _ = new BatterySwitchCloseButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new BatterySwitchCloseButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Battery_Switch_Command_Button_Open:
-                    _ = new BatterySwitchOpenButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new BatterySwitchOpenButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Master_Key:
-                    _ = new ToggleMasterKeyCommand(viewer.Log, UpdateCommandValue(locomotive.LocomotivePowerSupply.MasterKey.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new ToggleMasterKeyCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.LocomotivePowerSupply.MasterKey.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Service_Retention_Button:
-                    _ = new ServiceRetentionButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new ServiceRetentionButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Service_Retention_Cancellation_Button:
-                    _ = new ServiceRetentionCancellationButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new ServiceRetentionCancellationButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Electric_Train_Supply_Command_Switch:
-                    _ = new ElectricTrainSupplyCommand(viewer.Log, UpdateCommandValue(locomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new ElectricTrainSupplyCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Odometer_Direction:
                     if (UpdateCommandValue(1, buttonEventType, delta) == 0)
-                        _ = new ToggleOdometerDirectionCommand(viewer.Log);
+                        _ = new ToggleOdometerDirectionCommand(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_Odometer_Reset:
-                    _ = new ResetOdometerCommand(viewer.Log, UpdateCommandValue(locomotive.OdometerResetButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    _ = new ResetOdometerCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.OdometerResetButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Generic_Item1:
                     if ((locomotive.GenericItem1 ? 1 : 0) != UpdateCommandValue(locomotive.GenericItem1 ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleGenericItem1Command(viewer.Log);
+                        _ = new ToggleGenericItem1Command(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_Generic_Item2:
                     if ((locomotive.GenericItem2 ? 1 : 0) != UpdateCommandValue(locomotive.GenericItem2 ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleGenericItem2Command(viewer.Log);
+                        _ = new ToggleGenericItem2Command(BeginCabSimulationCommand());
                     break;
                 case CabViewControlType.Orts_Screen_Select:
                     bool buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
@@ -724,9 +763,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     int commandIndex = control.ControlType.Id - 1;
                     locomotive.TrainControlSystem.TCSCommandButtonDown.TryGetValue(commandIndex, out bool currentValue);
                     if (UpdateCommandValue(1, buttonEventType, delta) > 0 ^ currentValue)
-                        _ = new TCSButtonCommand(viewer.Log, !currentValue, commandIndex);
+                        _ = new TCSButtonCommand(BeginCabSimulationCommand(), !currentValue, commandIndex);
                     locomotive.TrainControlSystem.TCSCommandSwitchOn.TryGetValue(commandIndex, out bool currentSwitchValue);
-                    _ = new TCSSwitchCommand(viewer.Log, UpdateCommandValue(currentSwitchValue ? 1 : 0, buttonEventType, delta) > 0, commandIndex);
+                    _ = new TCSSwitchCommand(BeginCabSimulationCommand(), UpdateCommandValue(currentSwitchValue ? 1 : 0, buttonEventType, delta) > 0, commandIndex);
                     break;
                 // Jindrich
                 case CabViewControlType.Orts_CC_Selected_Speed:
@@ -735,11 +774,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     float p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p == 1)
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.SetSpeed(control.Parameter1);
                         locomotive.CruiseControl.SelectedSpeedPressed = true;
                     }
-                    else if (p == 0)
+                    else if (p == 0 && locomotive.CruiseControl.SelectedSpeedPressed)
+                    {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.SelectedSpeedPressed = false;
+                    }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Regulator_Mode:
                     p = UpdateCommandValue(0, buttonEventType, delta);
@@ -749,10 +792,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         {
                             if (locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual)
                             {
+                                viewer.TakeOverReplayForLiveInput();
                                 locomotive.CruiseControl.SpeedRegulatorModeIncrease();
                             }
                             else if (locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                             {
+                                viewer.TakeOverReplayForLiveInput();
                                 locomotive.CruiseControl.SpeedRegulatorModeDecrease();
                             }
                         }
@@ -761,10 +806,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     {
                         if (p == 1)
                         {
+                            viewer.TakeOverReplayForLiveInput();
                             locomotive.CruiseControl.SpeedRegulatorModeIncrease();
                         }
                         else if (p == -1)
                         {
+                            viewer.TakeOverReplayForLiveInput();
                             locomotive.CruiseControl.SpeedRegulatorModeDecrease();
                         }
                     }
@@ -773,45 +820,59 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p == 1)
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.SpeedSelectorModeStartIncrease();
                     }
                     else if (locomotive.CruiseControl.SpeedSelectorMode == SpeedSelectorMode.Start)
                     {
                         if (buttonEventType == GenericButtonEventType.Released)
                         {
+                            viewer.TakeOverReplayForLiveInput();
                             locomotive.CruiseControl.SpeedSelectorModeStopIncrease();
                         }
                     }
                     else if (p == -1)
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.SpeedSelectorModeDecrease();
                     }
                     break;
                 case CabViewControlType.Orts_Restricted_Speed_Zone_Active:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.ActivateRestrictedSpeedZone();
                     }
                     break;
                 case CabViewControlType.Orts_Number_Of_Axes_Increase:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.NumerOfAxlesIncrease();
                     }
                     break;
                 case CabViewControlType.Orts_Number_Of_Axes_Decrease:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.NumberOfAxlesDecrease();
                     }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Selector:
                     p = UpdateCommandValue(0, buttonEventType, delta);
-                    locomotive.CruiseControl.SpeedRegulatorSelectedSpeedChangeByMouse(p, control.ControlUnit == CabViewControlUnit.Km_Per_Hour, (float)control.ScaleRangeMax);
+                    if (p != 0)
+                    {
+                        viewer.TakeOverReplayForLiveInput();
+                        locomotive.CruiseControl.SpeedRegulatorSelectedSpeedChangeByMouse(p, control.ControlUnit == CabViewControlUnit.Km_Per_Hour, (float)control.ScaleRangeMax);
+                    }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Maximum_Acceleration:
                     p = UpdateCommandValue(0, buttonEventType, delta);
-                    locomotive.CruiseControl.SpeedRegulatorMaxForceChangeByMouse(p, (float)control.ScaleRangeMax);
+                    if (p != 0)
+                    {
+                        viewer.TakeOverReplayForLiveInput();
+                        locomotive.CruiseControl.SpeedRegulatorMaxForceChangeByMouse(p, (float)control.ScaleRangeMax);
+                    }
                     break;
                 case CabViewControlType.Orts_Multi_Position_Controller:
                     {
@@ -820,6 +881,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                             if (mpc.ControllerId == control.ControlId)
                             {
                                 p = UpdateCommandValue(0, buttonEventType, delta);
+                                if (mpc.StateChanged && p == 0 && buttonEventType == GenericButtonEventType.Down)
+                                    continue;
+                                viewer.TakeOverReplayForLiveInput();
                                 if (!mpc.StateChanged)
                                     mpc.StateChanged = true;
                                 if (p != 0 && locomotive.CruiseControl.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce &&
@@ -848,72 +912,74 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     }
                 case CabViewControlType.Orts_CC_Speed_0:
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.SetSpeed(0, UpdateCommandValue(0, buttonEventType, delta) == 1, true);
                         break;
                     }
                 case CabViewControlType.Orts_CC_Speed_Delta:
                     {
+                        viewer.TakeOverReplayForLiveInput();
                         locomotive.CruiseControl.SetSpeed(control.Parameter1, UpdateCommandValue(0, buttonEventType, delta) == 1, false);
                         break;
                     }
                 case CabViewControlType.Orts_DistributedPower_MoveToFront:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerMoveToFrontCommand(viewer.Log);
+                        _ = new DistributedPowerMoveToFrontCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_DistributedPower_MoveToBack:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerMoveToBackCommand(viewer.Log);
+                        _ = new DistributedPowerMoveToBackCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_DistributedPower_Idle:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerIdleCommand(viewer.Log);
+                        _ = new DistributedPowerIdleCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_DistributedPower_Traction:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerTractionCommand(viewer.Log);
+                        _ = new DistributedPowerTractionCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_DistributedPower_Brake:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerDynamicBrakeCommand(viewer.Log);
+                        _ = new DistributedPowerDynamicBrakeCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_DistributedPower_Increase:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerIncreaseCommand(viewer.Log);
+                        _ = new DistributedPowerIncreaseCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_DistributedPower_Decrease:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerDecreaseCommand(viewer.Log);
+                        _ = new DistributedPowerDecreaseCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_Eot_Comm_Test:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new EOTCommTestCommand(viewer.Log);
+                        _ = new EOTCommTestCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_Eot_Disarm:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new EOTDisarmCommand(viewer.Log);
+                        _ = new EOTDisarmCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_Eot_Arm_Two_Way:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new EOTArmTwoWayCommand(viewer.Log);
+                        _ = new EOTArmTwoWayCommand(BeginCabSimulationCommand());
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_Eot_Emergency_Brake:
@@ -921,7 +987,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     {
                         if (locomotive.Train?.EndOfTrainDevice != null)
                         {
-                            _ = new ToggleEOTEmergencyBrakeCommand(viewer.Log);
+                            _ = new ToggleEOTEmergencyBrakeCommand(BeginCabSimulationCommand());
                         }
                     }
                     break;

@@ -5865,7 +5865,7 @@ namespace Orts.Simulation.Physics
         }
 
         // Request signal permission in manual mode
-        private void RequestManualSignalPermission(TrackCircuitPartialPathRoute selectedRoute, int routeIndex)
+        private void RequestManualSignalPermission(TrackCircuitPartialPathRoute selectedRoute, int routeIndex, Action onAccepted)
         {
             // check if route ends with signal at danger
             TrackCircuitRouteElement lastElement = selectedRoute[^1];
@@ -5886,6 +5886,7 @@ namespace Orts.Simulation.Physics
                 return;
             }
 
+            onAccepted?.Invoke();
             requestedSignal.EnabledTrain = routeIndex == 0 ? RoutedForward : RoutedBackward;
             requestedSignal.SignalRoute.Clear();
             requestedSignal.HoldState = SignalHoldState.None;
@@ -6153,7 +6154,7 @@ namespace Orts.Simulation.Physics
 
             while (signalsFound.Contains(lastSignal))
             {
-                RequestManualSignalPermission(selectedRoute, routeIndex);
+                RequestManualSignalPermission(selectedRoute, routeIndex, null);
 
                 lastElement = selectedRoute[^1];
                 lastSection = lastElement.TrackCircuitSection;
@@ -6943,9 +6944,8 @@ namespace Orts.Simulation.Physics
         }
 
         // Request signal permission in explorer mode
-        private void RequestExplorerSignalPermission(TrackCircuitPartialPathRoute selectedRoute, Direction routeDirection)
+        private void RequestExplorerSignalPermission(Direction routeDirection, Action onAccepted)
         {
-            _ = selectedRoute;
             // check route for first signal at danger, from present position
 
             Signal reqSignal = null;
@@ -6976,6 +6976,7 @@ namespace Orts.Simulation.Physics
 
             // signal at danger is found - set PERMISSION REQUESTED, and request clear signal
             // if signal has a route, set PERMISSION REQUESTED, and perform signal update
+            onAccepted?.Invoke();
             reqSignal.OverridePermission = SignalPermission.Requested;
 
             TrackCircuitPosition tempPos = new TrackCircuitPosition(PresentPosition[Direction.Backward], routeDirection != Direction.Forward);
@@ -7390,12 +7391,18 @@ namespace Orts.Simulation.Physics
         /// <summary>
         /// Request to switch to or from manual mode
         /// </summary>
-        public void RequestToggleManualMode()
+        public void RequestToggleManualMode() => RequestToggleManualMode(null);
+
+        public void RequestToggleManualMode(Action onAccepted)
         {
             if (ControlMode == TrainControlMode.OutOfControl && previousControlMode == TrainControlMode.Explorer)
             {
                 Trace.TraceWarning("RequestToggleManualMode() is deprecated for explorer mode. Please use ResetOutOfControlMode() instead");
-                ManualResetOutOfControlMode();
+                if (ValidateOutOfControlReset())
+                {
+                    onAccepted?.Invoke();
+                    ResetOutOfControlMode();
+                }
                 return;
             }
 
@@ -7428,7 +7435,7 @@ namespace Orts.Simulation.Physics
                     }
                     else
                     {
-                        ToggleFromManualMode(routeIndex);
+                        ToggleFromManualMode(routeIndex, onAccepted);
                         simulator.Confirmer.Confirm(CabControl.SignalMode, CabSetting.On);
                     }
                 }
@@ -7443,6 +7450,7 @@ namespace Orts.Simulation.Physics
             }
             else
             {
+                onAccepted?.Invoke();
                 ToggleToManualMode();
                 simulator.Confirmer?.Confirm(CabControl.SignalMode, CabSetting.Off);
             }
@@ -7512,7 +7520,7 @@ namespace Orts.Simulation.Physics
         /// Switch back from manual mode 
         /// </summary>
         /// <param name="routeIndex"></param>
-        private void ToggleFromManualMode(int routeIndex)
+        private void ToggleFromManualMode(int routeIndex, Action onAccepted)
         {
             // extract route at present front position
 
@@ -7527,6 +7535,8 @@ namespace Orts.Simulation.Physics
                 simulator.Confirmer?.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("Reversal required and rear of train not on required route"));
                 return;
             }
+
+            onAccepted?.Invoke();
 
             // breakdown present routes, forward and backward
             Simulator.Instance.SignalEnvironment.BreakDownRouteList(ValidRoutes[Direction.Forward], 0, RoutedForward);
@@ -7744,20 +7754,23 @@ namespace Orts.Simulation.Physics
         //
         // Request permission to pass signal
         //
-        public void RequestSignalPermission(Direction direction)
+        public void RequestSignalPermission(Direction direction) => RequestSignalPermission(direction, null);
+
+        public void RequestSignalPermission(Direction direction, Action onAccepted)
         {
             if (MultiPlayerManager.MultiplayerState == MultiplayerState.Client)
             {
+                onAccepted?.Invoke();
                 MultiPlayerManager.Broadcast(new SignalResetMessage());
                 return;
             }
             if (ControlMode == TrainControlMode.Manual)
             {
-                RequestManualSignalPermission(ValidRoutes[direction], (int)direction);
+                RequestManualSignalPermission(ValidRoutes[direction], (int)direction, onAccepted);
             }
             else if (ControlMode == TrainControlMode.Explorer)
             {
-                RequestExplorerSignalPermission(ValidRoutes[Direction.Forward], direction);
+                RequestExplorerSignalPermission(direction, onAccepted);
             }
             else
             {
@@ -7768,6 +7781,7 @@ namespace Orts.Simulation.Physics
                 }
                 else if (NextSignalObjects[Direction.Forward] != null)
                 {
+                    onAccepted?.Invoke();
                     NextSignalObjects[Direction.Forward].OverridePermission = SignalPermission.Requested;
                 }
             }
@@ -7776,22 +7790,26 @@ namespace Orts.Simulation.Physics
         //
         // Request reset signal
         //
-        public void RequestResetSignal(Direction direction)
-        {
-            if (!MultiPlayerManager.IsMultiPlayer())
-            {
-                if (ControlMode == TrainControlMode.Manual || ControlMode == TrainControlMode.Explorer)
-                {
-                    if (NextSignalObjects[direction]?.SignalLR(SignalFunctionType.Normal) != SignalAspectState.Stop)
-                    {
-                        int routeIndex = ValidRoutes[direction].GetRouteIndex(NextSignalObjects[direction].TrackCircuitNextIndex, PresentPosition[direction].RouteListIndex);
-                        Simulator.Instance.SignalEnvironment.BreakDownRouteList(ValidRoutes[direction], routeIndex, RoutedForward);
-                        ValidRoutes[direction].RemoveRange(routeIndex, ValidRoutes[direction].Count - routeIndex);
+        public void RequestResetSignal(Direction direction) => RequestResetSignal(direction, null);
 
-                        NextSignalObjects[direction].ResetSignal(true);
-                    }
-                }
-            }
+        public void RequestResetSignal(Direction direction, Action onAccepted)
+        {
+            if (MultiPlayerManager.IsMultiPlayer() || ControlMode is not (TrainControlMode.Manual or TrainControlMode.Explorer))
+                return;
+
+            Signal signal = NextSignalObjects[direction];
+            TrackCircuitPartialPathRoute route = ValidRoutes[direction];
+            if (signal == null || route == null || signal.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop)
+                return;
+
+            int routeIndex = route.GetRouteIndex(signal.TrackCircuitNextIndex, PresentPosition[direction].RouteListIndex);
+            if (routeIndex < 0)
+                return;
+
+            onAccepted?.Invoke();
+            Simulator.Instance.SignalEnvironment.BreakDownRouteList(route, routeIndex, RoutedForward);
+            route.RemoveRange(routeIndex, route.Count - routeIndex);
+            signal.ResetSignal(true);
         }
 
         /// <summary>
@@ -7935,48 +7953,44 @@ namespace Orts.Simulation.Physics
 
         public void ManualResetOutOfControlMode()
         {
-            if (LeadLocomotive is MSTSLocomotive locomotive && locomotive.TrainControlSystem.SimulatorEmergencyBraking)
+            if (ValidateOutOfControlReset())
+                ResetOutOfControlMode();
+        }
+
+        public bool ValidateOutOfControlReset()
+        {
+            if (ControlMode != TrainControlMode.OutOfControl || LeadLocomotive is not MSTSLocomotive locomotive || !locomotive.TrainControlSystem.SimulatorEmergencyBraking)
+                return false;
+
+            if (OutOfControlReason is not (OutOfControlReason.PassedAtDanger or OutOfControlReason.RearPassedAtDanger or OutOfControlReason.MisalignedSwitch))
             {
-                if (ControlMode == TrainControlMode.OutOfControl)
-                {
-                    switch (OutOfControlReason)
-                    {
-                        case OutOfControlReason.PassedAtDanger:
-                        case OutOfControlReason.RearPassedAtDanger:
-                        case OutOfControlReason.MisalignedSwitch:
-                            switch (previousControlMode)
-                            {
-                                case TrainControlMode.AutoNode:
-                                    SwitchToNodeControl(PresentPosition[0].TrackCircuitSectionIndex);
-                                    locomotive.TrainControlSystem.HandleEvent(TCSEvent.EmergencyBrakingReleasedBySimulator);
-                                    break;
-
-                                case TrainControlMode.AutoSignal:
-                                    // It is impossible to go back directly to auto signal mode since we are no longer on a valid route, switching to manual mode.
-                                    ToggleToManualMode();
-                                    break;
-
-                                case TrainControlMode.Explorer:
-                                    ToggleToExplorerMode();
-                                    break;
-
-                                case TrainControlMode.Manual:
-                                    ToggleToManualMode();
-                                    break;
-                            }
-
-                            if (ControlMode != TrainControlMode.OutOfControl)
-                            {
-                                simulator.Confirmer?.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Out of control mode reset"));
-                            }
-                            break;
-
-                        default:
-                            simulator.Confirmer.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("You can only reset if you passed a signal at danger or if you passed a misaligned switch."));
-                            break;
-                    }
-                }
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("You can only reset if you passed a signal at danger or if you passed a misaligned switch."));
+                return false;
             }
+
+            return previousControlMode is TrainControlMode.AutoNode or TrainControlMode.AutoSignal or TrainControlMode.Explorer or TrainControlMode.Manual;
+        }
+
+        private void ResetOutOfControlMode()
+        {
+            switch (previousControlMode)
+            {
+                case TrainControlMode.AutoNode:
+                    SwitchToNodeControl(PresentPosition[0].TrackCircuitSectionIndex);
+                    ((MSTSLocomotive)LeadLocomotive).TrainControlSystem.HandleEvent(TCSEvent.EmergencyBrakingReleasedBySimulator);
+                    break;
+                case TrainControlMode.AutoSignal:
+                case TrainControlMode.Manual:
+                    // There is no longer a valid route for auto signal mode.
+                    ToggleToManualMode();
+                    break;
+                case TrainControlMode.Explorer:
+                    ToggleToExplorerMode();
+                    break;
+            }
+
+            if (ControlMode != TrainControlMode.OutOfControl)
+                simulator.Confirmer?.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Out of control mode reset"));
         }
 
         /// <summary>

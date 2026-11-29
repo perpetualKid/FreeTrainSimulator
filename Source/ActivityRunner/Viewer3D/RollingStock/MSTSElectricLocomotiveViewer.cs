@@ -106,78 +106,93 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void CircuitBreakerClosingOrderOffButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new CircuitBreakerClosingOrderButtonCommand(Viewer.Log, false);
         }
 
         private void CircuitBreakerClosingOrderOnButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new CircuitBreakerClosingOrderCommand(Viewer.Log, !electricLocomotive.ElectricPowerSupply.CircuitBreaker.DriverClosingOrder);
             _ = new CircuitBreakerClosingOrderButtonCommand(Viewer.Log, true);
         }
 
         private void CircuitBreakerOpeningOrderOffButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new CircuitBreakerOpeningOrderButtonCommand(Viewer.Log, false);
         }
 
         private void CircuitBreakerOpeningOrderOnButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new CircuitBreakerOpeningOrderButtonCommand(Viewer.Log, true);
         }
 
         private void CircuitBreakerClosingAuthorizationCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new CircuitBreakerClosingAuthorizationCommand(Viewer.Log, !electricLocomotive.ElectricPowerSupply.CircuitBreaker.DriverClosingAuthorization);
         }
 
         private void BatterySwitchCloseOnButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new BatterySwitchCloseButtonCommand(Viewer.Log, true);
             _ = new BatterySwitchCommand(Viewer.Log, !electricLocomotive.LocomotivePowerSupply.BatterySwitch.CommandSwitch);
         }
 
         private void BatterySwitchCloseOffButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new BatterySwitchCloseButtonCommand(Viewer.Log, false);
         }
 
         private void BatterySwitchOpenOnButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new BatterySwitchOpenButtonCommand(Viewer.Log, true);
         }
 
         private void BatterySwitchOpenOffButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new BatterySwitchOpenButtonCommand(Viewer.Log, false);
         }
 
         private void MasterKeyButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ToggleMasterKeyCommand(Viewer.Log, !electricLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
         }
 
         private void ElectricTrainSupplyButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ElectricTrainSupplyCommand(Viewer.Log, !electricLocomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch);
         }
 
         private void ServiceRetentionOnButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ServiceRetentionButtonCommand(Viewer.Log, true);
         }
 
         private void ServiceRetentionOffButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ServiceRetentionButtonCommand(Viewer.Log, false);
         }
 
         private void ServiceRetentionCancellationOnButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ServiceRetentionButtonCommand(Viewer.Log, true);
         }
 
         private void ServiceRetentionCancellationOffButtonCommand()
         {
+            Viewer.TakeOverReplayForLiveInput();
             _ = new ServiceRetentionButtonCommand(Viewer.Log, false);
         }
 
