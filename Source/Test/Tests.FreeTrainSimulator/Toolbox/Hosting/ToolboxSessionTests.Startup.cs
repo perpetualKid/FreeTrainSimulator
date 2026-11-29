@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
 using System.Xml.Linq;
@@ -198,8 +199,11 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
             {
                 using (shell = new MainWindow())
                 {
-                    shell.Show();
                     MainWindowViewModel model = (MainWindowViewModel)shell.DataContext;
+                    Assert.IsNull(model.DebugTool);
+                    Assert.IsNull(model.SettingsTool);
+                    Assert.IsNull(model.Menu);
+                    shell.Show();
                     PumpMenuUntil(() => model.RouteBrowser != null || model.WorkspaceStatus?.Contains("startup failed", StringComparison.Ordinal) == true);
                     Assert.IsNotNull(model.RouteBrowser, model.WorkspaceStatus);
                     Assert.AreEqual(profile.Name, model.SettingsTool.ProfileName);
@@ -366,7 +370,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
 
         [STATestMethod]
         [Timeout(10000, CooperativeCancellation = true)]
-        public void WhenFolderIsChangedInRoutesViewBeforeMapStartupThenItsRoutesAreShown()
+        public void WhenRoutesViewSwitchesFromStartupBrowserThenHostedSelectionsAndStatusAreShown()
         {
             FolderModel first = MenuFolder("First");
             FolderModel second = MenuFolder("Second");
@@ -377,8 +381,12 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
             // Cached test routes must not eagerly initialize the folder identity, unlike a cold startup.
             typeof(ModelBase).GetField("_hierarchy", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(second, null);
             Task<ContentModel> previous = MenuContentCache.Replace(new ContentModel([first, second]) { Version = ContentModel.MinimumVersion });
-            RouteBrowserViewModel browser = new RouteBrowserViewModel((_, _) => Assert.Fail("Folder selection must not start the map."));
-            RouteToolView view = new RouteToolView { DataContext = browser };
+            RouteModelHeader openedRoute = null;
+            RouteBrowserViewModel browser = new RouteBrowserViewModel((_, route) => openedRoute = route);
+            MainWindowViewModel shell = new MainWindowViewModel();
+            shell.SetRouteBrowser(browser);
+            RouteToolView view = new RouteToolView();
+            view.SetBinding(FrameworkElement.DataContextProperty, new Binding(nameof(MainWindowViewModel.RouteBrowser)) { Source = shell });
             Window window = new Window { Content = view, ShowInTaskbar = false };
             try
             {
@@ -408,6 +416,44 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 PumpMenuBindings();
                 Assert.AreEqual(first.Id, browser.SelectedFolder.Key.FolderId);
                 Assert.AreEqual(firstRoute.Id, ((ToolboxMenuEntry)routes.Items[0]).Key.RouteId);
+
+                Assert.IsNull(openedRoute, "Browsing folders must not open the map.");
+                routes.SelectedIndex = 0;
+                PumpMenuBindings();
+                Assert.AreSame(firstRoute, openedRoute);
+                ToolboxMenuEntry folder = new ToolboxMenuEntry(browser.SelectedFolder.Key, "Hosted folder", null);
+                ToolboxMenuEntry route = new ToolboxMenuEntry(browser.SelectedRoute.Key, "Hosted route", "Hosted description");
+                GameWindow game = (GameWindow)RuntimeHelpers.GetUninitializedObject(typeof(GameWindow));
+#pragma warning disable CA1816 // Deliberately no MonoGame/device construction.
+                GC.SuppressFinalize(game);
+#pragma warning restore CA1816
+                HostedToolboxMenu menu = new HostedToolboxMenu(game);
+                Guid sessionId = Guid.NewGuid();
+                menu.Publish(new ToolboxMenuSnapshot(sessionId, 1, 1, 1, [folder], [route], [],
+                    folder.Key, null, route.Key, null, null, ToolboxMenuStatus.LoadingRoute, null, true));
+                using (ToolboxMenuViewModel hosted = new ToolboxMenuViewModel(menu, Dispatcher.CurrentDispatcher))
+                {
+                    shell.Menu = hosted;
+                    PumpMenuBindings();
+                    IRouteBrowser source = shell.RouteBrowser;
+                    Assert.AreSame(hosted, source);
+                    Assert.AreSame(source, view.DataContext);
+                    Assert.AreSame(folder, folders.Items[0]);
+                    Assert.AreSame(route, routes.Items[0]);
+                    Assert.AreEqual(folder.Key, ((ToolboxMenuEntry)folders.SelectedItem).Key);
+                    Assert.AreEqual(route.Key, ((ToolboxMenuEntry)routes.SelectedItem).Key);
+                    TextBlock status = (TextBlock)view.FindName("RouteStatusMessage");
+                    Assert.AreEqual(CatalogManager.Catalog.GetString("Loading route..."), status.Text);
+
+                    const string details = "Synthetic route load failure.";
+                    menu.Publish(new ToolboxMenuSnapshot(sessionId, 2, 1, 1, [folder], [route], [],
+                        folder.Key, null, null, null, null, ToolboxMenuStatus.Failed, details, true));
+                    PumpMenuBindings();
+                    Assert.AreEqual(CatalogManager.Catalog.GetString("Unable to load routes or open the selected route."), status.Text);
+                    Assert.AreEqual(details, ((TextBlock)view.FindName("RouteErrorDetails")).Text);
+                    Assert.AreEqual(folder.Key, ((ToolboxMenuEntry)folders.SelectedItem).Key);
+                    Assert.IsNull(routes.SelectedItem);
+                }
             }
             finally
             {

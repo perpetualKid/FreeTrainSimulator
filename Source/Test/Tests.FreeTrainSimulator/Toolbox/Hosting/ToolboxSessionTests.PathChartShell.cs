@@ -31,15 +31,30 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 Assert.IsFalse(chart.IsVisible);
                 Assert.IsNull(viewModel.PathChartTool);
                 Assert.IsFalse(viewModel.ShowPathChartToolCommand.CanExecute(null));
+                viewModel.TogglePathChartToolCommand.Execute(null);
+                Assert.IsTrue(chart.IsVisible);
+                Assert.IsTrue(viewModel.IsPathChartToolVisible);
                 using (ToolWindowRefreshScheduler scheduler = new ToolWindowRefreshScheduler(Dispatcher.CurrentDispatcher))
                 {
                     PathChartToolWindow bridge = new PathChartToolWindow(() => null, () => null, _ => Assert.Fail("No map command is expected."));
                     viewModel.PathChartTool = new PathChartToolWindowViewModel(bridge, scheduler);
                     Assert.IsTrue(viewModel.ShowPathChartToolCommand.CanExecute(null));
-                    viewModel.ShowPathChartToolCommand.Execute(null);
-                    Assert.IsTrue(bridge.Active, "The callback must resolve the newly arrived view model, not a null constructor-time target.");
+                    // This is the visibility synchronization called by the host-ready handler.
+                    typeof(MainWindow).GetMethod("UpdateAllToolWindowLifecycles", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(shell, null);
+                    Assert.IsTrue(bridge.Active);
                     viewModel.TogglePathChartToolCommand.Execute(null);
                     Assert.IsFalse(bridge.Active);
+                    Assert.IsFalse(viewModel.IsPathChartToolVisible);
+
+                    viewModel.PathChartTool.Dispose();
+                    PathChartToolWindow replacement = new PathChartToolWindow(() => null, () => null, _ => Assert.Fail("No map command is expected."));
+                    viewModel.PathChartTool = new PathChartToolWindowViewModel(replacement, scheduler);
+                    viewModel.ShowPathChartToolCommand.Execute(null);
+                    Assert.IsTrue(replacement.Active);
+                    Assert.IsFalse(bridge.Active);
+                    Assert.IsTrue(viewModel.IsPathChartToolVisible);
+                    viewModel.TogglePathChartToolCommand.Execute(null);
+                    Assert.IsFalse(replacement.Active);
                 }
             }
             finally

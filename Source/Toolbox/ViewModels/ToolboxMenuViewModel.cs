@@ -10,7 +10,7 @@ using GetText;
 namespace FreeTrainSimulator.Toolbox.ViewModels
 {
     /// <summary>WPF presentation of captured menu state. The session alone accepts content selections.</summary>
-    internal sealed class ToolboxMenuViewModel : ObservableObject, IDisposable
+    internal sealed class ToolboxMenuViewModel : ObservableObject, IRouteBrowser, IDisposable
     {
         private readonly HostedToolboxMenu menu;
         private readonly Dispatcher dispatcher;

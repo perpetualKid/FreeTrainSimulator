@@ -22,7 +22,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
     /// Reading the bridge synchronously right after a write would return the stale (not-yet-applied) value and
     /// make WPF revert the checkbox, which is why a local field is used instead of reading the bridge live.
     /// </summary>
-    internal sealed class SettingsToolWindowViewModel : ObservableObject, IDisposable
+    internal sealed class SettingsToolWindowViewModel : ObservableObject, IToolWindowLifecycle, IDisposable
     {
         // Visibility groups and labels mirror the pre-migration WinForms menu structure.
         private static readonly (string Label, MapContentType Setting)[] trackVisibilityItems =

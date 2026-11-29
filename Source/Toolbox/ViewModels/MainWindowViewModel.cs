@@ -40,7 +40,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         private string workspaceStatus;
         private RouteBrowserViewModel routeBrowser;
 
-        public object RouteBrowser => (object)menu ?? routeBrowser;
+        public IRouteBrowser RouteBrowser => menu is not null ? menu : routeBrowser;
 
         internal void SetRouteBrowser(RouteBrowserViewModel browser)
         {

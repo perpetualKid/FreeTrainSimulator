@@ -32,6 +32,11 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         }
     }
 
+    /// <summary>Reference identity for one load of route content, not for the route's persisted ID.</summary>
+    internal sealed class RouteNavigationToken
+    {
+    }
+
     /// <summary>
     /// Immutable snapshot of the hosted route-navigation tool window state, captured on the game thread and
     /// read lock-free by the WPF view model. Holds the station, platform, and siding name lists plus the
@@ -49,7 +54,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         public ImmutableArray<RouteNavigationRow> Sidings { get; init; }
 
         /// <summary>Identity of the loaded route instance, or null when no route is loaded.</summary>
-        public object RouteIdentity { get; init; }
+        public RouteNavigationToken RouteIdentity { get; init; }
 
         /// <summary>Details by tab, captured only after successful navigation.</summary>
         public ImmutableDictionary<RouteNavigationToolWindow.Tab, ImmutableArray<ToolWindowRow>> Results { get; init; }
@@ -129,7 +134,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
 
             content = context?.Content;
             navigationDataCaptured = false;
-            snapshot = content == null ? RouteNavigationSnapshot.Empty : RouteNavigationSnapshot.Empty with { RouteIdentity = new object() };
+            snapshot = content == null ? RouteNavigationSnapshot.Empty : RouteNavigationSnapshot.Empty with { RouteIdentity = new RouteNavigationToken() };
         }
 
         /// <summary>
@@ -150,15 +155,15 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         }
 
         /// <summary>Centers and highlights the map on the station at the given list index. Safe to call from the WPF UI thread.</summary>
-        internal void NavigateToStation(int index, object routeIdentity) => Navigate(Tab.Stations, RouteNavigationKind.Station, index, routeIdentity);
+        internal void NavigateToStation(int index, RouteNavigationToken routeIdentity) => Navigate(Tab.Stations, RouteNavigationKind.Station, index, routeIdentity);
 
         /// <summary>Centers and highlights the map on the platform at the given list index. Safe to call from the WPF UI thread.</summary>
-        internal void NavigateToPlatform(int index, object routeIdentity) => Navigate(Tab.Platforms, RouteNavigationKind.Platform, index, routeIdentity);
+        internal void NavigateToPlatform(int index, RouteNavigationToken routeIdentity) => Navigate(Tab.Platforms, RouteNavigationKind.Platform, index, routeIdentity);
 
         /// <summary>Centers and highlights the map on the siding at the given list index. Safe to call from the WPF UI thread.</summary>
-        internal void NavigateToSiding(int index, object routeIdentity) => Navigate(Tab.Sidings, RouteNavigationKind.Siding, index, routeIdentity);
+        internal void NavigateToSiding(int index, RouteNavigationToken routeIdentity) => Navigate(Tab.Sidings, RouteNavigationKind.Siding, index, routeIdentity);
 
-        private void Navigate(Tab tab, RouteNavigationKind kind, int index, object routeIdentity)
+        private void Navigate(Tab tab, RouteNavigationKind kind, int index, RouteNavigationToken routeIdentity)
         {
             if (index < 0)
                 return;
@@ -170,7 +175,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         /// Navigates to an item in the selected rail or road database and pins its details. Safe to call from
         /// the WPF UI thread: parsing happens inline and navigation is marshaled onto the game thread.
         /// </summary>
-        internal void SearchTrackItemByIndex(string searchText, bool searchRoads, object routeIdentity)
+        internal void SearchTrackItemByIndex(string searchText, bool searchRoads, RouteNavigationToken routeIdentity)
         {
             if (!int.TryParse(searchText, out int index) || index < 0)
             {
@@ -187,7 +192,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         /// nodes. Safe to call from the WPF UI thread: the parse happens inline and the navigation is marshaled
         /// onto the game thread.
         /// </summary>
-        internal void SearchTrackNodeByIndex(string searchText, bool searchRoads, object routeIdentity)
+        internal void SearchTrackNodeByIndex(string searchText, bool searchRoads, RouteNavigationToken routeIdentity)
         {
             if (!int.TryParse(searchText, out int nodeIndex) || nodeIndex < 0)
             {
@@ -198,7 +203,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
             QueueNavigation(Tab.TrackNode, routeIdentity, current => current.NavigateToTrackNode(nodeIndex, searchRoads));
         }
 
-        private void QueueNavigation(Tab tab, object routeIdentity, Func<ToolboxContent, bool> navigate)
+        private void QueueNavigation(Tab tab, RouteNavigationToken routeIdentity, Func<ToolboxContent, bool> navigate)
         {
             gameThreadInvoker(() =>
             {

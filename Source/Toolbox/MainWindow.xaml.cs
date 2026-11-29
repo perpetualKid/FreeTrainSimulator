@@ -313,21 +313,21 @@ namespace FreeTrainSimulator.Toolbox
             {
                 new ToolWindowDescriptor(RouteToolWindowContentId, "Routes", () => RouteToolAnchorable, value => viewModel.IsRouteToolVisible = value),
                 new ToolWindowDescriptor(DebugToolWindowContentId, "Debug Information", () => DebugToolAnchorable, value => viewModel.IsDebugToolVisible = value,
-                    () => viewModel.DebugTool, viewModel.DebugTool.Start, viewModel.DebugTool.Stop),
+                    () => viewModel.DebugTool),
                 new ToolWindowDescriptor(LogToolWindowContentId, "Logging", () => LogToolAnchorable, value => viewModel.IsLogToolVisible = value,
-                    () => viewModel.LogTool, viewModel.LogTool.Start, viewModel.LogTool.Stop),
+                    () => viewModel.LogTool),
                 new ToolWindowDescriptor(RouteNavigationToolWindowContentId, "Route Navigation", () => RouteNavigationToolAnchorable, value => viewModel.IsRouteNavigationToolVisible = value,
-                    () => viewModel.RouteNavigationTool, viewModel.RouteNavigationTool.Start, viewModel.RouteNavigationTool.Stop),
+                    () => viewModel.RouteNavigationTool),
                 new ToolWindowDescriptor(HelpToolWindowContentId, "Help", () => HelpToolAnchorable, value => viewModel.IsHelpToolVisible = value,
-                    () => viewModel.HelpTool, viewModel.HelpTool.Start, viewModel.HelpTool.Stop),
+                    () => viewModel.HelpTool),
                 new ToolWindowDescriptor(MapInspectorToolWindowContentId, "Map Inspector", () => MapInspectorToolAnchorable, value => viewModel.IsMapInspectorToolVisible = value,
-                    () => viewModel.MapInspectorTool, viewModel.MapInspectorTool.Start, viewModel.MapInspectorTool.Stop),
+                    () => viewModel.MapInspectorTool),
                 new ToolWindowDescriptor(SettingsToolWindowContentId, "Settings", () => SettingsToolAnchorable, value => viewModel.IsSettingsToolVisible = value,
-                    () => viewModel.SettingsTool, viewModel.SettingsTool.Start, viewModel.SettingsTool.Stop),
+                    () => viewModel.SettingsTool),
                 new ToolWindowDescriptor(TrainPathToolWindowContentId, "Path Editor", () => TrainPathToolAnchorable, value => viewModel.IsTrainPathToolVisible = value,
-                    () => viewModel.TrainPathTool, viewModel.TrainPathTool.Start, viewModel.TrainPathTool.Stop),
+                    () => viewModel.TrainPathTool),
                 new ToolWindowDescriptor(PathChartToolWindowContentId, "Path Chart", () => PathChartToolAnchorable, value => viewModel.IsPathChartToolVisible = value,
-                    () => viewModel.PathChartTool, viewModel.PathChartTool.Start, viewModel.PathChartTool.Stop),
+                    () => viewModel.PathChartTool),
             };
         }
 
@@ -1421,20 +1421,22 @@ namespace FreeTrainSimulator.Toolbox
         private sealed class ToolWindowDescriptor
         {
             private readonly Action<bool> setIsVisible;
-            private readonly Func<object> viewModelAccessor;
-            private readonly Action start;
-            private readonly Action stop;
+            private readonly Func<IToolWindowLifecycle> lifecycleAccessor;
 
             public ToolWindowDescriptor(string contentId, string title, Func<LayoutAnchorable> templateAnchorable,
-                Action<bool> setIsVisible, Func<object> viewModelAccessor = null, Action start = null, Action stop = null)
+                Action<bool> setIsVisible)
+                : this(contentId, title, templateAnchorable, setIsVisible, () => null)
+            {
+            }
+
+            public ToolWindowDescriptor(string contentId, string title, Func<LayoutAnchorable> templateAnchorable,
+                Action<bool> setIsVisible, Func<IToolWindowLifecycle> lifecycleAccessor)
             {
                 ContentId = contentId ?? throw new ArgumentNullException(nameof(contentId));
                 Title = title ?? throw new ArgumentNullException(nameof(title));
                 TemplateAnchorable = templateAnchorable ?? throw new ArgumentNullException(nameof(templateAnchorable));
                 this.setIsVisible = setIsVisible ?? throw new ArgumentNullException(nameof(setIsVisible));
-                this.viewModelAccessor = viewModelAccessor;
-                this.start = start;
-                this.stop = stop;
+                this.lifecycleAccessor = lifecycleAccessor ?? throw new ArgumentNullException(nameof(lifecycleAccessor));
             }
 
             public string ContentId { get; }
@@ -1447,13 +1449,14 @@ namespace FreeTrainSimulator.Toolbox
             {
                 setIsVisible(isVisible);
 
-                if (viewModelAccessor?.Invoke() is null)
+                IToolWindowLifecycle lifecycle = lifecycleAccessor();
+                if (lifecycle is null)
                     return;
 
                 if (isVisible)
-                    start?.Invoke();
+                    lifecycle.Start();
                 else
-                    stop?.Invoke();
+                    lifecycle.Stop();
             }
         }
     }

@@ -15,7 +15,7 @@ using GetText;
 namespace FreeTrainSimulator.Toolbox.ViewModels
 {
     /// <summary>Browses imported folders and route headers before a map session exists.</summary>
-    internal sealed class RouteBrowserViewModel : ObservableObject
+    internal sealed class RouteBrowserViewModel : ObservableObject, IRouteBrowser
     {
         private readonly Action<FolderModel, RouteModelHeader> openRoute;
         private ImmutableArray<FolderModel> folders = ImmutableArray<FolderModel>.Empty;
