@@ -4280,7 +4280,7 @@ namespace Orts.Simulation.RollingStocks
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StopIncrease();
-            _ = new TrainBrakeCommand(simulator.Log, true, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
+            _ = TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, true, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
         }
 
         public void StartTrainBrakeZero()
@@ -4306,7 +4306,7 @@ namespace Orts.Simulation.RollingStocks
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StopDecrease();
-            _ = new TrainBrakeCommand(simulator.Log, false, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
+            _ = TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, false, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
         }
 
         /// <summary>
@@ -4345,12 +4345,22 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetTrainBrakeValue(float value)
         {
+            if (!float.IsFinite(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            float oldIntermediateValue = TrainBrakeController.IntermediateValue;
+            float oldCurrentValue = TrainBrakeController.CurrentValue;
+            ApplyTrainBrakeValue(value);
+            if (oldIntermediateValue != TrainBrakeController.IntermediateValue || oldCurrentValue != TrainBrakeController.CurrentValue)
+                _ = TrainBrakeValueCommand.RecordAppliedValue(simulator.Log, value);
+        }
+
+        internal void ApplyTrainBrakeValue(float value)
+        {
             var controller = TrainBrakeController;
             var oldValue = controller.IntermediateValue;
             var change = controller.SetValue(value);
             if (change != 0)
             {
-                _ = new TrainBrakeCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.ClockTime);
                 if (change > 0 && CruiseControl != null && CruiseControl.TrainBrakeCommandHasPriorityOverCruiseControl)
                     CruiseControl.TrainBrakePriority = true;
                 SignalEvent(TrainEvent.TrainBrakeChange);

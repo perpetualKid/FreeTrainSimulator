@@ -3841,13 +3841,13 @@ namespace Orts.Simulation.RollingStocks
         /// <summary>
         /// Starts a continuous increase in controlled value.
         /// </summary>
-        public void StartRefillingOrUnloading(PickupObject matchPickup, IntakePoint intakePoint, float fraction, bool unload)
+        public bool StartRefillingOrUnloading(PickupObject matchPickup, IntakePoint intakePoint, float fraction, bool unload)
         {
             var controller = WeightLoadController;
             if (controller == null)
             {
                 simulator.Confirmer.Message(ConfirmLevel.Error, Simulator.Catalog.GetString("Incompatible data"));
-                return;
+                return false;
             }
             controller.SetValue(fraction);
             controller.CommandStartTime = simulator.ClockTime;  // for Replay to use 
@@ -3872,7 +3872,20 @@ namespace Orts.Simulation.RollingStocks
                 if (FreightAnimations.UnloadingStartDelay > 0)
                     simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Preparing for unload"));
             }
+            return true;
+        }
 
+        /// <summary>Stops continuous freight transfer, including an unload still waiting for its animation.</summary>
+        public void StopRefillingOrUnloading()
+        {
+            if (WeightLoadController == null)
+                throw new InvalidOperationException("An accepted freight transfer has no controller.");
+            waitForAnimationReady = false;
+            UnloadingPartsOpen = false;
+            if (WeightLoadController.UpdateValue >= 0)
+                WeightLoadController.StopIncrease();
+            else
+                WeightLoadController.StopDecrease();
         }
 
         /// <summary>

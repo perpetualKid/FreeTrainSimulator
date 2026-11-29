@@ -646,6 +646,7 @@ namespace Orts.Simulation
             NotchedThrottleCommand.Receiver = PlayerLocomotive;
             ContinuousThrottleCommand.Receiver = PlayerLocomotive;
             TrainBrakeCommand.Receiver = PlayerLocomotive;
+            TrainBrakeValueCommand.Receiver = PlayerLocomotive;
             EngineBrakeCommand.Receiver = PlayerLocomotive;
             BrakemanBrakeCommand.Receiver = PlayerLocomotive;
             DynamicBrakeCommand.Receiver = PlayerLocomotive;

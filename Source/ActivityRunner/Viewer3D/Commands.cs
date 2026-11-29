@@ -54,16 +54,29 @@ namespace Orts.ActivityRunner.Viewer3D
         public static MSTSLocomotiveViewer Receiver { get; set; }
 
         public ImmediateRefillCommand(CommandLog log)
+            : this(log, true)
+        {
+        }
+
+        private ImmediateRefillCommand(CommandLog log, bool apply)
             : base(log)
         {
-            Redo();
+            if (apply)
+                Redo();
+        }
+
+        /// <summary>Records a successfully applied refill without applying it a second time.</summary>
+        public static ImmediateRefillCommand RecordAppliedRefill(CommandLog log)
+        {
+            return new ImmediateRefillCommand(log, false);
         }
 
         public override void Redo()
         {
             if (Receiver == null)
-                return;
-            Receiver.ImmediateRefill();
+                throw new NotSupportedException("Immediate refill replay requires a locomotive viewer.");
+            if (!Receiver.ApplyImmediateRefill())
+                throw new InvalidOperationException("Immediate refill replay has no supported locomotive target.");
             // Report();
         }
     }
@@ -86,7 +99,7 @@ namespace Orts.ActivityRunner.Viewer3D
         public override void Redo()
         {
             if (Receiver == null)
-                return;
+                throw new NotSupportedException("Continuous refill replay requires a locomotive viewer.");
             Receiver.RefillChangeTo(target);
             // Report();
         }

@@ -27,6 +27,7 @@ using Orts.Simulation.World;
 using System.IO;
 using Orts.Simulation.RollingStocks.SubSystems.ControlSystems;
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Online.Operations;
 
 namespace Orts.Simulation.Commanding
 {
@@ -574,15 +575,62 @@ namespace Orts.Simulation.Commanding
     {
         public static MSTSLocomotive Receiver { get; set; }
 
+        private readonly TrainBrakeAdjustment adjustment;
+
         public TrainBrakeCommand(CommandLog log, bool targetState, float? target, double startTime)
-            : base(log, targetState, target, startTime)
+            : this(log, new TrainBrakeAdjustment(targetState, target), startTime, true)
         {
-            Redo();
+        }
+
+        private TrainBrakeCommand(CommandLog log, TrainBrakeAdjustment adjustment, double startTime, bool apply)
+            : base(log, adjustment.Increase, adjustment.Target, startTime)
+        {
+            this.adjustment = adjustment;
+            if (apply)
+                Redo();
+        }
+
+        /// <summary>Records an already-completed native adjustment without restarting it.</summary>
+        public static TrainBrakeCommand RecordCompletedAdjustment(CommandLog log, bool increase, float target, double startTime)
+        {
+            if (!double.IsFinite(startTime))
+                throw new ArgumentOutOfRangeException(nameof(startTime));
+            return new TrainBrakeCommand(log, new TrainBrakeAdjustment(increase, target), startTime, false);
         }
 
         public override void Redo()
         {
-            Receiver.TrainBrakeChangeTo(targetState, target);
+            TrainBrakeHandler.ApplyAdjustment(Receiver, adjustment);
+        }
+    }
+
+    [Serializable()]
+    public sealed class TrainBrakeValueCommand : Command
+    {
+        public static MSTSLocomotive Receiver { get; set; }
+
+        private readonly TrainBrakeValue value;
+
+        private TrainBrakeValueCommand(CommandLog log, TrainBrakeValue value)
+            : base(log)
+        {
+            this.value = value;
+        }
+
+        /// <summary>Records an input already applied by the native controller, without applying it twice.</summary>
+        public static TrainBrakeValueCommand RecordAppliedValue(CommandLog log, float value)
+        {
+            return new TrainBrakeValueCommand(log, new TrainBrakeValue(value));
+        }
+
+        public override void Redo()
+        {
+            TrainBrakeHandler.ApplyValue(Receiver, value);
+        }
+
+        public override string ToString()
+        {
+            return ToString(value.Value.ToString());
         }
     }
 

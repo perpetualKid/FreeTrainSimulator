@@ -226,7 +226,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.UserCommandController.AddEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyPressed, AttemptToRefillOrUnloadContainer, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyReleased, StopRefillingOrUnloadingContainer, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlImmediateRefill, KeyEventType.KeyPressed, ImmediateRefill, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlImmediateRefill, KeyEventType.KeyReleased, StopImmediateRefilling, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlWaterScoop, KeyEventType.KeyPressed, ToggleWaterScoopCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlOdoMeterReset, KeyEventType.KeyPressed, ResetOdometerOnCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlOdoMeterReset, KeyEventType.KeyReleased, ResetOdometerOffCommand, true);
@@ -330,7 +329,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyPressed, AttemptToRefillOrUnloadContainer);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyReleased, StopRefillingOrUnloadingContainer);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlImmediateRefill, KeyEventType.KeyPressed, ImmediateRefill);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlImmediateRefill, KeyEventType.KeyReleased, StopImmediateRefilling);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlWaterScoop, KeyEventType.KeyPressed, ToggleWaterScoopCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlOdoMeterReset, KeyEventType.KeyPressed, ResetOdometerOnCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlOdoMeterReset, KeyEventType.KeyReleased, ResetOdometerOffCommand);
@@ -806,11 +804,18 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public void ImmediateRefill()
         {
-            var loco = this.locomotive;
+            if (ApplyImmediateRefill())
+                _ = ImmediateRefillCommand.RecordAppliedRefill(Viewer.Log);
+        }
+
+        internal bool ApplyImmediateRefill()
+        {
+            MSTSLocomotive loco = this.locomotive;
 
             if (loco == null)
-                return;
+                return false;
 
+            bool applied = false;
             foreach (var car in loco.Train.Cars)
             {
                 // There is no need to check for the tender.  The MSTSSteamLocomotive is the primary key in the refueling process when using immediate refueling.
@@ -819,8 +824,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 {
                     Viewer.Simulator.Confirmer.Message(ConfirmLevel.None, Viewer.Catalog.GetString("Refill: Immediate refill process selected, refilling immediately."));
                     (car as MSTSLocomotive).RefillImmediately();
+                    applied = true;
                 }
             }
+            return applied;
         }
 
 
@@ -840,11 +847,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public void AttemptToRefillOrUnload(bool onlyUnload)
         {
+            if (MatchedWagonAndPickup != null && MatchedWagonAndPickup.Pickup.PickupType != PickupType.Container)
+                return;
             MatchedWagonAndPickup = null;   // Ensures that releasing the T key doesn't do anything unless there is something to do.
 
-            var loco = this.locomotive;
+            MSTSLocomotive loco = this.locomotive;
 
-            var match = GetMatchingPickup(loco.Train, onlyUnload);
+            WagonAndMatchingPickup match = GetMatchingPickup(loco.Train, onlyUnload);
             if (match == null && !(loco is MSTSElectricLocomotive && loco.IsSteamHeatFitted))
                 return;
             if (match == null)
@@ -892,7 +901,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             }
             if (loco.SpeedMpS > match.Pickup.SpeedRange.UpperLimit)
             {
-                var speedLimitMpH = Speed.MeterPerSecond.ToMpH(match.Pickup.SpeedRange.UpperLimit);
+                double speedLimitMpH = Speed.MeterPerSecond.ToMpH(match.Pickup.SpeedRange.UpperLimit);
                 Viewer.Simulator.Confirmer.Message(ConfirmLevel.None, Viewer.Catalog.GetString("Refill: Loco speed must not exceed {0}.",
                     FormatStrings.FormatSpeedLimit(match.Pickup.SpeedRange.UpperLimit, Viewer.MilepostUnitsMetric)));
                 return;
@@ -901,13 +910,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             {
                 // Note: The tender contains the intake information, but the steam locomotive includes the controller information that is needed for the refueling process.
 
-                float fraction = 0;
+                float fraction = match.SteamLocomotiveWithTender != null
+                    ? match.SteamLocomotiveWithTender.GetFilledFraction(match.Pickup.PickupType)
+                    : match.Wagon.GetFilledFraction(match.Pickup.PickupType);
 
                 // classical MSTS Freightanim, handled as usual
-                if (match.SteamLocomotiveWithTender != null)
-                    fraction = match.SteamLocomotiveWithTender.GetFilledFraction(match.Pickup.PickupType);
-                else
-                    fraction = match.Wagon.GetFilledFraction(match.Pickup.PickupType);
 
                 if (fraction > 0.99)
                 {
@@ -917,19 +924,18 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 }
                 else
                 {
-                    MSTSWagon.RefillProcess.OkToRefill = true;
-                    if (match.SteamLocomotiveWithTender != null)
-                        StartRefilling(match.Pickup, fraction, match.SteamLocomotiveWithTender);
-                    else
-                        StartRefilling(match.Pickup, fraction, match.Wagon);
-
-                    MatchedWagonAndPickup = match;  // Save away for HandleUserInput() to use when key is released.
+                    TrainCar refillCar = match.SteamLocomotiveWithTender ?? (TrainCar)match.Wagon;
+                    if (StartRefilling(match.Pickup, fraction, refillCar))
+                    {
+                        MSTSWagon.RefillProcess.OkToRefill = true;
+                        MatchedWagonAndPickup = match;
+                    }
                 }
             }
             else if (match.Wagon.FreightAnimations?.Animations?.Count > 0 && match.Wagon.FreightAnimations.Animations[0] is FreightAnimationContinuous)
             {
                 // freight wagon animation
-                var fraction = match.Wagon.GetFilledFraction(match.Pickup.PickupType);
+                float fraction = match.Wagon.GetFilledFraction(match.Pickup.PickupType);
                 if (fraction > 0.99 && match.Pickup.Capacity.FeedRateKGpS >= 0)
                 {
                     Viewer.Simulator.Confirmer.Message(ConfirmLevel.None, Viewer.Catalog.GetString("Refill: {0} supply now replenished.",
@@ -944,10 +950,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 }
                 else
                 {
-                    MSTSWagon.RefillProcess.OkToRefill = true;
-                    MSTSWagon.RefillProcess.Unload = match.Pickup.Capacity.FeedRateKGpS < 0;
-                    match.Wagon.StartRefillingOrUnloading(match.Pickup, match.IntakePoint, fraction, MSTSWagon.RefillProcess.Unload);
-                    MatchedWagonAndPickup = match;  // Save away for HandleUserInput() to use when key is released.
+                    bool unload = match.Pickup.Capacity.FeedRateKGpS < 0;
+                    if (match.Wagon.StartRefillingOrUnloading(match.Pickup, match.IntakePoint, fraction, unload))
+                    {
+                        MSTSWagon.RefillProcess.OkToRefill = true;
+                        MSTSWagon.RefillProcess.Unload = unload;
+                        MatchedWagonAndPickup = match;
+                    }
                 }
             }
             else if (match.IntakePoint.LinkedFreightAnim is FreightAnimationDiscrete load)
@@ -976,38 +985,34 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public void RefillChangeTo(float? target)
         {
-            MSTSNotchController controller = new MSTSNotchController();
-            var loco = this.locomotive;
+            if (target.HasValue && !float.IsFinite(target.Value))
+                throw new ArgumentOutOfRangeException(nameof(target));
 
-            var matchedWagonAndPickup = GetMatchingPickup(loco.Train);   // Save away for RefillCommand to use.
-            if (matchedWagonAndPickup != null)
-            {
-                if (matchedWagonAndPickup.SteamLocomotiveWithTender != null)
-                    controller = matchedWagonAndPickup.SteamLocomotiveWithTender.GetRefillController(matchedWagonAndPickup.Pickup.PickupType);
-                else
-                    controller = (matchedWagonAndPickup.Wagon as MSTSLocomotive).GetRefillController(matchedWagonAndPickup.Pickup.PickupType);
-                controller.StartIncrease(target);
-            }
+            WagonAndMatchingPickup match = GetMatchingPickup(locomotive.Train) ?? throw new InvalidOperationException("Continuous refill replay cannot resolve its pickup.");
+            MSTSLocomotive refillLocomotive = (match.SteamLocomotiveWithTender ?? match.Wagon as MSTSLocomotive) ?? throw new NotSupportedException("Continuous freight refill replay is not supported by this command.");
+            MSTSNotchController controller = refillLocomotive.GetRefillController(match.Pickup.PickupType) ?? throw new NotSupportedException("Continuous refill replay cannot resolve a compatible controller.");
+            controller.StartIncrease(target);
         }
 
         /// <summary>
         /// Starts a continuous increase in controlled value. This method also receives TrainCar car to process individual locomotives for refueling.
         /// </summary>
         /// <param name="type">Pickup point</param>
-        public void StartRefilling(PickupObject matchPickup, float fraction, TrainCar car)
+        public bool StartRefilling(PickupObject matchPickup, float fraction, TrainCar car)
         {
-            var controller = (car as MSTSLocomotive).GetRefillController(matchPickup.PickupType);
+            MSTSNotchController controller = (car as MSTSLocomotive).GetRefillController(matchPickup.PickupType);
 
             if (controller == null)
             {
                 Viewer.Simulator.Confirmer.Message(ConfirmLevel.Error, Viewer.Catalog.GetString("Incompatible pickup type"));
-                return;
+                return false;
             }
             (car as MSTSLocomotive).SetStepSize(matchPickup);
             controller.SetValue(fraction);
             controller.CommandStartTime = Viewer.Simulator.ClockTime;  // for Replay to use 
             Viewer.Simulator.Confirmer.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Starting refill"));
             controller.StartIncrease(controller.MaximumValue);
+            return true;
         }
 
         /// <summary>
@@ -1016,7 +1021,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// <param name="type">Pickup point</param>
         public void StartRefilling(PickupType type, float fraction)
         {
-            var controller = locomotive.GetRefillController(type);
+            MSTSNotchController controller = locomotive.GetRefillController(type);
             if (controller == null)
             {
                 Viewer.Simulator.Confirmer.Message(ConfirmLevel.Error, Viewer.Catalog.GetString("Incompatible pickup type"));
@@ -1026,14 +1031,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             controller.CommandStartTime = Viewer.Simulator.ClockTime;  // for Replay to use 
             Viewer.Simulator.Confirmer.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Starting refill"));
             controller.StartIncrease(controller.MaximumValue);
-        }
-
-        /// <summary>
-        // Immediate refueling process is different from the process of refueling individual locomotives.
-        /// </summary> 
-        public void StopImmediateRefilling()
-        {
-            _ = new ImmediateRefillCommand(Viewer.Log);  // for Replay to use
         }
 
         public void StopRefillingOrUnloadingContainer()
@@ -1055,33 +1052,31 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 return;
             if (MatchedWagonAndPickup.Pickup.PickupType == PickupType.Container)
                 return;
-            MSTSWagon.RefillProcess.OkToRefill = false;
-            MSTSWagon.RefillProcess.ActivePickupObjectUID = 0;
-            var match = MatchedWagonAndPickup;
-            if (MatchedWagonAndPickup.Pickup.PickupType == PickupType.Container)
-            {
-                match.Wagon.UnloadingPartsOpen = false;
-                return;
-            }
-            var controller = new MSTSNotchController();
+            WagonAndMatchingPickup match = MatchedWagonAndPickup;
+            MSTSNotchController controller;
             if (match.Wagon is MSTSElectricLocomotive || match.Wagon is MSTSDieselLocomotive || match.Wagon is MSTSSteamLocomotive || (match.Wagon.WagonType == WagonType.Tender && match.SteamLocomotiveWithTender != null))
             {
-                if (match.SteamLocomotiveWithTender != null)
-                    controller = match.SteamLocomotiveWithTender.GetRefillController(MatchedWagonAndPickup.Pickup.PickupType);
-                else
-                    controller = (match.Wagon as MSTSLocomotive).GetRefillController(MatchedWagonAndPickup.Pickup.PickupType);
+                controller = match.SteamLocomotiveWithTender != null
+                    ? match.SteamLocomotiveWithTender.GetRefillController(MatchedWagonAndPickup.Pickup.PickupType)
+                    : (match.Wagon as MSTSLocomotive).GetRefillController(MatchedWagonAndPickup.Pickup.PickupType);
             }
             else
             {
                 controller = match.Wagon.WeightLoadController;
-                match.Wagon.UnloadingPartsOpen = false;
             }
 
-            _ = new RefillCommand(Viewer.Log, controller.CurrentValue, controller.CommandStartTime);  // for Replay to use
-            if (controller.UpdateValue >= 0)
+            if (controller == null)
+                throw new InvalidOperationException("An accepted refill has no controller.");
+            if (controller == match.Wagon.WeightLoadController)
+                match.Wagon.StopRefillingOrUnloading();
+            else if (controller.UpdateValue >= 0)
                 controller.StopIncrease();
             else
                 controller.StopDecrease();
+            MSTSWagon.RefillProcess.OkToRefill = false;
+            MSTSWagon.RefillProcess.ActivePickupObjectUID = 0;
+            MatchedWagonAndPickup = null;
+            _ = new RefillCommand(Viewer.Log, controller.CurrentValue, controller.CommandStartTime);
         }
         #endregion
     } // Class LocomotiveViewer
