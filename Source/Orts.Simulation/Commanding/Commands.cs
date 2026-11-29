@@ -124,6 +124,12 @@ namespace Orts.Simulation.Commanding
     {
         public double PauseDurationS { get; private set; }
 
+        /// <summary>Whether this command acknowledges the actual pending native activity event.</summary>
+        public virtual bool CanResumeActivity(Activities.Activity activity)
+        {
+            return false;
+        }
+
         protected PausedCommand(CommandLog log, double pauseDurationS)
             : base(log)
         {

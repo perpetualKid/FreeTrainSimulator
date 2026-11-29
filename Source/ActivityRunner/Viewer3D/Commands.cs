@@ -30,7 +30,7 @@ namespace Orts.ActivityRunner.Viewer3D
     {
         internal static ActivityWindow Receiver { get; set; }
 
-        private readonly string EventNameLabel;
+        protected readonly string EventNameLabel;
 
         protected ActivityCommand(CommandLog log, string eventNameLabel, double pauseDurationS)
             : base(log, pauseDurationS)
@@ -255,7 +255,23 @@ namespace Orts.ActivityRunner.Viewer3D
 
         public override void Redo()
         {
-            Receiver.CloseAndResumeCommand();
+            Orts.Simulation.Activities.Activity activity = Simulation.Simulator.Instance?.ActivityRun
+                ?? throw new InvalidOperationException("Activity replay cannot resume without an active activity.");
+            if (!activity.IsPendingEvent(EventNameLabel))
+                throw new InvalidOperationException($"Activity replay cannot acknowledge the pending event as '{EventNameLabel}'.");
+
+            if (Receiver != null)
+                Receiver.CloseAndResumeCommand();
+            else
+            {
+                if (!activity.AcknowledgeTriggeredEvent(EventNameLabel))
+                    throw new InvalidOperationException($"Activity replay cannot acknowledge the pending event as '{EventNameLabel}'.");
+            }
+        }
+
+        public override bool CanResumeActivity(Orts.Simulation.Activities.Activity activity)
+        {
+            return activity?.IsPendingEvent(EventNameLabel) == true;
         }
     }
 
@@ -270,6 +286,8 @@ namespace Orts.ActivityRunner.Viewer3D
 
         public override void Redo()
         {
+            if (Receiver == null)
+                throw new NotSupportedException("Quitting an activity during headless replay is not supported.");
             Receiver.QuitActivityCommand();
         }
     }

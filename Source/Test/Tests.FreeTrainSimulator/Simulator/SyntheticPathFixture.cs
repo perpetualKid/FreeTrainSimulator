@@ -40,10 +40,14 @@ namespace Tests.FreeTrainSimulator.Simulator
         /// <summary>The generated consist filename resolved by the public explore workflow.</summary>
         public string ConsistFile { get; }
 
-        public SyntheticPathFixture(TestContext context)
+        public SyntheticPathFixture(TestContext context) : this(context, Path.Combine(Path.GetTempPath(), "FreeTrainSimulator", "SimulatorPathTests"))
+        {
+        }
+
+        public SyntheticPathFixture(TestContext context, string contentBaseRoot)
         {
             string identity = Guid.NewGuid().ToString("N");
-            ContentRoot = Path.Combine(Path.GetTempPath(), "FreeTrainSimulator", "SimulatorPathTests", identity);
+            ContentRoot = Path.Combine(contentBaseRoot, identity);
             context.WriteLine("Synthetic content retained at: {0}", ContentRoot);
             string routeName = "Synthetic" + identity;
             Directory.CreateDirectory(Path.Combine(ContentRoot, "Routes", routeName, "World"));

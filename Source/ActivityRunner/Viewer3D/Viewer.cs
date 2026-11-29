@@ -248,21 +248,14 @@ namespace Orts.ActivityRunner.Viewer3D
         private bool uncoupleWithMouseActive;
 
         /// <summary>
-        /// Finds time of last entry to set ReplayEndsAt and provide the Replay started message.
+        /// Announces replay after the owning session has loaded and begun its command stream.
         /// </summary>
-        private void InitReplay()
+        internal void InitReplay()
         {
-            if (Simulator.ReplayCommandList != null)
+            if (Log.ReplayActive)
             {
-                // Get time of last entry
-                int lastEntry = Simulator.ReplayCommandList.Count - 1;
-                if (lastEntry >= 0)
-                {
-                    double lastTime = Simulator.ReplayCommandList[lastEntry].Time;
-                    Log.ReplayEndsAt = lastTime;
-                    double duration = lastTime - Simulator.ClockTime;
-                    Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, $"Replay started: ending at {FormatStrings.FormatApproximateTime(lastTime)} after {FormatStrings.FormatTime(duration)}", 3.0);
-                }
+                double duration = Log.ReplayEndsAt - Simulator.ClockTime;
+                Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, $"Replay started: ending at {FormatStrings.FormatApproximateTime(Log.ReplayEndsAt)} after {FormatStrings.FormatTime(duration)}", 3.0);
             }
         }
 
@@ -286,6 +279,8 @@ namespace Orts.ActivityRunner.Viewer3D
             SoundProcess = game.SoundProcess;
 
             UserCommandController = new UserCommandController<UserCommand>();
+            UserCommandController.UserCommandExecuting += TakeOverReplayBeforeUserCommand;
+            UserCommandController.AnalogCommandExecuting += TakeOverReplayBeforeAnalogCommand;
 
             WellKnownCameras = new List<Camera>();
             WellKnownCameras.Add(CabCamera = new CabCamera(this));
@@ -561,9 +556,9 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 UserCommandController.AddEvent(UserCommand.GamePauseMenu, KeyEventType.KeyPressed, () =>
                 {
-                    Pause(!Simulator.GamePaused);
+                    Pause(!windowManager[ViewerWindowType.QuitWindow].Visible);
                 });
-                UserCommandController.AddEvent(UserCommand.GamePause, KeyEventType.KeyPressed, () => Simulator.GamePaused = !Simulator.GamePaused);
+                UserCommandController.AddEvent(UserCommand.GamePause, KeyEventType.KeyPressed, ToggleGamePause);
                 UserCommandController.AddEvent(UserCommand.DebugSpeedUp, KeyEventType.KeyPressed, () =>
                 {
                     Simulator.GameSpeed *= 1.5f;
@@ -946,7 +941,6 @@ namespace Orts.ActivityRunner.Viewer3D
                 mouseVisibleTillRealTime = RealTime + 1;
             });
             SetCommandReceivers();
-            InitReplay();
 
             //only add here at the end, so they do not fire during load process already
             Game.Components.Add(keyboardInputGameComponent);
@@ -1138,7 +1132,13 @@ namespace Orts.ActivityRunner.Viewer3D
                 Camera.AttachedCar.Train.FormationReversed = false;
                 (Camera as TrackingCamera).SwapCameras();
             }
-            Simulator.Update(elapsedTime.ClockSeconds);
+            ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
+            elapsedTime = new ElapsedTime(updateResult.ConsumedClockSeconds, elapsedRealTime);
+            if (updateResult.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed && !Simulator.GamePaused)
+            {
+                Simulator.Confirmer.Warning(Catalog.GetString("Replay cannot continue at the current simulation state. Continue playing to take control."));
+                Pause(true);
+            }
             if (PlayerLocomotive.Train.BrakingTime == -2) // We just had a wagon with stuck brakes
             {
                 LoadDefectCarSound(PlayerLocomotive.Train.Cars[-(int)PlayerLocomotive.Train.ContinuousBrakingTime], "BrakesStuck.sms");
@@ -1158,24 +1158,10 @@ namespace Orts.ActivityRunner.Viewer3D
             foreach (var car in cars)
                 car.Value.UpdateSoundPosition();
 
-            if (Simulator.ReplayCommandList != null)
+            if (Log.PauseState == ReplayPauseState.Due)
             {
-                Log.Update(Simulator.ReplayCommandList);
-
-                if (Log.PauseState == ReplayPauseState.Due)
-                {
-                    if (Simulator.UserSettings.ReplayPause)
-                    {
-                        // Reveal Quit Menu
-                        //QuitWindow.Visible = Simulator.GamePaused = !QuitWindow.Visible;
-                        Pause(true);
-                        Log.PauseState = ReplayPauseState.During;
-                    }
-                    else
-                    {
-                        Log.PauseState = ReplayPauseState.Done;
-                    }
-                }
+                Pause(true);
+                Log.PauseState = ReplayPauseState.During;
             }
             if (Log.ReplayComplete)
             {
@@ -1353,25 +1339,80 @@ namespace Orts.ActivityRunner.Viewer3D
         /// </summary>
         public void ResumeReplaying()
         {
-            Simulator.GamePaused = false;
-            if (Log.PauseState == ReplayPauseState.During)
-                Log.PauseState = ReplayPauseState.Done;
+            Log.ResumeReplay();
+            Simulator.GamePaused = Simulator.ActivityRun?.PendingEvent == true;
 
             Log.CameraReplaySuspended = false;
             if (SuspendedCamera != null)
                 SuspendedCamera.Activate();
         }
 
+        /// <summary>
+        /// Continues the retained replay suffix after the recovery cutoff, rather than taking live control.
+        /// </summary>
+        public void ContinueReplay()
+        {
+            Log.ContinueReplay();
+            ResumeReplaying();
+        }
+
+        /// <summary>
+        /// Abandons queued replay operations and elapsed debt before a live control changes simulation state.
+        /// </summary>
+        public void TakeOverReplay()
+        {
+            bool preservePause = Simulator.GamePaused && !Log.ReplayCutoff;
+            Log.TakeOverReplay();
+            SuspendedCamera = null;
+            Simulator.GamePaused = preservePause || Simulator.ActivityRun?.PendingEvent == true;
+        }
+
+        private void ToggleGamePause()
+        {
+            if (Simulator.GamePaused)
+            {
+                Log.ResumeReplay();
+                Simulator.GamePaused = Log.ReplayCutoff || Simulator.ActivityRun?.PendingEvent == true;
+            }
+            else
+            {
+                Log.SuspendReplay();
+                Simulator.GamePaused = true;
+            }
+        }
+
+        private void TakeOverReplayBeforeUserCommand(UserCommand command, KeyEventType keyEventType, UserCommandArgs commandArgs)
+        {
+            if (!Log.ReplayActive)
+                return;
+
+            // UserCommand deliberately groups simulator controls by their name prefix.
+            if (command.ToString().StartsWith("Control", StringComparison.Ordinal)
+                || command is UserCommand.GameChangeCab or UserCommand.GameSwitchAhead or UserCommand.GameSwitchBehind
+                    or UserCommand.GameSwitchPicked or UserCommand.GameSignalPicked or UserCommand.GameSwitchManualMode
+                    or UserCommand.GameResetOutOfControlMode or UserCommand.GameClearSignalForward or UserCommand.GameClearSignalBackward
+                    or UserCommand.GameResetSignalForward or UserCommand.GameResetSignalBackward or UserCommand.GameAutopilotMode
+                    or UserCommand.GameSuspendOldPlayer or UserCommand.DebugClockForwards or UserCommand.DebugClockBackwards
+                    or UserCommand.DebugResetWheelSlip or UserCommand.DebugToggleAdvancedAdhesion)
+                TakeOverReplay();
+        }
+
+        private void TakeOverReplayBeforeAnalogCommand(AnalogUserCommand command, UserCommandArgs commandArgs)
+        {
+            if (Log.ReplayActive && command != AnalogUserCommand.None)
+                TakeOverReplay();
+        }
+
         public void Pause(bool pause)
         {
             if (pause)
             {
+                Log.SuspendReplay();
                 Simulator.GamePaused = true;
                 _ = windowManager[ViewerWindowType.QuitWindow].Open();
             }
             else
             {
-                Simulator.GamePaused = false;
                 _ = windowManager[ViewerWindowType.QuitWindow].Close();
             }
         }
@@ -1691,6 +1732,8 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 if (disposing)
                 {
+                    UserCommandController.UserCommandExecuting -= TakeOverReplayBeforeUserCommand;
+                    UserCommandController.AnalogCommandExecuting -= TakeOverReplayBeforeAnalogCommand;
                     dataDump?.Dispose();
                     dispatcherWindow?.Dispose();
                     actualCursor?.Dispose();

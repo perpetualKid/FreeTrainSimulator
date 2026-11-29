@@ -48,9 +48,36 @@ namespace Orts.Simulation.Commanding
         public ReplayPauseState PauseState { get; set; }
         public bool CameraReplaySuspended { get; set; }
 
-        private double completeTime;
-        private DateTime? resumeTime;
-        private const double completeDelayS = 2;
+        private const int commandBudget = 256;
+        private const int nativeStepBudget = 256;
+        private Collection<ICommand> replayCommands;
+        private bool replayStarted;
+        private bool manuallySuspended;
+        private bool cutoffEnabled;
+        private bool failed;
+        private bool clockDiscontinuity;
+        private bool completionReported;
+        private double cutoffClock;
+        private double pendingClockSeconds;
+        private long? waitStarted;
+        private PausedCommand waitingCommand;
+        private bool workBudgetPending;
+        private bool executingReplay;
+
+        /// <summary>True until the suffix and accepted elapsed debt have drained, or takeover ends replay.</summary>
+        public bool ReplayActive => replayStarted && !completionReported;
+
+        /// <summary>Whether the exclusive frozen replay boundary has been reached.</summary>
+        public bool ReplayCutoff { get; private set; }
+
+        /// <summary>Whether replay's independent manual suspension still owns a pause.</summary>
+        public bool ManuallySuspended => manuallySuspended;
+
+        /// <summary>Whether accepted elapsed debt or bounded dispatch work needs drainage without resubmitting time.</summary>
+        public bool PendingReplayWork => ReplayActive && (pendingClockSeconds > 0 || workBudgetPending);
+
+        /// <summary>Current scheduling state; native GamePaused ownership is not changed by replay controls.</summary>
+        public ReplayPlaybackState Status { get; private set; }
 
         /// <summary>
         /// Preferred constructor.
@@ -67,8 +94,199 @@ namespace Orts.Simulation.Commanding
         public void CommandAdd(ICommand command)
         {
             ArgumentNullException.ThrowIfNull(command, nameof(command));
+            if (ReplayActive && !executingReplay && command is not CameraCommand && command is not SaveCommand)
+                TakeOverReplay();
             command.Time = Simulator.ClockTime; // Note time that command was issued
             CommandList.Add(command);
+        }
+
+        /// <summary>Begins a loaded replay and freezes its end and exclusive pause-before-end boundary.</summary>
+        public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
+        {
+            BeginReplay(Simulator.ReplayCommandList, pauseBeforeEnd, pauseDurationSeconds);
+        }
+
+        private void BeginReplay(Collection<ICommand> commands, bool pauseBeforeEnd, double pauseDurationSeconds)
+        {
+            ArgumentNullException.ThrowIfNull(commands);
+            if (!double.IsFinite(pauseDurationSeconds) || pauseDurationSeconds < 0)
+                throw new ArgumentOutOfRangeException(nameof(pauseDurationSeconds));
+            if (!double.IsFinite(Simulator.ClockTime) || commands.Any(command => !double.IsFinite(command.Time)))
+                throw new ArgumentException("Replay clock and command times must be finite.", nameof(commands));
+
+            replayCommands = commands;
+            replayStarted = true;
+            manuallySuspended = false;
+            failed = false;
+            clockDiscontinuity = false;
+            completionReported = false;
+            ReplayComplete = false;
+            pendingClockSeconds = 0;
+            waitStarted = null;
+            waitingCommand = null;
+            workBudgetPending = false;
+            ReplayCutoff = false;
+            ReplayEndsAt = commands.Count == 0 ? Simulator.ClockTime : commands.Max(command => command.Time);
+            cutoffClock = Math.Max(Simulator.ClockTime, ReplayEndsAt - pauseDurationSeconds);
+            cutoffEnabled = pauseBeforeEnd && commands.Count > 0;
+            PauseState = cutoffEnabled ? ReplayPauseState.Before : ReplayPauseState.Done;
+            Status = ReplayPlaybackState.Running;
+            if (commands.Count == 0)
+                CompleteReplay();
+        }
+
+        /// <summary>Abandons unapplied commands and debt, preserving applied history and camera ownership.</summary>
+        public void TakeOverReplay()
+        {
+            replayCommands?.Clear();
+            replayStarted = false;
+            manuallySuspended = false;
+            cutoffEnabled = false;
+            ReplayCutoff = false;
+            failed = false;
+            clockDiscontinuity = false;
+            pendingClockSeconds = 0;
+            workBudgetPending = false;
+            waitingCommand = null;
+            waitStarted = null;
+            ReplayComplete = false;
+            PauseState = ReplayPauseState.Done;
+            Status = ReplayPlaybackState.Inactive;
+        }
+
+        /// <summary>Disables the frozen cutoff while retaining the suffix, debt, and independent manual suspension.</summary>
+        public void ContinueReplay()
+        {
+            cutoffEnabled = false;
+            ReplayCutoff = false;
+            PauseState = ReplayPauseState.Done;
+            RefreshStatus();
+        }
+
+        /// <summary>Suspends replay without taking ownership of native activity pauses or accepting more elapsed time.</summary>
+        public void SuspendReplay()
+        {
+            manuallySuspended = true;
+            RefreshStatus();
+        }
+
+        /// <summary>Releases only replay's manual suspension; pending native events remain paused.</summary>
+        public void ResumeReplay()
+        {
+            manuallySuspended = false;
+            RefreshStatus();
+        }
+
+        private void RefreshStatus()
+        {
+            if (!replayStarted)
+                Status = ReplayPlaybackState.Inactive;
+            else if (failed)
+                Status = ReplayPlaybackState.Failed;
+            else if (clockDiscontinuity)
+                Status = ReplayPlaybackState.Blocked;
+            else if (completionReported)
+                Status = ReplayPlaybackState.Complete;
+            else if (ReplayCutoff)
+                Status = ReplayPlaybackState.Cutoff;
+            else if (manuallySuspended)
+                Status = ReplayPlaybackState.Suspended;
+            else if (waitingCommand != null)
+                Status = ReplayPlaybackState.Waiting;
+            else if (!completionReported)
+                Status = ReplayPlaybackState.Running;
+        }
+
+        /// <summary>Schedules native work at command boundaries. Accepted debt is retained exactly once.</summary>
+        internal ReplayUpdateResult Update(double elapsedClockSeconds, ReplayWaitMode waitMode, Action<double> nativeStep)
+        {
+            if (!double.IsFinite(elapsedClockSeconds) || elapsedClockSeconds < 0)
+                throw new ArgumentOutOfRangeException(nameof(elapsedClockSeconds));
+            if (waitMode is not ReplayWaitMode.RealTime and not ReplayWaitMode.Accelerated)
+                throw new ArgumentOutOfRangeException(nameof(waitMode));
+            ArgumentNullException.ThrowIfNull(nativeStep);
+            double initialGameTime = Simulator.GameTime;
+            if (!ReplayActive)
+            {
+                nativeStep(elapsedClockSeconds);
+                return new ReplayUpdateResult(Simulator.GameTime - initialGameTime, 0, Status, false);
+            }
+
+            workBudgetPending = false;
+            RefreshStatus();
+            if (failed || clockDiscontinuity || manuallySuspended || ReplayCutoff)
+                return Result(initialGameTime);
+
+            if (waitingCommand == null && !Simulator.GamePaused)
+            {
+                if (!double.IsFinite(pendingClockSeconds + elapsedClockSeconds))
+                    throw new ArgumentOutOfRangeException(nameof(elapsedClockSeconds));
+                pendingClockSeconds += elapsedClockSeconds;
+            }
+
+            int commandsRemaining = commandBudget;
+            int stepsRemaining = nativeStepBudget;
+            while (true)
+            {
+                if (!DispatchDueCommands(waitMode, ref commandsRemaining))
+                    break;
+                if (replayCommands.Count == 0 && pendingClockSeconds == 0)
+                {
+                    CompleteReplay();
+                    break;
+                }
+                if (Simulator.GamePaused)
+                {
+                    Status = ReplayPlaybackState.Blocked;
+                    break;
+                }
+                if (pendingClockSeconds == 0)
+                    break;
+                if (stepsRemaining-- == 0)
+                {
+                    workBudgetPending = true;
+                    break;
+                }
+
+                double step = pendingClockSeconds;
+                if (replayCommands.Count > 0)
+                    step = Math.Min(step, Math.Max(0, replayCommands[0].Time - Simulator.ClockTime));
+                if (cutoffEnabled)
+                    step = Math.Min(step, Math.Max(0, cutoffClock - Simulator.ClockTime));
+                double beforeGameTime = Simulator.GameTime;
+                double beforeClockTime = Simulator.ClockTime;
+                failed = true;
+                Status = ReplayPlaybackState.Failed;
+                executingReplay = true;
+                try
+                {
+                    nativeStep(step);
+                }
+                finally
+                {
+                    executingReplay = false;
+                }
+                double consumed = Simulator.GameTime - beforeGameTime;
+                failed = false;
+                Status = ReplayPlaybackState.Running;
+                if (!double.IsFinite(Simulator.ClockTime) || !double.IsFinite(consumed)
+                    || consumed <= 0 || Simulator.GameTime != beforeGameTime + step || Simulator.ClockTime != beforeClockTime + step)
+                {
+                    if (double.IsFinite(consumed))
+                        pendingClockSeconds = Math.Max(0, pendingClockSeconds - Math.Max(0, consumed));
+                    clockDiscontinuity = true;
+                    Status = ReplayPlaybackState.Blocked;
+                    break;
+                }
+                // Compare each clock at its own scale, then retire the submitted interval rather than a differently rounded clock difference.
+                pendingClockSeconds = Math.Max(0, pendingClockSeconds - step);
+            }
+            return Result(initialGameTime);
+        }
+
+        private ReplayUpdateResult Result(double initialGameTime)
+        {
+            return new ReplayUpdateResult(Simulator.GameTime - initialGameTime, pendingClockSeconds, Status, workBudgetPending);
         }
 
         /// <summary>
@@ -81,78 +299,118 @@ namespace Orts.Simulation.Commanding
         public void Update(Collection<ICommand> replayCommandList)
         {
             ArgumentNullException.ThrowIfNull(replayCommandList, nameof(replayCommandList));
-            double elapsedTime = Simulator.ClockTime;
+            if (!replayStarted || !ReferenceEquals(replayCommands, replayCommandList))
+                BeginReplay(replayCommandList, false, 0);
+            workBudgetPending = false;
+            int remaining = commandBudget;
+            if (DispatchDueCommands(ReplayWaitMode.RealTime, ref remaining) && replayCommands.Count == 0 && pendingClockSeconds == 0)
+                CompleteReplay();
+        }
 
-            if (PauseState == ReplayPauseState.Before)
+        private bool DispatchDueCommands(ReplayWaitMode waitMode, ref int remaining)
+        {
+            while (true)
             {
-                if (elapsedTime > ReplayEndsAt - Simulator.UserSettings.ReplayPauseDuration)
+                RefreshStatus();
+                if (failed || clockDiscontinuity || manuallySuspended || ReplayCutoff)
+                    return false;
+                if (cutoffEnabled && Simulator.ClockTime >= cutoffClock)
                 {
-                    PauseState = ReplayPauseState.Due;  // For Viewer.Update() to detect and pause.
+                    ReplayCutoff = true;
+                    PauseState = ReplayPauseState.Due;
+                    Status = ReplayPlaybackState.Cutoff;
+                    return false;
                 }
-            }
-
-            if (replayCommandList.Count > 0)
-            {
-                while (replayCommandList.Count > 0)
+                if (replayCommands.Count == 0)
+                    return true;
+                ICommand command = replayCommands[0];
+                bool nativeResume = command is PausedCommand paused && paused.CanResumeActivity(Simulator.ActivityRun);
+                bool skippedCamera = command is CameraCommand && CameraReplaySuspended;
+                if (Simulator.GamePaused && !nativeResume && !skippedCamera)
                 {
-                    ICommand c = replayCommandList[0];
-                    // Without a small margin, an activity event can pause simulator just before the ResumeActicityCommand is due,
-                    // so resume never happens.
-                    double margin = (Simulator.GamePaused) ? 0.5 : 0;   // margin of 0.5 seconds
-                    if (elapsedTime >= c.Time - margin)
+                    Status = ReplayPlaybackState.Blocked;
+                    return false;
+                }
+                double margin = Simulator.GamePaused && nativeResume ? 0.5 : 0;
+                if (command.Time > Simulator.ClockTime + margin)
+                {
+                    if (Simulator.GamePaused)
+                        Status = ReplayPlaybackState.Blocked;
+                    return !Simulator.GamePaused;
+                }
+                // The native acknowledgment tolerance never admits a command on or beyond the exclusive cutoff.
+                if (cutoffEnabled && command.Time >= cutoffClock)
+                {
+                    if (Simulator.GamePaused)
+                        Status = ReplayPlaybackState.Blocked;
+                    return !Simulator.GamePaused;
+                }
+                if (remaining == 0)
+                {
+                    workBudgetPending = true;
+                    return false;
+                }
+                if (command is PausedCommand pause && waitMode == ReplayWaitMode.RealTime && pause.PauseDurationS > 0)
+                {
+                    if (!double.IsFinite(pause.PauseDurationS))
                     {
-                        // When the player uses a camera command during replay, replay continues but any camera commands in the
-                        // replayCommandList are skipped until the player pauses and exit from the Quit Menu.
-                        // This allows some editing of the camera during a replay.
-                        if (c is CameraCommand && CameraReplaySuspended)
-                        {
-                            replayCommandList.RemoveAt(0);
-                            completeTime = elapsedTime + completeDelayS;
-                            continue;
-                        }
-
-                        if (c is PausedCommand command)
-                        {
-                            // Wait for the right duration and then action the command.
-                            // ActivityCommands need dedicated code as the clock is no longer advancing.
-                            if (resumeTime == null)
-                            {
-                                PausedCommand resumeCommand = command;
-                                resumeTime = DateTime.UtcNow.AddSeconds(resumeCommand.PauseDurationS);
-                            }
-                            else
-                            {
-                                if (DateTime.UtcNow >= resumeTime)
-                                {
-                                    resumeTime = null;  // cancel trigger
-                                    ReplayCommand(elapsedTime, replayCommandList, c);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            ReplayCommand(elapsedTime, replayCommandList, c);
-                            completeTime = elapsedTime + completeDelayS;  // Postpone the time for "Replay complete" message
-                        }
+                        failed = true;
+                        Status = ReplayPlaybackState.Failed;
+                        throw new InvalidDataException("Replay pause duration must be finite.");
                     }
-                    break;
+                    if (!ReferenceEquals(waitingCommand, pause))
+                    {
+                        waitingCommand = pause;
+                        waitStarted = Stopwatch.GetTimestamp();
+                    }
+                    if (Stopwatch.GetElapsedTime(waitStarted.Value).TotalSeconds < pause.PauseDurationS)
+                    {
+                        Status = ReplayPlaybackState.Waiting;
+                        return false;
+                    }
                 }
-            }
-            else
-            {
-                if (completeTime != 0 && elapsedTime > completeTime)
+
+                remaining--;
+                waitingCommand = null;
+                waitStarted = null;
+                if (skippedCamera)
                 {
-                    completeTime = 0;       // Reset trigger so this only happens once
-                    ReplayComplete = true;  // Flag seen by Viewer3D which announces "Replay complete".
+                    replayCommands.RemoveAt(0);
+                    continue;
+                }
+                double beforeClock = Simulator.ClockTime;
+                failed = true;
+                Status = ReplayPlaybackState.Failed;
+                executingReplay = true;
+                try
+                {
+                    command.Redo();
+                }
+                finally
+                {
+                    executingReplay = false;
+                }
+                CommandList.Add(command);
+                replayCommands.RemoveAt(0);
+                failed = false;
+                Status = ReplayPlaybackState.Running;
+                if (Simulator.ClockTime != beforeClock)
+                {
+                    clockDiscontinuity = true;
+                    Status = ReplayPlaybackState.Blocked;
+                    return false;
                 }
             }
         }
 
-        private void ReplayCommand(double elapsedTime, Collection<ICommand> replayCommandList, ICommand c)
+        private void CompleteReplay()
         {
-            c.Redo();                           // Action the command
-            CommandList.Add(c);               // Add to the log of commands
-            replayCommandList.RemoveAt(0);    // Remove it from the head of the replay list
+            Status = ReplayPlaybackState.Complete;
+            if (!completionReported)
+            {
+                completionReported = true;
+                ReplayComplete = true;
+            }
         }
 
         /// <summary>

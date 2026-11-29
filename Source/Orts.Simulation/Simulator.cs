@@ -243,13 +243,14 @@ namespace Orts.Simulation
         // Replay functionality!
         public CommandLog Log { get; set; }
         public Collection<ICommand> ReplayCommandList { get; } = new Collection<ICommand>();
+        private readonly Action<double> nativeUpdate;
 
         /// <summary>
         /// True if a replay is in progress.
         /// Used to show some confirmations which are only valuable during replay (e.g. uncouple or resume activity).
         /// Also used to show the replay countdown in the HUD.
         /// </summary>
-        public bool IsReplaying => (ReplayCommandList?.Count > 0);
+        public bool IsReplaying => Log?.ReplayActive == true;
 
         public TrainSwitcherData TrainSwitcher { get; } = new TrainSwitcherData();
 
@@ -275,6 +276,7 @@ namespace Orts.Simulation
 
         private Simulator(ProfileUserSettingsModel userSettings, RouteModel routeModel)
         {
+            nativeUpdate = UpdateNative;
             Instance = this;
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
             Catalog = CatalogManager.Catalog;
@@ -779,7 +781,18 @@ namespace Orts.Simulation
         /// elapsedClockSeconds represents the time since the last call to Simulator.Update
         /// Executes in the UpdaterProcess thread.
         /// </summary>
-        public void Update(double elapsedClockSeconds)
+        public ReplayUpdateResult Update(double elapsedClockSeconds)
+        {
+            return Update(elapsedClockSeconds, ReplayWaitMode.Accelerated);
+        }
+
+        /// <summary>Advances native state at replay command boundaries, retaining unconsumed accepted time.</summary>
+        public ReplayUpdateResult Update(double elapsedClockSeconds, ReplayWaitMode waitMode)
+        {
+            return Log.Update(elapsedClockSeconds, waitMode, nativeUpdate);
+        }
+
+        private void UpdateNative(double elapsedClockSeconds)
         {
             // Advance the times.
             GameTime += elapsedClockSeconds;

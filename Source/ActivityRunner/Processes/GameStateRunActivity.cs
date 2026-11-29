@@ -314,6 +314,8 @@ namespace Orts.ActivityRunner.Processes
             }
             simulator.Log.CommandList.Clear();
             CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
+            simulator.Log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
+            Viewer.InitReplay();
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
             Game.ReplaceState(new GameStateViewer3D(Viewer));
@@ -392,6 +394,8 @@ namespace Orts.ActivityRunner.Processes
             foreach (ICommand item in replayCommandList)
                 simulator.ReplayCommandList.Add(item);
             CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
+            log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
+            Viewer.InitReplay();
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
             Game.ReplaceState(new GameStateViewer3D(Viewer));

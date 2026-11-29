@@ -41,8 +41,6 @@ namespace Tests.FreeTrainSimulator.Commanding
     [OSCondition(OperatingSystems.Windows)]
     public sealed class WiperStateTests
     {
-        private const string isolationContextName = "Tests.FreeTrainSimulator.Commanding.WiperStateTests.NativeCase";
-
         public TestContext TestContext { get; set; }
 
         private static readonly int[] expected = new[] { 1, 3, 4, 6, 2, 8 };
@@ -411,111 +409,12 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private static bool IsNativeCaseContext()
         {
-            AssemblyLoadContext context = AssemblyLoadContext.GetLoadContext(typeof(WiperStateTests).Assembly);
-            return context != null && context.IsCollectible && context.Name == isolationContextName;
+            return NativeTestIsolation.IsNativeCaseContext;
         }
 
-        private static bool InvokeNativeCaseInIsolation(string methodName, object[] arguments, bool verifyCollection)
+        private bool InvokeNativeCaseInIsolation(string methodName, object[] arguments, bool verifyCollection)
         {
-            if (IsNativeCaseContext())
-                return false;
-
-            WeakReference contextReference = ExecuteAndUnloadNativeCase(methodName, arguments, out string failure);
-            if (failure != null)
-                Assert.Fail(failure);
-
-            // Representative native cases verify collection after all reflection references leave the no-inline helper.
-            if (verifyCollection)
-            {
-                for (int attempt = 0; contextReference.IsAlive && attempt < 10; attempt++)
-                {
-                    GC.Collect();
-                    GC.WaitForPendingFinalizers();
-                }
-                Assert.IsFalse(contextReference.IsAlive, $"The isolated native case {methodName} retained its load context.");
-            }
-            return true;
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static WeakReference ExecuteAndUnloadNativeCase(string methodName, object[] arguments, out string failure)
-        {
-            NativeWiperLoadContext context = new NativeWiperLoadContext(typeof(WiperStateTests).Assembly.Location);
-            WeakReference contextReference = new WeakReference(context, trackResurrection: true);
-            failure = null;
-            try
-            {
-                Assembly assembly = context.LoadFromAssemblyPath(typeof(WiperStateTests).Assembly.Location);
-                Type testType = assembly.GetType(typeof(WiperStateTests).FullName, throwOnError: true);
-                MethodInfo method = testType.GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance)
-                    ?? throw new MissingMethodException(testType.FullName, methodName);
-                ParameterInfo[] parameters = method.GetParameters();
-                if (parameters.Length != arguments.Length || method.ReturnType != typeof(void))
-                    throw new InvalidOperationException($"Unexpected isolated native case signature: {methodName}.");
-                object[] isolatedArguments = new object[arguments.Length];
-                for (int index = 0; index < arguments.Length; index++)
-                {
-                    Type parameterType = parameters[index].ParameterType;
-                    isolatedArguments[index] = parameterType.IsEnum
-                        ? Enum.ToObject(parameterType, Convert.ToInt32(arguments[index], CultureInfo.InvariantCulture))
-                        : arguments[index];
-                }
-                object test = Activator.CreateInstance(testType);
-                method.Invoke(test, isolatedArguments);
-            }
-            catch (TargetInvocationException exception)
-            {
-                failure = (exception.InnerException ?? exception).ToString();
-            }
-            catch (Exception exception) when (exception is FileNotFoundException or FileLoadException or BadImageFormatException
-                or TypeLoadException or MissingMethodException or InvalidOperationException)
-            {
-                failure = exception.ToString();
-            }
-            finally
-            {
-                context.Unload();
-            }
-            return contextReference;
-        }
-
-        private sealed class NativeWiperLoadContext : AssemblyLoadContext
-        {
-            private readonly AssemblyDependencyResolver resolver;
-            private readonly HashSet<string> runtimeAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            public NativeWiperLoadContext(string assemblyPath) : base(isolationContextName, isCollectible: true)
-            {
-                resolver = new AssemblyDependencyResolver(assemblyPath);
-                string runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location);
-                string sharedDirectory = Directory.GetParent(runtimeDirectory).Parent.FullName;
-                string corePrefix = Path.Combine(sharedDirectory, "Microsoft.NETCore.App") + Path.DirectorySeparatorChar;
-                string desktopPrefix = Path.Combine(sharedDirectory, "Microsoft.WindowsDesktop.App") + Path.DirectorySeparatorChar;
-                string trustedPaths = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
-                    ?? throw new InvalidOperationException("Trusted runtime assembly paths are required for native case isolation.");
-                foreach (string path in trustedPaths.Split(Path.PathSeparator))
-                {
-                    if (path.StartsWith(corePrefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(desktopPrefix, StringComparison.OrdinalIgnoreCase))
-                        runtimeAssemblies.Add(Path.GetFileNameWithoutExtension(path));
-                }
-            }
-
-            protected override Assembly Load(AssemblyName assemblyName)
-            {
-                if (runtimeAssemblies.Contains(assemblyName.Name))
-                    return null;
-
-                string assemblyPath = resolver.ResolveAssemblyToPath(assemblyName)
-                    ?? throw new FileNotFoundException($"Private native-case dependency could not be resolved: {assemblyName.FullName}.");
-                return LoadFromAssemblyPath(assemblyPath);
-            }
-
-            protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
-            {
-                string libraryPath = resolver.ResolveUnmanagedDllToPath(unmanagedDllName)
-                    ?? throw new DllNotFoundException($"Private native-case library could not be resolved: {unmanagedDllName}.");
-                return LoadUnmanagedDllFromPath(libraryPath);
-            }
+            return NativeTestIsolation.InvokeAsync(typeof(WiperStateTests), methodName, arguments, TestContext, verifyCollection).GetAwaiter().GetResult();
         }
 
         private static void AssertWiperSounds(List<TrainEvent> events, bool enabled, int count)

@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
+
+using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Input;
+using FreeTrainSimulator.Models.Content;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Microsoft.Xna.Framework;
+
+using Orts.ActivityRunner.Viewer3D;
+using Orts.Simulation.Activities;
+using Orts.Simulation.Commanding;
+using Orts.Simulation.RollingStocks;
+
+using Tests.FreeTrainSimulator.Simulator;
+
+using Simulation = Orts.Simulation.Simulator;
+
+namespace Tests.FreeTrainSimulator.Commanding
+{
+    [TestClass]
+    [DoNotParallelize]
+    [OSCondition(OperatingSystems.Windows)]
+    public sealed class NativeReplaySchedulerTests
+    {
+        public TestContext TestContext { get; set; }
+
+        [TestMethod]
+        public async Task SyntheticFixtureAdvancesTractionMotionBrakesAndDieselIntegratorAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SyntheticFixtureAdvancesTractionMotionBrakesAndDieselIntegratorAsync),
+                Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
+            BindControls(simulator);
+            double idleRpm = locomotive.DieselEngines[0].RealRPM;
+            _ = new ReverserCommand(simulator.Log, true);
+            _ = new TrainBrakeCommand(simulator.Log, false, 0, simulator.ClockTime);
+            _ = new ContinuousThrottleCommand(simulator.Log, true, 0.8f, simulator.ClockTime);
+
+            for (int index = 0; index < 100; index++)
+                simulator.Update(0.1);
+            
+            TestContext.WriteLine("Native traction: speed={0}, distance={1}, force={2}, rpm={3}, idle={4}, brake={5}, throttle={6}", locomotive.SpeedMpS, locomotive.DistanceTravelled, 
+                locomotive.MotiveForceN, locomotive.DieselEngines[0].RealRPM, idleRpm, locomotive.BrakeForceN, locomotive.ThrottlePercent);
+            Assert.IsGreaterThan(0, locomotive.MotiveForceN, "The startup fixture must develop actual native traction.");
+            Assert.IsGreaterThan(0.05, locomotive.SpeedMpS, "The generated train must move under native traction.");
+            Assert.IsGreaterThan(0.1, locomotive.DistanceTravelled, "Native position integration must advance.");
+            Assert.IsGreaterThan(idleRpm, locomotive.DieselEngines[0].RealRPM, "Native diesel integration must evolve.");
+            float movingSpeed = locomotive.SpeedMpS;
+            _ = new ContinuousThrottleCommand(simulator.Log, false, 0, simulator.ClockTime);
+            _ = new TrainBrakeCommand(simulator.Log, true, 1, simulator.ClockTime);
+            for (int index = 0; index < 100; index++)
+                simulator.Update(0.1);
+            TestContext.WriteLine("Native braking: speed={0}, force={1}, pipe={2}, controller={3}", locomotive.SpeedMpS,locomotive.BrakeForceN, locomotive.BrakeSystem.BrakeLine1PressurePSI, locomotive.TrainBrakeController.CurrentValue);
+            Assert.IsGreaterThan(0, locomotive.BrakeForceN, "The fixture must develop native braking force.");
+            Assert.IsLessThan(movingSpeed, locomotive.SpeedMpS, "Native braking must reduce speed.");
+        }
+
+        [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        public async Task NativeAcknowledgmentValidatesIdentityAndPreservesIndependentPauseOwnersAsync(bool manual, bool cutoff)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(NativeAcknowledgmentValidatesIdentityAndPreservesIndependentPauseOwnersAsync), new object[] { manual, cutoff }, TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Activity activity = AttachNativeEvent(simulator, "expected");
+            Assert.IsFalse(activity.PendingEvent);
+            activity.Update();
+            Assert.IsTrue(activity.PendingEvent);
+            Assert.IsTrue(activity.IsPendingEvent("expected"));
+            Assert.IsFalse(activity.IsPendingEvent("Expected"));
+            Assert.IsFalse(activity.IsPendingEvent(null));
+            if (manual || cutoff)
+            {
+                simulator.ReplayCommandList.Add(new NativeActivityResumeCommand(simulator.Log, "expected", 0) { Time = simulator.ClockTime });
+                simulator.Log.CommandList.Clear();
+                simulator.Log.BeginReplay(cutoff, 0);
+                if (cutoff)
+                    Assert.AreEqual(ReplayPlaybackState.Cutoff, simulator.Update(0, ReplayWaitMode.Accelerated).Status);
+                if (manual)
+                    simulator.Log.SuspendReplay();
+            }
+
+            Assert.IsFalse(activity.AcknowledgeTriggeredEvent("wrong"));
+            Assert.IsTrue(activity.PendingEvent);
+            Assert.IsTrue(simulator.GamePaused);
+            activity.AcknowledgeEvent(new EventCategorySystemWrapper("expected", "not the actual event"));
+            Assert.IsTrue(simulator.GamePaused);
+            Assert.IsTrue(activity.PendingEvent);
+            activity.AcknowledgeEvent(null);
+            Assert.IsTrue(simulator.GamePaused);
+            Assert.IsTrue(activity.AcknowledgeTriggeredEvent("expected"));
+            Assert.IsFalse(activity.PendingEvent);
+            Assert.AreEqual(manual || cutoff, simulator.GamePaused);
+            Assert.IsFalse(activity.AcknowledgeTriggeredEvent("expected"));
+            Assert.AreEqual(manual || cutoff, simulator.GamePaused);
+        }
+
+        [TestMethod]
+        [DataRow(0.1)]
+        [DataRow(0.5)]
+        [DataRow(3.1)]
+        public async Task ReplayPhysicsMatchesItsOwnEventAlignedNativeReferenceAsync(double updateRate)
+        {
+            Dictionary<string, double> reference = new Dictionary<string, double>();
+            Dictionary<string, double> replay = new Dictionary<string, double>();
+            await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RunPhysicsScenarioAsync), new object[] { updateRate, false, reference }, TestContext, true).ConfigureAwait(false);
+            await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RunPhysicsScenarioAsync), new object[] { updateRate, true, replay }, TestContext, true).ConfigureAwait(false);
+
+            foreach (KeyValuePair<string, double> value in reference)
+                Assert.AreEqual(value.Value, replay[value.Key], 1e-5, $"Native replay diverged from its own {updateRate}s event-aligned reference for {value.Key}.");
+            Assert.IsGreaterThan(0.1, replay["Distance"]);
+            Assert.IsGreaterThan(1000, replay["MaximumMotiveForce"]);
+            Assert.IsGreaterThan(100, replay["MaximumBrakeForce"]);
+            Assert.IsGreaterThan(150, replay["RPM"]);
+        }
+
+        public async Task RunPhysicsScenarioAsync(double updateRate, bool scheduled, Dictionary<string, double> result)
+        {
+            Assert.IsTrue(NativeTestIsolation.IsNativeCaseContext);
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
+            BindControls(simulator);
+            double start = simulator.ClockTime;
+            Collection<ICommand> commands = new Collection<ICommand>
+            {
+                new ReverserCommand(simulator.Log, true) { Time = start },
+                new ContinuousThrottleCommand(simulator.Log, true, 0.8f, start + 0.35),
+                new ContinuousThrottleCommand(simulator.Log, false, 0.2f, start + 7.25),
+                new TrainBrakeCommand(simulator.Log, true, 1, start + 10.4),
+                new SaveCommand(simulator.Log, "terminal") { Time = start + 12.35 },
+            };
+            locomotive.StopThrottleIncrease();
+            locomotive.StopThrottleDecrease();
+            locomotive.StopTrainBrakeIncrease();
+            locomotive.StopTrainBrakeDecrease();
+            locomotive.SetThrottlePercent(0);
+            locomotive.SetTrainBrakePercent(0);
+            locomotive.SetDirection(MidpointDirection.Forward);
+            _ = new InitializeBrakesCommand(simulator.Log);
+            simulator.Log.CommandList.Clear();
+            if (scheduled)
+            {
+                foreach (ICommand command in commands)
+                    simulator.ReplayCommandList.Add(command);
+                simulator.Log.BeginReplay(false, 0);
+            }
+
+            double end = start + 16.05;
+            double maximumMotiveForce = 0;
+            double maximumBrakeForce = 0;
+            for (int frame = 1; simulator.ClockTime < end; frame++)
+            {
+                double target = Math.Min(end, start + frame * updateRate);
+                if (scheduled)
+                {
+                    ReplayUpdateResult update = simulator.Update(target - simulator.ClockTime, ReplayWaitMode.Accelerated);
+                    Assert.AreNotEqual(ReplayPlaybackState.Blocked, update.Status);
+                    Assert.AreNotEqual(ReplayPlaybackState.Failed, update.Status);
+                    Assert.AreEqual(0d, update.PendingClockSeconds);
+                    Assert.IsFalse(update.WorkBudgetPending);
+                }
+                else
+                {
+                    while (commands.Count > 0 && commands[0].Time <= target)
+                    {
+                        if (commands[0].Time > simulator.ClockTime)
+                            simulator.Update(commands[0].Time - simulator.ClockTime);
+                        commands[0].Redo();
+                        commands.RemoveAt(0);
+                    }
+                    if (target > simulator.ClockTime)
+                        simulator.Update(target - simulator.ClockTime);
+                }
+                maximumMotiveForce = Math.Max(maximumMotiveForce, locomotive.MotiveForceN);
+                maximumBrakeForce = Math.Max(maximumBrakeForce, locomotive.BrakeForceN);
+                Assert.IsLessThan(1000, frame, "Native scheduling must make bounded progress.");
+            }
+            if (scheduled)
+            {
+                Assert.IsTrue(simulator.Log.ReplayComplete);
+                Assert.IsFalse(simulator.Log.ReplayActive);
+                Assert.IsEmpty(simulator.ReplayCommandList);
+            }
+            result.Add("GameTime", simulator.GameTime);
+            result.Add("ClockTime", simulator.ClockTime);
+            result.Add("Speed", locomotive.SpeedMpS);
+            result.Add("Distance", locomotive.DistanceTravelled);
+            result.Add("RPM", locomotive.DieselEngines[0].RealRPM);
+            result.Add("Throttle", locomotive.ThrottleController.CurrentValue);
+            result.Add("BrakeController", locomotive.TrainBrakeController.CurrentValue);
+            result.Add("BrakePressure", locomotive.BrakeSystem.BrakeLine1PressurePSI);
+            result.Add("BrakeForce", locomotive.BrakeForceN);
+            result.Add("MotiveForce", locomotive.MotiveForceN);
+            result.Add("MaximumMotiveForce", maximumMotiveForce);
+            result.Add("MaximumBrakeForce", maximumBrakeForce);
+            TestContext.WriteLine("{0}s {1}: speed={2}, distance={3}, RPM={4}, brake={5}", updateRate, scheduled ? "replay" : "native reference", locomotive.SpeedMpS, locomotive.DistanceTravelled,
+                locomotive.DieselEngines[0].RealRPM, locomotive.BrakeForceN);
+        }
+
+        [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        public async Task ActualHeadlessAcknowledgmentHonorsToleranceSuspensionAndCutoffAsync(bool manual, bool cutoff)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ActualHeadlessAcknowledgmentHonorsToleranceSuspensionAndCutoffAsync),
+                new object[] { manual, cutoff }, TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Activity activity = AttachNativeEvent(simulator, "expected");
+            activity.Update();
+            Assert.ThrowsExactly<InvalidOperationException>(() => new CloseAndResumeActivityCommand(simulator.Log, "wrong", 0));
+            Assert.IsTrue(activity.PendingEvent);
+            CloseAndResumeActivityCommand command = new CloseAndResumeActivityCommand(simulator.Log, "expected", 60) { Time = simulator.ClockTime + 0.25 };
+            Assert.IsFalse(activity.PendingEvent);
+            activity.SendActivityMessage("expected", "A new actual pending event");
+            activity.Update();
+            simulator.Log.CommandList.Clear();
+            simulator.ReplayCommandList.Add(command);
+            simulator.Log.BeginReplay(cutoff, 0);
+            if (manual)
+                simulator.Log.SuspendReplay();
+
+            ReplayUpdateResult update = simulator.Update(5, ReplayWaitMode.Accelerated);
+
+            Assert.AreEqual(0d, update.ConsumedClockSeconds);
+            Assert.AreEqual(0d, update.PendingClockSeconds);
+            if (manual || cutoff)
+            {
+                Assert.IsTrue(activity.PendingEvent);
+                Assert.HasCount(1, simulator.ReplayCommandList);
+                Assert.AreEqual(manual ? ReplayPlaybackState.Suspended : ReplayPlaybackState.Blocked, update.Status);
+                if (manual)
+                    simulator.Log.ResumeReplay();
+                if (cutoff)
+                    simulator.Log.ContinueReplay();
+                update = simulator.Update(0, ReplayWaitMode.Accelerated);
+            }
+            Assert.AreEqual(ReplayPlaybackState.Complete, update.Status);
+            Assert.IsFalse(activity.PendingEvent);
+            Assert.IsFalse(simulator.GamePaused);
+            Assert.AreEqual(0d, simulator.GameTime);
+            Assert.AreEqual(43200d, simulator.ClockTime);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task DesktopAcknowledgmentRejectsMissingOrMismatchedNativeEventsAsync(bool pendingEvent)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DesktopAcknowledgmentRejectsMissingOrMismatchedNativeEventsAsync), new object[] { pendingEvent }, TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Activity activity = AttachNativeEvent(simulator, "expected");
+            if (pendingEvent)
+                activity.Update();
+            PropertyInfo receiver = typeof(ActivityCommand).GetProperty("Receiver", BindingFlags.Static | BindingFlags.NonPublic);
+            object previousReceiver = receiver.GetValue(null);
+            try
+            {
+                receiver.SetValue(null, RuntimeHelpers.GetUninitializedObject(receiver.PropertyType));
+
+                Assert.ThrowsExactly<InvalidOperationException>(() => new CloseAndResumeActivityCommand(simulator.Log, "wrong", 0));
+
+                Assert.AreEqual(pendingEvent, activity.PendingEvent);
+                Assert.AreEqual(pendingEvent, simulator.GamePaused);
+            }
+            finally
+            {
+                receiver.SetValue(null, previousReceiver);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        [DataRow(true, true)]
+        public async Task RegisteredContinuousNativeInputsTakeOverBeforeThrottleOrBrakeMutationAsync(bool brake, bool analog)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RegisteredContinuousNativeInputsTakeOverBeforeThrottleOrBrakeMutationAsync), new object[] { brake, analog }, TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            BindControls(simulator);
+            MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+            Viewer viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
+            typeof(Viewer).GetProperty(nameof(Viewer.Simulator)).SetValue(viewer, simulator);
+            UserCommandController<UserCommand> controller = new UserCommandController<UserCommand>();
+            controller.UserCommandExecuting += typeof(Viewer).GetMethod("TakeOverReplayBeforeUserCommand", BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate<Action<UserCommand, KeyEventType, UserCommandArgs>>(viewer);
+            controller.AnalogCommandExecuting += typeof(Viewer).GetMethod("TakeOverReplayBeforeAnalogCommand", BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate<Action<AnalogUserCommand, UserCommandArgs>>(viewer);
+            UserCommand command = brake ? UserCommand.ControlTrainBrakeIncrease : UserCommand.ControlThrottleIncrease;
+            AnalogUserCommand analogCommand = brake ? AnalogUserCommand.TrainBrake : AnalogUserCommand.Throttle;
+            controller.AddEvent(command, KeyEventType.KeyPressed, () =>
+            {
+                Assert.IsFalse(simulator.Log.ReplayActive);
+                Assert.IsEmpty(simulator.ReplayCommandList);
+                if (brake)
+                    locomotive.StartTrainBrakeIncrease(null);
+                else
+                    locomotive.StartThrottleIncrease(0.8f);
+            });
+            controller.AddEvent(analogCommand, (args, gameTime) =>
+            {
+                Assert.IsFalse(simulator.Log.ReplayActive);
+                Assert.IsEmpty(simulator.ReplayCommandList);
+                if (brake)
+                    locomotive.SetTrainBrakeValue(0.6f);
+                else
+                    locomotive.SetThrottleValue(0.6f);
+            });
+            simulator.ReplayCommandList.Add(new SaveCommand(simulator.Log, "unapplied") { Time = simulator.ClockTime + 1 });
+            simulator.Log.BeginReplay(false, 0);
+
+            if (analog)
+            {
+                typeof(UserCommandController<UserCommand>).GetMethod("Trigger", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(AnalogUserCommand), typeof(UserCommandArgs), typeof(GameTime) }, null)
+                    .Invoke(controller, new object[] { analogCommand, UserCommandArgs.Empty, new GameTime() });
+            }
+            else
+            {
+                typeof(UserCommandController<UserCommand>).GetMethod("Trigger", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(UserCommand), typeof(KeyEventType), typeof(UserCommandArgs), typeof(GameTime) }, null)
+                    .Invoke(controller, new object[] { command, KeyEventType.KeyPressed, UserCommandArgs.Empty, new GameTime() });
+            }
+            simulator.Update(0.5);
+
+            Assert.IsFalse(simulator.Log.ReplayActive);
+            Assert.IsTrue(brake ? locomotive.TrainBrakeController.CurrentValue > 0 : locomotive.ThrottleController.CurrentValue > 0);
+        }
+
+        private async Task<Simulation> CreateExploreAsync()
+        {
+            SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
+            string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
+            string engineText = File.ReadAllText(engineFile);
+            File.WriteAllText(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", """
+                MaxDieselLevel ( 100l )
+                DieselEngineIdleRPM ( 150 )
+                DieselEngineMaxRPM ( 1000 )
+                DieselEngineMaxRPMChangeRate ( 100 )
+                TrainBrakesControllerMaxSystemPressure ( 90psi )
+                TrainBrakesControllerFullServicePressureDrop ( 26psi )
+                TrainBrakesControllerMaxApplicationRate ( 10psi/s )
+                TrainBrakesControllerMaxReleaseRate ( 10psi/s )
+                EngineControllers (
+                    Throttle ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )
+                    Brake_Train ( 0 1 0.1 0 NumNotches ( 3
+                        Notch ( 0 0 TrainBrakesControllerReleaseStart )
+                        Notch ( 0.1 1 TrainBrakesControllerApplyStart )
+                        Notch ( 1 0 TrainBrakesControllerEmergencyStart )
+                    ) )
+                )
+                """, StringComparison.Ordinal));
+            Simulation simulator = await fixture.CreateSimulator(false, TestContext.CancellationToken).ConfigureAwait(false);
+            PathModel path = await fixture.GenerateSelectedPath(4, TestContext.CancellationToken).ConfigureAwait(false);
+            simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
+            simulator.Start(TestContext.CancellationToken);
+            simulator.GamePaused = false;
+            return simulator;
+        }
+
+        private static void BindControls(Simulation simulator)
+        {
+            ReverserCommand.Receiver = simulator.PlayerLocomotive;
+            NotchedThrottleCommand.Receiver = simulator.PlayerLocomotive;
+            ContinuousThrottleCommand.Receiver = simulator.PlayerLocomotive;
+            TrainBrakeCommand.Receiver = simulator.PlayerLocomotive;
+            InitializeBrakesCommand.Receiver = simulator.OriginalPlayerTrain;
+        }
+
+        private static Activity AttachNativeEvent(Simulation simulator, string name)
+        {
+            Activity activity = (Activity)RuntimeHelpers.GetUninitializedObject(typeof(Activity));
+            typeof(Activity).GetField("simulator", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(activity, simulator);
+            typeof(Activity).GetField("<EventList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(activity, new List<EventWrapper>());
+            typeof(Simulation).GetProperty(nameof(Simulation.ActivityRun)).SetValue(simulator, activity);
+            activity.SendActivityMessage(name, "Native scheduler test event");
+            return activity;
+        }
+
+        private sealed class NativeActivityResumeCommand : PausedCommand
+        {
+            private readonly Simulation simulator;
+            private readonly string eventName;
+
+            public NativeActivityResumeCommand(CommandLog log, string eventName, double pauseDuration) : base(log, pauseDuration)
+            {
+                simulator = log.Simulator;
+                this.eventName = eventName;
+            }
+
+            public override bool CanResumeActivity(Activity activity) => activity?.IsPendingEvent(eventName) == true;
+
+            public override void Redo()
+            {
+                Assert.IsTrue(simulator.ActivityRun.AcknowledgeTriggeredEvent(eventName));
+            }
+        }
+    }
+}

@@ -124,6 +124,9 @@ namespace Orts.SimulatorTester
             foreach (ICommand item in simulator.Log.CommandList)
                 simulator.ReplayCommandList.Add(item);
             simulator.Log.CommandList.Clear();
+            simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
+            simulator.Log.BeginReplay(false, 0);
+            simulator.Log.CameraReplaySuspended = true;
 
             DateTimeOffset loadTime = DateTimeOffset.Now;
             if (userSettings.LogLevel > TraceEventType.Warning)
@@ -133,12 +136,20 @@ namespace Orts.SimulatorTester
             }
 
             userSettings.ProfilingFps = 10;
-            float step = 1f / userSettings.ProfilingFps;
-            for (float tick = 0f; tick < saveState.GameTime; tick += step)
+            double step = 1d / userSettings.ProfilingFps;
+            if (!double.IsFinite(saveState.GameTime) || saveState.GameTime < simulator.GameTime)
+                throw new InvalidDataException("The saved simulation duration is invalid.");
+            do
             {
-                simulator.Update(step);
-                simulator.Log.Update(simulator.ReplayCommandList);
+                double requestedTime = simulator.Log.PendingReplayWork ? 0 : Math.Min(step, saveState.GameTime - simulator.GameTime);
+                ReplayUpdateResult result = simulator.Update(requestedTime, ReplayWaitMode.Accelerated);
+                if (result.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Suspended or ReplayPlaybackState.Cutoff
+                    or ReplayPlaybackState.Waiting or ReplayPlaybackState.Failed)
+                    throw new InvalidOperationException($"Headless replay stopped at {simulator.ClockTime}: {result.Status}.");
+                if (result.ConsumedClockSeconds == 0 && !result.WorkBudgetPending && simulator.GameTime < saveState.GameTime)
+                    throw new InvalidOperationException($"Headless replay made no progress at {simulator.ClockTime}.");
             }
+            while (simulator.GameTime < saveState.GameTime || simulator.Log.PendingReplayWork);
 
             DateTimeOffset endTime = DateTimeOffset.Now;
             WorldLocation actualLocation = simulator.Trains[0].FrontLocation;

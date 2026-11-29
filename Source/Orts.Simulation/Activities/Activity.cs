@@ -62,6 +62,25 @@ namespace Orts.Simulation.Activities
         private EventWrapper triggeredEvent;
         private EventHandler<ActivityEventArgs> onActivityEventTriggered;
 
+        /// <summary>Whether a native activity event still owns the simulator pause.</summary>
+        public bool PendingEvent => triggeredEvent != null;
+
+        /// <summary>Tests the identity of the actual pending event without acknowledging it.</summary>
+        public bool IsPendingEvent(string expectedEventName)
+        {
+            return triggeredEvent != null && string.Equals(triggeredEvent.ActivityEvent.Name, expectedEventName, StringComparison.Ordinal);
+        }
+
+        /// <summary>Acknowledges only the expected pending native event; a mismatch preserves its pause.</summary>
+        public bool AcknowledgeTriggeredEvent(string expectedEventName)
+        {
+            if (!IsPendingEvent(expectedEventName))
+                return false;
+
+            AcknowledgeEvent(triggeredEvent);
+            return true;
+        }
+
         // station stop logging flags - these are saved to resume correct logging after save
         private string stationStopLogFile;   // logfile name
         private bool stationStopLogActive;   // logging is active
@@ -270,10 +289,12 @@ namespace Orts.Simulation.Activities
 
         public void AcknowledgeEvent(EventWrapper activityEvent)
         {
-            simulator.GamePaused = false;
-
             if (activityEvent == null)
+            {
+                if (triggeredEvent == null)
+                    simulator.GamePaused = simulator.Log?.ManuallySuspended == true || simulator.Log?.ReplayCutoff == true;
                 return;
+            }
 
             if (triggeredEvent != activityEvent)
             {
@@ -282,6 +303,7 @@ namespace Orts.Simulation.Activities
             }
 
             triggeredEvent = null;
+            simulator.GamePaused = simulator.Log?.ManuallySuspended == true || simulator.Log?.ReplayCutoff == true;
         }
 
         public void SendActivityMessage(string header, string text)

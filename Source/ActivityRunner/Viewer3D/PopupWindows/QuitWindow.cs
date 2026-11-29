@@ -10,6 +10,7 @@ using GetText;
 using Microsoft.Xna.Framework;
 
 using Orts.ActivityRunner.Processes;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 
 namespace Orts.ActivityRunner.Viewer3D.PopupWindows
@@ -18,6 +19,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
     {
         private readonly UserCommandController<UserCommand> userCommandController;
         private readonly Viewer viewer;
+        private bool replayCutoffChoice;
 
         public QuitWindow(WindowManager owner, Point relativeLocation, Viewer viewer, Catalog catalog = null) :
             base(owner, (catalog ??= CatalogManager.Catalog).GetString("Pause Menu"), relativeLocation, new Point(320, 112), catalog)
@@ -47,6 +49,14 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                 buttonLine.Add(saveLabel);
                 layout.AddHorizontalSeparator();
             }
+            if (replayCutoffChoice)
+            {
+                buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
+                Label replayLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString("Continue replay"), HorizontalAlignment.Center);
+                replayLabel.OnClick += ContinueReplayLabel_OnClick;
+                buttonLine.Add(replayLabel);
+                layout.AddHorizontalSeparator();
+            }
             buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
             Label continueLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString($"Continue playing ({viewer.UserSettings.KeyboardSettings.UserCommands[UserCommand.GamePauseMenu]})"), HorizontalAlignment.Center);
             continueLabel.OnClick += ContinueLabel_OnClick;
@@ -56,6 +66,12 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         private void ContinueLabel_OnClick(object sender, MouseClickEventArgs e)
         {
+            _ = Close();
+        }
+
+        private void ContinueReplayLabel_OnClick(object sender, MouseClickEventArgs e)
+        {
+            viewer.ContinueReplay();
             _ = Close();
         }
 
@@ -71,6 +87,12 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         public override bool Open()
         {
+            bool atCutoff = viewer.Log.ReplayCutoff;
+            if (replayCutoffChoice != atCutoff)
+            {
+                replayCutoffChoice = atCutoff;
+                Resize(new Point(320, MultiPlayerManager.IsMultiPlayer() ? 95 : replayCutoffChoice ? 144 : 112));
+            }
             bool result = base.Open();
             if (result)
             {
@@ -84,7 +106,13 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         {
             userCommandController.RemoveEvent(UserCommand.GamePauseMenu, KeyEventType.KeyPressed, QuitGame);
             userCommandController.RemoveEvent(UserCommand.GameSave, KeyEventType.KeyPressed, SaveGame);
-            Program.Viewer.ResumeReplaying();
+            if (viewer.Log.ReplayCutoff || viewer.Log.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed)
+            {
+                viewer.TakeOverReplay();
+                viewer.ResumeReplaying();
+            }
+            else
+                viewer.ResumeReplaying();
             return base.Close();
         }
 

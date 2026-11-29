@@ -128,6 +128,8 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                     aiTrain.IncorporatingTrain.IsPathless && aiTrain.IncorporatingTrain == viewer.SelectedTrain)) && !train.IsActualPlayerTrain &&
                     Simulator.Instance.IsAutopilotMode && train.IsPlayable)
                 {
+                    if (viewer.Log.ReplayActive)
+                        viewer.TakeOverReplay();
                     if (e.KeyModifiers.HasFlag(viewer.UserSettings.KeyboardSettings.GameSuspendOldPlayerModifier))
                         Simulator.Instance.TrainSwitcher.SuspendOldPlayer = true;
                     //Ask for change of driven train

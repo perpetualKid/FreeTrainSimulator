@@ -378,6 +378,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
         /// </summary>
         public void HandleUserInput(GenericButtonEventType buttonEventType, Point position, Vector2 delta)
         {
+            if (viewer.Log.ReplayActive && buttonEventType != GenericButtonEventType.None)
+                viewer.TakeOverReplay();
+
             switch (control.ControlType.CabViewControlType)
             {
                 case CabViewControlType.Regulator:

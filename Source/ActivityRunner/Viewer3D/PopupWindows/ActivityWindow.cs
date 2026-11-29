@@ -1,5 +1,6 @@
 ﻿
 using System;
+using System.Diagnostics;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
@@ -32,7 +33,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         private readonly Viewer viewer;
         private long closeTimeout;
         private bool autoClose;
-        private DateTime openTime;
+        private long openTime;
 
         public ActivityWindow(WindowManager owner, Point relativeLocation, Viewer viewer, Catalog catalog = null) :
             base(owner, (catalog ??= CatalogManager.Catalog).GetString("Activity Events"), relativeLocation, new Point(600, 220), catalog)
@@ -78,12 +79,12 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         private void QuitLabel_OnClick(object sender, MouseClickEventArgs e)
         {
-            _ = new QuitActivityCommand(viewer.Log, eventHeader.Text, (DateTime.UtcNow - openTime).TotalMilliseconds / 1000);
+            _ = new QuitActivityCommand(viewer.Log, eventHeader.Text, Stopwatch.GetElapsedTime(openTime).TotalSeconds);
         }
 
         private void ResumeGameLabel_OnClick(object sender, MouseClickEventArgs e)
         {
-            _ = new CloseAndResumeActivityCommand(viewer.Log, eventHeader.Text, (DateTime.UtcNow - openTime).TotalMilliseconds / 1000);
+            _ = new CloseAndResumeActivityCommand(viewer.Log, eventHeader.Text, Stopwatch.GetElapsedTime(openTime).TotalSeconds);
         }
 
         private async void GameSaveLabel_OnClick(object sender, MouseClickEventArgs e)
@@ -105,7 +106,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                 currentEvent = triggeredEvent;
                 messageText.SetText(currentEvent.ActivityEvent.Outcomes.DisplayMessage);
                 eventHeader.Text = currentEvent.ActivityEvent.Name;
-                openTime = DateTime.UtcNow;
+                openTime = Stopwatch.GetTimestamp();
                 if (currentEvent.ActivityEvent.OrtsContinue >= 0)
                 {
                     autoClose = true;
