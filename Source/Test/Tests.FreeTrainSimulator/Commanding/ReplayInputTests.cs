@@ -19,8 +19,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public void TakingControlAtTheCutoffReleasesOnlyTheRecoveryPause()
         {
-            Viewer viewer = CreateViewer();
-            viewer.Simulator.ReplayCommandList[0].Time = viewer.Simulator.ClockTime;
+            Viewer viewer = CreateViewer(100);
             viewer.Log.BeginReplay(true, 0);
             viewer.Log.Update(viewer.Simulator.ReplayCommandList);
             Assert.IsTrue(viewer.Log.ReplayCutoff);
@@ -38,8 +37,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public void ExplicitReplayContinuationRetainsTheExcludedSuffix()
         {
-            Viewer viewer = CreateViewer();
-            viewer.Simulator.ReplayCommandList[0].Time = viewer.Simulator.ClockTime;
+            Viewer viewer = CreateViewer(100);
             viewer.Log.BeginReplay(true, 0);
             viewer.Log.Update(viewer.Simulator.ReplayCommandList);
             viewer.Simulator.GamePaused = true;
@@ -58,7 +56,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public void KeyboardPauseSuspendsAndResumesReplayWithoutTakingControl()
         {
-            Viewer viewer = CreateViewer();
+            Viewer viewer = CreateViewer(101);
             Action togglePause = typeof(Viewer).GetMethod("ToggleGamePause", BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate<Action>(viewer);
 
             togglePause();
@@ -78,8 +76,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public void KeyboardPauseCannotBypassTheRecoveryCutoff()
         {
-            Viewer viewer = CreateViewer();
-            viewer.Simulator.ReplayCommandList[0].Time = viewer.Simulator.ClockTime;
+            Viewer viewer = CreateViewer(100);
             viewer.Log.BeginReplay(true, 0);
             viewer.Log.Update(viewer.Simulator.ReplayCommandList);
             viewer.Simulator.GamePaused = true;
@@ -92,11 +89,11 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.HasCount(1, viewer.Simulator.ReplayCommandList);
         }
 
-        private static Viewer CreateViewer()
+        private static Viewer CreateViewer(double commandTime)
         {
             Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
             simulator.ClockTime = 100;
-            Collection<ICommand> replay = new Collection<ICommand>() { new TestControlCommand(101) };
+            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { new TestControlCommand(commandTime) };
             typeof(Simulation).GetField("<ReplayCommandList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, replay);
             simulator.Log = new CommandLog(simulator);
             simulator.Log.CommandList.Add(new TestControlCommand(99));

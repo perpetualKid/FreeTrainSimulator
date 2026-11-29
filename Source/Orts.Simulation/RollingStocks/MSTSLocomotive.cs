@@ -4280,7 +4280,7 @@ namespace Orts.Simulation.RollingStocks
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StopIncrease();
-            _ = TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, true, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
+            simulator.Log.RecordCompletedTrainBrakeAdjustment(true, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
         }
 
         public void StartTrainBrakeZero()
@@ -4306,7 +4306,7 @@ namespace Orts.Simulation.RollingStocks
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StopDecrease();
-            _ = TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, false, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
+            simulator.Log.RecordCompletedTrainBrakeAdjustment(false, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
         }
 
         /// <summary>
@@ -4351,7 +4351,7 @@ namespace Orts.Simulation.RollingStocks
             float oldCurrentValue = TrainBrakeController.CurrentValue;
             ApplyTrainBrakeValue(value);
             if (oldIntermediateValue != TrainBrakeController.IntermediateValue || oldCurrentValue != TrainBrakeController.CurrentValue)
-                _ = TrainBrakeValueCommand.RecordAppliedValue(simulator.Log, value);
+                simulator.Log.RecordAppliedTrainBrakeValue(value);
         }
 
         internal void ApplyTrainBrakeValue(float value)

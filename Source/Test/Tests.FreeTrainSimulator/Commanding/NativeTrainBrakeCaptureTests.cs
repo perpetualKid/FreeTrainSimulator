@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Online.Operations;
 
 using MemoryPack;
 
@@ -142,7 +143,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(1f, overwritten.Current.Motion.Direction);
             Assert.AreEqual(0.35f, overwritten.Current.Motion.IntermediateValue, 1e-6f);
             Assert.HasCount(1, simulator.Log.CommandList);
-            Assert.IsInstanceOfType<TrainBrakeValueCommand>(simulator.Log.CommandList[0]);
+            Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(simulator.Log.CommandList[0]);
             simulator.Update(0.01);
             Assert.IsGreaterThan(overwritten.Current.Motion.IntermediateValue,
                 (await CaptureBrakeAsync(locomotive).ConfigureAwait(false)).Current.Motion.IntermediateValue);
@@ -206,7 +207,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             simulator.SetCommandReceivers();
             double clock = simulator.ClockTime;
-            simulator.ReplayCommandList.Add(TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, true, 2, clock));
+            simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(clock, new TrainBrakeAdjustment(true, 2)));
             simulator.ReplayCommandList.Add(new SaveCommand(simulator.Log, "terminal") { Time = clock + 10 });
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(true, 5);
@@ -294,7 +295,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             simulator.SetCommandReceivers();
-            simulator.ReplayCommandList.Add(TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, true, 0.2f, simulator.ClockTime));
+            simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 0.2f)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
             Assert.AreEqual(ReplayPlaybackState.Complete, simulator.Update(0, ReplayWaitMode.Accelerated).Status);
@@ -320,7 +321,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             simulator.SetCommandReceivers();
-            simulator.ReplayCommandList.Add(TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, true, 2, simulator.ClockTime));
+            simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
             simulator.Update(0, ReplayWaitMode.Accelerated);
@@ -348,7 +349,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             simulator.SetCommandReceivers();
-            simulator.ReplayCommandList.Add(TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, true, 2, simulator.ClockTime));
+            simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
             simulator.Update(0, ReplayWaitMode.Accelerated);
@@ -378,7 +379,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             simulator.SetCommandReceivers();
-            simulator.ReplayCommandList.Add(TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, true, 2, simulator.ClockTime));
+            simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
             simulator.Update(0, ReplayWaitMode.Accelerated);

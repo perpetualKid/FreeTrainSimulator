@@ -26,12 +26,12 @@
      /// 
      /// </summary>
 
-    public interface ICommand
+    public interface ICommand : IReplayEntry
     {
         /// <summary>
         /// The time when the command was issued (compatible with Simlator.ClockTime).
         /// </summary>
-        double Time { get; set; }
+        new double Time { get; set; }
 
         /// <summary>
         /// Call the Receiver to repeat the Command.

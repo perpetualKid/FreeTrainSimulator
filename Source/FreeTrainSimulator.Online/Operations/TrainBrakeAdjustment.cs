@@ -5,6 +5,7 @@ using MemoryPack;
 namespace FreeTrainSimulator.Online.Operations
 {
     /// <summary>Passive target-ramp data; this is not a direct controller-value input.</summary>
+    [Serializable]
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrainBrakeAdjustment
     {

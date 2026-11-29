@@ -308,7 +308,7 @@ namespace Orts.ActivityRunner.Processes
             // Load command log to replay
             string replayFile = Path.ChangeExtension(profileSelections.GameSaveFile, "replay");
             simulator.Log.LoadLog(replayFile);
-            foreach (ICommand command in simulator.Log.CommandList)
+            foreach (IReplayEntry command in simulator.Log.CommandList)
             {
                 simulator.ReplayCommandList.Add(command);
             }
@@ -331,7 +331,7 @@ namespace Orts.ActivityRunner.Processes
             CommandLog log = new CommandLog(null);
             string logFile = profileSelections.GameSaveFile.Replace(".save", ".replay", StringComparison.OrdinalIgnoreCase);
             log.LoadLog(logFile);
-            List<ICommand> replayCommandList = new List<ICommand>();
+            List<IReplayEntry> replayCommandList = new List<IReplayEntry>();
 
             // Scan backwards to find previous saveFile (ignore any that user has deleted).
             int count = log.CommandList.Count;
@@ -391,7 +391,7 @@ namespace Orts.ActivityRunner.Processes
             simulator.Log = log;
             log.Simulator = simulator;
             simulator.ReplayCommandList.Clear();
-            foreach (ICommand item in replayCommandList)
+            foreach (IReplayEntry item in replayCommandList)
                 simulator.ReplayCommandList.Add(item);
             CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
             log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);

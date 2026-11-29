@@ -97,7 +97,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     AssertWiperConfirmations(fixture, enabled, 1);
 
                     log.CommandList.Clear();
-                    Collection<ICommand> replay = new Collection<ICommand> { command };
+                    Collection<IReplayEntry> replay = new Collection<IReplayEntry> { command };
                     log.Update(replay);
 
                     Assert.IsEmpty(replay);

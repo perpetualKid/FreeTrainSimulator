@@ -25,6 +25,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.Serialization.Formatters.Binary;
 
+using FreeTrainSimulator.Online.Operations;
+
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
@@ -45,7 +47,7 @@ namespace Orts.Simulation.Commanding
     public class CommandLog
     {
 
-        public Collection<ICommand> CommandList { get; private set; } = new Collection<ICommand>();
+        public Collection<IReplayEntry> CommandList { get; private set; } = new Collection<IReplayEntry>();
         public Simulator Simulator { get; set; }
         public bool ReplayComplete { get; set; }
         public double ReplayEndsAt { get; set; }
@@ -54,7 +56,7 @@ namespace Orts.Simulation.Commanding
 
         private const int commandBudget = 256;
         private const int nativeStepBudget = 256;
-        private Collection<ICommand> replayCommands;
+        private Collection<IReplayEntry> replayCommands;
         private bool replayStarted;
         private bool manuallySuspended;
         private bool cutoffEnabled;
@@ -109,13 +111,34 @@ namespace Orts.Simulation.Commanding
             CommandList.Add(command);
         }
 
+        /// <summary>Records the outcome of a live hold without restarting the controller.</summary>
+        public void RecordCompletedTrainBrakeAdjustment(bool increase, float target, double startTime)
+        {
+            RecordAppliedBrakeEntry(new ReplayEntry<TrainBrakeAdjustment>(startTime, new TrainBrakeAdjustment(increase, target)));
+        }
+
+        /// <summary>Records an already-applied direct input, not a continuous brake ramp.</summary>
+        public void RecordAppliedTrainBrakeValue(float value)
+        {
+            RecordAppliedBrakeEntry(new ReplayEntry<TrainBrakeValue>(Simulator.ClockTime, new TrainBrakeValue(value)));
+        }
+
+        private void RecordAppliedBrakeEntry(IReplayEntry entry)
+        {
+            if (executingReplay)
+                return;
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            CommandList.Add(entry);
+        }
+
         /// <summary>Begins a loaded replay and freezes its end and exclusive pause-before-end boundary.</summary>
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
             BeginReplay(Simulator.ReplayCommandList, pauseBeforeEnd, pauseDurationSeconds);
         }
 
-        private void BeginReplay(Collection<ICommand> commands, bool pauseBeforeEnd, double pauseDurationSeconds)
+        private void BeginReplay(Collection<IReplayEntry> commands, bool pauseBeforeEnd, double pauseDurationSeconds)
         {
             ArgumentNullException.ThrowIfNull(commands);
             if (!double.IsFinite(pauseDurationSeconds) || pauseDurationSeconds < 0)
@@ -327,7 +350,7 @@ namespace Orts.Simulation.Commanding
         /// Assumes replayCommandList is already sorted by time.
         /// </para>
         /// </summary>
-        public void Update(Collection<ICommand> replayCommandList)
+        public void Update(Collection<IReplayEntry> replayCommandList)
         {
             ArgumentNullException.ThrowIfNull(replayCommandList, nameof(replayCommandList));
             if (!replayStarted || !ReferenceEquals(replayCommands, replayCommandList))
@@ -354,7 +377,7 @@ namespace Orts.Simulation.Commanding
                 }
                 if (replayCommands.Count == 0)
                     return true;
-                ICommand command = replayCommands[0];
+                IReplayEntry command = replayCommands[0];
                 bool nativeResume = command is PausedCommand paused && paused.CanResumeActivity(Simulator.ActivityRun);
                 bool skippedCamera = command is CameraCommand && CameraReplaySuspended;
                 if (Simulator.GamePaused && !nativeResume && !skippedCamera)
@@ -415,7 +438,20 @@ namespace Orts.Simulation.Commanding
                 executingReplay = true;
                 try
                 {
-                    command.Redo();
+                    switch (command)
+                    {
+                        case ReplayEntry<TrainBrakeAdjustment> adjustment:
+                            TrainBrakeHandler.ApplyAdjustment(Simulator.PlayerLocomotive, adjustment.Payload);
+                            break;
+                        case ReplayEntry<TrainBrakeValue> value:
+                            TrainBrakeHandler.ApplyValue(Simulator.PlayerLocomotive, value.Payload);
+                            break;
+                        case ICommand legacy:
+                            legacy.Redo();
+                            break;
+                        default:
+                            throw new NotSupportedException($"Unsupported replay entry: {command.GetType().Name}.");
+                    }
                 }
                 finally
                 {
@@ -458,7 +494,7 @@ namespace Orts.Simulation.Commanding
                 BinaryFormatter formatter = new BinaryFormatter();
 #pragma warning restore SYSLIB0011 // Type or member is obsolete
                 // Re-sort based on time as tests show that some commands are deferred.
-                CommandList = new Collection<ICommand>(CommandList.OrderBy(c => c.Time).ToList());
+                CommandList = new Collection<IReplayEntry>(CommandList.OrderBy(c => c.Time).ToList());
                 formatter.Serialize(stream, CommandList);
             }
             catch (IOException)
@@ -489,7 +525,7 @@ namespace Orts.Simulation.Commanding
 #pragma warning disable SYSLIB0011 // Type or member is obsolete
                 BinaryFormatter formatter = new BinaryFormatter();
 #pragma warning restore SYSLIB0011 // Type or member is obsolete
-                CommandList = (Collection<ICommand>)formatter.Deserialize(stream);
+                CommandList = (Collection<IReplayEntry>)formatter.Deserialize(stream);
             }
             catch (IOException)
             {
@@ -502,13 +538,20 @@ namespace Orts.Simulation.Commanding
             }
         }
 
-        public static void ReportReplayCommands(Collection<ICommand> list)
+        public static void ReportReplayCommands(Collection<IReplayEntry> list)
         {
             ArgumentNullException.ThrowIfNull(list, nameof(list));
             Trace.WriteLine("\nList of commands to replay:");
-            foreach (ICommand c in list)
+            foreach (IReplayEntry entry in list)
             {
-                c.Report();
+                if (entry is ICommand legacy)
+                    legacy.Report();
+                else if (entry is ReplayEntry<TrainBrakeAdjustment> adjustment)
+                    Trace.WriteLine($"Train brake at {entry.Time}: increase={adjustment.Payload.Increase}, target={adjustment.Payload.Target}");
+                else if (entry is ReplayEntry<TrainBrakeValue> value)
+                    Trace.WriteLine($"Train brake at {entry.Time}: value={value.Payload.Value}");
+                else
+                    Trace.WriteLine($"Replay: {entry.Time} {entry}");
             }
 
         }

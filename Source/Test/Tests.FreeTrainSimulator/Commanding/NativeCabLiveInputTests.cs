@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Online.Operations;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
@@ -36,7 +37,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             simulator.SetCommandReceivers();
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             locomotive.SetTrainBrakeValue(0.2f);
-            simulator.ReplayCommandList.Add(TrainBrakeCommand.RecordCompletedAdjustment(simulator.Log, true, 2, simulator.ClockTime));
+            simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
             simulator.Update(0, ReplayWaitMode.Accelerated);
@@ -64,8 +65,10 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(before + drag.X / 100, after.Current.Motion.IntermediateValue, 1e-6f);
             Assert.AreEqual(0f, after.Current.Motion.Direction);
             Assert.HasCount(commandCount + 1, simulator.Log.CommandList);
-            Assert.IsInstanceOfType<TrainBrakeValueCommand>(simulator.Log.CommandList[^1]);
+            Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(simulator.Log.CommandList[^1]);
         }
+
+        private static readonly string[] value = new[] { "default" };
 
         [TestMethod]
         [DataRow(30, 25)]
@@ -85,7 +88,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(simulator.Log.ReplayActive);
 
             CabRenderer cab = (CabRenderer)RuntimeHelpers.GetUninitializedObject(typeof(CabRenderer));
-            typeof(CabRenderer).GetProperty(nameof(CabRenderer.ActiveScreen)).SetValue(cab, new[] { "default" });
+            typeof(CabRenderer).GetProperty(nameof(CabRenderer.ActiveScreen)).SetValue(cab, value);
             typeof(MSTSLocomotiveViewer).GetProperty(nameof(MSTSLocomotiveViewer.CabRenderer)).SetValue(locomotiveViewer, cab);
             typeof(Viewer).GetField("playerLocomotiveViewer", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, locomotiveViewer);
             SelectScreenCommand.Receiver = viewer;

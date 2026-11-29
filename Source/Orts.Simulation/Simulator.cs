@@ -242,7 +242,7 @@ namespace Orts.Simulation
 
         // Replay functionality!
         public CommandLog Log { get; set; }
-        public Collection<ICommand> ReplayCommandList { get; } = new Collection<ICommand>();
+        public Collection<IReplayEntry> ReplayCommandList { get; } = new Collection<IReplayEntry>();
         private readonly Action<double> nativeUpdate;
 
         /// <summary>
@@ -645,8 +645,6 @@ namespace Orts.Simulation
             ReverserCommand.Receiver = PlayerLocomotive;
             NotchedThrottleCommand.Receiver = PlayerLocomotive;
             ContinuousThrottleCommand.Receiver = PlayerLocomotive;
-            TrainBrakeCommand.Receiver = PlayerLocomotive;
-            TrainBrakeValueCommand.Receiver = PlayerLocomotive;
             EngineBrakeCommand.Receiver = PlayerLocomotive;
             BrakemanBrakeCommand.Receiver = PlayerLocomotive;
             DynamicBrakeCommand.Receiver = PlayerLocomotive;

@@ -28,7 +28,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             log.CameraReplaySuspended = true;
-            Collection<ICommand> replay = new Collection<ICommand>();
+            Collection<IReplayEntry> replay = new Collection<IReplayEntry>();
             Collection<TestCameraCommand> cameras = new Collection<TestCameraCommand>();
             for (int index = 0; index < cameraCount; index++)
             {
@@ -69,7 +69,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double commandTime = log.Simulator.ClockTime + 1;
             TestCameraCommand camera = new TestCameraCommand(log, commandTime);
             TestControlCommand control = new TestControlCommand(commandTime);
-            Collection<ICommand> replay = new Collection<ICommand>() { camera, control };
+            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera, control };
             log.CommandList.Clear();
 
             log.Update(replay);
@@ -98,7 +98,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double commandTime = log.Simulator.ClockTime + 1;
             TestCameraCommand camera = new TestCameraCommand(log, commandTime);
             TestControlCommand control = new TestControlCommand(commandTime);
-            Collection<ICommand> replay = new Collection<ICommand>() { camera, control };
+            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera, control };
             log.CommandList.Clear();
             log.Update(replay);
 
@@ -119,7 +119,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandLog log = CreateLog();
             log.CameraReplaySuspended = true;
             TestCameraCommand camera = new TestCameraCommand(log, log.Simulator.ClockTime);
-            Collection<ICommand> replay = new Collection<ICommand>() { camera };
+            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera };
             log.CommandList.Clear();
 
             log.Update(replay);
@@ -143,7 +143,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             TestCameraCommand camera = new TestCameraCommand(log, log.Simulator.ClockTime);
             TestPausedCommand paused = new TestPausedCommand(log, 1);
             TestControlCommand control = new TestControlCommand(log.Simulator.ClockTime);
-            Collection<ICommand> replay = new Collection<ICommand>() { camera, paused, control };
+            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera, paused, control };
             log.CommandList.Clear();
 
             log.Update(replay);
@@ -168,7 +168,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double commandTime = log.Simulator.ClockTime + 0.25;
             TestCameraCommand camera = new TestCameraCommand(log, commandTime);
             TestControlCommand control = new TestControlCommand(commandTime);
-            Collection<ICommand> replay = new Collection<ICommand>() { camera, control };
+            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera, control };
             log.CommandList.Clear();
 
             log.Update(replay);
@@ -681,7 +681,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
             simulator.ClockTime = 100;
-            typeof(Simulation).GetField("<ReplayCommandList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, new Collection<ICommand>());
+            typeof(Simulation).GetField("<ReplayCommandList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, new Collection<IReplayEntry>());
             CommandLog log = new CommandLog(simulator) { PauseState = ReplayPauseState.Done };
             simulator.Log = log;
             return log;

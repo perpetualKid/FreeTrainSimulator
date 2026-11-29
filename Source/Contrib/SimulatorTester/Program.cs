@@ -121,7 +121,7 @@ namespace Orts.SimulatorTester
             simulator.Start(CancellationToken.None);
             simulator.SetCommandReceivers();
             simulator.Log.LoadLog(Path.ChangeExtension(files[0], "replay"));
-            foreach (ICommand item in simulator.Log.CommandList)
+            foreach (IReplayEntry item in simulator.Log.CommandList)
                 simulator.ReplayCommandList.Add(item);
             simulator.Log.CommandList.Clear();
             simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;

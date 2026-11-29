@@ -1,0 +1,34 @@
+using System;
+
+using MemoryPack;
+
+namespace Orts.Simulation.Commanding
+{
+    /// <summary>The scheduling contract shared by passive records and remaining legacy commands.</summary>
+    public interface IReplayEntry
+    {
+        /// <summary>Gets the simulation clock at which this entry is due.</summary>
+        double Time { get; }
+    }
+
+    /// <summary>A scheduled payload. Construction and decoding do not record or apply it.</summary>
+    [Serializable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    public sealed partial class ReplayEntry<T> : IReplayEntry where T : class
+    {
+        /// <summary>Gets the effective clock, including the original start time for completed holds.</summary>
+        public double Time { get; }
+
+        /// <summary>Gets the passive operation data.</summary>
+        public T Payload { get; }
+
+        public ReplayEntry(double time, T payload)
+        {
+            if (!double.IsFinite(time))
+                throw new ArgumentOutOfRangeException(nameof(time));
+            ArgumentNullException.ThrowIfNull(payload);
+            Time = time;
+            Payload = payload;
+        }
+    }
+}
