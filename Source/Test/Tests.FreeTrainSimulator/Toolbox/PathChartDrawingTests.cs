@@ -18,6 +18,10 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
+using AvalonDock;
+using AvalonDock.Controls;
+using AvalonDock.Layout;
+
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.ToolWindows;
@@ -309,6 +313,36 @@ namespace Tests.FreeTrainSimulator.Toolbox
                 Rect[] lanes = DrawingGroups(GetField<DrawingGroup>(chart, "profileDrawing")).Select(group => group.ClipGeometry).OfType<RectangleGeometry>().Select(clip => clip.Bounds).ToArray();
                 Assert.HasCount(3, lanes);
                 Assert.IsTrue(lanes.All(lane => lane.Height > 0 && lane.Bottom <= height));
+            }
+        }
+
+        [TestMethod]
+        public void WhenAnnotationsLeaveTheViewportThenTheirRowsGiveHeightBackToThePlots()
+        {
+            PathChartControl chart = new PathChartControl { Profile = CreateProfile(), Height = 230 };
+            using (ChartHost host = new ChartHost(chart))
+            {
+                Rect fullPlot = GetField<Rect>(chart, "plotBounds");
+                for (int index = 0; index < 8; index++)
+                    RaiseKey(chart, Key.Add);
+
+                VerifyVisibleAnnotations(0, 32, false, false);
+                VerifyVisibleAnnotations(2000, 16, true, false);
+                VerifyVisibleAnnotations(7000, 16, false, true);
+                chart.ResetViewport();
+                VerifyVisibleAnnotations(0, 0, true, true);
+
+                void VerifyVisibleAnnotations(double start, double heightRecovered, bool speedposts, bool mileposts)
+                {
+                    chart.PanViewportTo(start);
+                    host.Render();
+                    Rect plot = GetField<Rect>(chart, "plotBounds");
+                    Assert.AreEqual(fullPlot.Height + heightRecovered, plot.Height, 0.1);
+                    Assert.AreEqual(fullPlot.Bottom, plot.Bottom, 0.1, "The distance axis stays fixed.");
+                    string labels = GetLabels(GetField<DrawingGroup>(chart, "profileDrawing"));
+                    Assert.AreEqual(speedposts, labels.Contains("km/h", StringComparison.Ordinal));
+                    Assert.AreEqual(mileposts, labels.Contains("Milepost", StringComparison.Ordinal));
+                }
             }
         }
 
@@ -798,12 +832,12 @@ namespace Tests.FreeTrainSimulator.Toolbox
             view.UpdateLayout();
             view.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
             Grid header = (Grid)view.FindName("ChartHeader");
-            ScrollViewer values = (ScrollViewer)view.FindName("SelectedValuesScroll");
-            ScrollViewer diagnostics = (ScrollViewer)view.FindName("DiagnosticScroll");
+            TextBlock values = (TextBlock)view.FindName("ChartReadout");
             ScrollViewer layout = (ScrollViewer)view.FindName("ChartLayoutScroll");
             PathChartControl chart = (PathChartControl)view.FindName("Chart");
-            Assert.AreEqual(ChartLayoutData.ExpectedSelectedValuesText, ((TextBlock)values.Content).Text);
-            Assert.AreEqual(Visibility.Collapsed, diagnostics.Visibility, "An empty diagnostic area takes no header space.");
+            Assert.AreEqual(ChartLayoutData.ExpectedCompactValuesText, values.Text);
+            Assert.AreEqual(ChartLayoutData.ExpectedSelectedValuesText, AutomationProperties.GetName(values));
+            Assert.IsLessThanOrEqualTo(24, header.ActualHeight, "The chart header stays on one line.");
             Assert.AreEqual(2, ((Grid)layout.Content).RowDefinitions.Count, "The footer rows are removed rather than duplicated in the header.");
             Assert.IsTrue(new Rect(header.RenderSize).Contains(new Rect(values.TranslatePoint(new Point(), header), values.RenderSize)));
             Assert.IsGreaterThanOrEqualTo(header.TranslatePoint(new Point(0, header.ActualHeight), view).Y, chart.TranslatePoint(new Point(), view).Y);
@@ -812,9 +846,6 @@ namespace Tests.FreeTrainSimulator.Toolbox
             string notice = "Stations encountered along the main route are not scheduled stops. Speedposts are source annotations, not an operating speed profile.";
             Assert.DoesNotContain(text => text.Text.Contains(notice, StringComparison.OrdinalIgnoreCase), Descendants(view).OfType<TextBlock>(), "The interpretation notice is not permanent pane text.");
             Assert.Contains(notice, ((TextBlock)((ToolTip)chart.ToolTip).Content).Text);
-            values.ScrollToBottom();
-            view.UpdateLayout();
-            Assert.AreEqual(values.ScrollableHeight, values.VerticalOffset, 0.1, "Wrapped live values remain fully reachable in narrow panes.");
         }
 
         [TestMethod]
@@ -830,25 +861,26 @@ namespace Tests.FreeTrainSimulator.Toolbox
                     view.Measure(new Size(650, 370));
                     view.Arrange(new Rect(0, 0, 650, 370));
                     view.UpdateLayout();
-                    ScrollViewer status = (ScrollViewer)view.FindName("DiagnosticScroll");
+                    TextBlock status = (TextBlock)view.FindName("ChartReadout");
                     Assert.AreEqual("Load a route to view its path chart.", viewModel.StatusMessage);
-                    Assert.AreEqual(viewModel.StatusMessage, ((TextBlock)status.Content).Text);
+                    Assert.AreEqual(viewModel.StatusMessage, status.Text);
                     Assert.AreEqual(Visibility.Visible, status.Visibility);
                     Assert.IsGreaterThan(0, status.ActualHeight);
-                    Assert.AreEqual(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting((TextBlock)status.Content));
+                    Assert.AreEqual(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(status));
                 }
             }
         }
 
         [TestMethod]
-        [DataRow(650.0, 370.0, false)]
-        [DataRow(1000.0, 425.0, false)]
-        [DataRow(2000.0, 425.0, false)]
-        [DataRow(650.0, 330.0, true)]
-        public void WhenThePaneIsSizedThenLanesStationsAndScrollableDiagnosticsRemainUsable(double width, double height, bool scrollRequired)
+        [DataRow(650.0, 278.0)]
+        [DataRow(1000.0, 425.0)]
+        [DataRow(2000.0, 425.0)]
+        public void WhenThePaneIsSizedThenLanesAndPanStayVisibleWhileTheStationListScrolls(double width, double height)
         {
             ChartLayoutData data = new ChartLayoutData(CreateProfile());
             PathChartToolView view = new PathChartToolView { DataContext = data };
+            ListView stations = (ListView)view.FindName("StationList");
+            stations.ItemsSource = Enumerable.Repeat(data.Stations, 20).SelectMany(rows => rows).ToArray();
             view.Measure(new Size(width, height));
             view.Arrange(new Rect(0, 0, width, height));
             view.UpdateLayout();
@@ -857,55 +889,86 @@ namespace Tests.FreeTrainSimulator.Toolbox
             bitmap.Render(view);
 
             PathChartControl chart = (PathChartControl)view.FindName("Chart");
-            ListView stations = (ListView)view.FindName("StationList");
-            ScrollViewer values = (ScrollViewer)view.FindName("SelectedValuesScroll");
-            ScrollViewer diagnostics = (ScrollViewer)view.FindName("DiagnosticScroll");
+            TextBlock values = (TextBlock)view.FindName("ChartReadout");
             ScrollViewer layout = (ScrollViewer)view.FindName("ChartLayoutScroll");
             ScrollBar viewportScrollBar = (ScrollBar)view.FindName("ViewportScrollBar");
             Grid header = (Grid)view.FindName("ChartHeader");
-            foreach (ScrollViewer text in new[] { values, diagnostics })
-                Assert.IsTrue(new Rect(header.RenderSize).Contains(new Rect(text.TranslatePoint(new Point(), header), text.RenderSize)),
-                    "Live values and diagnostics must be inside the header, not below the chart.");
+            Assert.IsLessThanOrEqualTo(24, header.ActualHeight, "Diagnostics must not add permanent header lines.");
             Assert.IsLessThanOrEqualTo(chart.TranslatePoint(new Point(), view).Y, header.TranslatePoint(new Point(0, header.ActualHeight), view).Y);
-            double minimumHeight = ((FrameworkElement)layout.Content).ActualHeight - (chart.ActualHeight - 240) + layout.Padding.Top + layout.Padding.Bottom;
-            TestContext.WriteLine("Useful total view minimum at {0} DIPs wide: {1:F1} DIPs", width, minimumHeight);
-            Assert.IsLessThanOrEqualTo(370, minimumHeight, "The complete useful view must fit the shared pane's content budget.");
-            Assert.IsGreaterThanOrEqualTo(240, chart.ActualHeight, "Manual shrinking must scroll, not squeeze the chart.");
+            Assert.IsGreaterThanOrEqualTo(220, chart.ActualHeight);
             Rect plot = GetField<Rect>(chart, "plotBounds");
             Assert.AreEqual(chart.TranslatePoint(new Point(plot.Left, 0), view).X, viewportScrollBar.TranslatePoint(new Point(), view).X, 0.1);
             Assert.AreEqual(plot.Width, viewportScrollBar.ActualWidth, 0.1, "The scrollbar is aligned with the chart's distance axis, not the whole pane.");
             Rect[] laneBounds = DrawingGroups(GetField<DrawingGroup>(chart, "profileDrawing")).Select(group => group.ClipGeometry).OfType<RectangleGeometry>().Select(clip => clip.Bounds).OrderBy(bounds => bounds.Top).ToArray();
             Assert.HasCount(3, laneBounds);
-            Assert.IsTrue(laneBounds[0].Height >= 37 && laneBounds[1].Height >= 37, "Elevation and grade retain useful vertical plotting ranges.");
+            Assert.IsTrue(laneBounds[0].Height >= 27 && laneBounds[1].Height >= 27, "Elevation and grade retain useful vertical plotting ranges.");
             Assert.IsTrue(laneBounds[2].Height >= 28 && laneBounds[2].Height < laneBounds[0].Height, "Curvature is compact without collapsing its signed plot.");
             Assert.HasCount(3, Drawings(GetField<DrawingGroup>(chart, "profileDrawing")).OfType<GeometryDrawing>()
                 .Where(item => item.Geometry is StreamGeometry && item.Pen?.Thickness == 1.5).ToArray());
-            Assert.AreEqual(2, stations.Items.Count);
-            Assert.AreEqual(data.StatusMessage, ((TextBlock)diagnostics.Content).Text, "No diagnostic text is truncated or dropped.");
-            Assert.AreEqual(ChartLayoutData.ExpectedSelectedValuesText, ((TextBlock)values.Content).Text);
-            Assert.IsGreaterThan(diagnostics.ViewportHeight, diagnostics.ExtentHeight);
-            Assert.AreEqual(scrollRequired, layout.ExtentHeight > layout.ViewportHeight + 0.1);
+            Assert.AreEqual(data.StatusMessage, AutomationProperties.GetHelpText(values));
+            ToolTip details = (ToolTip)values.ToolTip;
+            details.PlacementTarget = values;
+            view.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+            TextBlock[] detailText = ((StackPanel)details.Content).Children.OfType<TextBlock>().ToArray();
+            Assert.AreEqual(ChartLayoutData.ExpectedSelectedValuesText, detailText[0].Text);
+            Assert.AreEqual(data.StatusMessage, detailText[1].Text, "The on-demand details retain all diagnostics.");
+            Assert.AreEqual(0, layout.ScrollableHeight, 0.001);
             Rect viewport = new Rect(0, 0, width, height);
-            if (!scrollRequired)
-            {
-                foreach (FrameworkElement element in new FrameworkElement[] { chart, stations, values, diagnostics, viewportScrollBar })
-                    Assert.IsTrue(viewport.Contains(new Rect(element.TranslatePoint(new Point(), view), element.RenderSize)), element.Name);
-                foreach (Button button in Descendants(view).OfType<Button>())
-                    Assert.IsTrue(viewport.Contains(new Rect(button.TranslatePoint(new Point(), view), button.RenderSize)), button.Content?.ToString());
-            }
-            else
-            {
-                layout.ScrollToBottom();
-                view.UpdateLayout();
-                Assert.IsTrue(viewport.Contains(new Rect(viewportScrollBar.TranslatePoint(new Point(), view), viewportScrollBar.RenderSize)),
-                    "The bottom chart scrollbar remains reachable when the full pane must scroll.");
-                layout.ScrollToTop();
-                view.UpdateLayout();
-                Assert.IsTrue(viewport.Contains(new Rect(diagnostics.TranslatePoint(new Point(), view), diagnostics.RenderSize)));
-            }
-            diagnostics.ScrollToBottom();
+            foreach (FrameworkElement element in new FrameworkElement[] { chart, stations, values, viewportScrollBar })
+                Assert.IsTrue(viewport.Contains(new Rect(element.TranslatePoint(new Point(), view), element.RenderSize)), element.Name);
+            ScrollViewer stationScroll = Descendants(stations).OfType<ScrollViewer>().First();
+            Assert.IsGreaterThan(0, stationScroll.ScrollableHeight);
+            Point panPosition = viewportScrollBar.TranslatePoint(new Point(), view);
+            stationScroll.ScrollToBottom();
             view.UpdateLayout();
-            Assert.AreEqual(diagnostics.ScrollableHeight, diagnostics.VerticalOffset, 0.1, "The final diagnostic remains reachable.");
+            Assert.IsGreaterThan(0, stationScroll.VerticalOffset);
+            Assert.AreEqual(panPosition, viewportScrollBar.TranslatePoint(new Point(), view));
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void WhenTheChartIsUndockedThenOnlyItsWindowEnforcesTheMinimum(bool detached)
+        {
+            PathChartToolView view = new PathChartToolView { DataContext = new ChartLayoutData(CreateProfile()) };
+            LayoutAnchorable anchorable = new LayoutAnchorable { Content = view, FloatingWidth = 750, FloatingHeight = 360 };
+            LayoutAnchorablePane pane = new LayoutAnchorablePane(anchorable);
+            DockingManager manager = new DockingManager
+            {
+                AllowDetachedWindows = true,
+                Layout = new LayoutRoot { RootPanel = new LayoutPanel(pane) },
+            };
+            Window host = new Window { Content = manager, Width = 900, Height = 450, ShowInTaskbar = false, MinHeight = 100 };
+            try
+            {
+                host.Show();
+                host.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+                if (detached)
+                    manager.DetachAnchorableToWindow(anchorable);
+                else
+                    anchorable.Float();
+                host.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+                Window chartWindow = detached ? PresentationSource.FromVisual(view)?.RootVisual as Window : manager.FloatingWindows.Single();
+                Assert.IsTrue(detached ? chartWindow is DetachedAnchorableWindow : chartWindow is LayoutAnchorableFloatingWindowControl,
+                    $"Window: {chartWindow?.GetType().Name ?? "none"}; loaded: {view.IsLoaded}; visible: {view.IsVisible}; floating: {anchorable.IsFloating}; detached: {anchorable.IsDetached}; parent: {anchorable.Parent?.GetType().Name}");
+                Assert.AreEqual(100d, host.MinHeight);
+                Assert.AreEqual(340d, chartWindow.MinHeight);
+                chartWindow.Height = 200;
+                chartWindow.UpdateLayout();
+                Assert.IsGreaterThanOrEqualTo(chartWindow.MinHeight, chartWindow.ActualHeight);
+                PathChartControl chart = (PathChartControl)view.FindName("Chart");
+                ScrollBar pan = (ScrollBar)view.FindName("ViewportScrollBar");
+                Assert.IsGreaterThanOrEqualTo(220, chart.ActualHeight);
+                Assert.IsTrue(new Rect(view.RenderSize).Contains(new Rect(pan.TranslatePoint(new Point(), view), pan.RenderSize)));
+            }
+            finally
+            {
+                if (anchorable.IsDetached)
+                    manager.ReattachAnchorable(anchorable);
+                if (anchorable.IsFloating)
+                    anchorable.Dock();
+                host.Close();
+            }
         }
 
         [TestMethod]
@@ -1005,8 +1068,10 @@ namespace Tests.FreeTrainSimulator.Toolbox
             public const string ExpectedSelectedValuesText = "Distance 5.00 km; elevation 150.0 m; grade 0.00%; curvature 0.00 /km (positive right). Selected main-route geometry values remain accessible.";
 #pragma warning disable CA1822 // Mark members as static
             public string SelectedValuesText => ExpectedSelectedValuesText;
+            public string CompactValuesText => ExpectedCompactValuesText;
 #pragma warning restore CA1822 // Mark members as static
             public string StatusMessage { get; }
+            public const string ExpectedCompactValuesText = "1.25 km | 123.4 m | 1.50% | -2.50 /km";
 
             public ChartLayoutData(PathChartProfile profile)
                 : this(profile, string.Join(Environment.NewLine, Enumerable.Range(1, 12)

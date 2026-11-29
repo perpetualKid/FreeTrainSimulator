@@ -57,8 +57,8 @@ namespace FreeTrainSimulator.Toolbox.Views
             PathDetailsHeading.Text = catalog.GetString("Path Details");
             PathPropertyHeader.Content = NodePropertyHeader.Content = catalog.GetString("Property");
             PathValueHeader.Content = NodeValueHeader.Content = catalog.GetString("Value");
-            PathMetadataHeading.Text = catalog.GetString("Metadata");
-            PathSummaryHeading.Text = catalog.GetString("Summary");
+            PathMetadataExpander.Header = catalog.GetString("Metadata");
+            PathSummaryExpander.Header = catalog.GetString("Summary");
             PathNameRow.Header = catalog.GetString("Name");
             PathStartRow.Header = catalog.GetString("Start");
             PathEndRow.Header = catalog.GetString("End");
@@ -252,6 +252,11 @@ namespace FreeTrainSimulator.Toolbox.Views
             DependencyObject source = e.OriginalSource as DependencyObject;
             if (IsComparisonControl(source) || IsWithinEditor(WaitOperationFields, source))
                 return;
+            CommitPendingEdits();
+        }
+
+        internal void CommitPendingEdits()
+        {
             CommitWaitEditor();
             CommitMetadataEditor();
         }

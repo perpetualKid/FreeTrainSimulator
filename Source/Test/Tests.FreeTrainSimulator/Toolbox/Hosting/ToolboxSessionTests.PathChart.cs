@@ -310,7 +310,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                                         Assert.AreEqual(marker, viewModel.CursorDistance, 0.001, "Chart-to-list synchronization must not snap the marker to the station midpoint.");
                                         Assert.AreSame(visit, viewModel.SelectedStation.Source);
                                         Assert.AreSame(viewModel.SelectedStation, stations.SelectedItem);
-                                        Assert.AreEqual(viewModel.SelectedValuesText, ((TextBlock)((ScrollViewer)view.FindName("SelectedValuesScroll")).Content).Text,
+                                        Assert.AreEqual(viewModel.CompactValuesText, ((TextBlock)view.FindName("ChartReadout")).Text,
                                             "The header's live values update through the real cursor/list bindings.");
                                         Assert.IsFalse(viewModel.SelectedStation.IsGroupingAnchor);
                                     }

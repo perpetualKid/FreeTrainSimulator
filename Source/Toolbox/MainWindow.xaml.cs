@@ -65,6 +65,9 @@ namespace FreeTrainSimulator.Toolbox
         private readonly string reopenStatus;
         private bool reopeningProfileRoute;
         private bool skipWorkspaceSave;
+        private LayoutAnchorablePane pathChartMinimumPane;
+        private double previousPathChartDockMinimum;
+        private GridLength? pathChartHeightBeforeAutomaticGrowth;
 
         public MainWindow()
         {
@@ -384,6 +387,7 @@ namespace FreeTrainSimulator.Toolbox
         {
             foreach (ToolWindowDescriptor descriptor in toolWindowDescriptors)
                 UpdateToolWindowLifecycle(descriptor);
+            UpdatePathChartDockMinimum(FindToolWindowAnchorable(PathChartToolWindowContentId));
         }
 
         private void MainWindow_Activated(object sender, EventArgs e)
@@ -672,12 +676,14 @@ namespace FreeTrainSimulator.Toolbox
             else if (!anchorable.IsVisible)
             {
                 anchorable.Show();
-                if (string.Equals(anchorable.ContentId, PathChartToolWindowContentId, StringComparison.Ordinal))
-                    GrowPathChartPane(anchorable);
+                if (anchorable.ContentId == PathChartToolWindowContentId)
+                    anchorable.IsSelected = true;
             }
             else
                 anchorable.Hide();
 
+            if (anchorable.ContentId == PathChartToolWindowContentId)
+                UpdatePathChartDockMinimum(anchorable);
             updateLifecycle();
             UpdateHostedInputCapture();
         }
@@ -701,34 +707,60 @@ namespace FreeTrainSimulator.Toolbox
             }
 
             if (!anchorable.IsVisible)
-            {
                 anchorable.Show();
-                if (string.Equals(contentId, PathChartToolWindowContentId, StringComparison.Ordinal))
-                    GrowPathChartPane(anchorable);
-            }
 
             anchorable.IsActive = true;
+            if (contentId == PathChartToolWindowContentId)
+            {
+                anchorable.IsSelected = true;
+                UpdatePathChartDockMinimum(anchorable);
+            }
             UpdateToolWindowLifecycle(descriptor);
             UpdateHostedInputCapture();
         }
 
-        private void GrowPathChartPane(LayoutAnchorable anchorable)
+        private void UpdatePathChartDockMinimum(LayoutAnchorable anchorable)
         {
-            if (anchorable.IsFloating || anchorable.IsAutoHidden || anchorable.Parent is not LayoutAnchorablePane pane)
+            LayoutAnchorablePane pane = anchorable is
+                { IsVisible: true, IsSelected: true, IsFloating: false, IsDetached: false, IsAutoHidden: false, Parent: LayoutAnchorablePane selectedPane }
+                ? selectedPane : null;
+            if (ReferenceEquals(pane, pathChartMinimumPane))
                 return;
 
-            const double preferredHeight = 400;
-            DockingManager.UpdateLayout();
-            double currentHeight = pane.DockHeight.IsAbsolute ? pane.DockHeight.Value
-                : (anchorable.Content as FrameworkElement)?.ActualHeight ?? 0;
-            if (currentHeight < preferredHeight)
-                pane.DockHeight = new GridLength(preferredHeight);
+            if (pathChartMinimumPane != null)
+            {
+                pathChartMinimumPane.DockMinHeight = previousPathChartDockMinimum;
+                if (pathChartHeightBeforeAutomaticGrowth is GridLength height
+                    && pathChartMinimumPane.DockHeight == new GridLength(Views.PathChartToolView.MinimumDockHeight))
+                    pathChartMinimumPane.DockHeight = height;
+                pathChartHeightBeforeAutomaticGrowth = null;
+            }
+
+            pathChartMinimumPane = pane;
+            if (pane != null)
+            {
+                previousPathChartDockMinimum = pane.DockMinHeight;
+                GridLength height = pane.DockHeight;
+                pane.DockMinHeight = Math.Max(previousPathChartDockMinimum, Views.PathChartToolView.MinimumDockHeight);
+                if (height.IsAbsolute && height.Value < Views.PathChartToolView.MinimumDockHeight)
+                {
+                    pathChartHeightBeforeAutomaticGrowth = height;
+                    pane.DockHeight = new GridLength(Views.PathChartToolView.MinimumDockHeight);
+                }
+            }
         }
 
         private void ToolWindowAnchorable_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
-            if (e?.PropertyName is not (nameof(LayoutAnchorable.IsVisible) or nameof(LayoutAnchorable.IsDetached))
-                || sender is not LayoutAnchorable anchorable)
+            if (sender is not LayoutAnchorable anchorable)
+                return;
+
+            if (anchorable.ContentId == PathChartToolWindowContentId && e?.PropertyName is
+                nameof(LayoutAnchorable.IsSelected) or nameof(LayoutAnchorable.IsVisible) or nameof(LayoutAnchorable.Parent)
+                or nameof(LayoutAnchorable.IsFloating) or nameof(LayoutAnchorable.IsDetached) or nameof(LayoutAnchorable.IsAutoHidden))
+                UpdatePathChartDockMinimum(anchorable);
+
+            if (e?.PropertyName is not (nameof(LayoutAnchorable.IsVisible) or nameof(LayoutAnchorable.IsDetached)))
                 return;
 
             ToolWindowDescriptor descriptor = FindToolWindowDescriptor(anchorable.ContentId);
@@ -921,11 +953,35 @@ namespace FreeTrainSimulator.Toolbox
 
         private string SerializeDockLayout()
         {
-            using (MemoryStream stream = new MemoryStream())
+            // Save the shared pane's own size, not the chart's temporary splitter constraint or automatic growth.
+            LayoutAnchorablePane pane = pathChartMinimumPane;
+            double minimum = pane?.DockMinHeight ?? 0;
+            GridLength height = pane?.DockHeight ?? default;
+            bool temporarilyGrown = pathChartHeightBeforeAutomaticGrowth.HasValue
+                && height == new GridLength(Views.PathChartToolView.MinimumDockHeight);
+            if (pane != null)
             {
-                JsonLayoutSerializer serializer = new JsonLayoutSerializer(DockingManager);
-                serializer.Serialize(stream);
-                return Encoding.UTF8.GetString(stream.ToArray());
+                pane.DockMinHeight = previousPathChartDockMinimum;
+                if (temporarilyGrown)
+                    pane.DockHeight = pathChartHeightBeforeAutomaticGrowth.GetValueOrDefault();
+            }
+            try
+            {
+                using (MemoryStream stream = new MemoryStream())
+                {
+                    JsonLayoutSerializer serializer = new JsonLayoutSerializer(DockingManager);
+                    serializer.Serialize(stream);
+                    return Encoding.UTF8.GetString(stream.ToArray());
+                }
+            }
+            finally
+            {
+                if (pane != null)
+                {
+                    pane.DockMinHeight = minimum;
+                    if (temporarilyGrown)
+                        pane.DockHeight = height;
+                }
             }
         }
 
@@ -1169,6 +1225,7 @@ namespace FreeTrainSimulator.Toolbox
 
         private void UnhookToolWindowAnchorables()
         {
+            UpdatePathChartDockMinimum(null);
             foreach (ToolWindowDescriptor descriptor in toolWindowDescriptors)
                 UnhookToolWindowAnchorable(FindToolWindowAnchorable(descriptor.ContentId), ToolWindowAnchorable_PropertyChanged);
         }
@@ -1204,6 +1261,10 @@ namespace FreeTrainSimulator.Toolbox
             isShuttingDown = true;
             try
             {
+                // A clean close can complete synchronously; let WPF finish canceling the first close before retrying it.
+                await System.Windows.Threading.Dispatcher.Yield();
+                if (TrainPathToolAnchorable?.Content is Views.TrainPathToolView pathView)
+                    pathView.CommitPendingEdits();
                 if (!await ConfirmExitAsync().ConfigureAwait(true))
                     return;
 
@@ -1228,18 +1289,10 @@ namespace FreeTrainSimulator.Toolbox
 
         private async Task<bool> ConfirmExitAsync()
         {
-            bool hasUnsavedPathChanges = false;
+            if (MapHost == null || !await MapHost.HasUnsavedPathChangesAsync().ConfigureAwait(true))
+                return true;
 
-            try
-            {
-                hasUnsavedPathChanges = MapHost != null && await MapHost.HasUnsavedPathChangesAsync().ConfigureAwait(true);
-            }
-            catch (InvalidOperationException ex)
-            {
-                Trace.TraceWarning($"Failed to query unsaved path changes during exit confirmation: {ex.Message}");
-            }
-
-            QuitDialog dialog = new QuitDialog(hasUnsavedPathChanges)
+            QuitDialog dialog = new QuitDialog
             {
                 Owner = this,
             };

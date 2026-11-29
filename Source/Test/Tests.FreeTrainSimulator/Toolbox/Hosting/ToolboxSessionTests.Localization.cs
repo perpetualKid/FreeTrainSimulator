@@ -2,6 +2,7 @@ using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -13,7 +14,6 @@ using AvalonDock;
 using AvalonDock.Layout;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Toolbox;
 using FreeTrainSimulator.Toolbox.Dialogs;
@@ -210,6 +210,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                             catalogScope.Catalog.Translations["Node details"] = ["Translated node details"];
                             catalogScope.Catalog.Translations["Resize node list and details"] = ["Translated splitter label"];
                             catalogScope.Catalog.Translations["Property"] = ["Translated property heading"];
+                            catalogScope.Catalog.Translations["Metadata"] = ["Translated metadata"];
+                            catalogScope.Catalog.Translations["Summary"] = ["Translated summary"];
+                            catalogScope.Catalog.Translations["Technical details"] = ["Translated technical details"];
                             catalogScope.Catalog.Translations["Wait until (HH:MM)"] = ["Translated time of day (HH:MM)"];
                             editor.RefreshLocalization();
                             model.RefreshLocalization();
@@ -229,7 +232,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                             HeaderedContentControl waitUntil = (HeaderedContentControl)editor.FindName("WaitUntilRow");
                             Assert.AreEqual("Translated property heading", nodePropertyHeader.Content);
                             Assert.AreEqual("Translated time of day (HH:MM)", waitUntil.Header);
-                            Assert.IsFalse(((Expander)editor.FindName("TechnicalNodeDetailsExpander")).IsExpanded);
+                            Expander technical = (Expander)editor.FindName("TechnicalNodeDetailsExpander");
+                            Assert.AreEqual("Translated technical details", technical.Header);
+                            Assert.IsTrue(((ItemsControl)technical.Content).IsVisible);
                             double valueColumn = nodeValueHeader.TranslatePoint(new Point(), nodeInspector).X;
                             Assert.IsGreaterThanOrEqualTo(valueColumn, operation.TranslatePoint(new Point(), nodeInspector).X);
                             Assert.IsLessThanOrEqualTo(nodeInspector.ViewportWidth + 1,
@@ -240,11 +245,30 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                             ScrollViewer pathInspector = (ScrollViewer)editor.FindName("PathInspectorScroll");
                             GridViewColumnHeader pathValueHeader = (GridViewColumnHeader)editor.FindName("PathValueHeader");
                             TextBox pathName = (TextBox)editor.FindName("PathNameEditor");
+                            Expander metadata = (Expander)editor.FindName("PathMetadataExpander");
+                            Expander summary = (Expander)editor.FindName("PathSummaryExpander");
+                            ItemsControl summaryRows = (ItemsControl)summary.Content;
                             Assert.AreEqual("Translated property heading", ((GridViewColumnHeader)editor.FindName("PathPropertyHeader")).Content);
+                            Assert.AreEqual("Translated metadata", metadata.Header);
+                            Assert.AreEqual("Translated summary", summary.Header);
+                            Assert.AreEqual(SystemColors.WindowColor, ((System.Windows.Media.SolidColorBrush)((StackPanel)metadata.Content).Background).Color);
+                            Assert.AreEqual(SystemColors.WindowColor, ((System.Windows.Media.SolidColorBrush)summaryRows.Background).Color);
                             Assert.IsTrue(pathName.IsVisible);
+                            Assert.IsTrue(summaryRows.IsVisible);
                             Assert.AreEqual(valueColumn, pathValueHeader.TranslatePoint(new Point(), pathInspector).X, 1);
                             Assert.IsLessThanOrEqualTo(pathInspector.ViewportWidth + 1,
                                 pathName.TranslatePoint(new Point(pathName.ActualWidth, 0), pathInspector).X);
+
+                            metadata.IsExpanded = false;
+                            PumpMenuBindings();
+                            Assert.IsFalse(pathName.IsVisible);
+                            Assert.IsTrue(summaryRows.IsVisible);
+
+                            metadata.IsExpanded = true;
+                            summary.IsExpanded = false;
+                            PumpMenuBindings();
+                            Assert.IsTrue(pathName.IsVisible);
+                            Assert.IsFalse(summaryRows.IsVisible);
                         }
                         finally
                         {
@@ -318,39 +342,52 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
 
         [STATestMethod]
         [DoNotParallelize]
+        [Timeout(10000, CooperativeCancellation = true)]
         [DataRow(false)]
         [DataRow(true)]
-        public void WhenExitDialogIsCreatedThenPromptAndUnsavedWarningAreTranslated(bool hasUnsavedChanges)
+        public void WhenCleanToolboxClosesThenWindowAndExitCommandCompleteWithoutConfirmation(bool useExitCommand)
         {
-            using (LocalizationCatalogScope catalogScope = new LocalizationCatalogScope())
+            using (MainWindow shell = new MainWindow())
             {
-                catalogScope.Catalog.Translations["Exit {0}?"] = ["Leave {0} now?"];
-                catalogScope.Catalog.Translations["Exit?"] = ["Leave now?"];
-                catalogScope.Catalog.Translations["There are unsaved path changes. If you exit now, those changes will be lost."] = ["Unsaved edits will be lost."];
-                catalogScope.Catalog.Translations["Exit"] = ["Leave"];
-                catalogScope.Catalog.Translations["Cancel"] = ["Stay"];
-                QuitDialog dialog = new QuitDialog(hasUnsavedChanges);
-                try
-                {
-                    dialog.Show();
-                    PumpMenuBindings();
-                    string expected = RuntimeInfo.ApplicationName is null ? "Leave now?" : $"Leave {RuntimeInfo.ApplicationName} now?";
-                    if (hasUnsavedChanges)
-                        expected += Environment.NewLine + Environment.NewLine + "Unsaved edits will be lost.";
-                    Assert.AreEqual(expected, dialog.Message);
-                    Grid content = (Grid)dialog.Content;
-                    Assert.AreEqual(expected, content.Children.OfType<TextBlock>().Single().Text);
-                    Assert.AreEqual("Leave", dialog.Title);
-                    Assert.AreSequenceEqual(expectedArrayLeaveStay, content.Children.OfType<StackPanel>().Single().Children.OfType<Button>().Select(button => button.Content));
-                }
-                finally
-                {
-                    dialog.Close();
-                }
+                SetField(shell, "shellInitializationTask", Task.CompletedTask);
+                shell.ShowInTaskbar = false;
+                shell.Show();
+                bool closed = false;
+                shell.Closed += (_, _) => closed = true;
+                if (useExitCommand)
+                    ((MainWindowViewModel)shell.DataContext).ExitCommand.Execute(null);
+                else
+                    shell.Close();
+
+                PumpMenuUntil(() => closed);
             }
         }
 
-        private static readonly string[] expectedArrayLeaveStay = new[] { "Leave", "Stay" };
+        [STATestMethod]
+        [DoNotParallelize]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void WhenUnsavedExitDialogIsShownThenLocalizedButtonsConfirmOrCancel(bool confirm)
+        {
+            using (LocalizationCatalogScope catalogScope = new LocalizationCatalogScope())
+            {
+                catalogScope.Catalog.Translations["There are unsaved path changes. If you exit now, those changes will be lost."] = ["Unsaved edits will be lost."];
+                catalogScope.Catalog.Translations["Exit"] = ["Leave"];
+                catalogScope.Catalog.Translations["Confirm Close"] = ["Confirm leaving"];
+                catalogScope.Catalog.Translations["Cancel"] = ["Stay"];
+                QuitDialog dialog = new QuitDialog();
+                Grid content = (Grid)dialog.Content;
+                Assert.AreEqual("Unsaved edits will be lost.", content.Children.OfType<TextBlock>().Single().Text);
+                Assert.AreEqual("Leave", dialog.Title);
+                Button[] buttons = content.Children.OfType<StackPanel>().Single().Children.OfType<Button>().ToArray();
+                Assert.AreSequenceEqual(expectedArrayConfirmStay, buttons.Select(button => button.Content));
+                Assert.AreSame(buttons[1], buttons.Single(button => button.IsDefault && button.IsCancel));
+                dialog.Loaded += (_, _) => buttons[confirm ? 0 : 1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.AreEqual(confirm, dialog.ShowDialog());
+            }
+        }
+
+        private static readonly string[] expectedArrayConfirmStay = new[] { "Confirm leaving", "Stay" };
 
         private sealed class LocalizationCatalogScope : IDisposable
         {

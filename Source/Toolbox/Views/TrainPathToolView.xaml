@@ -37,18 +37,16 @@
         </Style>
         <DataTemplate x:Key="TrainPathComparisonCellTemplate">
             <CheckBox x:Name="SavedPathComparisonToggle" IsChecked="{Binding IsCompared, Mode=OneWay}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
                       IsEnabled="{Binding CanCompare}" ToolTip="{Binding ComparisonStatus}"
                       AutomationProperties.Name="{gt:Gettext 'Compare saved path'}"
                       AutomationProperties.HelpText="{Binding ComparisonStatus}"
                       Click="SavedPathComparisonToggle_Click">
-                <StackPanel Orientation="Horizontal">
-                    <Border Width="12" Height="12" Margin="2,0,4,0" Background="{Binding ComparisonBrush}" />
-                    <TextBlock Text="{gt:Gettext 'Saved'}" />
-                </StackPanel>
+                <Border Width="12" Height="12" Margin="2,0,4,0" Background="{Binding ComparisonBrush}" />
             </CheckBox>
         </DataTemplate>
         <DataTemplate x:Key="TrainPathValidityCellTemplate">
-            <TextBlock HorizontalAlignment="Center"
+            <TextBlock x:Name="PathValidityIndicator" HorizontalAlignment="Center" VerticalAlignment="Center"
                        FontWeight="Bold">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
@@ -180,6 +178,7 @@
                     </ListView.ContextMenu>
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                             <Setter Property="Visibility" Value="Visible" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsVisible}" Value="False">
@@ -191,7 +190,7 @@
                     <ListView.View>
                         <GridView>
                             <GridViewColumn Header="" Width="28" CellTemplate="{StaticResource TrainPathValidityCellTemplate}" />
-                            <GridViewColumn Header="{gt:Gettext 'Compare'}" Width="104" CellTemplate="{StaticResource TrainPathComparisonCellTemplate}" />
+                            <GridViewColumn Header="{gt:Gettext 'Compare'}" Width="72" CellTemplate="{StaticResource TrainPathComparisonCellTemplate}" />
                             <GridViewColumn Header="Name" Width="320" CellTemplate="{StaticResource TrainPathNameCellTemplate}"
                                             behaviors:GridViewColumnBehavior.StretchColumn="True">
                                 <GridViewColumn.HeaderContainerStyle>
@@ -231,24 +230,29 @@
                                     </HeaderedContentControl.Header>
                                     <GridViewColumnHeader x:Name="PathValueHeader" Style="{StaticResource PropertyInspectorColumnHeaderStyle}" />
                                 </HeaderedContentControl>
-                                <TextBlock x:Name="PathMetadataHeading" Style="{StaticResource PropertyInspectorGroupStyle}" />
-                                <HeaderedContentControl x:Name="PathNameRow" Style="{StaticResource PropertyInspectorRowStyle}">
-                                    <TextBox x:Name="PathNameEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
-                                             Text="{Binding PathName, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
-                                </HeaderedContentControl>
-                                <HeaderedContentControl x:Name="PathStartRow" Style="{StaticResource PropertyInspectorRowStyle}">
-                                    <TextBox x:Name="PathStartEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
-                                             Text="{Binding PathStart, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
-                                </HeaderedContentControl>
-                                <HeaderedContentControl x:Name="PathEndRow" Style="{StaticResource PropertyInspectorRowStyle}">
-                                    <TextBox x:Name="PathEndEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
-                                             Text="{Binding PathEnd, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
-                                </HeaderedContentControl>
-                                <HeaderedContentControl x:Name="PlayerPathRow" Style="{StaticResource PropertyInspectorRowStyle}">
-                                    <CheckBox x:Name="PlayerPathEditor" Click="MetadataEditor_Click" IsChecked="{Binding PlayerPath, Mode=TwoWay}" />
-                                </HeaderedContentControl>
-                                <TextBlock x:Name="PathSummaryHeading" Style="{StaticResource PropertyInspectorGroupStyle}" />
-                                <ItemsControl ItemsSource="{Binding Metadata}" ItemTemplate="{StaticResource PropertyInspectorReadOnlyRowTemplate}" />
+                                <Expander x:Name="PathMetadataExpander" Style="{StaticResource PropertyInspectorExpanderStyle}" IsExpanded="True">
+                                    <StackPanel Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
+                                        <HeaderedContentControl x:Name="PathNameRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                            <TextBox x:Name="PathNameEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
+                                                     Text="{Binding PathName, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl x:Name="PathStartRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                            <TextBox x:Name="PathStartEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
+                                                     Text="{Binding PathStart, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl x:Name="PathEndRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                            <TextBox x:Name="PathEndEditor" GotKeyboardFocus="MetadataEditor_GotKeyboardFocus" LostFocus="MetadataEditor_LostFocus"
+                                                     Text="{Binding PathEnd, Mode=TwoWay, UpdateSourceTrigger=Explicit}" />
+                                        </HeaderedContentControl>
+                                        <HeaderedContentControl x:Name="PlayerPathRow" Style="{StaticResource PropertyInspectorRowStyle}">
+                                            <CheckBox x:Name="PlayerPathEditor" Click="MetadataEditor_Click" IsChecked="{Binding PlayerPath, Mode=TwoWay}" />
+                                        </HeaderedContentControl>
+                                    </StackPanel>
+                                </Expander>
+                                <Expander x:Name="PathSummaryExpander" Style="{StaticResource PropertyInspectorExpanderStyle}" IsExpanded="True">
+                                    <ItemsControl ItemsSource="{Binding Metadata}" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                                                  ItemTemplate="{StaticResource PropertyInspectorReadOnlyRowTemplate}" />
+                                </Expander>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
@@ -533,7 +537,7 @@
                             </StackPanel>
                         </StackPanel>
 
-                        <Expander x:Name="TechnicalNodeDetailsExpander" Background="{DynamicResource {x:Static SystemColors.ControlBrushKey}}" HorizontalContentAlignment="Stretch">
+                        <Expander x:Name="TechnicalNodeDetailsExpander" Style="{StaticResource PropertyInspectorExpanderStyle}" IsExpanded="True">
                             <ItemsControl ItemsSource="{Binding SelectedNodeTechnicalRows}" Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
                                           ItemTemplate="{StaticResource PropertyInspectorReadOnlyRowTemplate}" />
                         </Expander>

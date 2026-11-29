@@ -1961,9 +1961,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                         SettleLayout(window);
                         selections = 0;
                         CheckBox toggle = Descendants(list).OfType<CheckBox>().Single(element => element.Name == "SavedPathComparisonToggle");
-                        TextBlock caption = Descendants(toggle).OfType<TextBlock>().Single();
+                        Border swatch = (Border)toggle.Content;
 
-                        caption.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
+                        swatch.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
                         typeof(CheckBox).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(toggle, null);
                         SettleLayout(window);
 
@@ -2011,6 +2011,27 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                         SettleLayout(window);
                         TrainPathListItemViewModel path = viewModel.Paths.Single();
                         CheckBox toggle = Descendants(view).OfType<CheckBox>().Single(element => element.Name == "SavedPathComparisonToggle");
+                        TextBlock validity = Descendants(view).OfType<TextBlock>().Single(element => element.Name == "PathValidityIndicator");
+                        ListView list = Descendants(view).OfType<ListView>().Single(element => ReferenceEquals(element.ItemsSource, viewModel.Paths));
+                        GridView grid = (GridView)list.View;
+                        grid.Columns[0].Width = 80;
+                        grid.Columns[1].Width = 120;
+                        SettleLayout(window);
+
+                        GridViewColumnHeader validityHeader = Descendants(list).OfType<GridViewColumnHeader>().Single(header => ReferenceEquals(header.Column, grid.Columns[0]));
+                        GridViewColumnHeader compareHeader = Descendants(list).OfType<GridViewColumnHeader>().Single(header => ReferenceEquals(header.Column, grid.Columns[1]));
+                        Assert.AreEqual(validityHeader.TranslatePoint(new Point(validityHeader.ActualWidth / 2, 0), list).X,
+                            validity.TranslatePoint(new Point(validity.ActualWidth / 2, 0), list).X, 2);
+                        Assert.AreEqual(compareHeader.TranslatePoint(new Point(compareHeader.ActualWidth / 2, 0), list).X,
+                            toggle.TranslatePoint(new Point(toggle.ActualWidth / 2, 0), list).X, 2);
+                        double fullToggleWidth = toggle.ActualWidth;
+                        grid.Columns[1].Width = 50;
+                        SettleLayout(window);
+                        double columnLeft = compareHeader.TranslatePoint(new Point(), list).X;
+                        double toggleLeft = toggle.TranslatePoint(new Point(), list).X;
+                        Assert.AreEqual(fullToggleWidth, toggle.ActualWidth, 1);
+                        Assert.IsGreaterThanOrEqualTo(columnLeft, toggleLeft);
+                        Assert.IsLessThanOrEqualTo(columnLeft + compareHeader.ActualWidth, toggleLeft + toggle.ActualWidth);
 
                         typeof(CheckBox).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(toggle, null);
                         SettleLayout(window);
@@ -2030,6 +2051,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                         SolidColorBrush brush = (SolidColorBrush)path.ComparisonBrush;
                         Assert.AreEqual(Color.FromArgb(color.A, color.R, color.G, color.B), brush.Color);
                         Assert.IsTrue(brush.IsFrozen);
+                        Assert.AreSame(brush, ((Border)toggle.Content).Background);
+                        Assert.AreEqual(path.ComparisonStatus, AutomationProperties.GetHelpText(toggle));
                         Assert.IsNull(viewModel.SelectedPath);
                     }
                 }

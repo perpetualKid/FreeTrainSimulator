@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 
 using AvalonDock;
@@ -12,6 +13,7 @@ using FreeTrainSimulator.Toolbox;
 using FreeTrainSimulator.Toolbox.Hosting;
 using FreeTrainSimulator.Toolbox.ToolWindows;
 using FreeTrainSimulator.Toolbox.ViewModels;
+using FreeTrainSimulator.Toolbox.Views;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -48,25 +50,46 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
 
         [STATestMethod]
         [Timeout(10000, CooperativeCancellation = true)]
-        [DataRow(160d, 400d)]
+        [DataRow(160d, 330d)]
         [DataRow(520d, 520d)]
-        public void WhenChartShellOpensThenOnlyAnInsufficientLoggingPaneGrows(double initialHeight, double expectedHeight)
+        public void WhenChartTabIsSelectedThenOnlyTheChartRequiresAMinimumHeight(double initialHeight, double expectedHeight)
         {
             (MainWindow shell, MainWindowViewModel viewModel, LayoutAnchorable chart, LayoutAnchorablePane pane) = CreateChartShell();
+            DockingManager manager = pane.Root.Manager;
+            PathChartToolView chartView = new PathChartToolView();
+            chart.Content = chartView;
+            Window host = new Window { Content = manager, Width = 900, Height = 720, ShowInTaskbar = false };
             try
             {
+                manager.Layout.RootPanel.Children.Insert(0, new LayoutDocumentPane(new LayoutDocument { Content = new Border() }));
                 pane.DockHeight = new GridLength(initialHeight);
+                host.Show();
+                double loggingMinimum = pane.DockMinHeight;
+                LayoutAnchorable logging = (LayoutAnchorable)typeof(MainWindow).GetField("LogToolAnchorable", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).GetValue(shell);
                 viewModel.ShowPathChartToolCommand.Execute(null);
                 Assert.IsTrue(chart.IsVisible);
                 Assert.AreSame(pane, chart.Parent);
                 Assert.AreEqual(expectedHeight, pane.DockHeight.Value, 0.001);
-                pane.DockHeight = new GridLength(310);
+                Assert.AreEqual(330d, pane.DockMinHeight, 0.001);
+                host.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
+                PathChartControl plot = (PathChartControl)chartView.FindName("Chart");
+                ScrollBar pan = (ScrollBar)chartView.FindName("ViewportScrollBar");
+                Assert.IsGreaterThanOrEqualTo(220, plot.ActualHeight);
+                Assert.IsTrue(new Rect(chartView.RenderSize).Contains(new Rect(pan.TranslatePoint(new Point(), chartView), pan.RenderSize)));
+                logging.IsSelected = true;
+                Assert.AreEqual(loggingMinimum, pane.DockMinHeight, 0.001);
+                Assert.AreEqual(initialHeight, pane.DockHeight.Value, 0.001);
+                chart.IsSelected = true;
+                Assert.AreEqual(330d, pane.DockMinHeight, 0.001);
+                pane.DockHeight = new GridLength(340);
                 viewModel.TogglePathChartToolCommand.Execute(null);
                 Assert.IsFalse(chart.IsVisible);
-                Assert.AreEqual(310d, pane.DockHeight.Value, 0.001);
+                Assert.AreEqual(340d, pane.DockHeight.Value, 0.001);
+                Assert.AreEqual(loggingMinimum, pane.DockMinHeight, 0.001);
             }
             finally
             {
+                host.Close();
                 ShutdownChartShell(shell);
             }
         }
@@ -108,6 +131,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
             }
             typeof(MainWindow).GetMethod("InitializeToolWindowDescriptors", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(shell, null);
             typeof(MainWindow).GetMethod("InitializeToolWindowCommands", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(shell, null);
+            typeof(MainWindow).GetMethod("HookToolWindowAnchorables", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(shell, null);
             return (shell, viewModel, chart, pane);
         }
 
