@@ -94,14 +94,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string path = Path.Combine(directory.FullName, "current.replay");
                 CommandLog log = CreateLog();
                 await log.CaptureReplaySave(path, 100).PublishAsync(CancellationToken.None).ConfigureAwait(false);
-                byte[] original = File.ReadAllBytes(path);
+                byte[] original = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
                 log.RecordAppliedTrainBrakeValue(0.75f);
                 PendingReplaySave pending = log.CaptureReplaySave(path, 100);
                 Collection<IReplayEntry> history = log.CommandList;
                 CancellationToken canceled = new CancellationToken(canceled: true);
 
                 await Assert.ThrowsAsync<OperationCanceledException>(() => pending.PublishAsync(canceled)).ConfigureAwait(false);
-                CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+                Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false));
                 Assert.HasCount(1, directory.GetFiles());
 
                 await Assert.ThrowsAsync<OperationCanceledException>(() => log.LoadLogAsync(path, 100, canceled)).ConfigureAwait(false);
@@ -123,7 +123,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string path = Path.Combine(directory.FullName, "current.replay");
                 CommandLog log = CreateLog();
                 await log.CaptureReplaySave(path, 100).PublishAsync(CancellationToken.None).ConfigureAwait(false);
-                byte[] original = File.ReadAllBytes(path);
+                byte[] original = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
                 log.RecordAppliedTrainBrakeValue(0.75f);
                 PendingReplaySave pending = log.CaptureReplaySave(path, 100);
 
@@ -132,7 +132,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await Assert.ThrowsAsync<UnauthorizedAccessException>(() => pending.PublishAsync(CancellationToken.None)).ConfigureAwait(false);
                 }
 
-                Assert.AreSequenceEqual(original, File.ReadAllBytes(path));
+                Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false));
                 Assert.HasCount(1, directory.GetFiles());
             }
             finally
@@ -1029,5 +1029,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Executions++;
             }
         }
+
+        public TestContext TestContext { get; set; }
     }
 }
