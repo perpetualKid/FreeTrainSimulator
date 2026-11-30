@@ -573,13 +573,15 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 EmergencyBrake = EmergencyBrakingPushButton,
                 TcsEmergencyBrake = TCSEmergencyBraking,
                 TcsFullServiceBrake = TCSFullServiceBraking,
-                TrainBrakeCapture = TrainBrakeCaptureSupported
-                    ? new TrainBrakeCaptureState(trainBrakeStarted,
-                        CaptureTrainBrakeObservation(trainBrakeStarted == null ? ContinuousInteractionPhase.Inactive : ContinuousInteractionPhase.Progress,
-                            ContinuousInteractionEndReason.None), trainBrakeCompleted)
-                    : null,
+                TrainBrakeCapture = CaptureTrainBrakeState(),
             });
         }
+
+        internal TrainBrakeCaptureState CaptureTrainBrakeState() => TrainBrakeCaptureSupported
+            ? new TrainBrakeCaptureState(trainBrakeStarted,
+                CaptureTrainBrakeObservation(trainBrakeStarted == null ? ContinuousInteractionPhase.Inactive : ContinuousInteractionPhase.Progress,
+                    ContinuousInteractionEndReason.None), trainBrakeCompleted)
+            : null;
 
         public ValueTask Restore(ControllerSaveState saveState)
         {
@@ -668,6 +670,14 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             pendingTrainBrakeCapture = null;
             script.HandleEvent(BrakeControllerEvent.StopIncrease);
             CompleteTrainBrakeInteraction(ContinuousInteractionEndReason.ReplayTakeover);
+        }
+
+        internal void AdoptRestoredTrainBrakeForReplay()
+        {
+            // Transfer ownership only; retain the original start and the native motion already restored by the snapshot.
+            ContinuousInteractionHeader start = trainBrakeStarted.Header;
+            trainBrakeStarted = new TrainBrakeInteractionObservation(new ContinuousInteractionHeader(start.InteractionId, start.StartClock,
+                start.CaptureClock, start.Phase, true, start.EndReason), trainBrakeStarted.Motion);
         }
 
         private void RestoreTrainBrakeCapture(TrainBrakeCaptureState capture)

@@ -91,8 +91,8 @@ namespace FreeTrainSimulator.Toolbox.Views
         {
             if (DataContext is not PathChartToolWindowViewModel viewModel
                 || e.OriginalSource is not DependencyObject source
-                || ItemsControl.ContainerFromElement(StationList, source) is not ListViewItem { IsSelected: true } row
-                || row.DataContext is not PathChartStationItemViewModel { IsGroupingAnchor: false } station)
+                || ItemsControl.ContainerFromElement(StationList, source) is not ListViewItem row || !row.IsSelected
+                || row.DataContext is not PathChartStationItemViewModel station || station.IsGroupingAnchor)
                 return;
             for (DependencyObject current = source; current != null && !ReferenceEquals(current, row);)
             {

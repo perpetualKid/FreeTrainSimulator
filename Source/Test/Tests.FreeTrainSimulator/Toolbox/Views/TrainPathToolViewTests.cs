@@ -200,7 +200,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                                 if (transition == "right-click-target")
                                     Assert.AreEqual(target.Index, editor.SelectedAuthoredNodeIndex);
                                 if (!expectedActions)
-                                    Assert.IsFalse(menu is MenuItem { IsSubmenuOpen: true } or ContextMenu { IsOpen: true });
+                                    Assert.IsFalse((menu is MenuItem closedMenuItem && closedMenuItem.IsSubmenuOpen) || (menu is ContextMenu closedContextMenu && closedContextMenu.IsOpen));
                             }
                             finally
                             {
@@ -317,18 +317,17 @@ namespace Tests.FreeTrainSimulator.Toolbox.Views
                                     bool hasActions = menu.Items.OfType<MenuItem>().Any(item => item.IsEnabled);
                                     Assert.AreEqual(transition is "current" or "right-click-target", hasActions);
                                     if (transition is "closed" or "data-context" or "stale" or "superseded")
-                                        Assert.IsFalse(menu is MenuItem { IsSubmenuOpen: true } or ContextMenu { IsOpen: true });
+                                        Assert.IsFalse((menu is MenuItem closedMenuItem && closedMenuItem.IsSubmenuOpen) || (menu is ContextMenu closedContextMenu && closedContextMenu.IsOpen));
                                     if (transition == "reopened")
                                     {
-                                        Assert.IsTrue(menu is MenuItem { IsSubmenuOpen: true } or ContextMenu { IsOpen: true });
+                                        Assert.IsTrue((menu is MenuItem reopenedMenuItem && reopenedMenuItem.IsSubmenuOpen) || (menu is ContextMenu reopenedContextMenu && reopenedContextMenu.IsOpen));
                                         await owner.OnOwnerAsync(() => DrainCommands(commands)).ConfigureAwait(true);
                                         SettleLayout(window);
                                         Assert.Contains(item => item.IsEnabled, menu.Items.OfType<MenuItem>());
                                     }
                                     if (transition == "right-click-target")
                                     {
-                                        MenuItem remove = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header,
-                                            global::FreeTrainSimulator.Toolbox.MainWindow.GetMapContextMenuCaption(new MapContextMenuItem(MapContextMenuAction.RemoveViaPoint, target.Index))));
+                                        MenuItem remove = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, global::FreeTrainSimulator.Toolbox.MainWindow.GetMapContextMenuCaption(new MapContextMenuItem(MapContextMenuAction.RemoveViaPoint, target.Index))));
                                         remove.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                                         await owner.OnOwnerAsync(() =>
                                         {

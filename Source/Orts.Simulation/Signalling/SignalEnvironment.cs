@@ -250,9 +250,11 @@ namespace Orts.Simulation.Signalling
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            if (null != Signals && Signals?.Count == saveState.Signals?.Count)
+            // Snapshot omits the collection for routes with no signals.
+            if (Signals != null && Signals.Count == (saveState.Signals?.Count ?? 0))
             {
-                await Signals.RestoreCollectionOnExistingInstances(saveState.Signals).ConfigureAwait(false);
+                if (Signals.Count > 0)
+                    await Signals.RestoreCollectionOnExistingInstances(saveState.Signals).ConfigureAwait(false);
             }
             else
             {
@@ -260,9 +262,10 @@ namespace Orts.Simulation.Signalling
 
             }
 
-            if (TrackCircuitSection.TrackCircuitList != null && TrackCircuitSection.TrackCircuitList?.Count == saveState.TrackCircuitSections?.Count)
+            if (TrackCircuitSection.TrackCircuitList != null && TrackCircuitSection.TrackCircuitList.Count == (saveState.TrackCircuitSections?.Count ?? 0))
             {
-                await TrackCircuitSection.TrackCircuitList.RestoreCollectionOnExistingInstances(saveState.TrackCircuitSections).ConfigureAwait(false);
+                if (TrackCircuitSection.TrackCircuitList.Count > 0)
+                    await TrackCircuitSection.TrackCircuitList.RestoreCollectionOnExistingInstances(saveState.TrackCircuitSections).ConfigureAwait(false);
             }
             else
             {

@@ -120,11 +120,11 @@ namespace Orts.Simulation.AIs
         /// </summary>
         internal TrackTraveller CreateInitialTraveller()
         {
-            return Nodes == null || FirstNode?.NextMainNode?.IncomingTrack is not { } initial ||
-                initial.VectorIndex != FirstNode.NextMainTVNIndex
+            (int VectorIndex, TrackDirection Direction)? initial = FirstNode?.NextMainNode?.IncomingTrack;
+            return Nodes == null || !initial.HasValue || initial.Value.VectorIndex != FirstNode.NextMainTVNIndex
                 ? throw new InvalidDataException($"Path {PathName} has no resolved initial traversal.")
-                : TrackTraveller.InitializeTraveller(FirstNode.Location, initial.VectorIndex, initial.Direction,
-                TrackDataBaseType.Rail) ?? throw new InvalidDataException($"Cannot place path {PathName} on resolved vector {initial.VectorIndex}.");
+                : TrackTraveller.InitializeTraveller(FirstNode.Location, initial.Value.VectorIndex, initial.Value.Direction,
+                TrackDataBaseType.Rail) ?? throw new InvalidDataException($"Cannot place path {PathName} on resolved vector {initial.Value.VectorIndex}.");
         }
 
         private List<AIPathNode> ReadMainPath(PathModel pathModel)
@@ -588,8 +588,9 @@ namespace Orts.Simulation.AIs
             int candidate = -1, preferred = -1, count = 0, preferredCount = 0;
             TrackDirection candidateDirection = TrackDirection.Ahead, preferredDirection = TrackDirection.Ahead;
             double closest = double.PositiveInfinity;
-            TrackDirection? arrivalDirection = incomingTrack is { } arrival && arrival.VectorIndex == previousNextMainTVNIndex
-                ? arrival.Direction : null;
+            (int VectorIndex, TrackDirection Direction)? arrival = incomingTrack;
+            TrackDirection? arrivalDirection = arrival.HasValue && arrival.Value.VectorIndex == previousNextMainTVNIndex
+                ? arrival.Value.Direction : null;
             foreach (VectorNode vector in database.TrackNodes.OfType<VectorNode>())
             {
                 if (!HasValidConnectors(database, vector.NodeIndex))

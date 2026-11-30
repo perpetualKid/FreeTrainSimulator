@@ -1067,8 +1067,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             ApplySnapshot(snapshot);
             // A completion during synchronization may publish a newer snapshot or a newer input.
             // Retire only the barrier whose current authoritative state was fully reconciled.
-            if (pending is { IsCompleted: true } && ReferenceEquals(pendingInlineInput, pending)
-                && ReferenceEquals(snapshot, toolWindow.CaptureTrainPathSnapshot()))
+            if (pending != null && pending.IsCompleted && ReferenceEquals(pendingInlineInput, pending) && ReferenceEquals(snapshot, toolWindow.CaptureTrainPathSnapshot()))
                 pendingInlineInput = null;
         }
 
@@ -1082,7 +1081,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             if (pendingSelectedNodeIndex.HasValue
                 && (!ReferenceEquals(snapshot.PathEditorOwner, pendingSelectedNodeSnapshot.PathEditorOwner)
                     || snapshot.PathLifetime != pendingSelectedNodeSnapshot.PathLifetime
-                    || pendingNodeSelection is { IsCompletedSuccessfully: true } && pendingNodeSelection.Result == null))
+                    || pendingNodeSelection != null && pendingNodeSelection.IsCompletedSuccessfully && pendingNodeSelection.Result == null))
                 pendingSelectedNodeIndex = null;
             SyncNodes(snapshot.Nodes, snapshot.SelectedNodeIndex);
             UpdateSelectedNodeDetailRows();

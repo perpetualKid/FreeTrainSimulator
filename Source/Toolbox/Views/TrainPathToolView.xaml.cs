@@ -288,7 +288,7 @@ namespace FreeTrainSimulator.Toolbox.Views
         private bool IsNodeActionsCurrent(ItemsControl menu, TrainPathToolWindowViewModel viewModel, long generation)
             => generation == nodeActionsGeneration && ReferenceEquals(menu, nodeActionsMenu)
                 && ReferenceEquals(DataContext, viewModel) && IsLoaded
-                && menu is MenuItem { IsSubmenuOpen: true } or ContextMenu { IsOpen: true };
+                && ((menu is MenuItem menuItem && menuItem.IsSubmenuOpen) || (menu is ContextMenu contextMenu && contextMenu.IsOpen));
 
         private void PopulateNodeActions(ItemsControl menu, TrainPathToolWindowViewModel viewModel, int nodeIndex, TrainPathSnapshot displayed)
         {
@@ -307,7 +307,8 @@ namespace FreeTrainSimulator.Toolbox.Views
             if (needsNodeSelection)
                 return;
 
-            if (viewModel.PendingInlineInput is { } pending)
+            Task<TrainPathSnapshot> pending = viewModel.PendingInlineInput;
+            if (pending != null)
             {
                 _ = pending.WaitAsync(cancellation).ContinueWith(completion =>
                 {
@@ -382,7 +383,7 @@ namespace FreeTrainSimulator.Toolbox.Views
         // see ToolWindowSelection for why a TwoWay binding is unreliable in these hosted tool windows.
         private void SavedPathComparisonToggle_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is CheckBox { DataContext: TrainPathListItemViewModel row, IsChecked: bool selected }
+            if (sender is CheckBox checkBox && checkBox.DataContext is TrainPathListItemViewModel row && checkBox.IsChecked is bool selected
                 && DataContext is TrainPathToolWindowViewModel viewModel)
                 viewModel.SetSavedComparison(row, selected);
         }
@@ -421,7 +422,7 @@ namespace FreeTrainSimulator.Toolbox.Views
         {
             for (DependencyObject current = source; current != null;)
             {
-                if (current is CheckBox { Name: "SavedPathComparisonToggle" })
+                if (current is CheckBox checkBox && checkBox.Name == "SavedPathComparisonToggle")
                     return true;
                 current = current switch
                 {

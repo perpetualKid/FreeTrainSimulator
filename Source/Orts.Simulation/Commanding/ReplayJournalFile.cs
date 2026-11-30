@@ -37,10 +37,14 @@ namespace Orts.Simulation.Commanding
 
         internal bool HasPendingBatch => !pendingFrame.IsEmpty;
 
-        private ReplayJournalFile(FileStream stream, double baselineClock)
+        internal ReplayJournalHeader Header { get; }
+        internal long NextBatchNumber => nextBatch;
+
+        private ReplayJournalFile(FileStream stream, ReplayJournalHeader header)
         {
             this.stream = stream;
-            committedClock = baselineClock;
+            Header = header;
+            committedClock = header.ClockTime;
             acknowledgedOffset = stream.Position;
         }
 
@@ -51,15 +55,16 @@ namespace Orts.Simulation.Commanding
             if (!stream.CanWrite || !stream.CanSeek || !stream.IsAsync || stream.Position != 0 || stream.Length != 0)
                 throw new ArgumentException("Journal creation requires an empty, exclusive asynchronous file.", nameof(stream));
 
-            byte[] header = MemoryPackSerializer.Serialize(new ReplayJournalHeader(VersionInfo.Version, sessionId, baselineId, baselineClock));
-            if (header.Length > MaxHeaderBytes)
+            ReplayJournalHeader header = new ReplayJournalHeader(VersionInfo.Version, sessionId, baselineId, baselineClock);
+            byte[] encodedHeader = MemoryPackSerializer.Serialize(header);
+            if (encodedHeader.Length > MaxHeaderBytes)
                 throw new InvalidDataException("Journal header exceeds the supported size.");
-            byte[] frame = new byte[FrameOverhead + header.Length];
-            header.CopyTo(frame.AsSpan(FramePrefixBytes));
+            byte[] frame = new byte[FrameOverhead + encodedHeader.Length];
+            encodedHeader.CopyTo(frame.AsSpan(FramePrefixBytes));
             SealFrame(frame);
             await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
             await FlushToDiskAsync(stream, cancellationToken).ConfigureAwait(false);
-            return new ReplayJournalFile(stream, baselineClock);
+            return new ReplayJournalFile(stream, header);
         }
 
         /// <summary>Freezes and appends the next batch; after an I/O failure retry the same bytes before appending again.</summary>
@@ -201,13 +206,17 @@ namespace Orts.Simulation.Commanding
                 || BinaryPrimitives.ReadInt64LittleEndian(payload) != number
                 || BinaryPrimitives.ReadInt64LittleEndian(payload[sizeof(long)..]) != firstSequence)
                 throw new InvalidDataException("Invalid journal batch identity or input sequence.");
+
             double clock = BinaryPrimitives.ReadDoubleLittleEndian(payload[(2 * sizeof(long))..]);
             ValidateHorizon(clock, previousClock);
             int count = BinaryPrimitives.ReadInt32LittleEndian(payload[(BatchHeaderBytes - sizeof(int))..]);
             payload = payload[BatchHeaderBytes..];
+
             if (count is < 0 or > MaxInputsPerBatch || count > payload.Length / (sizeof(int) + 1) || firstSequence > long.MaxValue - count)
                 throw new InvalidDataException("Invalid journal batch input count.");
+            
             JournalBrakeInput[] inputs = new JournalBrakeInput[count];
+            
             for (int index = 0; index < count; index++)
             {
                 if (payload.Length < sizeof(int))
@@ -222,9 +231,10 @@ namespace Orts.Simulation.Commanding
                 inputs[index] = input;
                 payload = payload[length..];
             }
-            if (!payload.IsEmpty)
-                throw new InvalidDataException("Unexpected bytes after the final journal input.");
-            return new ReplayJournalBatch(number, firstSequence, clock, inputs);
+
+            return !payload.IsEmpty
+                ? throw new InvalidDataException("Unexpected bytes after the final journal input.")
+                : new ReplayJournalBatch(number, firstSequence, clock, inputs);
         }
 
         private static void ValidateHorizon(double clock, double previousClock)
@@ -252,19 +262,25 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
             if (source.Length - source.Position < FramePrefixBytes)
                 return 0;
+
             await source.ReadExactlyAsync(prefix, cancellationToken).ConfigureAwait(false);
             int length = BinaryPrimitives.ReadInt32LittleEndian(prefix);
+            
             if (length < minLength || length > maxLength || BinaryPrimitives.ReadInt32LittleEndian(prefix.AsSpan(sizeof(int))) != ~length)
                 throw new InvalidDataException("Invalid journal frame length.");
+            
             int bodyLength = length + SHA256.HashSizeInBytes;
+            
             if (source.Length - source.Position < bodyLength)
                 return 0;
+            
             await source.ReadExactlyAsync(body.AsMemory(0, bodyLength), cancellationToken).ConfigureAwait(false);
             Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
             _ = SHA256.HashData(body.AsSpan(0, length), hash);
-            if (!hash.SequenceEqual(body.AsSpan(length, SHA256.HashSizeInBytes)))
-                throw new InvalidDataException("Journal frame checksum does not match.");
-            return length;
+            
+            return !hash.SequenceEqual(body.AsSpan(length, SHA256.HashSizeInBytes))
+                ? throw new InvalidDataException("Journal frame checksum does not match.")
+                : length;
         }
 
         private static T Decode<T>(ReadOnlySpan<byte> payload) where T : class
@@ -272,9 +288,10 @@ namespace Orts.Simulation.Commanding
             try
             {
                 T entry = null;
-                if (MemoryPackSerializer.Deserialize(payload, ref entry) != payload.Length || entry == null)
-                    throw new InvalidDataException("Journal payload does not contain exactly one entry.");
-                return entry;
+                
+                return MemoryPackSerializer.Deserialize(payload, ref entry) != payload.Length || entry == null
+                    ? throw new InvalidDataException("Journal payload does not contain exactly one entry.")
+                    : entry;
             }
             catch (Exception error) when (error is MemoryPackSerializationException or ArgumentException)
             {

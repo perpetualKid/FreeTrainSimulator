@@ -35,23 +35,26 @@ namespace FreeTrainSimulator.Models.Imported.State
         public double CaptureClock { get; init; }
         /// <summary>Gets the observed lifecycle phase.</summary>
         public ContinuousInteractionPhase Phase { get; init; }
-        /// <summary>Gets whether replay owned the interaction when it started.</summary>
+        /// <summary>Gets whether the interaction started under replay or its restored hold was adopted for replay.</summary>
         public bool ReplayOrigin { get; init; }
         /// <summary>Gets the completion reason, or None for non-terminal observations.</summary>
         public ContinuousInteractionEndReason EndReason { get; init; }
 
         /// <summary>Creates passive metadata; clocks are observations and may change under live clock controls.</summary>
-        public ContinuousInteractionHeader(Guid interactionId, double startClock, double captureClock,
-            ContinuousInteractionPhase phase, bool replayOrigin, ContinuousInteractionEndReason endReason)
+        public ContinuousInteractionHeader(Guid interactionId, double startClock, double captureClock, ContinuousInteractionPhase phase, bool replayOrigin, ContinuousInteractionEndReason endReason)
         {
             if (!double.IsFinite(startClock) || !double.IsFinite(captureClock))
                 throw new ArgumentOutOfRangeException(nameof(captureClock));
+            
             if (!Enum.IsDefined(phase) || !Enum.IsDefined(endReason))
                 throw new ArgumentOutOfRangeException(nameof(phase));
+            
             if ((phase == ContinuousInteractionPhase.Inactive) != (interactionId == Guid.Empty))
                 throw new ArgumentException("Interaction identity and phase do not match.", nameof(interactionId));
+            
             if ((phase == ContinuousInteractionPhase.Completed) != (endReason != ContinuousInteractionEndReason.None))
                 throw new ArgumentException("Completion phase and reason do not match.", nameof(endReason));
+            
             InteractionId = interactionId;
             StartClock = startClock;
             CaptureClock = captureClock;
