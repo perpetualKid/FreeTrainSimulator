@@ -63,7 +63,7 @@ namespace Orts.ActivityRunner.Viewer3D.Common
                 + 0.000907 * Math.Sin(2 * fYear)
                 - 0.002697 * Math.Cos(3 * fYear)
                 + 0.001480 * Math.Sin(3 * fYear);
-            // Time offset at present longitude, minutes
+            // ClockTime offset at present longitude, minutes
             double timeOffset = eqTime - 4 * NOAAlongitude + 60 * Math.Round(NOAAlongitude / 15);
             // True solar time, minutes (since midnight)
             double trueSolar = clockTime * 24 * 60 + timeOffset;
@@ -163,10 +163,10 @@ namespace Orts.ActivityRunner.Viewer3D.Common
             double Declination = Math.Atan(eclZ / (Math.Pow((Math.Pow(eclX, 2) + Math.Pow(eclY, 2)), 0.5)));
             // Convert right ascension and declination to altitude and azimuth.
             // Equations by Stephen R. Schmitt.
-            // Greenwich Mean Sidereal Time, degrees
+            // Greenwich Mean Sidereal ClockTime, degrees
             double GMST = 280.46061837 + 360.98564736629 * JEday;
             GMST = Normalize(GMST, 360);
-            // Local Mean Sidereal Time, degrees
+            // Local Mean Sidereal ClockTime, degrees
             double LMST = GMST + MathHelper.ToDegrees((float)longitude) / 15;
             // Hour angle, degrees
             double HA = LMST - MathHelper.ToDegrees((float)RightAsc) / 15;

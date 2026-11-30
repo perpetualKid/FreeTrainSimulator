@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -56,7 +55,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 station.StackLocations[0].Usable = false;
             }
 
-            ICommand suffix = BeginQueuedReplay(simulator);
+            IReplayEntry suffix = BeginQueuedReplay(simulator);
             void AssertIdle()
             {
                 Assert.AreEqual(ContainerStationStatus.Idle, station.Status);

@@ -130,7 +130,7 @@ namespace Orts.Simulation
         /// </summary>
         public double GameTime { get; private set; }
         /// <summary>
-        /// "Time of day" clock value (in seconds) for the simulation. Starts at activity start time and may increase, at <see cref="GameSpeed"/>,
+        /// "ClockTime of day" clock value (in seconds) for the simulation. Starts at activity start time and may increase, at <see cref="GameSpeed"/>,
         /// or jump forwards or jump backwards.
         /// </summary>
         public double ClockTime { get; set; }

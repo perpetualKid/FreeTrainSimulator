@@ -82,7 +82,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             simulator.SetCommandReceivers();
             MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
-            ICommand suffix = BeginQueuedReplay(simulator);
+            IReplayEntry suffix = BeginQueuedReplay(simulator);
             CabViewDiscreteRenderer gauge = CreateCabPointerControl(viewer, CabViewControlType.Speedometer, CabViewControlStyle.Pressed, out _);
             gauge.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
             Assert.IsTrue(simulator.Log.ReplayActive);

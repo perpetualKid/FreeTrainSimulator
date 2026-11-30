@@ -165,16 +165,38 @@ namespace Orts.ActivityRunner.Processes
             // that are likely to match the previously chosen route and activity.
             // Append the current date and time, so that each file is unique.
             // This is the "sortable" date format, ISO 8601, but with "." in place of the ":" which are not valid in filenames.
-            string fileStem = simulator.SavePointName();
+            string fileStem = $"{simulator.SavePointName()} {Guid.NewGuid():N}";
 
             instance.Viewer.PrepareSave(fileStem);
             GameSaveState saveState = await instance.Snapshot().ConfigureAwait(false);
 
+            CommandLog.PendingReplaySave replaySave = null;
+            Exception replayError = null;
+            try
+            {
+                replaySave = simulator.Log.CaptureReplaySave(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + ".replay"), saveState.SimulatorSaveState.ClockTime);
+            }
+            catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
+            {
+                replayError = error;
+            }
+
             await GameSaveState.ToFile(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile), saveState, CancellationToken.None).ConfigureAwait(false);
 
-            // The Save command is the only command that doesn't take any action. It just serves as a marker.
-            _ = new SaveCommand(simulator.Log, fileStem);
-            simulator.Log.SaveLog(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + ".replay"));
+            try
+            {
+                if (replaySave != null)
+                    await replaySave.PublishAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+            {
+                replayError = error;
+            }
+            if (replayError != null)
+            {
+                Trace.TraceWarning($"Replay not saved for {fileStem}: {replayError}");
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game saved, but replay is unavailable for this save."));
+            }
 
             // Copy the logfile to the save folder
             string logName = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.TextReport);

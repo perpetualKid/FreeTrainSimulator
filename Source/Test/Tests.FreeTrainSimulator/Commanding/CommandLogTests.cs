@@ -1,9 +1,18 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using System.Threading;
+using System.Threading.Tasks;
+
+using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Online.Operations;
+
+using MemoryPack;
 
 using Orts.Simulation.Activities;
 
@@ -17,10 +26,232 @@ using Simulation = Orts.Simulation.Simulator;
 
 namespace Tests.FreeTrainSimulator.Commanding
 {
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    internal sealed partial class ReplayHeaderFixture
+    {
+        /// <summary>Gets the required app version in the on-disk header.</summary>
+        public string MinimumReaderVersion { get; init; }
+
+        /// <summary>Gets the number of frames in the file.</summary>
+        public int EntryCount { get; init; }
+
+        public ReplayHeaderFixture(string minimumReaderVersion, int entryCount)
+        {
+            MinimumReaderVersion = minimumReaderVersion;
+            EntryCount = entryCount;
+        }
+    }
+
     [TestClass]
     [OSCondition(OperatingSystems.Windows)]
     public class CommandLogTests
     {
+        [TestMethod]
+        public async Task ReplayFilePreservesTheCapturedPrefixAndRecordingOrder()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "current.replay");
+                CommandLog log = CreateLog();
+                log.RecordAppliedTrainBrakeValue(0.35f);
+                log.CommandList.Add(new ReplaySaveMarker(99, "previous"));
+                log.RecordCompletedTrainBrakeAdjustment(false, 0.1f, 97);
+                log.RecordAppliedTrainBrakeValue(0.5f);
+                CommandLog.PendingReplaySave pending = log.CaptureReplaySave(path, 100);
+                log.Simulator.ClockTime++;
+                log.RecordAppliedTrainBrakeValue(0.75f);
+
+                await pending.PublishAsync(CancellationToken.None).ConfigureAwait(false);
+                CommandLog loaded = new CommandLog(null);
+                await loaded.LoadLogAsync(path, 100, CancellationToken.None).ConfigureAwait(false);
+
+                Assert.HasCount(5, loaded.CommandList);
+                Assert.AreEqual(0.35f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(loaded.CommandList[0]).Payload.Value);
+                Assert.AreEqual("previous", Assert.IsInstanceOfType<ReplaySaveMarker>(loaded.CommandList[1]).FileStem);
+                ReplayEntry<TrainBrakeAdjustment> hold = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeAdjustment>>(loaded.CommandList[2]);
+                Assert.AreEqual(97d, hold.ClockTime);
+                Assert.IsFalse(hold.Payload.Increase);
+                Assert.AreEqual(0.1f, hold.Payload.Target);
+                Assert.AreEqual(0.5f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(loaded.CommandList[3]).Payload.Value);
+                Assert.AreEqual("current", Assert.IsInstanceOfType<ReplaySaveMarker>(loaded.CommandList[4]).FileStem);
+                Assert.AreEqual(0.75f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(log.CommandList[^1]).Payload.Value);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => loaded.LoadLogAsync(path, 101, CancellationToken.None)).ConfigureAwait(false);
+                Assert.AreSame(hold, loaded.CommandList[2]);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task PreCanceledReplayIoPreservesPublishedFileAndCurrentHistory()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "current.replay");
+                CommandLog log = CreateLog();
+                await log.CaptureReplaySave(path, 100).PublishAsync(CancellationToken.None).ConfigureAwait(false);
+                byte[] original = File.ReadAllBytes(path);
+                log.RecordAppliedTrainBrakeValue(0.75f);
+                CommandLog.PendingReplaySave pending = log.CaptureReplaySave(path, 100);
+                Collection<IReplayEntry> history = log.CommandList;
+                CancellationToken canceled = new CancellationToken(canceled: true);
+
+                await Assert.ThrowsAsync<OperationCanceledException>(() => pending.PublishAsync(canceled)).ConfigureAwait(false);
+                CollectionAssert.AreEqual(original, File.ReadAllBytes(path));
+                Assert.HasCount(1, directory.GetFiles());
+
+                await Assert.ThrowsAsync<OperationCanceledException>(() => log.LoadLogAsync(path, 100, canceled)).ConfigureAwait(false);
+                Assert.AreSame(history, log.CommandList);
+                Assert.AreEqual(0.75f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(log.CommandList[1]).Payload.Value);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task FailedReplayReplacementPreservesDestinationAndCleansUpTemporaryFile()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "current.replay");
+                CommandLog log = CreateLog();
+                await log.CaptureReplaySave(path, 100).PublishAsync(CancellationToken.None).ConfigureAwait(false);
+                byte[] original = File.ReadAllBytes(path);
+                log.RecordAppliedTrainBrakeValue(0.75f);
+                CommandLog.PendingReplaySave pending = log.CaptureReplaySave(path, 100);
+
+                using (FileStream destination = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    await Assert.ThrowsAsync<UnauthorizedAccessException>(() => pending.PublishAsync(CancellationToken.None)).ConfigureAwait(false);
+                }
+
+                Assert.AreSequenceEqual(original, File.ReadAllBytes(path));
+                Assert.HasCount(1, directory.GetFiles());
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public void UnsupportedHistoryDoesNotReplaceAnExistingReplay()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "current.replay");
+                CommandLog log = CreateLog();
+                log.CaptureReplaySave(path, 100).Publish();
+                byte[] original = File.ReadAllBytes(path);
+                log.CommandList.Add(new TestControlCommand(100));
+
+                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
+                Assert.AreSequenceEqual(original, File.ReadAllBytes(path));
+                Assert.HasCount(2, log.CommandList);
+                Assert.HasCount(1, directory.GetFiles());
+
+                log.MarkReplayHistoryUnavailable();
+                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("header length")]
+        [DataRow("missing version")]
+        [DataRow("invalid version")]
+        [DataRow("future version")]
+        [DataRow("count")]
+        [DataRow("kind")]
+        [DataRow("length")]
+        [DataRow("truncated")]
+        [DataRow("trailing")]
+        public void InvalidReplayDoesNotReplaceLoadedHistory(string corruption)
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "current.replay");
+                CommandLog log = CreateLog();
+                log.CaptureReplaySave(path, 100).Publish();
+                IReplayEntry published = log.CommandList[0];
+                byte[] bytes = File.ReadAllBytes(path);
+                int headerLength = BinaryPrimitives.ReadInt32LittleEndian(bytes);
+                int firstFrame = sizeof(int) + headerLength;
+                ReplayHeaderFixture header = MemoryPackSerializer.Deserialize<ReplayHeaderFixture>(bytes.AsSpan(sizeof(int), headerLength));
+                Assert.AreEqual(VersionInfo.Version, header.MinimumReaderVersion);
+                Assert.AreEqual(1, header.EntryCount);
+                switch (corruption)
+                {
+                    case "header length": bytes.AsSpan(0, sizeof(int)).Clear(); break;
+                    case "missing version": bytes = ReplaceReplayHeader(bytes, firstFrame, null, 1); break;
+                    case "invalid version": bytes = ReplaceReplayHeader(bytes, firstFrame, "not-an-app-version", 1); break;
+                    case "future version": bytes = ReplaceReplayHeader(bytes, firstFrame, "999999.0.0", 1); break;
+                    case "count": bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, int.MaxValue); break;
+                    case "kind": bytes[firstFrame] = 255; break;
+                    case "length": bytes.AsSpan(firstFrame + sizeof(byte), sizeof(int)).Clear(); break;
+                    case "truncated": Array.Resize(ref bytes, bytes.Length - 1); break;
+                    case "trailing": Array.Resize(ref bytes, bytes.Length + 1); break;
+                }
+                File.WriteAllBytes(path, bytes);
+
+                InvalidDataException failure = Assert.ThrowsExactly<InvalidDataException>(() => log.LoadLog(path, 100));
+                if (corruption == "future version")
+                    Assert.Contains("requires FreeTrainSimulator 999999.0.0 or newer", failure.Message);
+                Assert.HasCount(1, log.CommandList);
+                Assert.AreSame(published, log.CommandList[0]);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public void ReplayAcceptsAnEarlierMinimumApplicationVersion()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "current.replay");
+                CommandLog log = CreateLog();
+                log.CaptureReplaySave(path, 100).Publish();
+                byte[] bytes = File.ReadAllBytes(path);
+                int firstFrame = sizeof(int) + BinaryPrimitives.ReadInt32LittleEndian(bytes);
+                File.WriteAllBytes(path, ReplaceReplayHeader(bytes, firstFrame, "0.0.0-0", 1));
+
+                log.LoadLog(path, 100);
+
+                Assert.HasCount(1, log.CommandList);
+                Assert.AreEqual("current", Assert.IsInstanceOfType<ReplaySaveMarker>(log.CommandList[0]).FileStem);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        private static byte[] ReplaceReplayHeader(byte[] bytes, int firstFrame, string minimumReaderVersion, int entryCount)
+        {
+            byte[] header = MemoryPackSerializer.Serialize(new ReplayHeaderFixture(minimumReaderVersion, entryCount));
+            byte[] updated = new byte[sizeof(int) + header.Length + bytes.Length - firstFrame];
+            BinaryPrimitives.WriteInt32LittleEndian(updated, header.Length);
+            header.CopyTo(updated.AsSpan(sizeof(int)));
+            bytes.AsSpan(firstFrame).CopyTo(updated.AsSpan(sizeof(int) + header.Length));
+            return updated;
+        }
+
         [TestMethod]
         [DataRow(1)]
         [DataRow(3)]
@@ -399,7 +630,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public void RealTimeWaitRetainsDebtAndAcceleratedWaitConsumesNoSimulatedTime()
         {
             CommandLog log = CreateLog();
-            TestPausedCommand pause = new TestPausedCommand(log, 60) { Time = 101 };
+            TestPausedCommand pause = new TestPausedCommand(log, 60) { ClockTime = 101 };
             log.CommandList.Clear();
             log.Simulator.ReplayCommandList.Add(pause);
             log.Simulator.ReplayCommandList.Add(new TestControlCommand(102));
@@ -421,7 +652,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public void ManualSuspensionPreservesNativePauseAndDoesNotAcceptNewElapsed()
         {
             CommandLog log = CreateLog();
-            TestPausedCommand pause = new TestPausedCommand(log, 0) { Time = 101 };
+            TestPausedCommand pause = new TestPausedCommand(log, 0) { ClockTime = 101 };
             log.CommandList.Clear();
             log.Simulator.ReplayCommandList.Add(pause);
             log.BeginReplay(false, 0);
@@ -444,7 +675,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public void MatchingNativeAcknowledgmentToleranceCannotBypassCutoffOrFutureHead(double commandTime, bool cutoff, int executions)
         {
             CommandLog log = CreateLog();
-            NativeResumeCommand pause = new NativeResumeCommand(log, true) { Time = commandTime };
+            NativeResumeCommand pause = new NativeResumeCommand(log, true) { ClockTime = commandTime };
             log.CommandList.Clear();
             log.Simulator.ReplayCommandList.Add(pause);
             log.BeginReplay(cutoff, cutoff ? 0.1 : 0);
@@ -465,7 +696,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             TestCameraCommand camera = new TestCameraCommand(log, cameraTime);
-            NativeResumeCommand resume = new NativeResumeCommand(log, true) { Time = 100.25 };
+            NativeResumeCommand resume = new NativeResumeCommand(log, true) { ClockTime = 100.25 };
             log.CommandList.Clear();
             log.Simulator.ReplayCommandList.Add(camera);
             log.Simulator.ReplayCommandList.Add(resume);
@@ -491,7 +722,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             TestControlCommand head = new TestControlCommand(100.1);
-            NativeResumeCommand resume = new NativeResumeCommand(log, true) { Time = 100.2 };
+            NativeResumeCommand resume = new NativeResumeCommand(log, true) { ClockTime = 100.2 };
             log.CommandList.Clear();
             log.Simulator.ReplayCommandList.Add(head);
             log.Simulator.ReplayCommandList.Add(resume);
@@ -558,7 +789,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(log.ReplayActive);
             Assert.HasCount(2, log.CommandList);
             _ = new TestCameraCommand(log, 100);
-            _ = new SaveCommand(log, "marker");
+            log.CommandList.Add(new ReplaySaveMarker(log.Simulator.ClockTime, "marker"));
             Assert.IsTrue(log.ReplayActive);
 
             _ = new TestPausedCommand(log, 0);
@@ -597,7 +828,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             log.BeginReplay(false, 0);
             Assert.IsFalse(log.PendingReplayWork);
             Assert.AreEqual(105d, log.ReplayEndsAt);
-            command.Time = 106;
+            command.ClockTime = 106;
             Schedule(log, 1, ReplayWaitMode.Accelerated);
             Assert.AreEqual(105d, log.ReplayEndsAt);
             Assert.AreEqual(101d, log.Simulator.ClockTime);
@@ -717,11 +948,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         private sealed class CallbackCommand : ICommand
         {
             private readonly Action action;
-            public double Time { get; set; }
+            public double ClockTime { get; set; }
 
             public CallbackCommand(double time, Action action)
             {
-                Time = time;
+                ClockTime = time;
                 this.action = action;
             }
 
@@ -752,12 +983,12 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private sealed class TestControlCommand : ICommand
         {
-            public double Time { get; set; }
+            public double ClockTime { get; set; }
             public int Executions { get; private set; }
 
             public TestControlCommand(double time)
             {
-                Time = time;
+                ClockTime = time;
             }
 
             public void Redo()
@@ -776,7 +1007,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             public TestCameraCommand(CommandLog log, double time) : base(log)
             {
-                Time = time;
+                ClockTime = time;
             }
 
             public override void Redo()

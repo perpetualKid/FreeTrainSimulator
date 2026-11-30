@@ -2155,7 +2155,7 @@ namespace Tests.Orts.Formats.Msts.Parsers
          *     Pressure      pascal mbar bar psi
          *     Rotation      deg rad
          *     Temperature   k c f
-         *     Time          us ms s min h d
+         *     ClockTime          us ms s min h d
          *     Velocity      kmh mph
          *     Voltage       v kv mv
          *     Volume        l gal
@@ -2310,22 +2310,22 @@ namespace Tests.Orts.Formats.Msts.Parsers
         [TestMethod]
         public void UnitConversionBaseMstsTime()
         {
-            // TODO not implemented yet: UnitConversionTest("1.2us", 1.2 / 1000000, STFReader.Units.Time);
+            // TODO not implemented yet: UnitConversionTest("1.2us", 1.2 / 1000000, STFReader.Units.ClockTime);
             // TODO not implemented yet: UnitConversionTest("1.2us", 1.2 / 1000000, STFReader.Units.TimeDefaultM);
             // TODO not implemented yet: UnitConversionTest("1.2us", 1.2 / 1000000, STFReader.Units.TimeDefaultH);
-            // TODO not implemented yet: UnitConversionTest("1.2ms", 1.2 / 1000, STFReader.Units.Time);
+            // TODO not implemented yet: UnitConversionTest("1.2ms", 1.2 / 1000, STFReader.Units.ClockTime);
             // TODO not implemented yet: UnitConversionTest("1.2ms", 1.2 / 1000, STFReader.Units.TimeDefaultM);
             // TODO not implemented yet: UnitConversionTest("1.2ms", 1.2 / 1000, STFReader.Units.TimeDefaultH);
             UnitConversionTest("1.2s", 1.2, STFReader.Units.Time);
             UnitConversionTest("1.2s", 1.2, STFReader.Units.TimeDefaultM);
             UnitConversionTest("1.2s", 1.2, STFReader.Units.TimeDefaultH);
-            // TODO not implemented yet: UnitConversionTest("1.2min", 1.2 * MinuteToSecond, STFReader.Units.Time);
+            // TODO not implemented yet: UnitConversionTest("1.2min", 1.2 * MinuteToSecond, STFReader.Units.ClockTime);
             // TODO not implemented yet: UnitConversionTest("1.2min", 1.2 * MinuteToSecond, STFReader.Units.TimeDefaultM);
             // TODO not implemented yet: UnitConversionTest("1.2min", 1.2 * MinuteToSecond, STFReader.Units.TimeDefaultH);
             UnitConversionTest("1.2h", 1.2 * HourToSecond, STFReader.Units.Time);
             UnitConversionTest("1.2h", 1.2 * HourToSecond, STFReader.Units.TimeDefaultM);
             UnitConversionTest("1.2h", 1.2 * HourToSecond, STFReader.Units.TimeDefaultH);
-            // TODO not implemented yet: UnitConversionTest("1.2d", 1.2 * DayToSecond, STFReader.Units.Time);
+            // TODO not implemented yet: UnitConversionTest("1.2d", 1.2 * DayToSecond, STFReader.Units.ClockTime);
             // TODO not implemented yet: UnitConversionTest("1.2d", 1.2 * DayToSecond, STFReader.Units.TimeDefaultM);
             // TODO not implemented yet: UnitConversionTest("1.2d", 1.2 * DayToSecond, STFReader.Units.TimeDefaultH);
         }

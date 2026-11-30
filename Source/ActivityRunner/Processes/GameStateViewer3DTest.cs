@@ -45,7 +45,7 @@ namespace Orts.ActivityRunner.Processes
             {
                 using (StreamWriter writer = File.AppendText(summaryFileName))
                 {
-                    // Route, Activity, Passed, Errors, Warnings, Infos, Load Time, Frame Rate
+                    // Route, Activity, Passed, Errors, Warnings, Infos, Load ClockTime, Frame Rate
                     writer.WriteLine($"{Simulator.Instance.RouteModel?.Name?.Replace(",", ";", StringComparison.OrdinalIgnoreCase)},{Simulator.Instance.ActivityModel?.Name?.Replace(",", ";", StringComparison.OrdinalIgnoreCase)},{(passed ? "Yes" : "No")}," +
                         $"{traceListener?.EventCount(TraceEventType.Critical) ?? 0 + traceListener?.EventCount(TraceEventType.Error) ?? 0}," +
                         $"{traceListener?.EventCount(TraceEventType.Warning) ?? 0}," +

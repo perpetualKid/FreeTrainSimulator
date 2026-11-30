@@ -93,7 +93,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(activity.IsPendingEvent(null));
             if (manual || cutoff)
             {
-                simulator.ReplayCommandList.Add(new NativeActivityResumeCommand(simulator.Log, "expected", 0) { Time = simulator.ClockTime });
+                simulator.ReplayCommandList.Add(new NativeActivityResumeCommand(simulator.Log, "expected", 0) { ClockTime = simulator.ClockTime });
                 simulator.Log.CommandList.Clear();
                 simulator.Log.BeginReplay(cutoff, 0);
                 if (cutoff)
@@ -146,11 +146,11 @@ namespace Tests.FreeTrainSimulator.Commanding
             double start = simulator.ClockTime;
             Collection<IReplayEntry> commands = new Collection<IReplayEntry>
             {
-                new ReverserCommand(simulator.Log, true) { Time = start },
+                new ReverserCommand(simulator.Log, true) { ClockTime = start },
                 new ContinuousThrottleCommand(simulator.Log, true, 0.8f, start + 0.35),
                 new ContinuousThrottleCommand(simulator.Log, false, 0.2f, start + 7.25),
                 new ReplayEntry<TrainBrakeAdjustment>(start + 10.4, new TrainBrakeAdjustment(true, 1)),
-                new SaveCommand(simulator.Log, "terminal") { Time = start + 12.35 },
+                new ReplaySaveMarker(start + 12.35, "terminal"),
             };
             locomotive.StopThrottleIncrease();
             locomotive.StopThrottleDecrease();
@@ -184,14 +184,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
                 else
                 {
-                    while (commands.Count > 0 && commands[0].Time <= target)
+                    while (commands.Count > 0 && commands[0].ClockTime <= target)
                     {
-                        if (commands[0].Time > simulator.ClockTime)
-                            simulator.Update(commands[0].Time - simulator.ClockTime);
+                        if (commands[0].ClockTime > simulator.ClockTime)
+                            simulator.Update(commands[0].ClockTime - simulator.ClockTime);
                         if (commands[0] is ReplayEntry<TrainBrakeAdjustment> brake)
                             TrainBrakeHandler.ApplyAdjustment(locomotive, brake.Payload);
-                        else
-                            ((ICommand)commands[0]).Redo();
+                        else if (commands[0] is ICommand legacy)
+                            legacy.Redo();
                         commands.RemoveAt(0);
                     }
                     if (target > simulator.ClockTime)
@@ -238,7 +238,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             activity.Update();
             Assert.ThrowsExactly<InvalidOperationException>(() => new CloseAndResumeActivityCommand(simulator.Log, "wrong", 0));
             Assert.IsTrue(activity.PendingEvent);
-            CloseAndResumeActivityCommand command = new CloseAndResumeActivityCommand(simulator.Log, "expected", 60) { Time = simulator.ClockTime + 0.25 };
+            CloseAndResumeActivityCommand command = new CloseAndResumeActivityCommand(simulator.Log, "expected", 60) { ClockTime = simulator.ClockTime + 0.25 };
             Assert.IsFalse(activity.PendingEvent);
             activity.SendActivityMessage("expected", "A new actual pending event");
             activity.Update();
@@ -374,7 +374,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             bool cabVisible = locomotive.ShowCab;
             float brake = locomotive.TrainBrakeController.CurrentValue;
-            ICommand suffix = BeginQueuedReplay(simulator);
+            IReplayEntry suffix = BeginQueuedReplay(simulator);
 
             TriggerKey(viewer, UserCommand.CameraToggleShowCab, KeyEventType.KeyPressed);
             TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, UserCommandArgs.Empty);
@@ -401,7 +401,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             overlay.AddEvent(UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed, (UserCommandArgs args, GameTime time) => args.Handled = markHandled);
             overlay.AddEvent(AnalogUserCommand.TrainBrake, (args, time) => args.Handled = markHandled);
             float brake = simulator.PlayerLocomotive.TrainBrakeController.CurrentValue;
-            ICommand suffix = BeginQueuedReplay(simulator);
+            IReplayEntry suffix = BeginQueuedReplay(simulator);
 
             TriggerKey(viewer, UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed);
             TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(65));
@@ -436,7 +436,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(0.35f, original.TrainBrakeController.CurrentValue, 1e-6f);
             Assert.AreEqual(0.65f, replacement.TrainBrakeController.CurrentValue, 1e-6f);
             SelectLocomotiveViewer(viewer, null);
-            ICommand suffix = BeginQueuedReplay(simulator);
+            IReplayEntry suffix = BeginQueuedReplay(simulator);
             TriggerKey(viewer, UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed);
             TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(85));
 
@@ -467,12 +467,12 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Assert.AreEqual(initial, locomotive.TrainBrakeController.CurrentValue);
             Assert.AreEqual(0f, locomotive.TrainBrakeController.UpdateValue);
-            Assert.AreEqual(start, command.Time);
+            Assert.AreEqual(start, command.ClockTime);
             Assert.HasCount(1, simulator.Log.CommandList);
             ReplayEntry<TrainBrakeAdjustment> decoded = MemoryPackSerializer.Deserialize<ReplayEntry<TrainBrakeAdjustment>>(MemoryPackSerializer.Serialize(command));
             Assert.AreEqual(initial, locomotive.TrainBrakeController.CurrentValue, "Capturing and decoding must be inert.");
             Assert.AreEqual(target, decoded.Payload.Target);
-            Assert.AreEqual(start, decoded.Time);
+            Assert.AreEqual(start, decoded.ClockTime);
             Assert.HasCount(1, simulator.Log.CommandList);
 
             simulator.Log.CommandList.Clear();
@@ -538,18 +538,30 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(Math.Clamp(value, 0, 1), appliedIntermediate, 1e-6f);
             Assert.HasCount(1, simulator.Log.CommandList, "Even a changed input below the feedback threshold must be recorded.");
             ReplayEntry<TrainBrakeValue> command = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(simulator.Log.CommandList[0]);
-            Assert.AreEqual(simulator.ClockTime, command.Time);
+            Assert.AreEqual(simulator.ClockTime, command.ClockTime);
             TrainBrakeValue payload = command.Payload;
             Assert.AreEqual(value, payload.Value);
             locomotive.SetTrainBrakeValue(value);
             Assert.HasCount(1, simulator.Log.CommandList, "Unchanged direct inputs do not manufacture another operation.");
 
             locomotive.TrainBrakeController.SetValue(0.1f);
-            ReplayEntry<TrainBrakeValue> decoded = MemoryPackSerializer.Deserialize<ReplayEntry<TrainBrakeValue>>(MemoryPackSerializer.Serialize(command));
-            Assert.AreEqual(command.Time, decoded.Time);
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-native-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "brake.replay");
+                await simulator.Log.CaptureReplaySave(path, simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                await simulator.Log.LoadLogAsync(path, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+            ReplayEntry<TrainBrakeValue> decoded = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(simulator.Log.CommandList[0]);
+            Assert.AreEqual(command.ClockTime, decoded.ClockTime);
             Assert.AreEqual(value, decoded.Payload.Value);
-            Assert.HasCount(1, simulator.Log.CommandList);
-            simulator.ReplayCommandList.Add(decoded);
+            Assert.AreEqual(0.1f, locomotive.TrainBrakeController.IntermediateValue, 1e-6f, "Loading must not apply the entry.");
+            foreach (IReplayEntry entry in simulator.Log.CommandList)
+                simulator.ReplayCommandList.Add(entry);
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
             ReplayUpdateResult result = simulator.Update(0, ReplayWaitMode.Accelerated);
@@ -557,7 +569,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(appliedValue, locomotive.TrainBrakeController.CurrentValue);
             Assert.AreEqual(appliedIntermediate, locomotive.TrainBrakeController.IntermediateValue);
             Assert.AreEqual(0f, locomotive.TrainBrakeController.UpdateValue);
-            Assert.HasCount(1, simulator.Log.CommandList, "The consumed command is the only recorded replay effect.");
+            Assert.HasCount(2, simulator.Log.CommandList, "Only the consumed entry and terminal marker enter replay history.");
+            Assert.AreSame(decoded, simulator.Log.CommandList[0]);
+            Assert.IsInstanceOfType<ReplaySaveMarker>(simulator.Log.CommandList[1]);
         }
 
         [TestMethod]
@@ -572,11 +586,12 @@ namespace Tests.FreeTrainSimulator.Commanding
             simulator.PlayerLocomotive.StartTrainBrakeIncrease(null);
             for (int index = 0; index < 250; index++)
                 simulator.Update(0.1);
-            SaveCommand marker = new SaveCommand(simulator.Log, "intervening-checkpoint");
+            ReplaySaveMarker marker = new ReplaySaveMarker(simulator.ClockTime, "intervening-checkpoint");
+            simulator.Log.CommandList.Add(marker);
             simulator.PlayerLocomotive.StopTrainBrakeIncrease();
             ReplayEntry<TrainBrakeAdjustment> command = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeAdjustment>>(simulator.Log.CommandList[^1]);
-            Assert.AreEqual(start, command.Time);
-            Assert.IsGreaterThan(command.Time + 10, marker.Time);
+            Assert.AreEqual(start, command.ClockTime);
+            Assert.IsGreaterThan(command.ClockTime + 10, marker.ClockTime);
             Assert.AreEqual(0f, simulator.PlayerLocomotive.TrainBrakeController.UpdateValue);
             float stopped = simulator.PlayerLocomotive.TrainBrakeController.CurrentValue;
             simulator.Update(0.5);
@@ -600,7 +615,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(1f, locomotive.FuelController.CurrentValue);
             Assert.AreEqual(1, counter.Applications);
             Assert.HasCount(1, simulator.Log.CommandList);
-            Assert.AreEqual(simulator.ClockTime, simulator.Log.CommandList[0].Time);
+            Assert.AreEqual(simulator.ClockTime, simulator.Log.CommandList[0].ClockTime);
 
             locomotive.FuelController.SetValue(0.4f);
             TriggerKey(viewer, UserCommand.ControlImmediateRefill, KeyEventType.KeyReleased);
@@ -640,7 +655,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             if (!container)
             {
                 Assert.IsNull(typeof(MSTSLocomotiveViewer).GetField("MatchedWagonAndPickup", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(locomotiveViewer));
-                Assert.AreEqual(simulator.ClockTime - 5, simulator.Log.CommandList[0].Time);
+                Assert.AreEqual(simulator.ClockTime - 5, simulator.Log.CommandList[0].ClockTime);
                 locomotive.FuelController.Update(2);
                 Assert.AreEqual(0.4f, locomotive.FuelController.CurrentValue);
             }
@@ -724,10 +739,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             return locomotiveViewer;
         }
 
-        private static ICommand BeginQueuedReplay(Simulation simulator)
+        private static IReplayEntry BeginQueuedReplay(Simulation simulator)
         {
-            SaveCommand suffix = new SaveCommand(simulator.Log, "unapplied") { Time = simulator.ClockTime + 1 };
-            simulator.Log.CommandList.Remove(suffix);
+            ReplaySaveMarker suffix = new ReplaySaveMarker(simulator.ClockTime + 1, "unapplied");
             simulator.ReplayCommandList.Add(suffix);
             simulator.Log.BeginReplay(false, 0);
             return suffix;

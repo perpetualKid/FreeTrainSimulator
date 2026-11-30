@@ -234,7 +234,7 @@ namespace Orts.ActivityRunner.Viewer3D
             var newCarIsPlayer = (Car.Train != null && Car.Train == Viewer.PlayerTrain) || (Car.Train != null && Car.Train.TrainType == TrainType.Remote);
             // Service - if a player or AI train, then will considered to be in servie, loose consists will not be considered to be in service.
             var newCarInService = (Car.Train != null && Car.Train == Viewer.PlayerTrain) || (Car.Train != null && Car.Train.TrainType == TrainType.Remote) || (Car.Train != null && Car.Train.TrainType == TrainType.Ai);
-            // Time of day
+            // ClockTime of day
             bool newIsDay = false;
             if (!Viewer.UserSettings.MstsEnvironment)
                 newIsDay = Viewer.World.Sky.SolarDirection.Y > 0;

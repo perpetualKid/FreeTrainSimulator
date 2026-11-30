@@ -5,8 +5,6 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 
-using GetText;
-
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.ActivityRunner.Viewer3D;
@@ -33,7 +31,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Viewer viewer = CreateTrainRequestViewer(simulator);
             Train train = viewer.PlayerTrain;
             SetRequestControlMode(train, TrainControlMode.Explorer);
-            ICommand suffix = BeginQueuedReplay(simulator);
+            IReplayEntry suffix = BeginQueuedReplay(simulator);
             int recorded = simulator.Log.CommandList.Count;
             string message = null;
             simulator.Confirmer.DisplayMessage += (_, args) => message = args.Text;
@@ -90,7 +88,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Viewer viewer = CreateTrainRequestViewer(simulator);
             Train train = viewer.PlayerTrain;
             SetRequestControlMode(train, TrainControlMode.AutoNode);
-            ICommand suffix = BeginQueuedReplay(simulator);
+            IReplayEntry suffix = BeginQueuedReplay(simulator);
             train.RequestToggleManualMode();
             Assert.AreEqual(TrainControlMode.Manual, train.ControlMode);
             Assert.IsTrue(simulator.Log.ReplayOwnsInput);

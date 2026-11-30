@@ -2003,7 +2003,7 @@ namespace Orts.Simulation.Physics
         /// Train speed evaluation logging - open file
         protected void CreateLogFile()
         {
-            //Time, Train Speed, Max Speed, Signal Aspect, Elevation, Direction, Control Mode, Distance Travelled, Throttle, Brake, Dyn Brake, Gear
+            //ClockTime, Train Speed, Max Speed, Signal Aspect, Elevation, Direction, Control Mode, Distance Travelled, Throttle, Brake, Dyn Brake, Gear
 
             StringBuilder builder = new StringBuilder();
 
@@ -2104,7 +2104,7 @@ namespace Orts.Simulation.Physics
                 lastLogTime = timeStamp;
 
                 // User settings flag indices :
-                //Time, Train Speed, Max Speed, Signal Aspect, Elevation, Direction, Control Mode, Distance Travelled, Throttle, Brake, Dyn Brake, Gear
+                //ClockTime, Train Speed, Max Speed, Signal Aspect, Elevation, Direction, Control Mode, Distance Travelled, Throttle, Brake, Dyn Brake, Gear
 
                 StringBuilder builder = new StringBuilder();
 
@@ -11879,7 +11879,7 @@ namespace Orts.Simulation.Physics
             ///      000&000     : Throttel & Brake in %
             ///                  : for mode INI, BRK, ACC, FOL, RUN or EOP
             ///      HH:mm:ss    : for mode STA or WTP with actualDepart or DepartTime
-            ///                  : for mode STC with Start Time Value
+            ///                  : for mode STC with Start ClockTime Value
             ///      ..:..:..    : For other case
             ///  6   Mode:
             ///          SIGN or Sdelay: Train in AUTO_SIGNAL, with delay if train delayed

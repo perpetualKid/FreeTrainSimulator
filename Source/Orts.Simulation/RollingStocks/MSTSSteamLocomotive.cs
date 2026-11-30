@@ -297,8 +297,8 @@ namespace Orts.Simulation.RollingStocks
         private float LPCylinderSweptVolumeFT3pFT;     // Volume of LP steam Cylinder
         private float CylinderCondensationFactor;  // Cylinder compensation factor for condensation in cylinder due to cutoff
         private float BlowerSteamUsageFactor;
-        private float InjectorLockOutResetTimeS = 15.0f; // Time to reset the injector lock out time - time to prevent change of injectors
-        private float InjectorLockOutTimeS; // Current lock out time - reset after Reset Time exceeded 
+        private float InjectorLockOutResetTimeS = 15.0f; // ClockTime to reset the injector lock out time - time to prevent change of injectors
+        private float InjectorLockOutTimeS; // Current lock out time - reset after Reset ClockTime exceeded 
         private float InjectorFlowRateLBpS;    // Current injector flow rate - based upon current boiler pressure
         private float MaxInjectorFlowRateLBpS;      // Maximum possible injector flow rate - based upon maximum boiler pressure
         private Interpolator BackPressureIHPtoPSI;             // back pressure in cylinders given usage
@@ -459,8 +459,8 @@ namespace Orts.Simulation.RollingStocks
         private float MaxTheoreticalFiringRateKgpS;     // Max firing rate that fireman can sustain for short periods
         private float FuelBoostOnTimerS = 0.01f;    // Timer to allow fuel boosting for a short while
         private float FuelBoostResetTimerS = 0.01f; // Timer to rest fuel boosting for a while
-        private float TimeFuelBoostOnS = 300.0f;    // Time to allow fuel boosting to go on for 
-        private float TimeFuelBoostResetS = 1200.0f;// Time to wait before next fuel boost
+        private float TimeFuelBoostOnS = 300.0f;    // ClockTime to allow fuel boosting to go on for 
+        private float TimeFuelBoostResetS = 1200.0f;// ClockTime to wait before next fuel boost
         private float throttle;
         private float SpeedEquivMpS = 27.0f;          // Equvalent speed of 60mph in mps (27m/s) - used for damper control
 
@@ -2438,7 +2438,7 @@ namespace Orts.Simulation.RollingStocks
             else if (Cylinder2SteamEffects) // For MSTS locomotives with one cylinder cock ignore calculation of cock opening times.
                                             // Currently retained as a legacy issue, and eventually both this and the MSTS version should be removed
             {
-                CylinderCockOpenTimeS = 0.5f * 1.0f / DrvWheelRevRpS;  // Calculate how long cylinder cocks open  @ speed = Time (sec) / (Drv Wheel RpS ) - assume two cylinder strokes per rev, ie each cock will only be open for 1/2 rev
+                CylinderCockOpenTimeS = 0.5f * 1.0f / DrvWheelRevRpS;  // Calculate how long cylinder cocks open  @ speed = ClockTime (sec) / (Drv Wheel RpS ) - assume two cylinder strokes per rev, ie each cock will only be open for 1/2 rev
                 CylinderCockTimerS += (float)elapsedClockSeconds;
                 if (CylinderCockTimerS > CylinderCockOpenTimeS)
                 {
@@ -3124,7 +3124,7 @@ namespace Orts.Simulation.RollingStocks
                 {
                     DisplayMaxFiringRateKGpS = MaxTheoreticalFiringRateKgpS; // Set display value with temporary higher shovelling level
                     FuelFeedRateKGpS = MaxTheoreticalFiringRateKgpS * FuelRateSmoothed;  // At times of heavy burning allow AI fireman to overfuel
-                    FuelBoostOnTimerS += (float)elapsedClockSeconds; // Time how long to fuel boost for
+                    FuelBoostOnTimerS += (float)elapsedClockSeconds; // ClockTime how long to fuel boost for
                 }
                 else
                 {
@@ -3136,10 +3136,10 @@ namespace Orts.Simulation.RollingStocks
             FireMassKG += (float)elapsedClockSeconds * (FuelFeedRateKGpS - FuelBurnRateSmoothedKGpS);
             FireMassKG = MathHelper.Clamp(FireMassKG, 0, MaxFireMassKG);
             GrateCombustionRateLBpFt2 = (float)(Frequency.Periodic.ToHours(Mass.Kilogram.ToLb(FuelBurnRateSmoothedKGpS) / Size.Area.ToFt2(GrateAreaM2))); //coal burnt per sq ft grate area per hour
-            // Time Fuel Boost reset timer if all time has been used up on boost timer
+            // ClockTime Fuel Boost reset timer if all time has been used up on boost timer
             if (FuelBoostOnTimerS >= TimeFuelBoostOnS)
             {
-                FuelBoostResetTimerS += (float)elapsedClockSeconds; // Time how long to wait for next fuel boost
+                FuelBoostResetTimerS += (float)elapsedClockSeconds; // ClockTime how long to wait for next fuel boost
                 FuelBoostReset = true;
             }
             if (FuelBoostResetTimerS > TimeFuelBoostResetS)

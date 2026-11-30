@@ -1654,10 +1654,10 @@ namespace Orts.Simulation.RollingStocks
                 VacuumPumpResistanceN = 120.0f;
             }
 
-            // Initialise Brake Emergency Time Factor
+            // Initialise Brake Emergency ClockTime Factor
             if (BrakeEmergencyTimeFactorPSIpS == 0) // Check to see if BrakeEmergencyTimeFactorS has been set in the ENG file.
             {
-                // Set Default Brake Emergency Time Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
+                // Set Default Brake Emergency ClockTime Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
                 if ((BrakeSystem is VacuumSinglePipe))
                 {
                     BrakeEmergencyTimeFactorPSIpS = 1.0f; // Vacuum brakes
@@ -1668,10 +1668,10 @@ namespace Orts.Simulation.RollingStocks
                 }
             }
 
-            // Initialise Brake Service Time Factor
+            // Initialise Brake Service ClockTime Factor
             if (BrakeServiceTimeFactorPSIpS == 0) // Check to see if BrakeServiceTimeFactorS has been set in the ENG file.
             {
-                // Set Default Brake Service Time Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
+                // Set Default Brake Service ClockTime Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
                 if ((BrakeSystem is VacuumSinglePipe))
                 {
                     BrakeServiceTimeFactorPSIpS = 10.0f; // Vacuum brakes
@@ -1765,10 +1765,10 @@ namespace Orts.Simulation.RollingStocks
                 }
             }
 
-            // Initialise Brake Time Factor
+            // Initialise Brake ClockTime Factor
             if (BrakePipeTimeFactorS == 0) // Check to see if BrakePipeTimeFactorS has been set in the ENG file.
             {
-                // Set Default Brake Pipe Time Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
+                // Set Default Brake Pipe ClockTime Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
                 if ((BrakeSystem is VacuumSinglePipe))
                 {
                     BrakePipeTimeFactorS = 0.02f; // Vacuum brakes

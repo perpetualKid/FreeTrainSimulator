@@ -92,7 +92,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(enabled, fixture.Locomotives[0].Wiper);
                     Assert.HasCount(1, log.CommandList);
                     Assert.AreSame(command, log.CommandList[0]);
-                    Assert.AreEqual(12d, command.Time);
+                    Assert.AreEqual(12d, command.ClockTime);
                     AssertWiperSounds(fixture.SoundEvents[0], enabled, 1);
                     AssertWiperConfirmations(fixture, enabled, 1);
 

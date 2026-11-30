@@ -23,7 +23,8 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization.Formatters.Binary;
+using System.Threading;
+using System.Threading.Tasks;
 
 using FreeTrainSimulator.Online.Operations;
 
@@ -69,6 +70,7 @@ namespace Orts.Simulation.Commanding
         private PausedCommand waitingCommand;
         private bool workBudgetPending;
         private bool executingReplay;
+        private bool replayHistoryUnavailable;
 
         internal bool ExecutingReplay => executingReplay;
 
@@ -105,9 +107,9 @@ namespace Orts.Simulation.Commanding
         public void CommandAdd(ICommand command)
         {
             ArgumentNullException.ThrowIfNull(command, nameof(command));
-            if (!executingReplay && command is not IPresentationCommand && command is not SaveCommand && ReplayOwnsInput)
+            if (!executingReplay && command is not IPresentationCommand && ReplayOwnsInput)
                 TakeOverReplay();
-            command.Time = Simulator.ClockTime; // Note time that command was issued
+            command.ClockTime = Simulator.ClockTime; // Note time that command was issued
             CommandList.Add(command);
         }
 
@@ -143,7 +145,7 @@ namespace Orts.Simulation.Commanding
             ArgumentNullException.ThrowIfNull(commands);
             if (!double.IsFinite(pauseDurationSeconds) || pauseDurationSeconds < 0)
                 throw new ArgumentOutOfRangeException(nameof(pauseDurationSeconds));
-            if (!double.IsFinite(Simulator.ClockTime) || commands.Any(command => !double.IsFinite(command.Time)))
+            if (!double.IsFinite(Simulator.ClockTime) || commands.Any(command => !double.IsFinite(command.ClockTime)))
                 throw new ArgumentException("Replay clock and command times must be finite.", nameof(commands));
 
             replayCommands = commands;
@@ -158,7 +160,7 @@ namespace Orts.Simulation.Commanding
             waitingCommand = null;
             workBudgetPending = false;
             ReplayCutoff = false;
-            ReplayEndsAt = commands.Count == 0 ? Simulator.ClockTime : commands.Max(command => command.Time);
+            ReplayEndsAt = commands.Count == 0 ? Simulator.ClockTime : commands.Max(command => command.ClockTime);
             cutoffClock = Math.Max(Simulator.ClockTime, ReplayEndsAt - pauseDurationSeconds);
             cutoffEnabled = pauseBeforeEnd && commands.Count > 0;
             PauseState = cutoffEnabled ? ReplayPauseState.Before : ReplayPauseState.Done;
@@ -304,7 +306,7 @@ namespace Orts.Simulation.Commanding
 
                 double step = pendingClockSeconds;
                 if (replayCommands.Count > 0)
-                    step = Math.Min(step, Math.Max(0, replayCommands[0].Time - Simulator.ClockTime));
+                    step = Math.Min(step, Math.Max(0, replayCommands[0].ClockTime - Simulator.ClockTime));
                 if (cutoffEnabled)
                     step = Math.Min(step, Math.Max(0, cutoffClock - Simulator.ClockTime));
                 double beforeGameTime = Simulator.GameTime;
@@ -386,14 +388,14 @@ namespace Orts.Simulation.Commanding
                     return false;
                 }
                 double margin = Simulator.GamePaused && nativeResume ? 0.5 : 0;
-                if (command.Time > Simulator.ClockTime + margin)
+                if (command.ClockTime > Simulator.ClockTime + margin)
                 {
                     if (Simulator.GamePaused)
                         Status = ReplayPlaybackState.Blocked;
                     return !Simulator.GamePaused;
                 }
                 // The native acknowledgment tolerance never admits a command on or beyond the exclusive cutoff.
-                if (cutoffEnabled && command.Time >= cutoffClock)
+                if (cutoffEnabled && command.ClockTime >= cutoffClock)
                 {
                     if (Simulator.GamePaused)
                         Status = ReplayPlaybackState.Blocked;
@@ -446,6 +448,8 @@ namespace Orts.Simulation.Commanding
                         case ReplayEntry<TrainBrakeValue> value:
                             TrainBrakeHandler.ApplyValue(Simulator.PlayerLocomotive, value.Payload);
                             break;
+                        case ReplaySaveMarker:
+                            break;
                         case ICommand legacy:
                             legacy.Redo();
                             break;
@@ -480,63 +484,59 @@ namespace Orts.Simulation.Commanding
             }
         }
 
-        /// <summary>
-        /// Copies the command objects from the log into the file specified, first creating the file.
-        /// </summary>
-        /// <param name="filePath"></param>
-        public void SaveLog(string filePath)
+        /// <summary>Freezes the recorded prefix before asynchronous snapshot-file I/O starts.</summary>
+        public PendingReplaySave CaptureReplaySave(string filePath, double snapshotClock)
         {
-            FileStream stream = null;
-            try
-            {
-                stream = new FileStream(filePath, FileMode.Create);
-#pragma warning disable SYSLIB0011 // Type or member is obsolete
-                BinaryFormatter formatter = new BinaryFormatter();
-#pragma warning restore SYSLIB0011 // Type or member is obsolete
-                // Re-sort based on time as tests show that some commands are deferred.
-                CommandList = new Collection<IReplayEntry>(CommandList.OrderBy(c => c.Time).ToList());
-                formatter.Serialize(stream, CommandList);
-            }
-            catch (IOException)
-            {
-                // Do nothing but warn, ignoring errors.
-                Trace.TraceWarning("SaveLog error writing command log " + filePath);
-            }
-            finally
-            {
-                if (stream != null)
-                {
-                    stream.Close();
-                    Trace.WriteLine("\nList of commands to replay saved");
-                }
-            }
+            if (replayHistoryUnavailable)
+                throw new NotSupportedException("The session does not have a complete supported replay history.");
+            if (ReplayOwnsInput || EnumerateTrainBrakeControllers().Any(controller => controller.TrainBrakeInteractionActive))
+                throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
+
+            if (Simulator.ClockTime != snapshotClock)
+                throw new InvalidDataException("The simulator clock moved after the snapshot was captured.");
+            ReplaySaveMarker marker = new ReplaySaveMarker(snapshotClock, Path.GetFileNameWithoutExtension(filePath));
+            IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker);
+            // Record the snapshot boundary here, not on the asynchronous file-write continuation.
+            // Replay from a previous save ignores markers whose snapshot file does not exist.
+            CommandList.Add(marker);
+            return new PendingReplaySave(filePath, entries);
         }
 
-        /// <summary>
-        /// Copies the command objects from the file specified into the log, replacing the log's contents.
-        /// </summary>
-        /// <param name="fullFilePath"></param>
-        public void LoadLog(string filePath)
+        /// <summary>A frozen replay prefix that can be published after its snapshot file succeeds.</summary>
+        public sealed class PendingReplaySave
         {
-            FileStream stream = null;
-            try
+            private readonly string filePath;
+            private readonly IReplayEntry[] entries;
+
+            internal PendingReplaySave(string filePath, IReplayEntry[] entries)
             {
-                stream = new FileStream(filePath, FileMode.Open);
-#pragma warning disable SYSLIB0011 // Type or member is obsolete
-                BinaryFormatter formatter = new BinaryFormatter();
-#pragma warning restore SYSLIB0011 // Type or member is obsolete
-                CommandList = (Collection<IReplayEntry>)formatter.Deserialize(stream);
+                this.filePath = filePath;
+                this.entries = entries;
             }
-            catch (IOException)
-            {
-                // Do nothing but warn, ignoring errors.
-                Trace.TraceWarning("LoadLog error reading command log " + filePath);
-            }
-            finally
-            {
-                stream?.Close();
-            }
+
+            /// <summary>Blocking adapter for callers that cannot await replay publication.</summary>
+            public void Publish() => PublishAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+            /// <summary>Replaces the destination only after writing the complete replay.</summary>
+            public Task PublishAsync(CancellationToken cancellationToken) => ReplayFile.WriteAsync(filePath, entries, cancellationToken);
         }
+
+        /// <summary>Blocking adapter for callers that cannot await replay loading.</summary>
+        public void LoadLog(string filePath, double snapshotClock) => LoadLogAsync(filePath, snapshotClock, CancellationToken.None).GetAwaiter().GetResult();
+
+        /// <summary>Replaces history only after reading an entire supported replay file.</summary>
+        public async Task LoadLogAsync(string filePath, double snapshotClock, CancellationToken cancellationToken)
+        {
+            Collection<IReplayEntry> entries = await ReplayFile.ReadAsync(filePath, cancellationToken).ConfigureAwait(false);
+            if (entries[^1].ClockTime != snapshotClock)
+                throw new InvalidDataException("The replay endpoint does not match the saved snapshot clock.");
+            cancellationToken.ThrowIfCancellationRequested();
+            CommandList = entries;
+            replayHistoryUnavailable = false;
+        }
+
+        /// <summary>Prevents publishing an origin replay after resuming without history or accepting an unrecorded input.</summary>
+        public void MarkReplayHistoryUnavailable() => replayHistoryUnavailable = true;
 
         public static void ReportReplayCommands(Collection<IReplayEntry> list)
         {
@@ -547,11 +547,13 @@ namespace Orts.Simulation.Commanding
                 if (entry is ICommand legacy)
                     legacy.Report();
                 else if (entry is ReplayEntry<TrainBrakeAdjustment> adjustment)
-                    Trace.WriteLine($"Train brake at {entry.Time}: increase={adjustment.Payload.Increase}, target={adjustment.Payload.Target}");
+                    Trace.WriteLine($"Train brake at {entry.ClockTime}: increase={adjustment.Payload.Increase}, target={adjustment.Payload.Target}");
                 else if (entry is ReplayEntry<TrainBrakeValue> value)
-                    Trace.WriteLine($"Train brake at {entry.Time}: value={value.Payload.Value}");
+                    Trace.WriteLine($"Train brake at {entry.ClockTime}: value={value.Payload.Value}");
+                else if (entry is ReplaySaveMarker marker)
+                    Trace.WriteLine($"Save marker at {marker.ClockTime}: {marker.FileStem}");
                 else
-                    Trace.WriteLine($"Replay: {entry.Time} {entry}");
+                    Trace.WriteLine($"Replay: {entry.ClockTime} {entry}");
             }
 
         }

@@ -31,7 +31,7 @@
         /// <summary>
         /// The time when the command was issued (compatible with Simlator.ClockTime).
         /// </summary>
-        new double Time { get; set; }
+        new double ClockTime { get; set; }
 
         /// <summary>
         /// Call the Receiver to repeat the Command.

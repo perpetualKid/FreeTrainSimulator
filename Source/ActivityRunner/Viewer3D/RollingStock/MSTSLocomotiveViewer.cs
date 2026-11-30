@@ -491,9 +491,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void TrainBrakeHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
-            if (commandArgs is UserCommandArgs<float> handleCommandArgs && locomotive.TrainBrakeController?.IsValid() == true)
+            if (commandArgs is UserCommandArgs<float> handleCommandArgs && float.IsFinite(handleCommandArgs.Value) && locomotive.TrainBrakeController?.IsValid() == true)
             {
                 Viewer.TakeOverReplayForLiveInput();
+                Viewer.Log.MarkReplayHistoryUnavailable();
                 locomotive.SetTrainBrakePercent(handleCommandArgs.Value);
             }
         }

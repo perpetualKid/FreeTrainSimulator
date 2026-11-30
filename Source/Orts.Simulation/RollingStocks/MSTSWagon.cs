@@ -2716,14 +2716,14 @@ namespace Orts.Simulation.RollingStocks
             float MaximumHotBoxBearingTemperatureDegC = 120.0f;
 
             // K values calculated based on data in PRR report
-            float CoolingKConst = -0.0003355569417321907f; // Time = 1380s, amb = -9.4. init = 56.7C, final = 32.2C
-            float HeatingKConst = -0.000790635114477831f;  // Time = 3600s, amb = -9.4. init = 56.7C, final = 12.8C
+            float CoolingKConst = -0.0003355569417321907f; // ClockTime = 1380s, amb = -9.4. init = 56.7C, final = 32.2C
+            float HeatingKConst = -0.000790635114477831f;  // ClockTime = 3600s, amb = -9.4. init = 56.7C, final = 12.8C
 
             // Empty wagons take longer for hot boxes to heat up, this section looks at the load on a wagon, and assigns a K value to suit loading.
             // Guesstimated K values for Hotbox
             float HotBoxKConst = 0;
-            float HotBoxKConstHighLoad = -0.002938026821980944f;  // Time = 600s, amb = -9.4. init = 120.0C, final = 12.8C
-            float HotBoxKConstLowLoad = -0.001469013410990472f;  // Time = 1200s, amb = -9.4. init = 120.0C, final = 12.8C
+            float HotBoxKConstHighLoad = -0.002938026821980944f;  // ClockTime = 600s, amb = -9.4. init = 120.0C, final = 12.8C
+            float HotBoxKConstLowLoad = -0.001469013410990472f;  // ClockTime = 1200s, amb = -9.4. init = 120.0C, final = 12.8C
 
             // Aligns to wagon weights used in friction calculations, ie < 10 tonsUS, and > 100 tonsUS either the low or high value used rspectively. In between these two values KConst scaled.
             if (MassKG < Mass.Kilogram.FromTonsUS(10)) // Lightly loaded wagon

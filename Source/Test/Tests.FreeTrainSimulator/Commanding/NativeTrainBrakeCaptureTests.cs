@@ -208,7 +208,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             simulator.SetCommandReceivers();
             double clock = simulator.ClockTime;
             simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(clock, new TrainBrakeAdjustment(true, 2)));
-            simulator.ReplayCommandList.Add(new SaveCommand(simulator.Log, "terminal") { Time = clock + 10 });
+            simulator.ReplayCommandList.Add(new ReplaySaveMarker(clock + 10, "terminal"));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(true, 5);
             Assert.AreEqual(ReplayPlaybackState.Cutoff, simulator.Update(6, ReplayWaitMode.Accelerated).Status);
@@ -230,7 +230,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(0f, ended.Current.Motion.Direction);
             Assert.AreEqual(ContinuousInteractionEndReason.ReplayTakeover, ended.Completed.Header.EndReason);
             Assert.IsTrue(ended.Completed.Header.ReplayOrigin);
-            Assert.AreEqual(applied, simulator.Log.CommandList.Count);
+            Assert.HasCount(applied, simulator.Log.CommandList);
             Assert.IsEmpty(simulator.ReplayCommandList);
         }
 

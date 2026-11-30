@@ -93,7 +93,7 @@ namespace Orts.ActivityRunner.Viewer3D
             : base(log, true, target, startTime)
         {
             base.target = target;        // Fraction from 0 to 1.0
-            this.Time = startTime;  // Continuous commands are created at end of change, so overwrite time when command was created
+            this.ClockTime = startTime;  // Continuous commands are created at end of change, so overwrite time when command was created
         }
 
         public override void Redo()
@@ -550,7 +550,7 @@ namespace Orts.ActivityRunner.Viewer3D
         protected MoveCameraCommand(CommandLog log, double startTime, double endTime)
             : base(log)
         {
-            Time = startTime;
+            ClockTime = startTime;
             this.endTime = endTime;
         }
 

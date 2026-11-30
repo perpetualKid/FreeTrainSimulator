@@ -36,7 +36,7 @@ namespace Orts.Simulation.Commanding
     [Serializable()]
     public abstract class Command : ICommand
     {
-        public double Time { get; set; }
+        public double ClockTime { get; set; }
 
         private protected static object CommandReceiver;
 
@@ -69,7 +69,7 @@ namespace Orts.Simulation.Commanding
         // Method required by ICommand
         public virtual void Report()
         {
-            Trace.WriteLine($"Command: {FormatStrings.FormatPreciseTime(Time)} {ToString()}");
+            Trace.WriteLine($"Command: {FormatStrings.FormatPreciseTime(ClockTime)} {ToString()}");
         }
     }
     #endregion
@@ -111,7 +111,7 @@ namespace Orts.Simulation.Commanding
             : base(log, targetState)
         {
             this.target = target;
-            Time = startTime;   // Continuous commands are created at end of change, so overwrite time when command was created
+            ClockTime = startTime;   // Continuous commands are created at end of change, so overwrite time when command was created
         }
 
         public override string ToString()
@@ -150,31 +150,6 @@ namespace Orts.Simulation.Commanding
             : base(log)
         {
         }
-    }
-
-    [Serializable()]
-    public sealed class SaveCommand : Command
-    {
-        public string FileStem { get; private set; }
-
-        public SaveCommand(CommandLog log, string fileStem)
-            : base(log)
-        {
-            FileStem = fileStem;
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            // Redo does nothing as SaveCommand is just a marker and saves the fileStem but is not used during replay to redo the save.
-            // Report();
-        }
-
-        public override string ToString()
-        {
-            return $"{GetType().Name} to file \"{FileStem}.replay\"";
-        }
-
     }
 
     // Direction
@@ -1579,7 +1554,7 @@ namespace Orts.Simulation.Commanding
 
         public override string ToString()
         {
-            return $"Command: {FormatStrings.FormatPreciseTime(Time)} {GetType().Name} {injector}"
+            return $"Command: {FormatStrings.FormatPreciseTime(ClockTime)} {GetType().Name} {injector}"
                 + (targetState ? "open" : "close") + ", target = " + target.ToString();
         }
     }

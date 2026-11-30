@@ -105,11 +105,11 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private sealed class TestControlCommand : ICommand
         {
-            public double Time { get; set; }
+            public double ClockTime { get; set; }
 
             public TestControlCommand(double time)
             {
-                Time = time;
+                ClockTime = time;
             }
 
             public void Redo()

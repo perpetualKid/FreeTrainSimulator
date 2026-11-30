@@ -1,0 +1,200 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Online.Operations;
+
+using MemoryPack;
+
+using NuGet.Versioning;
+
+namespace Orts.Simulation.Commanding
+{
+    internal static class ReplayFile
+    {
+        private const int MaxEntries = 1_000_000;
+        private const int MaxPayloadBytes = 4096;
+        private const long MaxFileBytes = 64 * 1024 * 1024;
+        private const int FrameHeaderBytes = sizeof(byte) + sizeof(int);
+
+        private enum EntryKind : byte
+        {
+            BrakeAdjustment = 1,
+            BrakeValue = 2,
+            SaveMarker = 3,
+        }
+
+        internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
+        {
+            if (history.Count >= MaxEntries)
+                throw new InvalidDataException("Replay exceeds the supported entry count.");
+
+            IReplayEntry[] entries = history.Append(marker).ToArray();
+            ValidateSession(filePath, entries);
+            
+            foreach (IReplayEntry entry in entries)
+                _ = GetKind(entry);
+            
+            return entries;
+        }
+
+        internal static async Task WriteAsync(string filePath, IReadOnlyList<IReplayEntry> entries, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string destination = Path.GetFullPath(filePath);
+            string temporary = Path.Combine(Path.GetDirectoryName(destination), $"{Guid.NewGuid():N}.replay.tmp");
+            bool created = false;
+            try
+            {
+                FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+                created = true;
+                await using (stream.ConfigureAwait(false))
+                {
+                    byte[] prefix = new byte[FrameHeaderBytes];
+                    byte[] header = MemoryPackSerializer.Serialize(new ReplayFileHeader(VersionInfo.Version, entries.Count));
+                    await WriteFrameAsync(stream, prefix.AsMemory(1), header, cancellationToken).ConfigureAwait(false);
+                    foreach (IReplayEntry entry in entries)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        prefix[0] = (byte)GetKind(entry);
+                        byte[] payload = entry switch
+                        {
+                            ReplayEntry<TrainBrakeAdjustment> adjustment => MemoryPackSerializer.Serialize(adjustment),
+                            ReplayEntry<TrainBrakeValue> value => MemoryPackSerializer.Serialize(value),
+                            ReplaySaveMarker marker => MemoryPackSerializer.Serialize(marker),
+                            _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
+                        };
+                        await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
+                    }
+                    // FlushAsync can complete inline and does not flush the OS buffers. Leave the caller's thread before the durable commit.
+                    await stream.FlushAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    stream.Flush(flushToDisk: true);
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporary, destination, overwrite: true);
+                created = false;
+            }
+            finally
+            {
+                if (created)
+                {
+                    try
+                    {
+                        File.Delete(temporary);
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        Trace.TraceWarning($"Could not clean up temporary replay file {temporary}: {error.Message}");
+                    }
+                }
+            }
+        }
+
+        internal static async Task<Collection<IReplayEntry>> ReadAsync(string filePath, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                if (stream.Length > MaxFileBytes)
+                    throw new InvalidDataException("Replay exceeds the supported file size.");
+                byte[] prefix = new byte[FrameHeaderBytes];
+                byte[] buffer = new byte[MaxPayloadBytes];
+                int headerLength = await ReadFrameAsync(stream, prefix.AsMemory(1), buffer, cancellationToken).ConfigureAwait(false);
+                ReplayFileHeader header = Decode<ReplayFileHeader>(buffer.AsSpan(0, headerLength));
+                if (!NuGetVersion.TryParse(header.Version, out NuGetVersion minimumVersion))
+                    throw new InvalidDataException("Replay header does not contain a valid minimum application version.");
+                if (VersionInfo.CurrentVersion.CompareTo(minimumVersion) < 0)
+                    throw new InvalidDataException($"Replay requires FreeTrainSimulator {minimumVersion.ToNormalizedString()} or newer. Current version: {VersionInfo.Version}.");
+
+                int count = header.EntryCount;
+                if (count is <= 0 or > MaxEntries || count > (stream.Length - stream.Position) / (FrameHeaderBytes + 1))
+                    throw new InvalidDataException("Invalid replay entry count.");
+
+                List<IReplayEntry> entries = new List<IReplayEntry>(count);
+                for (int index = 0; index < count; index++)
+                {
+                    int length = await ReadFrameAsync(stream, prefix, buffer, cancellationToken).ConfigureAwait(false);
+                    EntryKind kind = (EntryKind)prefix[0];
+                    ReadOnlySpan<byte> payload = buffer.AsSpan(0, length);
+                    entries.Add(kind switch
+                    {
+                        EntryKind.BrakeAdjustment => Decode<ReplayEntry<TrainBrakeAdjustment>>(payload),
+                        EntryKind.BrakeValue => Decode<ReplayEntry<TrainBrakeValue>>(payload),
+                        EntryKind.SaveMarker => Decode<ReplaySaveMarker>(payload),
+                        _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
+                    });
+                }
+                if (stream.Position != stream.Length)
+                    throw new InvalidDataException("Unexpected bytes after the final replay entry.");
+                ValidateSession(filePath, entries);
+                return new Collection<IReplayEntry>(entries);
+            }
+        }
+
+        private static async ValueTask WriteFrameAsync(FileStream stream, Memory<byte> prefix, byte[] payload, CancellationToken cancellationToken)
+        {
+            if (payload.Length is <= 0 or > MaxPayloadBytes || stream.Position + prefix.Length + payload.Length > MaxFileBytes)
+                throw new InvalidDataException("Replay exceeds the supported file or frame size.");
+            BinaryPrimitives.WriteInt32LittleEndian(prefix.Span[^sizeof(int)..], payload.Length);
+            await stream.WriteAsync(prefix, cancellationToken).ConfigureAwait(false);
+            await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
+        }
+
+        private static async ValueTask<int> ReadFrameAsync(FileStream stream, Memory<byte> prefix, Memory<byte> buffer, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (stream.Length - stream.Position < prefix.Length)
+                throw new InvalidDataException("Missing replay frame prefix.");
+            await stream.ReadExactlyAsync(prefix, cancellationToken).ConfigureAwait(false);
+            int length = BinaryPrimitives.ReadInt32LittleEndian(prefix.Span[^sizeof(int)..]);
+            if (length <= 0 || length > buffer.Length || length > stream.Length - stream.Position)
+                throw new InvalidDataException("Invalid replay frame length.");
+            await stream.ReadExactlyAsync(buffer[..length], cancellationToken).ConfigureAwait(false);
+            return length;
+        }
+
+        private static T Decode<T>(ReadOnlySpan<byte> payload) where T : class
+        {
+            try
+            {
+                T entry = null;
+                return MemoryPackSerializer.Deserialize(payload, ref entry) != payload.Length || entry == null
+                    ? throw new InvalidDataException("Replay frame does not contain exactly one entry.")
+                    : entry;
+            }
+            catch (Exception error) when (error is MemoryPackSerializationException or ArgumentException)
+            {
+                throw new InvalidDataException("Invalid replay frame payload.", error);
+            }
+        }
+
+        private static EntryKind GetKind(IReplayEntry entry) => entry switch
+        {
+            ReplayEntry<TrainBrakeAdjustment> adjustment when adjustment.Payload != null
+                && (adjustment.Payload.Target is not float target || float.IsFinite(target)) => EntryKind.BrakeAdjustment,
+            ReplayEntry<TrainBrakeValue> value when value.Payload != null && float.IsFinite(value.Payload.Value) => EntryKind.BrakeValue,
+            ReplaySaveMarker => EntryKind.SaveMarker,
+            _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
+        };
+
+        private static void ValidateSession(string filePath, IReadOnlyList<IReplayEntry> entries)
+        {
+            if (entries.Count is <= 0 or > MaxEntries || entries[^1] is not ReplaySaveMarker terminal
+                || !string.Equals(terminal.FileStem, Path.GetFileNameWithoutExtension(filePath), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Replay must end with the save marker matching the destination filename.");
+            foreach (IReplayEntry entry in entries)
+            {
+                if (entry == null || !double.IsFinite(entry.ClockTime) || entry.ClockTime > terminal.ClockTime)
+                    throw new InvalidDataException("Replay entry has an invalid clock or occurs after the terminal save marker.");
+            }
+        }
+    }
+}

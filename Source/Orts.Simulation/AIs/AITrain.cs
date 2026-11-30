@@ -589,7 +589,7 @@ namespace Orts.Simulation.AIs
 
             }
             LastSpeedMpS = SpeedMpS;
-            //            Trace.TraceWarning ("Time {0} Train no. {1} Speed {2} AllowedMaxSpeed {3} Throttle percent {4} Distance travelled {5} Movement State {6} BrakePerCent {7}",
+            //            Trace.TraceWarning ("ClockTime {0} Train no. {1} Speed {2} AllowedMaxSpeed {3} Throttle percent {4} Distance travelled {5} Movement State {6} BrakePerCent {7}",
             //               clockTime, Number, SpeedMpS, AllowedMaxSpeedMpS, AITrainThrottlePercent, DistanceTravelledM, MovementState, AITrainBrakePercent);
         }
 
@@ -4942,7 +4942,7 @@ namespace Orts.Simulation.AIs
             /// 5   AI Data :
             ///     000&000     : for mode INI, BRK, ACC, FOL, RUN or EOP
             ///     HH:mm:ss    : for mode STA or WTP with actualDepart or DepartTime
-            ///                 : for mode STC with Start Time Value
+            ///                 : for mode STC with Start ClockTime Value
             ///     ..:..:..    : For other case
             /// 7   Next Action : 
             ///     SPDL    :   Speed limit

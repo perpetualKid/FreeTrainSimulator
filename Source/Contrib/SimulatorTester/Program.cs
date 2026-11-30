@@ -120,8 +120,17 @@ namespace Orts.SimulatorTester
             simulator.SetActivity(activityModel);
             simulator.Start(CancellationToken.None);
             simulator.SetCommandReceivers();
-            simulator.Log.LoadLog(Path.ChangeExtension(files[0], "replay"));
-            foreach (IReplayEntry item in simulator.Log.CommandList)
+            try
+            {
+                await simulator.Log.LoadLogAsync(Path.ChangeExtension(files[0], "replay"), saveState.SimulatorSaveState.ClockTime, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Replay could not be loaded: {error.Message}");
+                Environment.ExitCode = 1;
+                return;
+            }
+            foreach (IReplayEntry item in simulator.Log.CommandList.OrderBy(entry => entry.ClockTime))
                 simulator.ReplayCommandList.Add(item);
             simulator.Log.CommandList.Clear();
             simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
