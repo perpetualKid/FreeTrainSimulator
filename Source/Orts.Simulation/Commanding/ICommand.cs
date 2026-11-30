@@ -29,7 +29,7 @@
     public interface ICommand : IReplayEntry
     {
         /// <summary>
-        /// The time when the command was issued (compatible with Simlator.ClockTime).
+        /// The simulation clock at which the command is due, including the original start of continuous commands.
         /// </summary>
         new double ClockTime { get; set; }
 

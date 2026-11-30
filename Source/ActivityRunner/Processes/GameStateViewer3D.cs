@@ -170,7 +170,7 @@ namespace Orts.ActivityRunner.Processes
             instance.Viewer.PrepareSave(fileStem);
             GameSaveState saveState = await instance.Snapshot().ConfigureAwait(false);
 
-            CommandLog.PendingReplaySave replaySave = null;
+            PendingReplaySave replaySave = null;
             Exception replayError = null;
             try
             {

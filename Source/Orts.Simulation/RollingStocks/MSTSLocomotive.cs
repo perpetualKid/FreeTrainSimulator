@@ -4274,12 +4274,14 @@ namespace Orts.Simulation.RollingStocks
             }
             simulator.Confirmer.Confirm(CabControl.TrainBrake, CabSetting.Increase, GetTrainBrakeStatus());
             SignalEvent(TrainEvent.TrainBrakeChange);
+            simulator.Log?.RecordJournalBrakeInput(this, JournalBrakeInputKind.StartIncrease, target, false);
         }
 
         public void StopTrainBrakeIncrease()
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StopIncrease();
+            simulator.Log.RecordJournalBrakeInput(this, JournalBrakeInputKind.StopIncrease, null, false);
             simulator.Log.RecordCompletedTrainBrakeAdjustment(true, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
         }
 
@@ -4300,12 +4302,14 @@ namespace Orts.Simulation.RollingStocks
             TrainBrakeController.CommandStartTime = simulator.ClockTime;
             simulator.Confirmer.Confirm(CabControl.TrainBrake, CabSetting.Decrease, GetTrainBrakeStatus());
             SignalEvent(TrainEvent.TrainBrakeChange);
+            simulator.Log?.RecordJournalBrakeInput(this, JournalBrakeInputKind.StartDecrease, target, toZero);
         }
 
         public void StopTrainBrakeDecrease()
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StopDecrease();
+            simulator.Log.RecordJournalBrakeInput(this, JournalBrakeInputKind.StopDecrease, null, false);
             simulator.Log.RecordCompletedTrainBrakeAdjustment(false, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
         }
 
@@ -4350,6 +4354,7 @@ namespace Orts.Simulation.RollingStocks
             float oldIntermediateValue = TrainBrakeController.IntermediateValue;
             float oldCurrentValue = TrainBrakeController.CurrentValue;
             ApplyTrainBrakeValue(value);
+            simulator.Log?.RecordJournalBrakeInput(this, JournalBrakeInputKind.SetValue, value, false);
             if (oldIntermediateValue != TrainBrakeController.IntermediateValue || oldCurrentValue != TrainBrakeController.CurrentValue)
                 simulator.Log.RecordAppliedTrainBrakeValue(value);
         }

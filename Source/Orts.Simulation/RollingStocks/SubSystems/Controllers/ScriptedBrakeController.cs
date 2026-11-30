@@ -54,7 +54,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         private TrainBrakeInteractionObservation trainBrakeCompleted;
         private TrainBrakeCaptureState pendingTrainBrakeCapture;
 
-        private bool TrainBrakeCaptureSupported => this is ScriptedTrainBrakeController && script is MSTSBrakeController;
+        internal bool TrainBrakeCaptureSupported => this is ScriptedTrainBrakeController && script is MSTSBrakeController;
 
         internal bool ReplayTrainBrakeActive => TrainBrakeCaptureSupported && trainBrakeStarted?.Header.ReplayOrigin == true;
         internal bool TrainBrakeInteractionActive => trainBrakeStarted != null || UpdateValue != 0;

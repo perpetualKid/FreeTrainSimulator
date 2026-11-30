@@ -1,8 +1,9 @@
 using System;
+using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 
-using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Online.Operations;
@@ -26,6 +27,95 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task JournalReplaysNativeBrakeHoldAcrossTwoCommitsAsync(bool increase)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(JournalReplaysNativeBrakeHoldAcrossTwoCommitsAsync), new object[] { increase }, TestContext, true).ConfigureAwait(false))
+                return;
+
+            string path = Path.GetTempFileName();
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                MSTSLocomotive locomotive = live.PlayerLocomotive;
+                float initial = increase ? 0.2f : 0.8f;
+                locomotive.SetTrainBrakeValue(initial);
+                Guid baseline = Guid.NewGuid();
+                double firstClock;
+                double finalClock;
+                TrainBrakeCaptureState atFirstCommit;
+                TrainBrakeCaptureState atSecondCommit;
+                using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous))
+                {
+                    Func<FileStream, Guid, Guid, CancellationToken, Task> start = JournalOperation<Func<FileStream, Guid, Guid, CancellationToken, Task>>(live.Log, "StartBrakeJournalAsync");
+                    Func<CancellationToken, Task> commit = JournalOperation<Func<CancellationToken, Task>>(live.Log, "CommitBrakeJournalAsync");
+                    await start(stream, Guid.NewGuid(), baseline, TestContext.CancellationToken).ConfigureAwait(false);
+                    if (increase)
+                        locomotive.StartTrainBrakeIncrease(null);
+                    else
+                        locomotive.StartTrainBrakeDecrease(0, true);
+                    live.Update(0.125);
+                    firstClock = live.ClockTime;
+                    atFirstCommit = await CaptureBrakeAsync(locomotive).ConfigureAwait(false);
+                    await commit(TestContext.CancellationToken).ConfigureAwait(false);
+
+                    // This input shares the first commit's clock but belongs only to the second commit.
+                    float direct = increase ? 0.55f : 0.65f;
+                    locomotive.SetTrainBrakeValue(direct);
+                    live.Update(0.125);
+                    if (increase)
+                        locomotive.StopTrainBrakeIncrease();
+                    else
+                        locomotive.StopTrainBrakeDecrease();
+                    finalClock = live.ClockTime;
+                    atSecondCommit = await CaptureBrakeAsync(locomotive).ConfigureAwait(false);
+                    await commit(TestContext.CancellationToken).ConfigureAwait(false);
+                    live.Log.MarkReplayHistoryUnavailable();
+                    await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => commit(TestContext.CancellationToken)).ConfigureAwait(false);
+                    JournalOperation<Action>(live.Log, "StopBrakeJournal")();
+                }
+
+                Simulation replay = await CreateExploreAsync().ConfigureAwait(false);
+                MSTSLocomotive replayLocomotive = replay.PlayerLocomotive;
+                replayLocomotive.SetTrainBrakeValue(initial);
+                replay.Log.CommandList.Clear();
+                Func<string, Guid, CancellationToken, Task<bool>> load = JournalOperation<Func<string, Guid, CancellationToken, Task<bool>>>(replay.Log, "LoadBrakeJournalAsync");
+                Func<bool> beginNext = JournalOperation<Func<bool>>(replay.Log, "BeginNextBrakeJournalBatch");
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => load(path, Guid.NewGuid(), TestContext.CancellationToken)).ConfigureAwait(false);
+                Assert.IsFalse(await load(path, baseline, TestContext.CancellationToken).ConfigureAwait(false), "The recorded file has no incomplete tail.");
+
+                Assert.IsTrue(beginNext());
+                Assert.AreEqual(ReplayPlaybackState.Complete, replay.Update(1).Status);
+                Assert.AreEqual(firstClock, replay.ClockTime, "Excess requested time cannot cross the commit boundary.");
+                TrainBrakeCaptureState recoveredHold = await CaptureBrakeAsync(replayLocomotive).ConfigureAwait(false);
+                AssertBrakeMotion(atFirstCommit.Current.Motion, recoveredHold.Current.Motion);
+                Assert.IsTrue(recoveredHold.Started.Header.ReplayOrigin);
+                Guid interaction = recoveredHold.Started.Header.InteractionId;
+                replay.Update(1);
+                Assert.AreEqual(firstClock, replay.ClockTime, "Between commits even an update cannot consume later time.");
+
+                Assert.IsTrue(beginNext());
+                Assert.AreEqual(ReplayPlaybackState.Complete, replay.Update(1).Status);
+                Assert.AreEqual(finalClock, replay.ClockTime);
+                TrainBrakeCaptureState recoveredStop = await CaptureBrakeAsync(replayLocomotive).ConfigureAwait(false);
+                AssertBrakeMotion(atSecondCommit.Current.Motion, recoveredStop.Current.Motion);
+                Assert.IsNull(recoveredStop.Started);
+                Assert.AreEqual(interaction, recoveredStop.Completed.Header.InteractionId, "The second commit must not start another interaction.");
+                Assert.AreEqual(ContinuousInteractionEndReason.Stopped, recoveredStop.Completed.Header.EndReason);
+                Assert.IsFalse(beginNext());
+                Assert.IsEmpty(replay.Log.CommandList, "Journal application does not create a completed-hold projection or a direct-value duplicate.");
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private static T JournalOperation<T>(CommandLog log, string name) where T : Delegate =>
+            typeof(CommandLog).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate<T>(log);
+
         [TestMethod]
         public async Task HeldBrakeCaptureSamplesOnlyAtCheckpointsAndKeepsBoundedSlotsAsync()
         {
@@ -177,6 +267,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 simulator.Update(0.01);
             TrainBrakeCaptureState expected = await CaptureBrakeAsync(locomotive).ConfigureAwait(false);
 
+            if (increase)
+                locomotive.StopTrainBrakeIncrease();
+            else
+                locomotive.StopTrainBrakeDecrease();
+
+            TrainBrakeCaptureState expectedAfterRelease = await CaptureBrakeAsync(locomotive).ConfigureAwait(false);
+            simulator.Log.CommandList.Clear();
+
             Train restoredTrain = new Train(train.Number);
             await restoredTrain.Restore(decoded).ConfigureAwait(false);
             Assert.HasCount(1, restoredTrain.Cars);
@@ -185,7 +283,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             typeof(Simulation).GetProperty(nameof(Simulation.OriginalPlayerTrain)).SetValue(simulator, restoredTrain);
             simulator.PlayerLocomotive = (MSTSLocomotive)restoredTrain.Cars[0];
             simulator.SetCommandReceivers();
-            TrainBrakeCaptureState restored = await CaptureBrakeAsync(simulator.PlayerLocomotive).ConfigureAwait(false);
+            simulator.ClockTime = atSave.Current.Header.CaptureClock;
+            MSTSLocomotive restoredLocomotive = simulator.PlayerLocomotive;
+            TrainBrakeCaptureState restored = await CaptureBrakeAsync(restoredLocomotive).ConfigureAwait(false);
             AssertBrakeMotion(atSave.Current.Motion, restored.Current.Motion);
             Assert.AreEqual(atSave.Started.Header.InteractionId, restored.Started.Header.InteractionId);
             Assert.AreEqual(atSave.Started.Header.StartClock, restored.Started.Header.StartClock);
@@ -193,7 +293,20 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsEmpty(simulator.Log.CommandList, "Native restoration must not execute or record another Start.");
             for (int index = 0; index < 5; index++)
                 simulator.Update(0.01);
-            AssertBrakeMotion(expected.Current.Motion, (await CaptureBrakeAsync(simulator.PlayerLocomotive).ConfigureAwait(false)).Current.Motion);
+            AssertBrakeMotion(expected.Current.Motion, (await CaptureBrakeAsync(restoredLocomotive).ConfigureAwait(false)).Current.Motion);
+            if (increase)
+                restoredLocomotive.StopTrainBrakeIncrease();
+            else
+                restoredLocomotive.StopTrainBrakeDecrease();
+            TrainBrakeCaptureState afterRelease = await CaptureBrakeAsync(restoredLocomotive).ConfigureAwait(false);
+            AssertBrakeMotion(expectedAfterRelease.Current.Motion, afterRelease.Current.Motion);
+            Assert.IsNull(afterRelease.Started);
+            Assert.AreEqual(expectedAfterRelease.Completed.Header.InteractionId, afterRelease.Completed.Header.InteractionId);
+            Assert.AreEqual(expectedAfterRelease.Completed.Header.EndReason, afterRelease.Completed.Header.EndReason);
+            Assert.AreEqual(expectedAfterRelease.Completed.Header.CaptureClock, afterRelease.Completed.Header.CaptureClock);
+            Assert.HasCount(1, simulator.Log.CommandList, "Only the release records a manual replay projection.");
+            ReplayEntry<TrainBrakeAdjustment> completed = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeAdjustment>>(simulator.Log.CommandList[0]);
+            Assert.AreEqual(atSave.Started.Header.StartClock, completed.ClockTime);
         }
 
         [TestMethod]

@@ -28,5 +28,29 @@ namespace Orts.Simulation.Commanding
                 throw new ArgumentOutOfRangeException(nameof(value));
             locomotive.ApplyTrainBrakeValue(value.Value);
         }
+
+        internal static void ApplyJournalInput(MSTSLocomotive locomotive, JournalBrakeInput input)
+        {
+            switch (input.Kind)
+            {
+                case JournalBrakeInputKind.StartIncrease:
+                    locomotive.StartTrainBrakeIncrease(input.Value);
+                    break;
+                case JournalBrakeInputKind.StartDecrease:
+                    locomotive.StartTrainBrakeDecrease(input.Value, input.ToZero);
+                    break;
+                case JournalBrakeInputKind.StopIncrease:
+                    locomotive.StopTrainBrakeIncrease();
+                    break;
+                case JournalBrakeInputKind.StopDecrease:
+                    locomotive.StopTrainBrakeDecrease();
+                    break;
+                case JournalBrakeInputKind.SetValue:
+                    locomotive.ApplyTrainBrakeValue(input.Value.Value);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(input));
+            }
+        }
     }
 }

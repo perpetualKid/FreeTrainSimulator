@@ -58,7 +58,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 log.CommandList.Add(new ReplaySaveMarker(99, "previous"));
                 log.RecordCompletedTrainBrakeAdjustment(false, 0.1f, 97);
                 log.RecordAppliedTrainBrakeValue(0.5f);
-                CommandLog.PendingReplaySave pending = log.CaptureReplaySave(path, 100);
+                PendingReplaySave pending = log.CaptureReplaySave(path, 100);
                 log.Simulator.ClockTime++;
                 log.RecordAppliedTrainBrakeValue(0.75f);
 
@@ -96,7 +96,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await log.CaptureReplaySave(path, 100).PublishAsync(CancellationToken.None).ConfigureAwait(false);
                 byte[] original = File.ReadAllBytes(path);
                 log.RecordAppliedTrainBrakeValue(0.75f);
-                CommandLog.PendingReplaySave pending = log.CaptureReplaySave(path, 100);
+                PendingReplaySave pending = log.CaptureReplaySave(path, 100);
                 Collection<IReplayEntry> history = log.CommandList;
                 CancellationToken canceled = new CancellationToken(canceled: true);
 
@@ -125,7 +125,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await log.CaptureReplaySave(path, 100).PublishAsync(CancellationToken.None).ConfigureAwait(false);
                 byte[] original = File.ReadAllBytes(path);
                 log.RecordAppliedTrainBrakeValue(0.75f);
-                CommandLog.PendingReplaySave pending = log.CaptureReplaySave(path, 100);
+                PendingReplaySave pending = log.CaptureReplaySave(path, 100);
 
                 using (FileStream destination = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {

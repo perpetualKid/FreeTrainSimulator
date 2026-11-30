@@ -1,0 +1,210 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+using Orts.Simulation.Commanding;
+
+namespace Tests.Orts.Commanding
+{
+    [TestClass]
+    public class ReplayJournalFileTests
+    {
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task ScanRecoversTwoBatchesWithAnInterruptedThirdAsync(bool partialPrefix)
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                Guid sessionId = Guid.NewGuid();
+                Guid baselineId = Guid.NewGuid();
+                long endpoint;
+                using (FileStream stream = OpenWriter(path))
+                {
+                    ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, sessionId, baselineId, 100, CancellationToken.None).ConfigureAwait(false);
+                    await writer.AppendAsync(105, [new JournalBrakeInput(101, JournalBrakeInputKind.StartIncrease, null, false)], CancellationToken.None).ConfigureAwait(false);
+                    await writer.AppendAsync(110, Array.Empty<JournalBrakeInput>(), CancellationToken.None).ConfigureAwait(false);
+                    endpoint = stream.Length;
+                    await writer.AppendAsync(115, [new JournalBrakeInput(110, JournalBrakeInputKind.StopIncrease, null, false)], CancellationToken.None).ConfigureAwait(false);
+                    stream.SetLength(partialPrefix ? endpoint + 3 : stream.Length - 1);
+                }
+
+                byte[] original = await File.ReadAllBytesAsync(path).ConfigureAwait(false);
+                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
+                ReplayJournalScan recovered = await ReplayJournalFile.ScanAsync(path, batches.Add, CancellationToken.None).ConfigureAwait(false);
+
+                Assert.IsTrue(recovered.IncompleteTail);
+                Assert.AreEqual(endpoint, recovered.ValidLength);
+                Assert.AreEqual(sessionId, recovered.Header.SessionId);
+                Assert.AreEqual(baselineId, recovered.Header.BaselineId);
+                Assert.HasCount(2, batches);
+                Assert.AreEqual(1L, batches[0].FirstSequence);
+                Assert.AreEqual(JournalBrakeInputKind.StartIncrease, batches[0].Inputs[0].Kind);
+                Assert.IsNull(batches[0].Inputs[0].Value);
+                Assert.AreEqual(2L, batches[1].Number);
+                Assert.AreEqual(2L, batches[1].FirstSequence);
+                Assert.AreEqual(110d, batches[1].ClockTime);
+                Assert.IsEmpty(batches[1].Inputs);
+                CollectionAssert.AreEqual(original, await File.ReadAllBytesAsync(path).ConfigureAwait(false));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task ScanRejectsCompleteCorruptBatchAsync(bool corruptLength)
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                long secondFrame;
+                using (FileStream stream = OpenWriter(path))
+                {
+                    ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 0, CancellationToken.None).ConfigureAwait(false);
+                    await writer.AppendAsync(1, Array.Empty<JournalBrakeInput>(), CancellationToken.None).ConfigureAwait(false);
+                    secondFrame = stream.Length;
+                    await writer.AppendAsync(2, Array.Empty<JournalBrakeInput>(), CancellationToken.None).ConfigureAwait(false);
+                }
+
+                byte[] bytes = await File.ReadAllBytesAsync(path).ConfigureAwait(false);
+                bytes[corruptLength ? (int)secondFrame : bytes.Length - 1] ^= 0x40;
+                await File.WriteAllBytesAsync(path, bytes).ConfigureAwait(false);
+                List<ReplayJournalBatch> staged = new List<ReplayJournalBatch>();
+
+                InvalidDataException failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                    ReplayJournalFile.ScanAsync(path, staged.Add, CancellationToken.None)).ConfigureAwait(false);
+                Assert.Contains(corruptLength ? "length" : "checksum", failure.Message);
+                Assert.HasCount(1, staged, "A damaged complete batch must never reach the visitor.");
+                CollectionAssert.AreEqual(bytes, await File.ReadAllBytesAsync(path).ConfigureAwait(false));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task RetryAfterWriteOrFlushFailureDoesNotDuplicateOrChangeInputsAsync(bool partialWrite)
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                using (InterruptedFileStream stream = new InterruptedFileStream(path))
+                {
+                    ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, CancellationToken.None).ConfigureAwait(false);
+                    await writer.AppendAsync(105, [new JournalBrakeInput(104, JournalBrakeInputKind.StartDecrease, 0, true)], CancellationToken.None).ConfigureAwait(false);
+                    long firstEnd = stream.Length;
+                    JournalBrakeInput[] inputs = [new JournalBrakeInput(105, JournalBrakeInputKind.SetValue, 0.35f, false)];
+                    stream.InterruptNextWrite = partialWrite;
+                    stream.FailNextFlush = !partialWrite;
+                    await Assert.ThrowsExactlyAsync<IOException>(() => writer.AppendAsync(110, inputs, CancellationToken.None)).ConfigureAwait(false);
+                    long unacknowledgedEnd = stream.Length;
+                    Assert.IsGreaterThan(firstEnd, unacknowledgedEnd, "A failed attempt can leave bytes on disk.");
+                    inputs[0] = new JournalBrakeInput(105, JournalBrakeInputKind.SetValue, 0.75f, false);
+                    await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => writer.AppendAsync(110, inputs, CancellationToken.None)).ConfigureAwait(false);
+
+                    await writer.RetryPendingAsync(CancellationToken.None).ConfigureAwait(false);
+                    if (partialWrite)
+                        Assert.IsGreaterThan(unacknowledgedEnd, stream.Length);
+                    else
+                        Assert.AreEqual(unacknowledgedEnd, stream.Length);
+                    await writer.AppendAsync(110, [new JournalBrakeInput(110, JournalBrakeInputKind.StopDecrease, null, false)], CancellationToken.None).ConfigureAwait(false);
+                }
+
+                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
+                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, CancellationToken.None).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.HasCount(3, batches);
+                Assert.IsTrue(batches[0].Inputs[0].ToZero);
+                Assert.AreEqual(2L, batches[1].Number);
+                Assert.AreEqual(2L, batches[1].FirstSequence);
+                Assert.HasCount(1, batches[1].Inputs);
+                Assert.AreEqual(105d, batches[1].Inputs[0].ClockTime, "An input at the previous horizon belongs to the later batch.");
+                Assert.AreEqual(0.35f, batches[1].Inputs[0].Value);
+                Assert.AreEqual(3L, batches[2].FirstSequence);
+                Assert.AreEqual(JournalBrakeInputKind.StopDecrease, batches[2].Inputs[0].Kind);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        public async Task InvalidBatchesDoNotConsumeSequenceOrWriteBytesAsync()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                using (FileStream stream = OpenWriter(path))
+                {
+                    ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, CancellationToken.None).ConfigureAwait(false);
+                    long headerEnd = stream.Length;
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(110, new JournalBrakeInput[ReplayJournalFile.MaxInputsPerBatch + 1], CancellationToken.None)).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(110, [new JournalBrakeInput(111, JournalBrakeInputKind.StopIncrease, null, false)], CancellationToken.None)).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(99, Array.Empty<JournalBrakeInput>(), CancellationToken.None)).ConfigureAwait(false);
+                    Assert.AreEqual(headerEnd, stream.Length);
+                    await writer.AppendAsync(110, [new JournalBrakeInput(110, JournalBrakeInputKind.SetValue, 0.4f, false)], CancellationToken.None).ConfigureAwait(false);
+                }
+
+                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
+                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, CancellationToken.None).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.HasCount(1, batches);
+                Assert.AreEqual(1L, batches[0].FirstSequence);
+                Assert.AreEqual(0.4f, batches[0].Inputs[0].Value);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private static FileStream OpenWriter(string path) => new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);
+
+        private sealed class InterruptedFileStream : FileStream
+        {
+            internal bool InterruptNextWrite { get; set; }
+            internal bool FailNextFlush { get; set; }
+
+            internal InterruptedFileStream(string path)
+                : base(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous)
+            {
+            }
+
+            public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+            {
+                if (!InterruptNextWrite)
+                {
+                    await base.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+                    return;
+                }
+                InterruptNextWrite = false;
+                await base.WriteAsync(buffer[..(buffer.Length / 2)], cancellationToken).ConfigureAwait(false);
+                await FlushAsync(cancellationToken).ConfigureAwait(false);
+                throw new IOException("Simulated interruption during the batch write.");
+            }
+
+            public override void Flush(bool flushToDisk)
+            {
+                base.Flush(flushToDisk);
+                if (flushToDisk && FailNextFlush)
+                {
+                    FailNextFlush = false;
+                    throw new IOException("Simulated loss of the durable flush acknowledgement.");
+                }
+            }
+        }
+    }
+}

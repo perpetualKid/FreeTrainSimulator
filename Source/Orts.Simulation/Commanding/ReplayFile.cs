@@ -76,7 +76,7 @@ namespace Orts.Simulation.Commanding
                     // FlushAsync can complete inline and does not flush the OS buffers. Leave the caller's thread before the durable commit.
                     await stream.FlushAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
                     cancellationToken.ThrowIfCancellationRequested();
-                    stream.Flush(flushToDisk: true);
+                    await stream.FlushAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(temporary, destination, overwrite: true);
@@ -110,7 +110,7 @@ namespace Orts.Simulation.Commanding
                 int headerLength = await ReadFrameAsync(stream, prefix.AsMemory(1), buffer, cancellationToken).ConfigureAwait(false);
                 ReplayFileHeader header = Decode<ReplayFileHeader>(buffer.AsSpan(0, headerLength));
                 if (!NuGetVersion.TryParse(header.Version, out NuGetVersion minimumVersion))
-                    throw new InvalidDataException("Replay header does not contain a valid minimum application version.");
+                    throw new InvalidDataException("Replay header does not contain a valid application version.");
                 if (VersionInfo.CurrentVersion.CompareTo(minimumVersion) < 0)
                     throw new InvalidDataException($"Replay requires FreeTrainSimulator {minimumVersion.ToNormalizedString()} or newer. Current version: {VersionInfo.Version}.");
 

@@ -45,7 +45,7 @@ namespace Orts.Simulation.Commanding
         Done
     };
 
-    public class CommandLog
+    public partial class CommandLog
     {
 
         public Collection<IReplayEntry> CommandList { get; private set; } = new Collection<IReplayEntry>();
@@ -78,7 +78,7 @@ namespace Orts.Simulation.Commanding
         public bool ReplayActive => replayStarted && !completionReported;
 
         /// <summary>Whether playback or a captured replay-origin brake interaction still owns simulation input.</summary>
-        public bool ReplayOwnsInput => ReplayActive || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
+        public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
 
         /// <summary>Whether the exclusive frozen replay boundary has been reached.</summary>
         public bool ReplayCutoff { get; private set; }
@@ -107,9 +107,11 @@ namespace Orts.Simulation.Commanding
         public void CommandAdd(ICommand command)
         {
             ArgumentNullException.ThrowIfNull(command, nameof(command));
+            if (!executingReplay && command is not IPresentationCommand)
+                brakeJournalRecording?.Invalidate("An unsupported command was applied.");
             if (!executingReplay && command is not IPresentationCommand && ReplayOwnsInput)
                 TakeOverReplay();
-            command.ClockTime = Simulator.ClockTime; // Note time that command was issued
+            command.ClockTime = Simulator.ClockTime;
             CommandList.Add(command);
         }
 
@@ -137,6 +139,8 @@ namespace Orts.Simulation.Commanding
         /// <summary>Begins a loaded replay and freezes its end and exclusive pause-before-end boundary.</summary>
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
+            brakeJournalRecording?.Invalidate("Manual replay was started.");
+            brakeJournalPlayback = null;
             BeginReplay(Simulator.ReplayCommandList, pauseBeforeEnd, pauseDurationSeconds);
         }
 
@@ -172,6 +176,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Abandons unapplied commands and debt, releasing only the cutoff's pause.</summary>
         public void TakeOverReplay()
         {
+            brakeJournalPlayback = null;
             foreach (ScriptedBrakeController controller in EnumerateTrainBrakeControllers())
                 controller.InterruptReplayTrainBrake();
             replayCommands?.Clear();
@@ -264,7 +269,14 @@ namespace Orts.Simulation.Commanding
             double initialGameTime = Simulator.GameTime;
             if (!ReplayActive)
             {
+                if (brakeJournalPlayback != null)
+                    return Result(initialGameTime);
+                brakeJournalRecording?.ObserveBoundary(Simulator);
+                double expectedClock = Simulator.ClockTime + elapsedClockSeconds;
                 nativeStep(elapsedClockSeconds);
+                if (Simulator.ClockTime != expectedClock)
+                    brakeJournalRecording?.Invalidate("Native simulation changed the clock outside the journal timeline.");
+                brakeJournalRecording?.ObserveBoundary(Simulator);
                 return new ReplayUpdateResult(Simulator.GameTime - initialGameTime, 0, Status, false);
             }
 
@@ -275,6 +287,8 @@ namespace Orts.Simulation.Commanding
 
             if (waitingCommand == null && !Simulator.GamePaused)
             {
+                if (brakeJournalPlayback != null)
+                    elapsedClockSeconds = Math.Min(elapsedClockSeconds, Math.Max(0, ReplayEndsAt - Simulator.ClockTime - pendingClockSeconds));
                 if (!double.IsFinite(pendingClockSeconds + elapsedClockSeconds))
                     throw new ArgumentOutOfRangeException(nameof(elapsedClockSeconds));
                 pendingClockSeconds += elapsedClockSeconds;
@@ -448,6 +462,12 @@ namespace Orts.Simulation.Commanding
                         case ReplayEntry<TrainBrakeValue> value:
                             TrainBrakeHandler.ApplyValue(Simulator.PlayerLocomotive, value.Payload);
                             break;
+                        case JournalBrakeInput input:
+                            TrainBrakeHandler.ApplyJournalInput(brakeJournalPlayback.ResolveController(Simulator), input);
+                            break;
+                        case ReplayJournalBoundary:
+                            _ = brakeJournalPlayback.ResolveController(Simulator);
+                            break;
                         case ReplaySaveMarker:
                             break;
                         case ICommand legacy:
@@ -461,7 +481,8 @@ namespace Orts.Simulation.Commanding
                 {
                     executingReplay = false;
                 }
-                CommandList.Add(command);
+                if (command is not JournalBrakeInput and not ReplayJournalBoundary)
+                    CommandList.Add(command);
                 replayCommands.RemoveAt(0);
                 failed = false;
                 Status = ReplayPlaybackState.Running;
@@ -502,25 +523,6 @@ namespace Orts.Simulation.Commanding
             return new PendingReplaySave(filePath, entries);
         }
 
-        /// <summary>A frozen replay prefix that can be published after its snapshot file succeeds.</summary>
-        public sealed class PendingReplaySave
-        {
-            private readonly string filePath;
-            private readonly IReplayEntry[] entries;
-
-            internal PendingReplaySave(string filePath, IReplayEntry[] entries)
-            {
-                this.filePath = filePath;
-                this.entries = entries;
-            }
-
-            /// <summary>Blocking adapter for callers that cannot await replay publication.</summary>
-            public void Publish() => PublishAsync(CancellationToken.None).GetAwaiter().GetResult();
-
-            /// <summary>Replaces the destination only after writing the complete replay.</summary>
-            public Task PublishAsync(CancellationToken cancellationToken) => ReplayFile.WriteAsync(filePath, entries, cancellationToken);
-        }
-
         /// <summary>Blocking adapter for callers that cannot await replay loading.</summary>
         public void LoadLog(string filePath, double snapshotClock) => LoadLogAsync(filePath, snapshotClock, CancellationToken.None).GetAwaiter().GetResult();
 
@@ -536,7 +538,11 @@ namespace Orts.Simulation.Commanding
         }
 
         /// <summary>Prevents publishing an origin replay after resuming without history or accepting an unrecorded input.</summary>
-        public void MarkReplayHistoryUnavailable() => replayHistoryUnavailable = true;
+        public void MarkReplayHistoryUnavailable()
+        {
+            replayHistoryUnavailable = true;
+            brakeJournalRecording?.Invalidate("An input bypassed supported replay capture.");
+        }
 
         public static void ReportReplayCommands(Collection<IReplayEntry> list)
         {

@@ -126,7 +126,7 @@ namespace Orts.SimulatorTester
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                Console.Error.WriteLine($"Replay could not be loaded: {error.Message}");
+                await Console.Error.WriteLineAsync($"Replay could not be loaded: {error.Message}").ConfigureAwait(false);
                 Environment.ExitCode = 1;
                 return;
             }
