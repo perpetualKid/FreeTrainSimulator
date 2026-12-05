@@ -35,7 +35,7 @@ namespace Orts.Simulation.Commanding
         private readonly TimeProvider timeProvider;
         private readonly Lock submissionGate = new Lock();
         private List<IReplayJournalInput> pending = new List<IReplayJournalInput>();
-        private IReadOnlyList<IReplayJournalInput> frozen;
+        private List<IReplayJournalInput> frozen;
         private Task<Exception> writeCycle;
         private long lastCycleStarted;
         private double frozenClock;
@@ -56,7 +56,7 @@ namespace Orts.Simulation.Commanding
 
         internal bool Stopped => finished;
 
-        // Ownership of the stream transfers only after the header is written successfully.
+        // The caller disposes the stream if startup fails before it publishes the recording.
         internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
             TimeProvider timeProvider, CancellationToken cancellationToken)
         {

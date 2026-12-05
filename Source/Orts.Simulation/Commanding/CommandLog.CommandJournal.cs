@@ -26,10 +26,10 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
             (Action confirmBaseline, Func<bool> targetsMatch) = PrepareCommandJournalCapture();
             double clock = Simulator.ClockTime;
-            FileStream stream = new FileStream(journalPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);
-            bool started = false;
+            FileStream stream = null;
             try
             {
+                stream = new FileStream(journalPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);
                 PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, TimeProvider.System, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (clock != Simulator.ClockTime)
@@ -39,12 +39,12 @@ namespace Orts.Simulation.Commanding
                 commandJournalTargetsMatch = targetsMatch;
                 periodicCommandClock = clock;
                 periodicCommandJournal = journal;
-                started = true;
+                stream = null;
                 return recording;
             }
             finally
             {
-                if (!started)
+                if (stream != null)
                     await stream.DisposeAsync().ConfigureAwait(false);
             }
         }

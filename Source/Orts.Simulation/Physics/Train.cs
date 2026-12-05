@@ -7813,7 +7813,7 @@ namespace Orts.Simulation.Physics
             signal.ResetSignal(true);
         }
 
-        private void AcceptSignalRequest(Action onAccepted)
+        private static void AcceptSignalRequest(Action onAccepted)
         {
             simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             onAccepted?.Invoke();

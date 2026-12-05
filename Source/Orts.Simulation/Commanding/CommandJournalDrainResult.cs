@@ -1,7 +1,7 @@
 namespace Orts.Simulation.Commanding
 {
     /// <summary>The outcome of stopping and draining a command journal recording.</summary>
-    public readonly struct CommandJournalDrainResult
+    public readonly record struct CommandJournalDrainResult
     {
         /// <summary>Whether the recording ended without a terminal failure.</summary>
         public bool CompletedCleanly { get; }
