@@ -45,6 +45,13 @@ namespace Orts.SimulatorTester
 #pragma warning disable CA1303 // Do not pass literals as localized parameters
         private static async Task Main(string[] args)
         {
+            if (args.Length > 0 && string.Equals(args[0], JournalVerification.Option, StringComparison.OrdinalIgnoreCase))
+            {
+                Trace.Listeners.Add(new ConsoleTraceListener(true));
+                Environment.ExitCode = await JournalVerification.VerifyAsync(args).ConfigureAwait(false);
+                return;
+            }
+
             ImmutableArray<string> options = args.Where(a => a.StartsWith('-') || a.StartsWith('/')).Select(a => a[1..]).ToImmutableArray();
             List<string> files = args.Where(a => !a.StartsWith('-') && !a.StartsWith('/')).ToList();
 
@@ -56,6 +63,7 @@ namespace Orts.SimulatorTester
                 Console.WriteLine();
                 Console.WriteLine("Usage:");
                 Console.WriteLine("  {0} [options] <SAVE_FILE>", Path.GetFileNameWithoutExtension(RuntimeInfo.ApplicationFile));
+                JournalVerification.WriteUsage(Console.Out);
                 Console.WriteLine();
                 Console.WriteLine("Arguments:");
                 Console.WriteLine("  <SAVE_FILE>  {0} save file to use", RuntimeInfo.ProductName);

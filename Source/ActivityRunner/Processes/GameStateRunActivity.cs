@@ -273,9 +273,11 @@ namespace Orts.ActivityRunner.Processes
         private async Task<CommandJournalSession> StartCommandJournalAsync(ProfileSelectionsModel profileSelections)
         {
             Guid sessionId = Guid.NewGuid();
-            string journalPath = Path.Combine(RuntimeInfo.UserDataFolder, $"CommandJournal-{sessionId:N}.journal");
             try
             {
+                string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
+                Directory.CreateDirectory(sessionFolder);
+                string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
                 CommandJournalRecording recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), profileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
                 CommandJournalSession journalSession = new CommandJournalSession(recording, simulator.Confirmer);

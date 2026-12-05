@@ -52,6 +52,9 @@ namespace FreeTrainSimulator.Common.Info
         public static string ContentFolder { get; } = Path.Combine(ApplicationFolder, "content");
 
         public static string LogFilesFolder { get; } = Path.Combine(UserDataFolder, "Logs");
+
+        public static string RecoveryFolder { get; } = Path.Combine(UserDataFolder, "Recovery");
+
         /// <summary>
         /// returns the common program root. While this may be same as <see cref="ApplicationFolder"/>
         /// this is one level up in dual target environment ("Program" for "Program\netcoreapp3.1")
