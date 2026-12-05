@@ -10,6 +10,7 @@
 		<PackageReference Include="MagicOnion.Client" Version="7.12.0" />
 		<PackageReference Include="MagicOnion.Serialization.MemoryPack" Version="7.10.1-preview" />
 		<PackageReference Include="MemoryPack" Version="1.22.0" />
-		<PackageReference Include="MessagePack" Version="4.0.0" />
+		<!-- MagicOnion 7.12.0 initializes its MessagePack provider even when using MemoryPack; it requires the MessagePack 3.x API. -->
+		<PackageReference Include="MessagePack" Version="3.1.12" />
 	</ItemGroup>
 </Project>
