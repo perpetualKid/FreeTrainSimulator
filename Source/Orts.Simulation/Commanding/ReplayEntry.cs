@@ -4,12 +4,6 @@ using MemoryPack;
 
 namespace Orts.Simulation.Commanding
 {
-    /// <summary>The scheduling contract shared by passive records and remaining legacy commands.</summary>
-    public interface IReplayEntry
-    {
-        /// <summary>Gets the value of <see cref="Simulator.ClockTime"/> in seconds at which this entry is due.</summary>
-        double ClockTime { get; }
-    }
 
     /// <summary>A scheduled payload. Construction and decoding do not record or apply it.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]

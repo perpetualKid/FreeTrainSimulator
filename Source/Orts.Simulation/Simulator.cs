@@ -1615,6 +1615,7 @@ namespace Orts.Simulation
                 ++i;  // it can't happen that car isn't in car.Train
             if (i == train.Cars.Count - 1)
                 return;  // can't uncouple behind last car
+            Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             ++i;
 
             TrainCar lead = train.LeadLocomotive;
@@ -1814,6 +1815,7 @@ namespace Orts.Simulation
         {
             if (TrainSwitcher.SelectedAsPlayer != null && !TrainSwitcher.SelectedAsPlayer.IsActualPlayerTrain)
             {
+                Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.TargetChanged);
                 Train selectedAsPlayer = TrainSwitcher.SelectedAsPlayer;
                 if (PlayerLocomotive.Train is AITrain aiPlayerTrain && !PlayerLocomotive.Train.IsPathless)
                 {

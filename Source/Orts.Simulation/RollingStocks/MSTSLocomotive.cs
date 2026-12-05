@@ -3310,6 +3310,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (Direction != direction && ThrottlePercent < 1)
             {
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
                 Direction = direction;
                 switch (direction)
                 {
@@ -3405,6 +3406,7 @@ namespace Orts.Simulation.RollingStocks
         #region ThrottleController
         public void StartThrottleIncrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl != null && target != null)
             {
                 if (CruiseControl.DisableCruiseControlOnThrottleAndZeroSpeed && AbsSpeedMpS == 0 && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
@@ -3447,6 +3449,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleIncrease()
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
@@ -3555,6 +3558,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleDecrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl != null)
             {
                 if (CruiseControl.UseThrottleAsSpeedSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedSpeedMpS > 0)
@@ -3578,6 +3582,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleDecrease()
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
@@ -3879,6 +3884,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetThrottlePercentWithSound(float percent)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             var oldThrottlePercent = ThrottleController.CurrentValue * 100;
             SetThrottlePercent(percent);
             if (Math.Abs(oldThrottlePercent - ThrottleController.CurrentValue * 100) > 2)
@@ -3932,6 +3938,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleToZero(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (ThrottleController.CurrentValue <= ThrottleController.MinimumValue)
                 return;
 
@@ -4393,6 +4400,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartEngineBrakeIncrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             AlerterReset(TCSEvent.EngineBrakeChanged);
             if (EngineBrakeController == null)
                 return;
@@ -4424,6 +4432,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartEngineBrakeDecrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (EngineBrakeController == null)
                 return;
 
@@ -4484,7 +4493,13 @@ namespace Orts.Simulation.RollingStocks
         {
             if (EngineBrakeController == null)
                 return;
-            EngineBrakeController.SetPercent(percent);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            ApplyAutomaticEngineBrakePercent(percent);
+        }
+
+        internal void ApplyAutomaticEngineBrakePercent(float percent)
+        {
+            EngineBrakeController?.SetPercent(percent);
         }
 
         public string GetEngineBrakeStatus()
@@ -4535,6 +4550,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBrakemanBrakeIncrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             AlerterReset(TCSEvent.BrakemanBrakeChanged);
             if (BrakemanBrakeController == null)
                 return;
@@ -4564,6 +4580,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBrakemanBrakeDecrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (BrakemanBrakeController == null)
                 return;
 
@@ -4644,6 +4661,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartDynamicBrakeIncrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             AlerterReset(TCSEvent.DynamicBrakeChanged);
             if (CruiseControl != null && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto && (CruiseControl.DynamicBrakeCommandHasPriorityOverCruiseControl ||
                 CruiseControl.DisableCruiseControlOnThrottleAndZeroForce && CruiseControl.SelectedMaxAccelerationPercent == 0))
@@ -4687,6 +4705,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartDynamicBrakeDecrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             AlerterReset(TCSEvent.DynamicBrakeChanged);
             if (!CanUseDynamicBrake())
                 return;
@@ -4778,6 +4797,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (!CanUseDynamicBrake())
                 return;
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             var oldDynamicBrakePercent = DynamicBrakeController.CurrentValue * 100;
             SetDynamicBrakePercent(percent);
             if (Math.Abs(oldDynamicBrakePercent - DynamicBrakeController.CurrentValue * 100) > 2)
@@ -4929,6 +4949,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetBailOff(bool bailOff)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (bailOff != BailOff)
             {
                 BailOff = bailOff;

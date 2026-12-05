@@ -4651,7 +4651,7 @@ namespace Orts.Simulation.AIs
                 {
                     var loco = car as MSTSLocomotive;
                     if (loco.EngineBrakeController != null)
-                        loco.SetEngineBrakePercent(0);
+                        loco.ApplyAutomaticEngineBrakePercent(0);
                     if (loco.DynamicBrakeController != null)
                         loco.DynamicBrakePercent = -1;
                 }

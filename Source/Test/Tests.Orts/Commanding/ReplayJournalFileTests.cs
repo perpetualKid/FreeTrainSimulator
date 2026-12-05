@@ -1,8 +1,11 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+
+using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -24,11 +27,14 @@ namespace Tests.Orts.Commanding
             {
                 Guid sessionId = Guid.NewGuid();
                 Guid baselineId = Guid.NewGuid();
+                JournalBrakeInput start = new JournalBrakeInput(101, JournalBrakeInputKind.StartIncrease, null, false);
+                long headerEnd;
                 long endpoint;
                 using (FileStream stream = OpenWriter(path))
                 {
                     ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, sessionId, baselineId, 100, CancellationToken.None).ConfigureAwait(false);
-                    await writer.AppendAsync(105, [new JournalBrakeInput(101, JournalBrakeInputKind.StartIncrease, null, false)], CancellationToken.None).ConfigureAwait(false);
+                    headerEnd = stream.Length;
+                    await writer.AppendAsync(105, [start], CancellationToken.None).ConfigureAwait(false);
                     await writer.AppendAsync(110, Array.Empty<JournalBrakeInput>(), CancellationToken.None).ConfigureAwait(false);
                     endpoint = stream.Length;
                     await writer.AppendAsync(115, [new JournalBrakeInput(110, JournalBrakeInputKind.StopIncrease, null, false)], CancellationToken.None).ConfigureAwait(false);
@@ -36,6 +42,13 @@ namespace Tests.Orts.Commanding
                 }
 
                 byte[] original = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
+                const int framePrefixBytes = 2 * sizeof(int);
+                const int batchHeaderBytes = 2 * sizeof(long) + sizeof(double) + sizeof(int);
+                int inputOffset = checked((int)headerEnd) + framePrefixBytes + batchHeaderBytes;
+                byte[] legacyPayload = MemoryPackSerializer.Serialize(start);
+                Assert.AreEqual(legacyPayload.Length, BinaryPrimitives.ReadInt32LittleEndian(original.AsSpan(inputOffset)));
+                Assert.AreSequenceEqual(legacyPayload, original.AsSpan(inputOffset + sizeof(int), legacyPayload.Length).ToArray());
+
                 List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
                 ReplayJournalScan recovered = await ReplayJournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
 
@@ -45,8 +58,9 @@ namespace Tests.Orts.Commanding
                 Assert.AreEqual(baselineId, recovered.Header.BaselineId);
                 Assert.HasCount(2, batches);
                 Assert.AreEqual(1L, batches[0].FirstSequence);
-                Assert.AreEqual(JournalBrakeInputKind.StartIncrease, batches[0].Inputs[0].Kind);
-                Assert.IsNull(batches[0].Inputs[0].Value);
+                JournalBrakeInput decodedStart = (JournalBrakeInput)batches[0].Inputs[0];
+                Assert.AreEqual(JournalBrakeInputKind.StartIncrease, decodedStart.Kind);
+                Assert.IsNull(decodedStart.Value);
                 Assert.AreEqual(2L, batches[1].Number);
                 Assert.AreEqual(2L, batches[1].FirstSequence);
                 Assert.AreEqual(110d, batches[1].ClockTime);
@@ -127,14 +141,14 @@ namespace Tests.Orts.Commanding
                 ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, CancellationToken.None).ConfigureAwait(false);
                 Assert.IsFalse(scan.IncompleteTail);
                 Assert.HasCount(3, batches);
-                Assert.IsTrue(batches[0].Inputs[0].ToZero);
+                Assert.IsTrue(((JournalBrakeInput)batches[0].Inputs[0]).ToZero);
                 Assert.AreEqual(2L, batches[1].Number);
                 Assert.AreEqual(2L, batches[1].FirstSequence);
                 Assert.HasCount(1, batches[1].Inputs);
                 Assert.AreEqual(105d, batches[1].Inputs[0].ClockTime, "An input at the previous horizon belongs to the later batch.");
-                Assert.AreEqual(0.35f, batches[1].Inputs[0].Value);
+                Assert.AreEqual(0.35f, ((JournalBrakeInput)batches[1].Inputs[0]).Value);
                 Assert.AreEqual(3L, batches[2].FirstSequence);
-                Assert.AreEqual(JournalBrakeInputKind.StopDecrease, batches[2].Inputs[0].Kind);
+                Assert.AreEqual(JournalBrakeInputKind.StopDecrease, ((JournalBrakeInput)batches[2].Inputs[0]).Kind);
             }
             finally
             {
@@ -164,7 +178,7 @@ namespace Tests.Orts.Commanding
                 Assert.IsFalse(scan.IncompleteTail);
                 Assert.HasCount(1, batches);
                 Assert.AreEqual(1L, batches[0].FirstSequence);
-                Assert.AreEqual(0.4f, batches[0].Inputs[0].Value);
+                Assert.AreEqual(0.4f, ((JournalBrakeInput)batches[0].Inputs[0]).Value);
             }
             finally
             {

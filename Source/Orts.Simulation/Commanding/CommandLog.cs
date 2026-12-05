@@ -34,16 +34,6 @@ using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
 namespace Orts.Simulation.Commanding
 {
-    /// <summary>
-    /// User may specify an automatic pause in the replay at a time measured from the end of the replay.
-    /// </summary>
-    public enum ReplayPauseState
-    {
-        Before,
-        Due,        // Set by CommandLog.Replay(), tested by Viewer.Update()
-        During,
-        Done
-    };
 
     public partial class CommandLog
     {
@@ -108,7 +98,10 @@ namespace Orts.Simulation.Commanding
         {
             ArgumentNullException.ThrowIfNull(command, nameof(command));
             if (!executingReplay && command is not IPresentationCommand)
+            {
                 brakeJournalRecording?.Invalidate("An unsupported command was applied.");
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            }
             if (!executingReplay && command is not IPresentationCommand && ReplayOwnsInput)
                 TakeOverReplay();
             command.ClockTime = Simulator.ClockTime;
@@ -140,6 +133,7 @@ namespace Orts.Simulation.Commanding
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
             brakeJournalRecording?.Invalidate("Manual replay was started.");
+            InvalidatePeriodicCommandJournal(CommandJournalStopReason.ReplayStarted);
             brakeJournalPlayback = null;
             BeginReplay(Simulator.ReplayCommandList, pauseBeforeEnd, pauseDurationSeconds);
         }
@@ -272,11 +266,13 @@ namespace Orts.Simulation.Commanding
                 if (brakeJournalPlayback != null)
                     return Result(initialGameTime);
                 brakeJournalRecording?.ObserveBoundary(Simulator);
+                ObservePeriodicCommandBoundary(periodicCommandClock);
                 double expectedClock = Simulator.ClockTime + elapsedClockSeconds;
-                nativeStep(elapsedClockSeconds);
+                AdvancePeriodicJournalStep(elapsedClockSeconds, expectedClock, nativeStep);
                 if (Simulator.ClockTime != expectedClock)
                     brakeJournalRecording?.Invalidate("Native simulation changed the clock outside the journal timeline.");
                 brakeJournalRecording?.ObserveBoundary(Simulator);
+                CommitPeriodicJournalBoundary(expectedClock);
                 return new ReplayUpdateResult(Simulator.GameTime - initialGameTime, 0, Status, false);
             }
 
@@ -542,6 +538,7 @@ namespace Orts.Simulation.Commanding
         {
             replayHistoryUnavailable = true;
             brakeJournalRecording?.Invalidate("An input bypassed supported replay capture.");
+            InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
         }
 
         public static void ReportReplayCommands(Collection<IReplayEntry> list)

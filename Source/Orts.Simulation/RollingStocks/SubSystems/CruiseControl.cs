@@ -695,7 +695,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                 {
                     if (SpeedSelectorMode == SpeedSelectorMode.Parking)
                         if (locomotive.AbsWheelSpeedMpS < (speedIsMph ? Speed.MeterPerSecond.FromMpH(parkingBrakeEngageSpeed) : Speed.MeterPerSecond.FromKpH(parkingBrakeEngageSpeed)))
-                            locomotive.SetEngineBrakePercent(parkingBrakePercent);
+                            locomotive.ApplyAutomaticEngineBrakePercent(parkingBrakePercent);
                     throttleOrDynBrakePercent = 0;
                     TrainBrakePercent = 0;
                 }
@@ -909,7 +909,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             {
                 SpeedSelectorMode++;
                 if (SpeedSelectorMode != SpeedSelectorMode.Parking && !EngineBrakePriority)
-                    locomotive.SetEngineBrakePercent(0);
+                    locomotive.ApplyAutomaticEngineBrakePercent(0);
                 switch (SpeedSelectorMode)
                 {
                     case SpeedSelectorMode.Neutral:
@@ -1435,7 +1435,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                 }
 
                 if (absWheelSpeedMpS < (speedIsMph ? Speed.MeterPerSecond.FromMpH(parkingBrakeEngageSpeed) : Speed.MeterPerSecond.FromKpH(parkingBrakeEngageSpeed)))
-                    locomotive.SetEngineBrakePercent(parkingBrakePercent);
+                    locomotive.ApplyAutomaticEngineBrakePercent(parkingBrakePercent);
             }
             else if (SpeedSelectorMode == SpeedSelectorMode.Neutral || SpeedSelectorMode < SpeedSelectorMode.Start && !speedRegulatorOptions.Contains("startfromzero") && absWheelSpeedMpS < safeSpeedForAutomaticOperationMpS)
             {

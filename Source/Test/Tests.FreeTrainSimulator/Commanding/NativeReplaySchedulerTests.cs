@@ -781,12 +781,20 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        private async Task<Simulation> CreateExploreAsync()
+        private Task<Simulation> CreateExploreAsync() => CreateExploreAsync(false);
+
+        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
             string engineText = await File.ReadAllTextAsync(engineFile).ConfigureAwait(false);
-            await File.WriteAllTextAsync(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", """
+            string engineBrake = fitEngineBrake ? """
+                Brake_Engine ( 0 1 0.1 0 NumNotches ( 2
+                    Notch ( 0 1 EngineBrakesControllerReleaseStart )
+                    Notch ( 1 0 EngineBrakesControllerApplyStart )
+                ) )
+                """ : string.Empty;
+            await File.WriteAllTextAsync(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", $$"""
                 MaxDieselLevel ( 100l )
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )
@@ -797,6 +805,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TrainBrakesControllerMaxReleaseRate ( 10psi/s )
                 EngineControllers (
                     Throttle ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )
+                    {{engineBrake}}
                     Brake_Train ( 0 1 0.1 0 NumNotches ( 3
                         Notch ( 0 0 TrainBrakesControllerReleaseStart )
                         Notch ( 0.1 1 TrainBrakesControllerApplyStart )

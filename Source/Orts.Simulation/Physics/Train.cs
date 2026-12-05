@@ -71,6 +71,7 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.RollingStocks;
@@ -7766,11 +7767,11 @@ namespace Orts.Simulation.Physics
             }
             if (ControlMode == TrainControlMode.Manual)
             {
-                RequestManualSignalPermission(ValidRoutes[direction], (int)direction, onAccepted);
+                RequestManualSignalPermission(ValidRoutes[direction], (int)direction, () => AcceptSignalRequest(onAccepted));
             }
             else if (ControlMode == TrainControlMode.Explorer)
             {
-                RequestExplorerSignalPermission(direction, onAccepted);
+                RequestExplorerSignalPermission(direction, () => AcceptSignalRequest(onAccepted));
             }
             else
             {
@@ -7781,7 +7782,7 @@ namespace Orts.Simulation.Physics
                 }
                 else if (NextSignalObjects[Direction.Forward] != null)
                 {
-                    onAccepted?.Invoke();
+                    AcceptSignalRequest(onAccepted);
                     NextSignalObjects[Direction.Forward].OverridePermission = SignalPermission.Requested;
                 }
             }
@@ -7806,10 +7807,16 @@ namespace Orts.Simulation.Physics
             if (routeIndex < 0)
                 return;
 
-            onAccepted?.Invoke();
+            AcceptSignalRequest(onAccepted);
             Simulator.Instance.SignalEnvironment.BreakDownRouteList(route, routeIndex, RoutedForward);
             route.RemoveRange(routeIndex, route.Count - routeIndex);
             signal.ResetSignal(true);
+        }
+
+        private void AcceptSignalRequest(Action onAccepted)
+        {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            onAccepted?.Invoke();
         }
 
         /// <summary>

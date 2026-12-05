@@ -53,6 +53,8 @@ namespace Orts.ActivityRunner
 
             List<string> argumentList = args.ToList();
             string profileName = ParseCommandLineOption(argumentList, "Profile");
+            bool recordCommandJournal = argumentList.RemoveAll(argument => string.Equals(argument, "-CommandJournal", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(argument, "/CommandJournal", StringComparison.OrdinalIgnoreCase)) > 0;
 
             ProfileModel profile = await (string.IsNullOrEmpty(profileName) ?
                 ((ProfileModel)null).Current(CancellationToken.None).ConfigureAwait(false) :
@@ -68,7 +70,7 @@ namespace Orts.ActivityRunner
             using (GameHost game = new GameHost(userSettings))
             {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                game.PushState(new GameStateRunActivity(argumentList.ToArray()));
+                game.PushState(new GameStateRunActivity(argumentList.ToArray(), recordCommandJournal));
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 game.Run();
             }

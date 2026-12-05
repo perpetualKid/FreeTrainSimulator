@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace Orts.Simulation.Commanding
+﻿namespace Orts.Simulation.Commanding
 {
     /// <summary>How recorded wall-clock pauses are handled without advancing simulated time.</summary>
     public enum ReplayWaitMode
@@ -24,4 +20,36 @@ namespace Orts.Simulation.Commanding
         Blocked,
     }
 
+    internal enum CommandJournalStopReason
+    {
+        Clean,
+        UnsupportedCommand,
+        ReplayStarted,
+        TargetChanged,
+        ClockDiscontinuity,
+        UnsupportedSimulationState,
+        Overflow,
+        InvalidInput,
+        WriteFailure,
+    }
+
+    internal enum JournalBrakeInputKind : byte
+    {
+        StartIncrease = 1,
+        StartDecrease = 2,
+        StopIncrease = 3,
+        StopDecrease = 4,
+        SetValue = 5,
+    }
+
+    /// <summary>
+    /// User may specify an automatic pause in the replay at a time measured from the end of the replay.
+    /// </summary>
+    public enum ReplayPauseState
+    {
+        Before,
+        Due,        // Set by CommandLog.Replay(), tested by Viewer.Update()
+        During,
+        Done
+    };
 }

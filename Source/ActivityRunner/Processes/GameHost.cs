@@ -81,6 +81,10 @@ namespace Orts.ActivityRunner.Processes
 
         private readonly Stack<GameState> gameStates;
         private bool processesStopped;
+        private volatile bool sessionExitRequested;
+
+        // Registered by the loader before publishing the running state; invoked once after the workers join.
+        internal Action FinishSessionShutdown { private get; set; }
 
         public GameComponentCollection GameComponents { get; } = new GameComponentCollection();
 
@@ -131,7 +135,7 @@ namespace Orts.ActivityRunner.Processes
             //if (!addedComponents.IsEmpty)
             //    while (addedComponents.TryDequeue(out GameComponent component))
             //        component.Initialize();
-            if (State == null)
+            if (sessionExitRequested || State == null)
                 Exit();
             else
             {
@@ -192,6 +196,9 @@ namespace Orts.ActivityRunner.Processes
             SoundProcess.WaitForTermination();
             SystemProcess.WaitForTermination();
             processesStopped = true;
+            Action finishShutdown = FinishSessionShutdown;
+            FinishSessionShutdown = null;
+            finishShutdown?.Invoke();
         }
 
         protected override void Dispose(bool disposing)
@@ -211,6 +218,13 @@ namespace Orts.ActivityRunner.Processes
 
         internal void PopState()
         {
+            // Pause-menu commands can run on the updater; defer shutdown so it never joins itself.
+            if (FinishSessionShutdown != null && !processesStopped)
+            {
+                sessionExitRequested = true;
+                return;
+            }
+
             State.Dispose();
             gameStates.Pop();
             Trace.TraceInformation($"Game.PopState()  {string.Join(" | ", gameStates.Select(s => s.GetType().Name).ToArray())}");

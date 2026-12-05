@@ -18,6 +18,28 @@ namespace Orts.Simulation.Commanding
     {
         private BrakeJournalRecording brakeJournalRecording;
         private BrakeJournalPlayback brakeJournalPlayback;
+        private MSTSLocomotive periodicBrakeLocomotive;
+
+        private (Action ConfirmBaseline, Func<bool> TargetsMatch) PrepareCommandJournalCapture()
+        {
+            MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true);
+            if (Simulator.TimetableMode || Simulator.ActivityRun != null || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
+                throw new InvalidOperationException("Periodic brake journaling requires the original player locomotive in single-player explore mode.");
+            ScriptedBrakeController controller = locomotive.TrainBrakeController;
+            return (ConfirmBaseline, TargetsMatch);
+
+            void ConfirmBaseline()
+            {
+                if (!ReferenceEquals(locomotive, GetIdleBrakeJournalTarget(true)) || !TargetsMatch())
+                    throw new InvalidOperationException("The train-brake target changed while the command journal baseline was being initialized.");
+                periodicBrakeLocomotive = locomotive;
+            }
+
+            bool TargetsMatch() => ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
+                && ReferenceEquals(locomotive, Simulator.OriginalPlayerTrain?.LeadLocomotive)
+                && ReferenceEquals(controller, locomotive.TrainBrakeController)
+                && controller.TrainBrakeCaptureSupported;
+        }
 
         // Start/load at an idle simulation boundary; the caller owns the stream and serializes lifecycle calls.
         internal async Task StartBrakeJournalAsync(FileStream stream, Guid sessionId, Guid baselineId, CancellationToken cancellationToken)
@@ -50,8 +72,18 @@ namespace Orts.Simulation.Commanding
 
         internal void RecordJournalBrakeInput(MSTSLocomotive locomotive, JournalBrakeInputKind kind, float? value, bool toZero)
         {
-            if (!executingReplay && brakeJournalRecording != null)
-                brakeJournalRecording.Record(Simulator, locomotive, kind, value, toZero);
+            if (executingReplay)
+                return;
+            brakeJournalRecording?.Record(Simulator, locomotive, kind, value, toZero);
+            if (!PeriodicCommandJournalAcceptingInputs)
+                return;
+            ObservePeriodicJournalInputBoundary();
+            if (!ReferenceEquals(locomotive, periodicBrakeLocomotive))
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            else if (value.HasValue && !float.IsFinite(value.Value))
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput);
+            else
+                RecordPeriodicJournalInput(new JournalBrakeInput(Simulator.ClockTime, kind, value, toZero));
         }
 
         internal Task<bool> LoadBrakeJournalAsync(string path, Guid baselineId, CancellationToken cancellationToken) => LoadBrakeJournalCoreAsync(path, baselineId, null, cancellationToken);
@@ -59,7 +91,7 @@ namespace Orts.Simulation.Commanding
         // The caller supplies a fresh, idle simulator for the matching route and must discard it if recovery fails.
         internal async Task<bool> ResumeBrakeJournalAsync(string path, string recoveryPath, CancellationToken cancellationToken)
         {
-            if (Simulator.PlayerLocomotive != null || brakeJournalRecording != null || ReplayOwnsInput || Simulator.GamePaused || MultiPlayerManager.IsMultiPlayer() || Simulator.TimetableMode || Simulator.ActivityRun != null)
+            if (Simulator.PlayerLocomotive != null || brakeJournalRecording != null || PeriodicCommandJournalActive || ReplayOwnsInput || Simulator.GamePaused || MultiPlayerManager.IsMultiPlayer() || Simulator.TimetableMode || Simulator.ActivityRun != null)
                 throw new InvalidOperationException("Brake journal recovery requires a fresh, unpaused single-player explore simulator.");
             
             ReplayJournalRecovery recovery = await ReplayJournalRecoveryFile.ReadAsync(ReplayJournalRecoveryFile.ResolvePath(recoveryPath), cancellationToken).ConfigureAwait(false);
@@ -138,18 +170,20 @@ namespace Orts.Simulation.Commanding
             if (!playback.Batches.TryDequeue(out ReplayJournalBatch batch))
                 return false;
             Collection<IReplayEntry> entries = new Collection<IReplayEntry>();
-            foreach (JournalBrakeInput input in batch.Inputs)
+            foreach (IReplayJournalInput input in batch.Inputs)
                 entries.Add(input);
             entries.Add(new ReplayJournalBoundary(batch.ClockTime));
             BeginReplay(entries, false, 0);
             return true;
         }
 
-        private MSTSLocomotive GetIdleBrakeJournalTarget()
+        private MSTSLocomotive GetIdleBrakeJournalTarget() => GetIdleBrakeJournalTarget(false);
+
+        private MSTSLocomotive GetIdleBrakeJournalTarget(bool allowPaused)
         {
             MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
             ScriptedBrakeController controller = locomotive?.TrainBrakeController;
-            if (brakeJournalRecording != null || ReplayOwnsInput || Simulator.GamePaused || MultiPlayerManager.IsMultiPlayer() || !double.IsFinite(Simulator.ClockTime)
+            if (brakeJournalRecording != null || PeriodicCommandJournalActive || ReplayOwnsInput || (!allowPaused && Simulator.GamePaused) || MultiPlayerManager.IsMultiPlayer() || !double.IsFinite(Simulator.ClockTime)
                 || controller == null || !controller.TrainBrakeCaptureSupported || controller.TrainBrakeInteractionActive)
                 throw new InvalidOperationException("Brake journaling requires an idle built-in player train brake.");
             return locomotive;

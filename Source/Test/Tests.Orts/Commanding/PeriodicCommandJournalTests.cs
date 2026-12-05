@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+using Orts.Simulation.Commanding;
+
+namespace Tests.Orts.Commanding
+{
+    [TestClass]
+    public sealed class PeriodicCommandJournalTests
+    {
+        [TestMethod]
+        public async Task PeriodicFailureRetriesIdenticalFrameAndStopsOnThirdCycleAsync()
+        {
+            string path = $"periodic-brake-{Guid.NewGuid():N}.bin";
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, time, TestContext.CancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        stream.RejectWrites = true;
+                        journal.Record(BrakeValue(101, 0.4f));
+                        time.Advance(TimeSpan.FromSeconds(9));
+                        journal.CommitAtBoundary(101);
+                        Assert.IsEmpty(stream.Attempts);
+
+                        time.Advance(TimeSpan.FromSeconds(1));
+                        await PulseUntilAsync(journal, 101, () => stream.Attempts.Count >= 2).ConfigureAwait(false);
+                        journal.Record(BrakeValue(102, 0.6f));
+                        Assert.IsNull(journal.Failure);
+
+                        time.Advance(TimeSpan.FromSeconds(10));
+                        await PulseUntilAsync(journal, 102, () => stream.Attempts.Count >= 4).ConfigureAwait(false);
+                        Assert.IsNull(journal.Failure);
+
+                        time.Advance(TimeSpan.FromSeconds(10));
+                        await PulseUntilAsync(journal, 103, () => journal.Failure.HasValue).ConfigureAwait(false);
+                        Assert.AreEqual(CommandJournalStopReason.WriteFailure, journal.Failure);
+                        time.Advance(TimeSpan.FromMinutes(1));
+                        journal.CommitAtBoundary(104);
+                        CommandJournalStopResult stop = await journal.StopAsync(104).ConfigureAwait(false);
+                        Assert.AreEqual(CommandJournalStopReason.WriteFailure, stop.Reason);
+                        Assert.AreEqual(2, stop.UnpersistedInputCount);
+                        byte[][] attempts = stream.Attempts.ToArray();
+                        Assert.HasCount(6, attempts);
+                        foreach (byte[] attempt in attempts.Skip(1))
+                            Assert.AreSequenceEqual(attempts[0], attempt);
+                    }
+                    finally
+                    {
+                        await journal.StopAsync(104).ConfigureAwait(false);
+                    }
+                }
+
+                List<ReplayJournalBatch> committed = new List<ReplayJournalBatch>();
+                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, committed.Add, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.IsEmpty(committed);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ShutdownJoinsThresholdWriteAndOnlyDrainsValidPendingBatchAsync(bool overflow)
+        {
+            const int threshold = 256;
+            string path = $"periodic-brake-{Guid.NewGuid():N}.bin";
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, new ManualTimeProvider(), TestContext.CancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        stream.BlockFirstBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        for (int i = 0; i < threshold; i++)
+                            journal.Record(BrakeValue(101, 0.4f));
+                        await PulseUntilAsync(journal, 101, () => stream.Attempts.Count == 1).ConfigureAwait(false);
+
+                        int followingInputs = overflow ? ReplayJournalFile.MaxInputsPerBatch - threshold : 1;
+                        for (int i = 0; i < followingInputs; i++)
+                            journal.Record(BrakeValue(102, 0.6f));
+                        if (overflow)
+                            journal.Record(BrakeValue(102, 0.7f));
+                        journal.CommitAtBoundary(102);
+                        Task<CommandJournalStopResult> stopping = journal.StopAsync(102);
+                        Assert.IsFalse(stopping.IsCompleted, "Shutdown must join the in-flight stream operation.");
+                        Assert.HasCount(1, stream.Attempts, "No I/O may overlap the frozen batch.");
+                        stream.BlockFirstBatch.SetResult();
+                        CommandJournalStopResult result = await stopping.ConfigureAwait(false);
+                        Assert.AreEqual(overflow ? CommandJournalStopReason.Overflow : CommandJournalStopReason.Clean, result.Reason);
+                        Assert.AreEqual(overflow ? followingInputs : 0, result.UnpersistedInputCount);
+                    }
+                    finally
+                    {
+                        stream.BlockFirstBatch?.TrySetResult();
+                        await journal.StopAsync(102).ConfigureAwait(false);
+                    }
+                }
+
+                List<ReplayJournalBatch> committed = new List<ReplayJournalBatch>();
+                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, committed.Add, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.HasCount(overflow ? 1 : 2, committed);
+                Assert.HasCount(threshold, committed[0].Inputs);
+                Assert.AreEqual(101d, committed[0].ClockTime);
+                if (!overflow)
+                {
+                    Assert.HasCount(1, committed[1].Inputs);
+                    Assert.AreEqual(0.6f, ((JournalBrakeInput)committed[1].Inputs[0]).Value);
+                    Assert.AreEqual(threshold + 1L, committed[1].FirstSequence);
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        public async Task InvalidationDuringBoundaryPreparationPreventsAnySubmissionAsync()
+        {
+            string path = $"periodic-brake-{Guid.NewGuid():N}.bin";
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, time, TestContext.CancellationToken).ConfigureAwait(false);
+                    TaskCompletionSource entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    TaskCompletionSource resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    journal.Record(BrakeValue(101, 0.4f));
+                    time.Advance(TimeSpan.FromSeconds(10));
+                    time.BeforeTimestamp = () =>
+                    {
+                        entered.SetResult();
+                        resume.Task.GetAwaiter().GetResult();
+                    };
+                    Task boundary = Task.Run(() => journal.CommitAtBoundary(101));
+                    try
+                    {
+                        await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken).ConfigureAwait(false);
+                        journal.Invalidate(CommandJournalStopReason.UnsupportedCommand);
+                    }
+                    finally
+                    {
+                        resume.SetResult();
+                        await boundary.ConfigureAwait(false);
+                        await journal.StopAsync(101).ConfigureAwait(false);
+                    }
+
+                    CommandJournalStopResult result = await journal.StopAsync(101).ConfigureAwait(false);
+                    Assert.AreEqual(CommandJournalStopReason.UnsupportedCommand, result.Reason);
+                    Assert.AreEqual(1, result.UnpersistedInputCount);
+                    Assert.IsEmpty(stream.Attempts);
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task InvalidationDuringBlockedWriteKeepsOnlyAlreadySubmittedBatchAsync(bool finalSubmission)
+        {
+            string path = $"periodic-brake-{Guid.NewGuid():N}.bin";
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, time, TestContext.CancellationToken).ConfigureAwait(false);
+                    stream.BlockFirstBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    try
+                    {
+                        journal.Record(BrakeValue(101, 0.4f));
+                        Task<CommandJournalStopResult> stopping;
+                        if (finalSubmission)
+                        {
+                            stopping = journal.StopAsync(101);
+                            using (CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken))
+                            {
+                                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                                while (stream.Attempts.IsEmpty)
+                                    await Task.Delay(1, timeout.Token).ConfigureAwait(false);
+                            }
+                        }
+                        else
+                        {
+                            time.Advance(TimeSpan.FromSeconds(10));
+                            await PulseUntilAsync(journal, 101, () => !stream.Attempts.IsEmpty).ConfigureAwait(false);
+                            journal.Record(BrakeValue(102, 0.6f));
+                            stopping = journal.StopAsync(102);
+                        }
+
+                        await Task.Run(() => journal.Invalidate(CommandJournalStopReason.UnsupportedCommand)).WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken).ConfigureAwait(false);
+                        Assert.IsFalse(stopping.IsCompleted);
+                        stream.BlockFirstBatch.SetResult();
+                        CommandJournalStopResult result = await stopping.ConfigureAwait(false);
+                        Assert.AreEqual(CommandJournalStopReason.UnsupportedCommand, result.Reason);
+                        Assert.AreEqual(finalSubmission ? 0 : 1, result.UnpersistedInputCount);
+                        Assert.HasCount(1, stream.Attempts);
+                    }
+                    finally
+                    {
+                        stream.BlockFirstBatch.TrySetResult();
+                        await journal.StopAsync(102).ConfigureAwait(false);
+                    }
+                }
+
+                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
+                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.HasCount(1, batches);
+                Assert.AreEqual(101d, batches[0].ClockTime);
+                Assert.HasCount(1, batches[0].Inputs);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private async Task PulseUntilAsync(PeriodicCommandJournal journal, double clock, Func<bool> reached)
+        {
+            using (CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken))
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                while (!reached())
+                {
+                    journal.CommitAtBoundary(clock);
+                    await Task.Delay(1, timeout.Token).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private static JournalBrakeInput BrakeValue(double clock, float value) => new JournalBrakeInput(clock, JournalBrakeInputKind.SetValue, value, false);
+
+        private sealed class ManualTimeProvider : TimeProvider
+        {
+            private long timestamp;
+
+            public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+            internal Action BeforeTimestamp { get; set; }
+
+            public override long GetTimestamp()
+            {
+                BeforeTimestamp?.Invoke();
+                return timestamp;
+            }
+
+            internal void Advance(TimeSpan elapsed) => timestamp += elapsed.Ticks;
+        }
+
+        private sealed class ControlledFileStream : FileStream
+        {
+            private bool headerWritten;
+
+            internal bool RejectWrites { get; set; }
+            internal TaskCompletionSource BlockFirstBatch { get; set; }
+            internal ConcurrentQueue<byte[]> Attempts { get; } = new ConcurrentQueue<byte[]>();
+
+            internal ControlledFileStream(string path)
+                : base(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous)
+            {
+            }
+
+            public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+            {
+                if (headerWritten)
+                {
+                    Attempts.Enqueue(buffer.ToArray());
+                    if (RejectWrites)
+                        throw new IOException("Simulated write rejection.");
+                    if (BlockFirstBatch != null && Attempts.Count == 1)
+                        await BlockFirstBatch.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                await base.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+                headerWritten = true;
+            }
+        }
+
+        public TestContext TestContext { get; set; }
+    }
+}

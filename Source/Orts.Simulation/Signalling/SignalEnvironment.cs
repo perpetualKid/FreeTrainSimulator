@@ -41,6 +41,7 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Models;
 using Orts.Formats.Msts.Parsers;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
 using Orts.Simulation.Track;
@@ -3760,8 +3761,10 @@ namespace Orts.Simulation.Signalling
             switch (train.ControlMode)
             {
                 case TrainControlMode.Manual:
+                    Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
                     return train.ProcessRequestManualSetSwitch(direction);
                 case TrainControlMode.Explorer:
+                    Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
                     return train.ProcessRequestExplorerSetSwitch(direction);
                 default:
                     return false;
@@ -3778,17 +3781,20 @@ namespace Orts.Simulation.Signalling
 
             if (!switchSection.CircuitState.Occupied() && train == null)
             {
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
                 switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
                 SetSwitch(switchSection.OriginalIndex, switchSection.JunctionSetManual, switchSection);
             }
             // if switch reserved by manual train then notify train
             else if (train != null && train.ControlMode == TrainControlMode.Manual)
             {
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
                 switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
                 train.ProcessRequestManualSetSwitch(switchSection.Index);
             }
             else if (train != null && train.ControlMode == TrainControlMode.Explorer)
             {
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
                 switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
                 train.ProcessRequestExplorerSetSwitch(switchSection.Index);
             }
@@ -3809,6 +3815,7 @@ namespace Orts.Simulation.Signalling
 
             if (!switchSection.CircuitState.Occupied())
             {
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
                 switchSection.JunctionSetManual = targetState == SwitchState.SideRoute ? 1 - switchSection.JunctionDefaultRoute : switchSection.JunctionDefaultRoute;
                 RuntimeDataResolver.Instance.TrackWorld.SwitchStates[switchSection.OriginalIndex] = switchSection.JunctionSetManual;
                 switchSection.JunctionLastRoute = switchSection.JunctionSetManual;

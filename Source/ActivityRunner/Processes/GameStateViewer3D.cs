@@ -43,6 +43,7 @@ namespace Orts.ActivityRunner.Processes
     {
         private static GameStateViewer3D instance;
         internal readonly Viewer Viewer;
+        private readonly CommandJournalSession commandJournalSession;
         private bool firstFrame = true;
         private int profileFrames;
 
@@ -53,8 +54,14 @@ namespace Orts.ActivityRunner.Processes
 
 
         public GameStateViewer3D(Viewer viewer)
+            : this(viewer, null)
+        {
+        }
+
+        internal GameStateViewer3D(Viewer viewer, CommandJournalSession commandJournalSession)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
+            this.commandJournalSession = commandJournalSession;
             Viewer.Pause(viewer.UserSettings.PauseAtStart);
             instance = this;
         }
@@ -129,6 +136,7 @@ namespace Orts.ActivityRunner.Processes
             }
 
             Viewer.Update(frame, elapsedRealTime);
+            commandJournalSession?.NotifyFailure();
         }
 
         internal override Task Load()

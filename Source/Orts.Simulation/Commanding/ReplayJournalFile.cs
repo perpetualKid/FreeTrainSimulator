@@ -68,7 +68,7 @@ namespace Orts.Simulation.Commanding
         }
 
         /// <summary>Freezes and appends the next batch; after an I/O failure retry the same bytes before appending again.</summary>
-        internal async Task AppendAsync(double clockTime, IReadOnlyList<JournalBrakeInput> inputs, CancellationToken cancellationToken)
+        internal async Task AppendAsync(double clockTime, IReadOnlyList<IReplayJournalInput> inputs, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(inputs);
             EnterWriter(cancellationToken);
@@ -131,7 +131,7 @@ namespace Orts.Simulation.Commanding
             pendingFrame = default;
         }
 
-        private ReadOnlyMemory<byte> EncodeBatch(double clockTime, IReadOnlyList<JournalBrakeInput> inputs, int count)
+        private ReadOnlyMemory<byte> EncodeBatch(double clockTime, IReadOnlyList<IReplayJournalInput> inputs, int count)
         {
             ValidateHorizon(clockTime, committedClock);
             byte[] frame = new byte[FrameOverhead + BatchHeaderBytes + count * (sizeof(int) + MaxInputBytes)];
@@ -144,10 +144,10 @@ namespace Orts.Simulation.Commanding
             double previousClock = committedClock;
             for (int index = 0; index < count; index++)
             {
-                JournalBrakeInput input = inputs[index];
+                IReplayJournalInput input = inputs[index];
                 ValidateInputClock(input, previousClock, clockTime);
                 previousClock = input.ClockTime;
-                byte[] encoded = MemoryPackSerializer.Serialize(input);
+                byte[] encoded = ReplayJournalPayloadCodec.EncodeInput(input);
                 if (encoded.Length is <= 0 or > MaxInputBytes)
                     throw new InvalidDataException("Journal input exceeds the supported size.");
                 BinaryPrimitives.WriteInt32LittleEndian(payload[offset..], encoded.Length);
@@ -173,7 +173,7 @@ namespace Orts.Simulation.Commanding
                 if (headerLength == 0)
                     throw new InvalidDataException("Journal session header is incomplete.");
 
-                ReplayJournalHeader header = Decode<ReplayJournalHeader>(body.AsSpan(0, headerLength));
+                ReplayJournalHeader header = ReplayJournalPayloadCodec.Decode<ReplayJournalHeader>(body.AsSpan(0, headerLength));
                 if (!NuGetVersion.TryParse(header.Version, out NuGetVersion minimumVersion))
                     throw new InvalidDataException("Journal header does not contain a valid application version.");
                 if (VersionInfo.CurrentVersion.CompareTo(minimumVersion) < 0)
@@ -215,7 +215,7 @@ namespace Orts.Simulation.Commanding
             if (count is < 0 or > MaxInputsPerBatch || count > payload.Length / (sizeof(int) + 1) || firstSequence > long.MaxValue - count)
                 throw new InvalidDataException("Invalid journal batch input count.");
             
-            JournalBrakeInput[] inputs = new JournalBrakeInput[count];
+            IReplayJournalInput[] inputs = new IReplayJournalInput[count];
             
             for (int index = 0; index < count; index++)
             {
@@ -225,7 +225,7 @@ namespace Orts.Simulation.Commanding
                 payload = payload[sizeof(int)..];
                 if (length is <= 0 or > MaxInputBytes || length > payload.Length)
                     throw new InvalidDataException("Invalid journal input length.");
-                JournalBrakeInput input = Decode<JournalBrakeInput>(payload[..length]);
+                IReplayJournalInput input = ReplayJournalPayloadCodec.DecodeInput(payload[..length]);
                 ValidateInputClock(input, previousClock, clock);
                 previousClock = input.ClockTime;
                 inputs[index] = input;
@@ -243,9 +243,9 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("Journal commit clocks must be finite and nondecreasing.");
         }
 
-        private static void ValidateInputClock(JournalBrakeInput input, double previousClock, double horizon)
+        private static void ValidateInputClock(IReplayJournalInput input, double previousClock, double horizon)
         {
-            if (input == null || input.ClockTime < previousClock || input.ClockTime > horizon)
+            if (input == null || !double.IsFinite(input.ClockTime) || input.ClockTime < previousClock || input.ClockTime > horizon)
                 throw new InvalidDataException("Journal input is missing or outside its ordered commit boundary.");
         }
 
@@ -281,22 +281,6 @@ namespace Orts.Simulation.Commanding
             return !hash.SequenceEqual(body.AsSpan(length, SHA256.HashSizeInBytes))
                 ? throw new InvalidDataException("Journal frame checksum does not match.")
                 : length;
-        }
-
-        private static T Decode<T>(ReadOnlySpan<byte> payload) where T : class
-        {
-            try
-            {
-                T entry = null;
-                
-                return MemoryPackSerializer.Deserialize(payload, ref entry) != payload.Length || entry == null
-                    ? throw new InvalidDataException("Journal payload does not contain exactly one entry.")
-                    : entry;
-            }
-            catch (Exception error) when (error is MemoryPackSerializationException or ArgumentException)
-            {
-                throw new InvalidDataException("Invalid journal payload.", error);
-            }
         }
 
         private static async Task FlushToDiskAsync(FileStream stream, CancellationToken cancellationToken)
