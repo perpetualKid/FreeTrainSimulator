@@ -71,6 +71,25 @@ namespace Orts.Simulation.Commanding
                 commandJournalSelections, predecessor, cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>Ends recovery playback and starts an independent recording at the recovered boundary.</summary>
+        /// <remarks>
+        /// Invoke only after the caller has accepted live takeover. Hold exclusive simulation access until completion;
+        /// apply the triggering live input afterwards, once. If publication fails after takeover, live play may continue
+        /// without recording. The original recovery artifacts are never modified.
+        /// </remarks>
+        internal Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!ReplayCutoff || recoveryBranchSelections == null)
+                throw new InvalidOperationException("Branch recording requires a recovered journal at its cutoff.");
+
+            (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
+            ProfileSelectionsModel selections = recoveryBranchSelections;
+            TakeOverReplay();
+            return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, Guid.NewGuid(), Guid.NewGuid(),
+                selections, null, cancellationToken);
+        }
+
         private static (string JournalPath, string BaselinePath) ResolveCommandJournalPair(string journalPath, string baselinePath)
         {
             string fullJournalPath = Path.GetFullPath(journalPath);

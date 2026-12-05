@@ -157,6 +157,14 @@ namespace Orts.Simulation.Commanding
             if (scan.Header.SessionId != baseline.SessionId || scan.Header.BaselineId != baseline.BaselineId || scan.Header.ClockTime != baseline.ClockTime)
                 throw new InvalidDataException("The journal header does not match the startup baseline.");
 
+            Simulator simulator = await RestoreJournalStartupBaselineAsync(baseline, initializeSimulator, cancellationToken).ConfigureAwait(false);
+            simulator.Log.brakeJournalPlayback = new BrakeJournalPlayback(simulator.PlayerLocomotive, batches);
+            return (simulator, scan.IncompleteTail);
+        }
+
+        private static async Task<Simulator> RestoreJournalStartupBaselineAsync(CommandJournalStartupBaseline baseline, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             Simulator simulator = await initializeSimulator(CommandJournalStartupBaseline.DetachSelections(baseline.ProfileSelections), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             
@@ -179,8 +187,7 @@ namespace Orts.Simulation.Commanding
             simulator.PlayerLocomotive = locomotive;
             simulator.SetCommandReceivers();
             simulator.Log.MarkReplayHistoryUnavailable();
-            simulator.Log.brakeJournalPlayback = new BrakeJournalPlayback(locomotive, batches);
-            return (simulator, scan.IncompleteTail);
+            return simulator;
         }
 
         private static async Task<(ReplayJournalScan Scan, Queue<ReplayJournalBatch> Batches, bool CheckpointFound)> StageBrakeJournalAsync(string path, ReplayJournalCheckpoint checkpoint, CancellationToken cancellationToken)

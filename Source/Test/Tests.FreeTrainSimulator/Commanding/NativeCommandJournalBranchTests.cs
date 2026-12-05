@@ -1,0 +1,107 @@
+using System;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+using Orts.Simulation.Commanding;
+
+using Tests.FreeTrainSimulator.Simulator;
+
+using Simulation = Orts.Simulation.Simulator;
+
+namespace Tests.FreeTrainSimulator.Commanding
+{
+    public sealed partial class NativeReplaySchedulerTests
+    {
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task RecoveredCommandJournalBranchesWithoutChangingSourceAsync(bool publicationCollision)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoveredCommandJournalBranchesWithoutChangingSourceAsync),
+                [publicationCollision], TestContext, true).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            string directory = Directory.CreateTempSubdirectory("fts-journal-branch-").FullName;
+            (string JournalPath, string BaselinePath) source = RetainedPair(directory, "source");
+            (string JournalPath, string BaselinePath) branch = RetainedPair(directory, "branch");
+            CommandJournalRecording sourceRecording = null;
+            CommandJournalRecording branchRecording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                sourceRecording = await live.Log.StartRecoverableCommandJournalRecordingAsync(source.JournalPath, source.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.PlayerLocomotive.StartTrainBrakeIncrease();
+                live.Update(0.25);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.9f);
+                Assert.IsTrue((await sourceRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                byte[] sourceJournal = await File.ReadAllBytesAsync(source.JournalPath, token).ConfigureAwait(false);
+                byte[] sourceSnapshot = await File.ReadAllBytesAsync(source.BaselinePath, token).ConfigureAwait(false);
+
+                (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([source], 0.125,
+                    (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
+                Func<string, string, CancellationToken, Task<CommandJournalRecording>> startBranch = typeof(CommandLog).GetMethod("BranchRecoveredCommandJournalAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .CreateDelegate<Func<string, string, CancellationToken, Task<CommandJournalRecording>>>(recovered.Log);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => startBranch(branch.JournalPath, branch.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsFalse(File.Exists(branch.JournalPath));
+                Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Update(1).Status);
+                Assert.IsTrue(recovered.Log.ReplayCutoff);
+                float cutoffValue = recovered.PlayerLocomotive.TrainBrakeController.CurrentValue;
+
+                if (publicationCollision)
+                {
+                    await File.WriteAllTextAsync(branch.BaselinePath, "keep", token).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<IOException>(() => startBranch(branch.JournalPath, branch.BaselinePath, token)).ConfigureAwait(false);
+                    Assert.IsFalse(File.Exists(branch.JournalPath));
+                    Assert.AreEqual("keep", await File.ReadAllTextAsync(branch.BaselinePath, token).ConfigureAwait(false));
+                }
+                else
+                {
+                    branchRecording = await startBranch(branch.JournalPath, branch.BaselinePath, token).ConfigureAwait(false);
+                }
+
+                Assert.IsFalse(recovered.GamePaused);
+                Assert.IsFalse(recovered.Log.ReplayOwnsInput);
+                recovered.PlayerLocomotive.SetTrainBrakeValue(0.6f);
+                Assert.AreEqual(0.6f, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                recovered.Update(0.25);
+                Assert.AreEqual(0.6f, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+
+                if (branchRecording != null)
+                {
+                    Assert.IsTrue((await branchRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                    int inputCount = 0;
+                    Type journalFile = typeof(CommandLog).Assembly.GetType("Orts.Simulation.Commanding.ReplayJournalFile", true);
+                    Action<object> countInputs = batch =>
+                    {
+                        object inputs = batch.GetType().GetProperty("Inputs").GetValue(batch);
+                        inputCount += ((System.Collections.ICollection)inputs).Count;
+                    };
+                    await ((Task)journalFile.GetMethod("ScanAsync", BindingFlags.Static | BindingFlags.NonPublic)
+                        .Invoke(null, [branch.JournalPath, countInputs, token])).ConfigureAwait(false);
+                    Assert.AreEqual(1, inputCount);
+                    Simulation branchReplay = await RecoverHandoffPairAsync(live, branch.JournalPath, branch.BaselinePath, token).ConfigureAwait(false);
+                    Assert.AreEqual(cutoffValue, branchReplay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                    Assert.IsTrue(PlayHandoffBatch(branchReplay));
+                    Assert.AreEqual(0.6f, branchReplay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                    Assert.IsFalse(PlayHandoffBatch(branchReplay));
+                }
+
+                Assert.AreSequenceEqual(sourceJournal, await File.ReadAllBytesAsync(source.JournalPath, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(sourceSnapshot, await File.ReadAllBytesAsync(source.BaselinePath, token).ConfigureAwait(false));
+            }
+            finally
+            {
+                if (branchRecording != null)
+                    await branchRecording.StopAsync().ConfigureAwait(false);
+                if (sourceRecording != null)
+                    await sourceRecording.StopAsync().ConfigureAwait(false);
+                Directory.Delete(directory, true);
+            }
+        }
+    }
+}

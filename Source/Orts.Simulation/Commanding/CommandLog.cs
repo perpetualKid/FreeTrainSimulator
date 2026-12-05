@@ -132,6 +132,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Begins a loaded replay and freezes its end and exclusive pause-before-end boundary.</summary>
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
+            recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
             InvalidatePeriodicCommandJournal(CommandJournalStopReason.ReplayStarted);
             brakeJournalPlayback = null;
@@ -170,6 +171,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Abandons unapplied commands and debt, releasing only the cutoff's pause.</summary>
         public void TakeOverReplay()
         {
+            recoveryBranchSelections = null;
             brakeJournalPlayback = null;
             foreach (ScriptedBrakeController controller in EnumerateTrainBrakeControllers())
                 controller.InterruptReplayTrainBrake();
