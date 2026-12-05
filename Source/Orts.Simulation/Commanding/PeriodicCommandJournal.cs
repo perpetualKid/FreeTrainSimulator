@@ -55,13 +55,20 @@ namespace Orts.Simulation.Commanding
         }
 
         internal bool Stopped => finished;
+        internal Guid SessionId => writer.Header.SessionId;
+
+        internal ReplayJournalPredecessor GetDrainedBoundary(double clock) => finished && !Failure.HasValue
+            ? writer.GetDrainedBoundary(clock)
+            : throw new InvalidOperationException("A predecessor boundary requires a clean journal drain.");
 
         // The caller disposes the stream if startup fails before it publishes the recording.
-        internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
-            TimeProvider timeProvider, CancellationToken cancellationToken)
+        internal static Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
+            TimeProvider timeProvider, CancellationToken cancellationToken) => StartAsync(stream, sessionId, baselineId, clock, null, timeProvider, cancellationToken);
+
+        internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock, ReplayJournalPredecessor predecessor, TimeProvider timeProvider, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(timeProvider);
-            ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, sessionId, baselineId, clock, cancellationToken).ConfigureAwait(false);
+            ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, cancellationToken).ConfigureAwait(false);
             return new PeriodicCommandJournal(stream, writer, timeProvider, clock);
         }
 

@@ -1,7 +1,11 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+
+using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Settings;
 
 using Orts.Simulation.Multiplayer;
 
@@ -10,6 +14,8 @@ namespace Orts.Simulation.Commanding
     public partial class CommandLog
     {
         private PeriodicCommandJournal periodicCommandJournal;
+        private CommandJournalRecording commandJournalRecording;
+        private ProfileSelectionsModel commandJournalSelections;
         private Func<bool> commandJournalTargetsMatch;
         private double periodicCommandClock;
         private double? periodicNativeClock;
@@ -21,31 +27,137 @@ namespace Orts.Simulation.Commanding
 
         /// <summary>Starts command journal recording while the simulation is idle.</summary>
         /// <remarks>Serialize recording lifecycle calls and await startup before handing the simulator to the updater.</remarks>
-        public async Task<CommandJournalRecording> StartCommandJournalRecordingAsync(string journalPath, Guid sessionId, Guid baselineId, CancellationToken cancellationToken)
+        public Task<CommandJournalRecording> StartCommandJournalRecordingAsync(string journalPath, Guid sessionId, Guid baselineId, CancellationToken cancellationToken) =>
+            StartCommandJournalRecordingCoreAsync(journalPath, null, sessionId, baselineId, null, null, cancellationToken);
+
+        /// <summary>Publishes a native Explore startup baseline and starts recording from that boundary.</summary>
+        /// <remarks>Call after starting the simulator, and await completion before any live input or updates. Serialize lifecycle calls.</remarks>
+        public Task<CommandJournalRecording> StartRecoverableCommandJournalRecordingAsync(string journalPath, string baselinePath, Guid sessionId, Guid baselineId, ProfileSelectionsModel profileSelections, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
+            return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, baselineId,
+                CommandJournalStartupBaseline.DetachSelections(profileSelections), null, cancellationToken);
+        }
+
+        /// <summary>Drains a recoverable Explore recording and starts a new segment at the same simulation boundary.</summary>
+        /// <remarks>
+        /// Hold exclusive simulation access (including input and other journal lifecycle calls) until this task completes.
+        /// Requires an idle built-in train brake and two new paths. Once the drain starts it cannot be canceled.
+        /// On failure or cancellation, inspect <see cref="CommandJournalRecording.RecordingActive"/> on the old handle:
+        /// a closed recording is not restarted. The predecessor files are not removed or replaced.
+        /// </remarks>
+        public async Task<CommandJournalRecording> HandoffCommandJournalRecordingAsync(CommandJournalRecording current, string journalPath,
+            string baselinePath, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ArgumentNullException.ThrowIfNull(current);
+            if (!ReferenceEquals(current, commandJournalRecording) || !current.RecordingActive || commandJournalSelections == null)
+                throw new InvalidOperationException("Only the active recoverable recording can be handed off.");
+
+            (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
+            _ = GetIdleBrakeJournalTarget(true, true);
+            PeriodicCommandJournal previous = periodicCommandJournal;
+            double clock = Simulator.ClockTime;
+            CommandJournalDrainResult drain = await current.StopAsync().ConfigureAwait(false);
+            if (!drain.CompletedCleanly)
+                throw new IOException($"The previous journal did not drain cleanly; unacknowledged inputs: {drain.UnacknowledgedInputCount}.");
+
+            cancellationToken.ThrowIfCancellationRequested();
+            ReplayJournalPredecessor predecessor = previous.GetDrainedBoundary(clock);
+            if (Simulator.ClockTime != clock)
+                throw new InvalidOperationException("The simulation moved while the previous journal was being drained.");
+            return await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, previous.SessionId, Guid.NewGuid(),
+                commandJournalSelections, predecessor, cancellationToken).ConfigureAwait(false);
+        }
+
+        private static (string JournalPath, string BaselinePath) ResolveCommandJournalPair(string journalPath, string baselinePath)
+        {
+            string fullJournalPath = Path.GetFullPath(journalPath);
+            string fullBaselinePath = CommandJournalStartupBaseline.ResolvePath(baselinePath);
+            if (string.Equals(fullJournalPath, fullBaselinePath, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("The journal and baseline must use different files.", nameof(baselinePath));
+            return (fullJournalPath, fullBaselinePath);
+        }
+
+        private async Task<CommandJournalRecording> StartCommandJournalRecordingCoreAsync(string journalPath, string baselinePath, Guid sessionId,
+            Guid baselineId, ProfileSelectionsModel profileSelections, ReplayJournalPredecessor predecessor, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             (Action confirmBaseline, Func<bool> targetsMatch) = PrepareCommandJournalCapture();
             double clock = Simulator.ClockTime;
+            CommandJournalStartupBaseline baseline = null;
+            if (baselinePath != null)
+            {
+                if (!CommandJournalStartupBaseline.MatchesExploreSelections(Simulator, profileSelections))
+                    throw new InvalidOperationException("Launch selections do not match the initialized Explore route and path.");
+                SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
+                baseline = new CommandJournalStartupBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName,
+                    Simulator.InitialLocation, profileSelections, snapshot);
+                ConfirmStartupBoundary();
+            }
+
             FileStream stream = null;
+            bool baselinePublished = false;
             try
             {
                 stream = new FileStream(journalPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);
-                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, TimeProvider.System, cancellationToken).ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (clock != Simulator.ClockTime)
-                    throw new InvalidOperationException("The simulation moved while the command journal baseline was being initialized.");
-                confirmBaseline();
+                if (baseline != null)
+                {
+                    await baseline.PublishAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+                    baselinePublished = true;
+                    ConfirmStartupBoundary();
+                }
+                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor,
+                    TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                ConfirmStartupBoundary();
                 CommandJournalRecording recording = new CommandJournalRecording(journal, () => StopCommandJournalRecordingAsync(journal));
                 commandJournalTargetsMatch = targetsMatch;
                 periodicCommandClock = clock;
                 periodicCommandJournal = journal;
+                commandJournalRecording = recording;
+                commandJournalSelections = profileSelections;
                 stream = null;
                 return recording;
             }
             finally
             {
                 if (stream != null)
-                    await stream.DisposeAsync().ConfigureAwait(false);
+                {
+                    try
+                    {
+                        await stream.DisposeAsync().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        if (baseline != null)
+                        {
+                            RemoveFailedStartupArtifact(journalPath);
+                            if (baselinePublished)
+                                RemoveFailedStartupArtifact(baselinePath);
+                        }
+                    }
+                }
+            }
+
+            void ConfirmStartupBoundary()
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (clock != Simulator.ClockTime)
+                    throw new InvalidOperationException("The simulation moved while the command journal baseline was being initialized.");
+                confirmBaseline();
+            }
+        }
+
+        private static void RemoveFailedStartupArtifact(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not remove incomplete command journal startup artifact '{path}': {error.Message}");
             }
         }
 

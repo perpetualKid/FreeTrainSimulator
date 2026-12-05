@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Settings;
 
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.RollingStocks;
@@ -16,6 +17,9 @@ namespace Orts.Simulation.Commanding
 {
     public partial class CommandLog
     {
+        private const int maxBrakeJournalPlaybackBatches = 1024;
+        private const int maxBrakeJournalPlaybackInputs = 16_384;
+
         private BrakeJournalRecording brakeJournalRecording;
         private BrakeJournalPlayback brakeJournalPlayback;
         private MSTSLocomotive periodicBrakeLocomotive;
@@ -103,28 +107,10 @@ namespace Orts.Simulation.Commanding
 
         private async Task<bool> LoadBrakeJournalCoreAsync(string path, Guid baselineId, ReplayJournalRecovery recovery, CancellationToken cancellationToken)
         {
-            const int maxBatches = 1024;
-            const int maxInputs = 16_384;
             ReplayJournalCheckpoint checkpoint = recovery?.Checkpoint;
             MSTSLocomotive locomotive = recovery == null ? GetIdleBrakeJournalTarget() : null;
             ScriptedBrakeController controller = locomotive?.TrainBrakeController;
-            Queue<ReplayJournalBatch> batches = new Queue<ReplayJournalBatch>();
-            int batchCount = 0;
-            int inputCount = 0;
-            bool checkpointFound = false;
-            ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batch =>
-            {
-                inputCount += batch.Inputs.Count;
-
-                if (++batchCount > maxBatches || inputCount > maxInputs)
-                    throw new InvalidDataException("Brake journal exceeds the supported playback window.");
-                
-                if (checkpoint == null || batch.Number > checkpoint.BatchNumber)
-                    batches.Enqueue(batch);
-                else if (batch.Number == checkpoint.BatchNumber)
-                    checkpointFound = batch.ClockTime == checkpoint.ClockTime;
-            }, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
+            (ReplayJournalScan scan, Queue<ReplayJournalBatch> batches, bool checkpointFound) = await StageBrakeJournalAsync(path, checkpoint, cancellationToken).ConfigureAwait(false);
 
             if (scan.Header.BaselineId != baselineId)
                 throw new InvalidDataException("Brake journal does not match the baseline identity.");
@@ -161,6 +147,63 @@ namespace Orts.Simulation.Commanding
             return scan.IncompleteTail;
         }
 
+        // Initialize (but do not start) a fresh Explore simulator with the persisted selections. Discard it if recovery fails.
+        internal static async Task<(Simulator Simulator, bool IncompleteTail)> ResumeStartupBrakeJournalAsync(string path, string baselinePath, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(initializeSimulator);
+            cancellationToken.ThrowIfCancellationRequested();
+            CommandJournalStartupBaseline baseline = await CommandJournalStartupBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+            (ReplayJournalScan scan, Queue<ReplayJournalBatch> batches, _) = await StageBrakeJournalAsync(path, null, cancellationToken).ConfigureAwait(false);
+            if (scan.Header.SessionId != baseline.SessionId || scan.Header.BaselineId != baseline.BaselineId || scan.Header.ClockTime != baseline.ClockTime)
+                throw new InvalidDataException("The journal header does not match the startup baseline.");
+
+            Simulator simulator = await initializeSimulator(CommandJournalStartupBaseline.DetachSelections(baseline.ProfileSelections), cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            
+            if (simulator == null || simulator.PlayerLocomotive != null || MultiPlayerManager.IsMultiPlayer() || simulator.TimetableMode || simulator.ActivityRun != null)
+                throw new InvalidOperationException("Startup recovery requires a fresh single-player Explore simulator.");
+
+            if (!CommandJournalStartupBaseline.MatchesExploreSelections(simulator, baseline.ProfileSelections)
+                || !string.Equals(simulator.RouteModel.Hierarchy(), baseline.RouteHierarchy, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The initialized Explore route or path does not match the startup baseline.");
+
+            simulator.BeforeRestore(baseline.PathName, baseline.InitialLocation);
+            await simulator.Restore(baseline.Snapshot).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            MSTSLocomotive locomotive = simulator.OriginalPlayerTrain?.LeadLocomotive;
+            ScriptedBrakeController controller = locomotive?.TrainBrakeController;
+
+            if (controller == null || !controller.TrainBrakeCaptureSupported || controller.TrainBrakeInteractionActive)
+                throw new InvalidDataException("The startup baseline does not contain an idle built-in train brake.");
+
+            simulator.PlayerLocomotive = locomotive;
+            simulator.SetCommandReceivers();
+            simulator.Log.MarkReplayHistoryUnavailable();
+            simulator.Log.brakeJournalPlayback = new BrakeJournalPlayback(locomotive, batches);
+            return (simulator, scan.IncompleteTail);
+        }
+
+        private static async Task<(ReplayJournalScan Scan, Queue<ReplayJournalBatch> Batches, bool CheckpointFound)> StageBrakeJournalAsync(string path, ReplayJournalCheckpoint checkpoint, CancellationToken cancellationToken)
+        {
+            Queue<ReplayJournalBatch> batches = new Queue<ReplayJournalBatch>();
+            int batchCount = 0;
+            int inputCount = 0;
+            bool checkpointFound = false;
+            ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batch =>
+            {
+                inputCount += batch.Inputs.Count;
+                if (++batchCount > maxBrakeJournalPlaybackBatches || inputCount > maxBrakeJournalPlaybackInputs)
+                    throw new InvalidDataException("Brake journal exceeds the supported playback window.");
+
+                if (checkpoint == null || batch.Number > checkpoint.BatchNumber)
+                    batches.Enqueue(batch);
+                else if (batch.Number == checkpoint.BatchNumber)
+                    checkpointFound = batch.ClockTime == checkpoint.ClockTime;
+            }, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return (scan, batches, checkpointFound);
+        }
+
         internal bool BeginNextBrakeJournalBatch()
         {
             BrakeJournalPlayback playback = brakeJournalPlayback ?? throw new InvalidOperationException("No brake journal is loaded.");
@@ -179,11 +222,13 @@ namespace Orts.Simulation.Commanding
 
         private MSTSLocomotive GetIdleBrakeJournalTarget() => GetIdleBrakeJournalTarget(false);
 
-        private MSTSLocomotive GetIdleBrakeJournalTarget(bool allowPaused)
+        private MSTSLocomotive GetIdleBrakeJournalTarget(bool allowPaused) => GetIdleBrakeJournalTarget(allowPaused, false);
+
+        private MSTSLocomotive GetIdleBrakeJournalTarget(bool allowPaused, bool allowPeriodicRecording)
         {
             MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
             ScriptedBrakeController controller = locomotive?.TrainBrakeController;
-            if (brakeJournalRecording != null || PeriodicCommandJournalActive || ReplayOwnsInput || (!allowPaused && Simulator.GamePaused) || MultiPlayerManager.IsMultiPlayer() || !double.IsFinite(Simulator.ClockTime)
+            if (brakeJournalRecording != null || (!allowPeriodicRecording && PeriodicCommandJournalActive) || ReplayOwnsInput || (!allowPaused && Simulator.GamePaused) || MultiPlayerManager.IsMultiPlayer() || !double.IsFinite(Simulator.ClockTime)
                 || controller == null || !controller.TrainBrakeCaptureSupported || controller.TrainBrakeInteractionActive)
                 throw new InvalidOperationException("Brake journaling requires an idle built-in player train brake.");
             return locomotive;

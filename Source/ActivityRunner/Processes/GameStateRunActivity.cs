@@ -263,20 +263,21 @@ namespace Orts.ActivityRunner.Processes
             InitializeViewer();
             CommandJournalSession journalSession = null;
             if (recordCommandJournal && profileSelections.GamePlayAction == GamePlayAction.SingleplayerNewGame && profileSelections.ActivityType == ActivityType.Explorer)
-                journalSession = await StartCommandJournalAsync().ConfigureAwait(false);
+                journalSession = await StartCommandJournalAsync(profileSelections).ConfigureAwait(false);
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
             Game.ReplaceState(new GameStateViewer3D(Viewer, journalSession));
 #pragma warning restore CA2000 // Dispose objects before losing scope
         }
 
-        private async Task<CommandJournalSession> StartCommandJournalAsync()
+        private async Task<CommandJournalSession> StartCommandJournalAsync(ProfileSelectionsModel profileSelections)
         {
             Guid sessionId = Guid.NewGuid();
             string journalPath = Path.Combine(RuntimeInfo.UserDataFolder, $"CommandJournal-{sessionId:N}.journal");
             try
             {
-                CommandJournalRecording recording = await simulator.Log.StartCommandJournalRecordingAsync(journalPath, sessionId, Guid.NewGuid(), Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
+                CommandJournalRecording recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), profileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
                 CommandJournalSession journalSession = new CommandJournalSession(recording, simulator.Confirmer);
                 Game.FinishSessionShutdown = journalSession.DrainOnShutdown;
                 Trace.TraceInformation($"Experimental command journal: {journalPath}");

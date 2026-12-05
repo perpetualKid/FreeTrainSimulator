@@ -6935,11 +6935,12 @@ namespace Orts.Simulation.Physics
                 NextSignalObjects[Direction.Forward] = routeElement.TrackCircuitSection.EndSignals[routeElement.Direction];
             }
 
-            // backward
+            // A startup snapshot can precede the first Explore update that builds the backward route.
             NextSignalObjects[Direction.Backward] = null;
-            for (int i = 0; i < ValidRoutes[Direction.Backward].Count && NextSignalObjects[Direction.Backward] == null; i++)
+            TrackCircuitPartialPathRoute backwardRoute = ValidRoutes[Direction.Backward];
+            for (int i = 0; backwardRoute != null && i < backwardRoute.Count && NextSignalObjects[Direction.Backward] == null; i++)
             {
-                TrackCircuitRouteElement routeElement = ValidRoutes[Direction.Backward][i];
+                TrackCircuitRouteElement routeElement = backwardRoute[i];
                 NextSignalObjects[Direction.Backward] = routeElement.TrackCircuitSection.EndSignals[routeElement.Direction];
             }
         }

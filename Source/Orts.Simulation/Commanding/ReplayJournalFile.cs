@@ -48,23 +48,36 @@ namespace Orts.Simulation.Commanding
             acknowledgedOffset = stream.Position;
         }
 
-        internal static async Task<ReplayJournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock, CancellationToken cancellationToken)
+        internal static Task<ReplayJournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock, CancellationToken cancellationToken)
+            => CreateAsync(stream, sessionId, baselineId, baselineClock, null, cancellationToken);
+
+        internal static async Task<ReplayJournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
+            ReplayJournalPredecessor predecessor, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(stream);
             cancellationToken.ThrowIfCancellationRequested();
             if (!stream.CanWrite || !stream.CanSeek || !stream.IsAsync || stream.Position != 0 || stream.Length != 0)
                 throw new ArgumentException("Journal creation requires an empty, exclusive asynchronous file.", nameof(stream));
 
-            ReplayJournalHeader header = new ReplayJournalHeader(VersionInfo.Version, sessionId, baselineId, baselineClock);
+            ReplayJournalHeader header = new ReplayJournalHeader(VersionInfo.Version, sessionId, baselineId, baselineClock, predecessor);
             byte[] encodedHeader = MemoryPackSerializer.Serialize(header);
+            
             if (encodedHeader.Length > MaxHeaderBytes)
                 throw new InvalidDataException("Journal header exceeds the supported size.");
+            
             byte[] frame = new byte[FrameOverhead + encodedHeader.Length];
             encodedHeader.CopyTo(frame.AsSpan(FramePrefixBytes));
             SealFrame(frame);
             await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
             await FlushToDiskAsync(stream, cancellationToken).ConfigureAwait(false);
             return new ReplayJournalFile(stream, header);
+        }
+
+        internal ReplayJournalPredecessor GetDrainedBoundary(double clock)
+        {
+            return HasPendingBatch || clock != committedClock
+                ? throw new InvalidOperationException("The journal did not drain through the requested simulation boundary.")
+                : new ReplayJournalPredecessor(Header.BaselineId, nextBatch - 1, nextSequence - 1);
         }
 
         /// <summary>Freezes and appends the next batch; after an I/O failure retry the same bytes before appending again.</summary>

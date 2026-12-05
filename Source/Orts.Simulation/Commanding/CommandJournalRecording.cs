@@ -22,6 +22,16 @@ namespace Orts.Simulation.Commanding
         /// <summary>Whether this recording stopped accepting input because of a terminal failure.</summary>
         public bool RecordingFailed => journal.Failure.HasValue;
 
+        /// <summary>Whether this recording is still accepting input, including after a rejected handoff.</summary>
+        public bool RecordingActive
+        {
+            get
+            {
+                lock (stopGate)
+                    return stop == null && !RecordingFailed;
+            }
+        }
+
         /// <summary>Stops this recording and waits for the final drain. Repeated calls return the same result.</summary>
         /// <remarks>Call only once simulation updates have stopped. The drain does not cancel an in-flight write.</remarks>
         public Task<CommandJournalDrainResult> StopAsync()
