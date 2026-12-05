@@ -9,7 +9,7 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="MagicOnion.Serialization.MemoryPack" Version="7.10.1-preview" />
-		<PackageReference Include="MagicOnion.Server" Version="7.11.0" />
+		<PackageReference Include="MagicOnion.Server" Version="7.12.0" />
 		<PackageReference Include="System.IO.Hashing" Version="11.0.0" />
 	</ItemGroup>
 	<ItemGroup>
