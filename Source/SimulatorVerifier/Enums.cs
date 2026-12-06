@@ -1,0 +1,28 @@
+using System.Text.Json.Serialization;
+
+namespace FreeTrainSimulator.SimulatorVerifier
+{
+    [JsonConverter(typeof(JsonStringEnumConverter<VerificationOutcome>))]
+    internal enum VerificationOutcome
+    {
+        [JsonStringEnumMemberName("passed")]
+        Passed = 0,
+        [JsonStringEnumMemberName("mismatch")]
+        Mismatch = 1,
+        [JsonStringEnumMemberName("invalid-arguments")]
+        InvalidArguments = 2,
+        [JsonStringEnumMemberName("error")]
+        Error = 3,
+    }
+
+    [JsonConverter(typeof(JsonStringEnumConverter<VerificationCommand>))]
+    internal enum VerificationCommand
+    {
+        [JsonStringEnumMemberName("command-line")]
+        CommandLine,
+        [JsonStringEnumMemberName("compare-save")]
+        CompareSave,
+        [JsonStringEnumMemberName("verify-journal")]
+        VerifyJournal,
+    }
+}

@@ -16,6 +16,8 @@ namespace FreeTrainSimulator.Common.Info
 
         public const string ActivityRunnerExecutable = "ActivityRunner.exe";
 
+        public const string UserDataFolderEnvironmentVariable = "FTS_USER_DATA_FOLDER";
+
         public static readonly string ProductName = VersionInfo.ProductName();
 
         public const string WikiLink = "https://github.com/perpetualKid/FreeTrainSimulator/wiki";
@@ -40,7 +42,7 @@ namespace FreeTrainSimulator.Common.Info
         /// </summary>
         public static string ApplicationFolder { get; } = AppContext.BaseDirectory;
 
-        public static string UserDataFolder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ProductName);
+        public static string UserDataFolder { get; } = ResolveUserDataFolder();
 
         public static string ScreenshotFolder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), ProductName);
 
@@ -68,6 +70,14 @@ namespace FreeTrainSimulator.Common.Info
         public static string LocalesFolder { get; } = Path.Combine(ProgramRoot, "Locales");
 
         public static string DocumentationFolder { get; } = Path.Combine(ProgramRoot, "Documentation");
+
+        private static string ResolveUserDataFolder()
+        {
+            string configuredRoot = Environment.GetEnvironmentVariable(UserDataFolderEnvironmentVariable);
+            return string.IsNullOrWhiteSpace(configuredRoot)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ProductName)
+                : Path.GetFullPath(configuredRoot);
+        }
 
         public static string LogFile(string path, string fileNameTemplate) => Path.Combine(path, LoggingUtil.CustomizeLogFileName(fileNameTemplate));
 

@@ -1,13 +1,25 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Models.Shim;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Orts.Simulation;
 using Orts.Simulation.Commanding;
 
 using Tests.FreeTrainSimulator.Simulator;
@@ -91,10 +103,119 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public async Task ScenarioSimulatorFactoryPreparesUnstartedExploreAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ScenarioSimulatorFactoryPreparesUnstartedExploreAsync), [], TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+            ProfileSelectionsModel selections = StartupSelections(live);
+            ContentModel content = await ((ContentModel)null).Setup([(live.RouteModel.Parent.Name, live.RouteModel.Parent.ContentPath)], TestContext.CancellationToken).ConfigureAwait(false);
+            await ContentModelConverter.ConvertContent(content, true, TestContext.CancellationToken).ConfigureAwait(false);
+            Simulation prepared = await ScenarioSimulatorFactory.CreateAsync(live.UserSettings, selections, TestContext.CancellationToken).ConfigureAwait(false);
+
+            Assert.AreEqual(live.RouteModel.Id, prepared.RouteModel.Id);
+            Assert.AreEqual(live.PlayerPath.Id, prepared.PlayerPath.Id);
+            Assert.AreEqual(0, prepared.GameTime);
+        }
+
+        [TestMethod]
+        [Timeout(120000, CooperativeCancellation = true)]
+        public async Task SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync()
+        {
+            string configuredExecutable = Environment.GetEnvironmentVariable("FTS_VERIFIER_EXECUTABLE");
+            if (string.IsNullOrWhiteSpace(configuredExecutable))
+                Assert.Inconclusive("Set FTS_VERIFIER_EXECUTABLE to opt in to the local verifier smoke test.");
+
+            string executable = Path.GetFullPath(configuredExecutable);
+            Assert.IsTrue(File.Exists(executable), $"Configured SimulatorVerifier executable was not found at '{executable}'.");
+
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [], TestContext, true).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
+            string sessionRoot = Path.Combine(dataRoot, "VerifierSmoke", Guid.NewGuid().ToString("N"));
+            string cleanSession = Path.Combine(sessionRoot, "clean");
+            string tornSession = Path.Combine(sessionRoot, "torn");
+            Directory.CreateDirectory(cleanSession);
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                ProfileSelectionsModel selections = StartupSelections(live);
+                ContentModel content = await ((ContentModel)null).Setup([(live.RouteModel.Parent.Name, live.RouteModel.Parent.ContentPath)], token).ConfigureAwait(false);
+                await ContentModelConverter.ConvertContent(content, true, token).ConfigureAwait(false);
+
+                string profileName = "VerifierSmoke" + Guid.NewGuid().ToString("N");
+                ProfileModel profile = new ProfileModel(profileName);
+                await profile.CreateWithoutActivating(token).ConfigureAwait(false);
+                ProfileUserSettingsModel settings = live.UserSettings with
+                {
+                    Id = profileName,
+                    Name = profileName,
+                    LogFilePath = Path.Combine(dataRoot, "Logs"),
+                };
+                await profile.UpdateSettingsModel(settings, token).ConfigureAwait(false);
+                string profileFolder = Path.Combine(ModelFileResolver<ProfileModel>.FolderPath(null), profileName);
+                Assert.IsTrue(Directory.Exists(profileFolder), $"Profile was not persisted at '{profileFolder}'.");
+
+                (string JournalPath, string BaselinePath) root = RetainedPair(cleanSession, "0001");
+                (string JournalPath, string BaselinePath) tip = RetainedPair(cleanSession, "0002");
+                double start = live.ClockTime;
+                live.PlayerLocomotive.SetTrainBrakeValue(0.2f);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.3f);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.35f);
+                live.Update(0.25);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.55f);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, tip.JournalPath, tip.BaselinePath, token).ConfigureAwait(false);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.65f);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.75f);
+                live.Update(0.5);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.85f);
+                live.Update(0.25);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                Directory.CreateDirectory(tornSession);
+
+                foreach (string source in Directory.EnumerateFiles(cleanSession))
+                    File.Copy(source, Path.Combine(tornSession, Path.GetFileName(source)));
+
+                await File.AppendAllTextAsync(Path.Combine(tornSession, "0002.journal"), "x", token).ConfigureAwait(false);
+
+                string[] inputs = Directory.EnumerateFiles(sessionRoot, "*", SearchOption.AllDirectories).ToArray();
+                Dictionary<string, byte[]> hashes = inputs.ToDictionary(file => file, file => SHA256.HashData(File.ReadAllBytes(file)));
+                double expectedClock = start + 0.875;
+                VerifierProcessResult match = await RunVerifierAsync(executable, dataRoot, cleanSession, 0.125, expectedClock, 0.85, false, profileName, token).ConfigureAwait(false);
+                AssertVerifierResult(match, 0, expectedClock, 0.85, false);
+
+                VerifierProcessResult mismatch = await RunVerifierAsync(executable, dataRoot, cleanSession, 0.125, expectedClock, 0.75, false, profileName, token).ConfigureAwait(false);
+                AssertVerifierResult(mismatch, 1, expectedClock, 0.85, false);
+
+                VerifierProcessResult torn = await RunVerifierAsync(executable, dataRoot, tornSession, 0.125, expectedClock, 0.85, true, profileName, token).ConfigureAwait(false);
+                AssertVerifierResult(torn, 0, expectedClock, 0.85, true);
+
+                foreach (string file in inputs)
+                    Assert.AreSequenceEqual(hashes[file], SHA256.HashData(File.ReadAllBytes(file)), $"Verifier changed '{file}'.");
+
+                await VerifySaveComparisonAsync(executable, dataRoot, sessionRoot, profileName, live, selections, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                if (Directory.Exists(sessionRoot))
+                    Directory.Delete(sessionRoot, true);
+            }
+        }
+
+        [TestMethod]
         public async Task RetainedCommandJournalRecoveryRejectsInvalidChainBeforeInitializationAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalRecoveryRejectsInvalidChainBeforeInitializationAsync),
-                [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalRecoveryRejectsInvalidChainBeforeInitializationAsync), [], TestContext, true).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -107,8 +228,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 Simulation live = await CreateExploreAsync().ConfigureAwait(false);
-                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
-                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.3f);
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, middle.JournalPath, middle.BaselinePath, token).ConfigureAwait(false);
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, tip.JournalPath, tip.BaselinePath, token).ConfigureAwait(false);
@@ -145,6 +265,116 @@ namespace Tests.FreeTrainSimulator.Commanding
                 CommandLog.RecoverCommandJournalAsync(pairs, 0, (_, _) => throw new AssertFailedException("Invalid chains must not initialize a simulator."), token));
         }
 
+        private static async Task<VerifierProcessResult> RunVerifierAsync(string executable, string dataRoot, string sessionFolder, double margin, double expectedClock, double expectedBrake, bool expectedTornTail, string profileName, CancellationToken cancellationToken)
+        {
+            string workingDirectory = Path.GetDirectoryName(sessionFolder);
+            return await RunVerifierProcessAsync(executable, workingDirectory,
+                ["verify-journal", Path.GetRelativePath(workingDirectory, sessionFolder),
+                "--margin", margin.ToString("R", CultureInfo.InvariantCulture),
+                "--expect-clock", expectedClock.ToString("R", CultureInfo.InvariantCulture),
+                "--expect-brake", expectedBrake.ToString("R", CultureInfo.InvariantCulture),
+                "--expect-torn-tail", expectedTornTail.ToString(), "--profile", profileName,
+                "--data-root", Path.GetRelativePath(workingDirectory, dataRoot), "--json"], cancellationToken).ConfigureAwait(false);
+        }
+
+        private static async Task VerifySaveComparisonAsync(string executable, string dataRoot, string directory, string profileName,
+            Simulation live, ProfileSelectionsModel selections, CancellationToken cancellationToken)
+        {
+            string savePath = Path.Combine(directory, "snapshot.save");
+            GameSaveState state = new GameSaveState
+            {
+                ProfileSelections = selections,
+                SimulatorSaveState = new SimulatorSaveState { ClockTime = live.ClockTime },
+                PlayerLocation = live.Trains[0].FrontLocation,
+                GameTime = live.GameTime,
+            };
+            await live.Log.CaptureReplaySave(Path.ChangeExtension(savePath, ".replay"), live.ClockTime).PublishAsync(cancellationToken).ConfigureAwait(false);
+            await GameSaveState.ToFile(savePath, state, cancellationToken).ConfigureAwait(false);
+            await AssertSaveResultAsync(0, "passed", "Save/replay matched").ConfigureAwait(false);
+
+            state.GameTime = 0;
+            await GameSaveState.ToFile(savePath, state, cancellationToken).ConfigureAwait(false);
+            await AssertSaveResultAsync(3, "error", "does not match the replay save marker").ConfigureAwait(false);
+
+            await File.WriteAllBytesAsync(savePath, [127, 1, 2], cancellationToken).ConfigureAwait(false);
+            await AssertSaveResultAsync(3, "error", "Save comparison failed").ConfigureAwait(false);
+
+            async Task AssertSaveResultAsync(int exitCode, string outcome, string message)
+            {
+                VerifierProcessResult result = await RunVerifierProcessAsync(executable, directory,
+                    ["compare-save", Path.GetFileName(savePath), "--max-distance-m", "1", "--profile", profileName,
+                    "--data-root", Path.GetRelativePath(directory, dataRoot), "--json"], cancellationToken).ConfigureAwait(false);
+                using (JsonDocument document = JsonDocument.Parse(result.StandardOutput))
+                {
+                    JsonElement root = document.RootElement;
+                    Assert.AreEqual(exitCode, result.ExitCode, result.StandardOutput);
+                    Assert.AreEqual(string.Empty, result.StandardError);
+                    Assert.AreEqual("fts-verify/save-v1", root.GetProperty("schema").GetString());
+                    Assert.AreEqual(exitCode, root.GetProperty("exitCode").GetInt32());
+                    Assert.AreEqual(outcome, root.GetProperty("outcome").GetString());
+                    Assert.Contains(message, root.GetProperty("message").GetString());
+                }
+            }
+        }
+
+        private static async Task<VerifierProcessResult> RunVerifierProcessAsync(string executable, string workingDirectory, string[] arguments, CancellationToken cancellationToken)
+        {
+            ProcessStartInfo startInfo = new ProcessStartInfo(executable)
+            {
+                WorkingDirectory = workingDirectory,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            foreach (string argument in arguments)
+                startInfo.ArgumentList.Add(argument);
+
+            using (Process process = Process.Start(startInfo))
+            {
+                Assert.IsNotNull(process);
+                Task<string> outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+                Task<string> errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+                try
+                {
+                    await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                    return new VerifierProcessResult(process.ExitCode,
+                        await outputTask.ConfigureAwait(false), await errorTask.ConfigureAwait(false));
+                }
+                finally
+                {
+                    if (!process.HasExited)
+                    {
+                        try
+                        {
+                            process.Kill(entireProcessTree: true);
+                        }
+                        catch (InvalidOperationException) when (process.HasExited)
+                        {
+                        }
+                        await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                }
+            }
+        }
+
+        private static void AssertVerifierResult(VerifierProcessResult result, int exitCode, double expectedClock,
+            double expectedBrake, bool expectedTornTail)
+        {
+            Assert.AreEqual(exitCode, result.ExitCode, $"stdout: {result.StandardOutput}{Environment.NewLine}stderr: {result.StandardError}");
+            Assert.AreEqual(string.Empty, result.StandardError);
+            using (JsonDocument document = JsonDocument.Parse(result.StandardOutput))
+            {
+                JsonElement root = document.RootElement;
+                Assert.AreEqual("fts-verify/journal-v1", root.GetProperty("schema").GetString());
+                Assert.AreEqual(exitCode, root.GetProperty("exitCode").GetInt32());
+                JsonElement actual = root.GetProperty("actual");
+                Assert.AreEqual(expectedClock, actual.GetProperty("cutoffClock").GetDouble(), 0.000001);
+                Assert.AreEqual(expectedBrake, actual.GetProperty("brake").GetDouble(), 0.001);
+                Assert.AreEqual(expectedTornTail, actual.GetProperty("tornTail").GetBoolean());
+            }
+        }
+
         private static (string JournalPath, string BaselinePath) RetainedPair(string directory, string name) =>
             (Path.Combine(directory, name + ".journal"), Path.Combine(directory, name + ".baseline"));
 
@@ -154,6 +384,20 @@ namespace Tests.FreeTrainSimulator.Commanding
             fresh.SetExplore(live.PlayerPath, fresh.RouteFolder.ContentFolder.ConsistFile(selections.WagonSetId), selections.StartTime.ToTimeSpan(), selections.Season, selections.Weather);
             fresh.GamePaused = false;
             return fresh;
+        }
+
+        private sealed class VerifierProcessResult
+        {
+            public int ExitCode { get; }
+            public string StandardOutput { get; }
+            public string StandardError { get; }
+
+            public VerifierProcessResult(int exitCode, string standardOutput, string standardError)
+            {
+                ExitCode = exitCode;
+                StandardOutput = standardOutput;
+                StandardError = standardError;
+            }
         }
     }
 }

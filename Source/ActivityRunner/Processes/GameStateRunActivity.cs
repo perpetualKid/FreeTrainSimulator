@@ -31,7 +31,6 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Native;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -727,52 +726,25 @@ namespace Orts.ActivityRunner.Processes
             Task<ProfileKeyboardSettingsModel> keyboardSettingsTask = userSettings.Parent.LoadSettingsModel<ProfileKeyboardSettingsModel>(cancellationToken);
             Task<ProfileRailDriverSettingsModel> raildriverSettingsTask = userSettings.Parent.LoadSettingsModel<ProfileRailDriverSettingsModel>(cancellationToken);
 
-            FolderModel folderModel = await profileSelections.SelectedFolder(cancellationToken).ConfigureAwait(false)
-                ?? throw new InvalidDataException($"Content folder '{profileSelections.FolderName}' is not registered locally.");
-            RouteModel routeModel = await folderModel.RouteModel(profileSelections.RouteId, cancellationToken).ConfigureAwait(false)
-                ?? throw new InvalidDataException($"Route '{profileSelections.RouteId}' was not found in '{profileSelections.FolderName}'.");
-
-            switch (profileSelections.ActivityType)
+            if (profileSelections.ActivityType == ActivityType.TimeTable)
             {
-                case ActivityType.Explorer:
-                    {
-                        PathModel pathModel = await routeModel.PathModel(profileSelections.PathId, cancellationToken).ConfigureAwait(false)
-                            ?? throw new InvalidDataException($"Explore path '{profileSelections.PathId}' was not found in route '{profileSelections.RouteId}'.");
-                        WagonSetModel wagonSetModel = await folderModel.WagonSetModel(profileSelections.WagonSetId, cancellationToken).ConfigureAwait(false)
-                            ?? throw new InvalidDataException($"Explore wagon set '{profileSelections.WagonSetId}' was not found in '{profileSelections.FolderName}'.");
+                FolderModel folderModel = await profileSelections.SelectedFolder(cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidDataException($"Content folder '{profileSelections.FolderName}' is not registered locally.");
+                RouteModel routeModel = await folderModel.RouteModel(profileSelections.RouteId, cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidDataException($"Route '{profileSelections.RouteId}' was not found in '{profileSelections.FolderName}'.");
+                TimetableModel timetableModel = await routeModel.TimetableModel(profileSelections.TimetableSet, cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidDataException($"Timetable '{profileSelections.TimetableSet}' was not found in route '{profileSelections.RouteId}'.");
 
-                        simulator = await Simulator.CreateAsync(userSettings, routeModel, cancellationToken).ConfigureAwait(false);
-                        simulator.SetExplore(pathModel, wagonSetModel.SourceFile(), profileSelections.StartTime.ToTimeSpan(), profileSelections.Season, profileSelections.Weather);
-                        break;
-                    }
-                case ActivityType.ExploreActivity:
-                    {
-                        PathModel pathModel = await routeModel.PathModel(profileSelections.PathId, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                        WagonSetModel wagonSetModel = await folderModel.WagonSetModel(profileSelections.WagonSetId, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrEmpty(profileSelections.WeatherChanges))
+                    Trace.WriteLine($"{"Weath Change",-12}= {profileSelections.WeatherChanges}");
 
-                        simulator = await Simulator.CreateAsync(userSettings, routeModel, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                        simulator.SetExploreThroughActivity(pathModel, wagonSetModel.SourceFile(), profileSelections.StartTime.ToTimeSpan(), profileSelections.Season, profileSelections.Weather);
-                        break;
-                    }
-                case ActivityType.TimeTable:
-                    {
-                        TimetableModel timetableModel = await routeModel.TimetableModel(profileSelections.TimetableSet, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-
-                        if (!string.IsNullOrEmpty(profileSelections.WeatherChanges))
-                            Trace.WriteLine($"{"Weath Change",-12}= {profileSelections.WeatherChanges}");
-
-                        simulator = await Simulator.CreateAsync(userSettings, routeModel, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                        simulator.SetTimetableOptions(timetableModel, $"{profileSelections.TimetableName}:{profileSelections.TimetableTrain}", profileSelections.Season, profileSelections.Weather, profileSelections.WeatherChanges);
-                        break;
-                    }
-                default:
-                    {
-                        ActivityModel activityModel = await routeModel.ActivityModel(profileSelections.ActivityId, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-
-                        simulator = await Simulator.CreateAsync(userSettings, routeModel, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                        simulator.SetActivity(activityModel);
-                        break;
-                    }
+                simulator = await Simulator.CreateAsync(userSettings, routeModel, cancellationToken).ConfigureAwait(false);
+                simulator.SetTimetableOptions(timetableModel, $"{profileSelections.TimetableName}:{profileSelections.TimetableTrain}",
+                    profileSelections.Season, profileSelections.Weather, profileSelections.WeatherChanges);
+            }
+            else
+            {
+                simulator = await ScenarioSimulatorFactory.CreateAsync(userSettings, profileSelections, cancellationToken).ConfigureAwait(false);
             }
 
             loadingScreen ??= new LoadingScreenPrimitive(Game);

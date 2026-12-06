@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">
+  <metadata>
+	<id>FreeTrainSimulator.SimulatorVerifier.Tool</id>
+	<version>$version$</version>
+	<title>Free Train Simulator Verifier</title>
+	<authors>Free Train Simulator Team</authors>
+	<license type="expression">GPL-3.0-or-later</license>
+	<projectUrl>https://github.com/perpetualKid/FreeTrainSimulator</projectUrl>
+	<description>Local headless verifier for Free Train Simulator save/replay and command-journal artifacts.</description>
+	<readme>README.md</readme>
+	<packageTypes>
+	  <packageType name="DotnetTool" />
+	</packageTypes>
+  </metadata>
+  <files>
+	<file src="$publishDir$**\*.*" target="tools\net10.0\any" />
+	<file src="DotnetToolSettings.xml" target="tools\net10.0\any\DotnetToolSettings.xml" />
+	<file src="ToolPackage-README.md" target="README.md" />
+  </files>
+</package>
