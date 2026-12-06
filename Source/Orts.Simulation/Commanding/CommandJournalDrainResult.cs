@@ -9,10 +9,14 @@ namespace Orts.Simulation.Commanding
         /// <summary>The number of accepted inputs without durable acknowledgement. Unacknowledged bytes may still be present on disk.</summary>
         public int UnacknowledgedInputCount { get; }
 
-        internal CommandJournalDrainResult(bool completedCleanly, int unacknowledgedInputCount)
+        /// <summary>Previously unsubmitted inputs durably acknowledged in the final batch. Excludes earlier batches joined or retried during stop.</summary>
+        public int FinalBatchInputCount { get; }
+
+        internal CommandJournalDrainResult(bool completedCleanly, int unacknowledgedInputCount, int finalBatchInputCount)
         {
             CompletedCleanly = completedCleanly;
             UnacknowledgedInputCount = unacknowledgedInputCount;
+            FinalBatchInputCount = finalBatchInputCount;
         }
     }
 }

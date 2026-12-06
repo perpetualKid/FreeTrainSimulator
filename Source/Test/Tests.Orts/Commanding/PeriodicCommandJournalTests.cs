@@ -104,6 +104,7 @@ namespace Tests.Orts.Commanding
                         CommandJournalStopResult result = await stopping.ConfigureAwait(false);
                         Assert.AreEqual(overflow ? CommandJournalStopReason.Overflow : CommandJournalStopReason.Clean, result.Reason);
                         Assert.AreEqual(overflow ? followingInputs : 0, result.UnpersistedInputCount);
+                        Assert.AreEqual(overflow ? 0 : 1, result.FinalBatchInputCount, "The already-submitted threshold batch is not counted as a final batch.");
                     }
                     finally
                     {
@@ -123,6 +124,55 @@ namespace Tests.Orts.Commanding
                     Assert.HasCount(1, committed[1].Inputs);
                     Assert.AreEqual(0.6f, ((JournalBrakeInput)committed[1].Inputs[0]).Value);
                     Assert.AreEqual(threshold + 1L, committed[1].FirstSequence);
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task StopReportsOnlyDurablyAcknowledgedFinalInputsAsync(bool rejectWrite)
+        {
+            string path = $"final-journal-{Guid.NewGuid():N}.bin";
+            CancellationToken token = TestContext.CancellationToken;
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, new ManualTimeProvider(), token).ConfigureAwait(false);
+                    try
+                    {
+                        stream.RejectWrites = rejectWrite;
+                        journal.Record(BrakeValue(101, 0.4f));
+                        journal.CommitAtBoundary(102);
+                        Assert.IsEmpty(stream.Attempts, "Neither periodic threshold has been reached.");
+
+                        CommandJournalStopResult result = await journal.StopAsync(102).ConfigureAwait(false);
+                        Assert.AreEqual(rejectWrite ? CommandJournalStopReason.WriteFailure : CommandJournalStopReason.Clean, result.Reason);
+                        Assert.AreEqual(rejectWrite ? 0 : 1, result.FinalBatchInputCount);
+                        Assert.AreEqual(rejectWrite ? 1 : 0, result.UnpersistedInputCount);
+                    }
+                    finally
+                    {
+                        await journal.StopAsync(102).ConfigureAwait(false);
+                    }
+                }
+
+                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
+                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.HasCount(rejectWrite ? 0 : 1, batches);
+                if (!rejectWrite)
+                {
+                    Assert.AreEqual(102d, batches[0].ClockTime);
+                    Assert.HasCount(1, batches[0].Inputs);
+                    JournalBrakeInput input = Assert.IsInstanceOfType<JournalBrakeInput>(batches[0].Inputs[0]);
+                    Assert.AreEqual(101d, input.ClockTime);
+                    Assert.AreEqual(0.4f, input.Value);
                 }
             }
             finally

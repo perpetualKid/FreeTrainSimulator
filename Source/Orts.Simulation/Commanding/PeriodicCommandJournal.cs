@@ -16,10 +16,13 @@ namespace Orts.Simulation.Commanding
         /// <summary>Accepted inputs without durable acknowledgement; failed I/O can leave unacknowledged bytes on disk.</summary>
         public int UnpersistedInputCount { get; }
 
-        internal CommandJournalStopResult(CommandJournalStopReason reason, int unpersistedInputCount)
+        public int FinalBatchInputCount { get; }
+
+        internal CommandJournalStopResult(CommandJournalStopReason reason, int unpersistedInputCount, int finalBatchInputCount)
         {
             Reason = reason;
             UnpersistedInputCount = unpersistedInputCount;
+            FinalBatchInputCount = finalBatchInputCount;
         }
     }
 
@@ -191,6 +194,7 @@ namespace Orts.Simulation.Commanding
 
         private async Task<CommandJournalStopResult> DrainAsync(double clock)
         {
+            int finalBatchInputCount = 0;
             try
             {
                 if (writeCycle != null)
@@ -201,7 +205,12 @@ namespace Orts.Simulation.Commanding
                 if (TrySubmitFinalCycle(clock, true))
                     await JoinFinalCycleAsync().ConfigureAwait(false);
                 if (TrySubmitFinalCycle(clock, false))
+                {
+                    int inputCount = frozen.Count;
                     await JoinFinalCycleAsync().ConfigureAwait(false);
+                    if (frozen == null)
+                        finalBatchInputCount = inputCount;
+                }
             }
             finally
             {
@@ -222,7 +231,7 @@ namespace Orts.Simulation.Commanding
                 pending.Clear();
                 frozen = null;
                 finished = true;
-                return new CommandJournalStopResult((CommandJournalStopReason)failure, unpersistedInputs);
+                return new CommandJournalStopResult((CommandJournalStopReason)failure, unpersistedInputs, finalBatchInputCount);
             }
         }
 

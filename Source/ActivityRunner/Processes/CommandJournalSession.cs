@@ -67,7 +67,14 @@ namespace Orts.ActivityRunner.Processes
         internal void DrainOnShutdown()
         {
             // Quitting waits for the final durable write after the simulation workers have stopped.
+            bool wasActive = recording.RecordingActive;
             CommandJournalDrainResult result = recording.StopAsync().GetAwaiter().GetResult();
+            // A failed handoff can leave an already cleanly drained predecessor, not a shutdown write.
+            if (wasActive || !result.CompletedCleanly)
+            {
+                string segmentFile = successorStarted ? "0002.journal" : "0001.journal";
+                Trace.TraceInformation($"Command journal shutdown: '{Path.Combine(sessionFolder, segmentFile)}'; clean={result.CompletedCleanly}; final batch inputs={result.FinalBatchInputCount}; unacknowledged inputs={result.UnacknowledgedInputCount}.");
+            }
             if (!result.CompletedCleanly && !warningShown)
             {
                 string warning = Viewer.Catalog.GetString("Command journal recording did not finish normally. See the log for details.");

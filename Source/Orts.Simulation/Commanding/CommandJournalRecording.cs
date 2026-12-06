@@ -46,7 +46,7 @@ namespace Orts.Simulation.Commanding
             bool completedCleanly = result.Reason == CommandJournalStopReason.Clean;
             if (!completedCleanly)
                 Trace.TraceWarning($"Command journal closed: {result.Reason}; inputs without durable acknowledgement: {result.UnpersistedInputCount}.");
-            return new CommandJournalDrainResult(completedCleanly, result.UnpersistedInputCount);
+            return new CommandJournalDrainResult(completedCleanly, result.UnpersistedInputCount, result.FinalBatchInputCount);
         }
     }
 }
