@@ -17,11 +17,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
             if (parseResult.Errors.Count > 0)
             {
                 string message = string.Join(Environment.NewLine, parseResult.Errors.Select(error => error.Message));
-                VerificationResult<NoVerificationValue, NoVerificationValue> result =
-                    new VerificationResult<NoVerificationValue, NoVerificationValue>(VerificationSchemas.CommandLineV1,
-                        VerificationCommand.CommandLine, VerificationOutcome.InvalidArguments, null, null, message);
-                VerificationResultWriter.Write(result, jsonOutput);
-                return (int)VerificationOutcome.InvalidArguments;
+                return WriteInvalidValue(VerificationCommand.CommandLine, message, jsonOutput);
             }
 
             string dataRoot = parseResult.GetValue<string>("--data-root");
@@ -64,7 +60,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 dataRoot,
             };
             root.Subcommands.Add(CreateSaveCommand(json));
-            root.Subcommands.Add(CreateJournalCommand(json));
+            root.Subcommands.Add(CreateJournalCommand(json, true));
+            root.Subcommands.Add(CreateJournalCommand(json, false));
             return root;
         }
 
@@ -114,13 +111,20 @@ namespace FreeTrainSimulator.SimulatorVerifier
             return command;
         }
 
-        private static Command CreateJournalCommand(Option<bool> json)
+        private static Command CreateJournalCommand(Option<bool> json, bool verify)
         {
-            Argument<string> journalPath = new Argument<string>("journal-path")
+            VerificationCommand commandKind = verify ? VerificationCommand.VerifyJournal : VerificationCommand.InspectJournal;
+            Argument<string> journalPath = new Argument<string>("journal-path-or-session-id")
             {
-                Description = "Inactive journal file or session folder.",
+                Description = "Inactive journal file, session folder, or 32-digit recovery session ID.",
             };
-            Option<double> margin = CreateRequiredDoubleOption("--margin", "Simulation seconds before the committed journal horizon.");
+            Option<double> margin = new Option<double>("--margin")
+            {
+                Description = "Simulation seconds before the committed journal horizon.",
+                Required = verify,
+            };
+            if (!verify)
+                margin.DefaultValueFactory = _ => Orts.Simulation.Commanding.CommandJournalRecovery.DefaultMarginSeconds;
             Option<double> expectedClock = CreateRequiredDoubleOption("--expect-clock", "Expected simulation clock at the exclusive cutoff.");
             Option<double> expectedBrake = CreateRequiredDoubleOption("--expect-brake", "Expected train-brake controller value.");
             Option<bool> expectedTornTail = new Option<bool>("--expect-torn-tail")
@@ -132,30 +136,36 @@ namespace FreeTrainSimulator.SimulatorVerifier
             {
                 Description = "Profile containing local content and verifier settings. Defaults to the current profile.",
             };
-            Command command = new Command("verify-journal", "Recover a retained command journal and verify its cutoff state.")
+            Command command = verify
+                ? new Command("verify-journal", "Recover a retained command journal and verify its cutoff state.")
+                : new Command("inspect-journal", "Recover a retained command journal and report its cutoff state without comparing expectations.");
+            command.Options.Add(profile);
+            command.Options.Add(margin);
+            command.Arguments.Add(journalPath);
+            if (verify)
             {
-                journalPath,
-                margin,
-                expectedClock,
-                expectedBrake,
-                expectedTornTail,
-                profile,
-            };
+                command.Options.Add(expectedClock);
+                command.Options.Add(expectedBrake);
+                command.Options.Add(expectedTornTail);
+            }
             command.SetAction((parseResult, cancellationToken) =>
             {
                 string path = parseResult.GetRequiredValue(journalPath);
                 string profileName = parseResult.GetValue(profile);
                 double recoveryMargin = parseResult.GetValue(margin);
-                double clock = parseResult.GetValue(expectedClock);
-                double brake = parseResult.GetValue(expectedBrake);
                 bool jsonOutput = parseResult.GetValue(json);
 
                 if (string.IsNullOrWhiteSpace(path))
-                    return Task.FromResult(WriteInvalidValue(VerificationCommand.VerifyJournal, "journal-path cannot be empty.", jsonOutput));
+                    return Task.FromResult(WriteInvalidValue(commandKind, "A journal path or recovery session ID is required.", jsonOutput));
                 if (profileName != null && (string.IsNullOrWhiteSpace(profileName) || profileName.StartsWith('-')))
-                    return Task.FromResult(WriteInvalidValue(VerificationCommand.VerifyJournal, "--profile requires a non-option profile name.", jsonOutput));
+                    return Task.FromResult(WriteInvalidValue(commandKind, "--profile requires a non-option profile name.", jsonOutput));
                 if (!double.IsFinite(recoveryMargin) || recoveryMargin < 0)
-                    return Task.FromResult(WriteInvalidValue(VerificationCommand.VerifyJournal, "--margin must be a finite nonnegative number.", jsonOutput));
+                    return Task.FromResult(WriteInvalidValue(commandKind, "--margin must be a finite nonnegative number.", jsonOutput));
+                if (!verify)
+                    return JournalVerification.InspectAsync(path, recoveryMargin, profileName, jsonOutput, cancellationToken);
+
+                double clock = parseResult.GetValue(expectedClock);
+                double brake = parseResult.GetValue(expectedBrake);
                 if (!double.IsFinite(clock))
                     return Task.FromResult(WriteInvalidValue(VerificationCommand.VerifyJournal, "--expect-clock must be finite.", jsonOutput));
                 if (!double.IsFinite(brake))
@@ -185,10 +195,19 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
         private static int WriteInvalidValue(VerificationCommand command, string message, bool json)
         {
-            VerificationResultWriter.Write(
-                new VerificationResult<NoVerificationValue, NoVerificationValue>(VerificationSchemas.CommandLineV1, command,
-                    VerificationOutcome.InvalidArguments, null, null, message), json);
-            return (int)VerificationOutcome.InvalidArguments;
+            VerificationResult<NoVerificationValue?, NoVerificationValue?> result = InvalidArguments(command, message);
+            VerificationResultWriter.Write(result, json);
+            return result.ExitCode;
+        }
+
+        private static VerificationResult<NoVerificationValue?, NoVerificationValue?> InvalidArguments(VerificationCommand command, string message)
+        {
+            return new VerificationResult<NoVerificationValue?, NoVerificationValue?>(VerificationSchemas.CommandLineV1, command,
+                VerificationOutcome.InvalidArguments, null, null, message);
+        }
+
+        private readonly struct NoVerificationValue
+        {
         }
     }
 }

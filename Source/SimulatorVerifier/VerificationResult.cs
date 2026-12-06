@@ -20,7 +20,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 throw new ArgumentOutOfRangeException(nameof(outcome));
 
             Outcome = outcome;
-            ExitCode = (int)outcome;
+            ExitCode = outcome == VerificationOutcome.Inspected ? 0 : (int)outcome;
             Actual = actual;
             Expected = expected;
             Message = message;

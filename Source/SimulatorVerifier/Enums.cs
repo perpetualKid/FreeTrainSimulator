@@ -13,6 +13,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
         InvalidArguments = 2,
         [JsonStringEnumMemberName("error")]
         Error = 3,
+        [JsonStringEnumMemberName("inspected")]
+        Inspected = 4,
     }
 
     [JsonConverter(typeof(JsonStringEnumConverter<VerificationCommand>))]
@@ -24,5 +26,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
         CompareSave,
         [JsonStringEnumMemberName("verify-journal")]
         VerifyJournal,
+        [JsonStringEnumMemberName("inspect-journal")]
+        InspectJournal,
     }
 }

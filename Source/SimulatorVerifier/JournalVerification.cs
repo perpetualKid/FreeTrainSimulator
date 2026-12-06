@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Calc;
+using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
@@ -18,13 +19,28 @@ namespace FreeTrainSimulator.SimulatorVerifier
         private const double clockToleranceSeconds = 0.000001;
         private const double brakeTolerance = 0.001;
 
-        public static async Task<int> VerifyAsync(string pathText, double margin, double expectedClock, double expectedBrake,bool expectedTornTail, string profileName, bool json, CancellationToken cancellationToken)
+        public static Task<int> VerifyAsync(string pathText, double margin, double expectedClock, double expectedBrake, bool expectedTornTail, string profileName, bool json, CancellationToken cancellationToken)
         {
             JournalExpected expected = new JournalExpected(expectedClock, expectedBrake, expectedTornTail, clockToleranceSeconds, brakeTolerance);
+            return RecoverAndReportAsync(VerificationCommand.VerifyJournal, pathText, margin, expected, profileName, json, cancellationToken);
+        }
+
+        public static Task<int> InspectAsync(string pathText, double margin, string profileName, bool json, CancellationToken cancellationToken)
+        {
+            return RecoverAndReportAsync(VerificationCommand.InspectJournal, pathText, margin, null, profileName, json, cancellationToken);
+        }
+
+        private static async Task<int> RecoverAndReportAsync(VerificationCommand command, string pathText, double margin, JournalExpected expected, string profileName, bool json, CancellationToken cancellationToken)
+        {
             try
             {
-                string path = Path.GetFullPath(pathText);
-                IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = Directory.Exists(path)
+                bool sessionIdProvided = Guid.TryParseExact(pathText, "N", out Guid sessionId);
+                string path = sessionIdProvided ? Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N")) : Path.GetFullPath(pathText);
+                bool sessionFolder = sessionIdProvided || Directory.Exists(path);
+                if (!sessionFolder && Path.GetFileName(pathText) == pathText && !Path.HasExtension(pathText) && !File.Exists(path))
+                    throw new FileNotFoundException($"No journal file or session folder found at '{path}'. If you meant a recovery session ID, copy the full 32 hexadecimal characters from the Recovery folder. Otherwise, check the path.", path);
+
+                IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = sessionFolder
                     ? CommandJournalRecovery.DiscoverSessionPairs(path)
                     : new[] { CommandJournalRecovery.ResolvePair(path) };
                 StaticRandom.MakeDeterministic();
@@ -37,23 +53,24 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     throw new InvalidDataException("Recovered clock or train brake is not finite.");
 
                 JournalActual actual = new JournalActual(clock, brake, tornTail);
-                bool passed = Math.Abs(clock - expectedClock) <= clockToleranceSeconds && Math.Abs(brake - expectedBrake) <= brakeTolerance && tornTail == expectedTornTail;
-                VerificationOutcome outcome = passed ? VerificationOutcome.Passed : VerificationOutcome.Mismatch;
-                VerificationResult<JournalActual, JournalExpected> verificationResult =
-                    new VerificationResult<JournalActual, JournalExpected>(VerificationSchemas.JournalV1,
-                        VerificationCommand.VerifyJournal, outcome, actual, expected,
-                        passed
-                            ? FormattableString.Invariant($"Journal matched: cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}.")
-                            : FormattableString.Invariant($"Journal mismatch: expected cutoff_clock={expectedClock:R}, brake={expectedBrake:R}, torn_tail={expectedTornTail} but recovered cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail.ToString().ToLowerInvariant()}."));
-                VerificationResultWriter.Write(verificationResult, json);
-                return verificationResult.ExitCode;
+                if (expected == null)
+                    return WriteResult(VerificationOutcome.Inspected, actual, FormattableString.Invariant($"Journal recovered: cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail} (margin={margin:R} s; no comparison)."));
+
+                bool passed = Math.Abs(clock - expected.CutoffClock) <= expected.ClockTolerance && Math.Abs(brake - expected.Brake) <= expected.BrakeTolerance && tornTail == expected.TornTail;
+                return WriteResult(passed ? VerificationOutcome.Passed : VerificationOutcome.Mismatch, actual,
+                    passed
+                        ? FormattableString.Invariant($"Journal matched: cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}.")
+                        : FormattableString.Invariant($"Journal mismatch: expected cutoff_clock={expected.CutoffClock:R}, brake={expected.Brake:R}, torn_tail={expected.TornTail} but recovered cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}."));
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException or TypeInitializationException or KeyNotFoundException)
             {
-                string message = $"Journal recovery failed: {error.GetBaseException().Message}";
+                return WriteResult(VerificationOutcome.Error, null, $"Journal recovery failed: {error.GetBaseException().Message}");
+            }
+
+            int WriteResult(VerificationOutcome outcome, JournalActual actual, string message)
+            {
                 VerificationResult<JournalActual, JournalExpected> verificationResult =
-                    new VerificationResult<JournalActual, JournalExpected>(VerificationSchemas.JournalV1,
-                        VerificationCommand.VerifyJournal, VerificationOutcome.Error, null, expected, message);
+                    new VerificationResult<JournalActual, JournalExpected>(VerificationSchemas.JournalV1, command, outcome, actual, expected, message);
                 VerificationResultWriter.Write(verificationResult, json);
                 return verificationResult.ExitCode;
             }

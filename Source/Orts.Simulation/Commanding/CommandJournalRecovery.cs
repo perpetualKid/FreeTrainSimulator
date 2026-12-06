@@ -10,6 +10,7 @@ namespace Orts.Simulation.Commanding
     {
         public const int MaximumUpdates = 1_000_000;
         public const double StepSeconds = 0.125;
+        public const double DefaultMarginSeconds = 10;
 
         /// <summary>Resolves same-stem pairs in an explicitly chosen session folder, starting at 0001 without gaps.</summary>
         public static IReadOnlyList<(string JournalPath, string BaselinePath)> DiscoverSessionPairs(string sessionFolder)

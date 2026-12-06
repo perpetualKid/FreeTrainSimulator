@@ -23,10 +23,11 @@
 		<PropertyGroup>
 			<LocalToolPackageOutput>$(MSBuildProjectDirectory)\..\..\artifacts\SimulatorVerifier</LocalToolPackageOutput>
 			<LocalToolPublishDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</LocalToolPublishDirectory>
+			<LocalToolPackageVersion Condition="'$(LocalToolPackageVersion)' == ''">$(NuGetPackageVersion)</LocalToolPackageVersion>
 		</PropertyGroup>
 		<Error Condition="!Exists('$(LocalToolPublishDirectory)SimulatorVerifier.dll')" Text="SimulatorVerifier.dll was not found in the publish directory: $(LocalToolPublishDirectory)" />
 		<MSBuild Projects="$(MSBuildProjectFullPath)"
 			Targets="Pack"
-			Properties="Configuration=$(Configuration);IsPackable=true;NoBuild=true;PackageOutputPath=$(LocalToolPackageOutput);NuspecFile=$(MSBuildProjectDirectory)\SimulatorVerifier.Tool.nuspec;LocalToolPackageVersion=$(NuGetPackageVersion);LocalToolPublishDirectory=$(LocalToolPublishDirectory)" />
+			Properties="Configuration=$(Configuration);IsPackable=true;NoBuild=true;PackageOutputPath=$(LocalToolPackageOutput);NuspecFile=$(MSBuildProjectDirectory)\SimulatorVerifier.Tool.nuspec;LocalToolPackageVersion=$(LocalToolPackageVersion);LocalToolPublishDirectory=$(LocalToolPublishDirectory)" />
 	</Target>
 </Project>

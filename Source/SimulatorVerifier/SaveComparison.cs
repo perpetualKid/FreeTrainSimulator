@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -25,6 +26,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
     {
         private const double snapshotTimeToleranceSeconds = 0.001;
 
+        [SuppressMessage("Globalization", "CA1303:Do not pass literals as localized parameters", Justification = "Verbose output is an untranslated developer diagnostic.")]
         public static async Task<int> CompareAsync(string saveFile, double maximumDistanceMeters, string profileName, bool verbose, bool json, CancellationToken cancellationToken)
         {
             SaveExpected expected = null;
@@ -133,6 +135,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
             return saveState;
         }
 
+        [SuppressMessage("Globalization", "CA1303:Do not pass literals as localized parameters", Justification = "Verbose output is an untranslated developer diagnostic.")]
         private static void WriteEnvironment(ProfileUserSettingsModel userSettings)
         {
             Console.WriteLine("This is a verification run for {0}.", RuntimeInfo.ProductName);

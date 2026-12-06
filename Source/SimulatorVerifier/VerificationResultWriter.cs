@@ -17,7 +17,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 return;
             }
 
-            if (result.Outcome == VerificationOutcome.Passed)
+            if (result.ExitCode == 0)
                 System.Console.Out.WriteLine(result.Message);
             else
                 System.Console.Error.WriteLine(result.Message);

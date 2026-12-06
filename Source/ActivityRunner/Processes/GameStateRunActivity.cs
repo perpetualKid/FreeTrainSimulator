@@ -54,7 +54,6 @@ namespace Orts.ActivityRunner.Processes
 {
     internal sealed class GameStateRunActivity : GameState
     {
-        private const double recoveryMarginSeconds = 10;
         private static readonly char[] separatorChars = new char[] { '/', '\\' };
 
         private Simulator simulator;
@@ -255,7 +254,7 @@ namespace Orts.ActivityRunner.Processes
                 IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = CommandJournalRecovery.DiscoverSessionPairs(recoveryFolder);
                 // ScriptManager resolves its compiler references from the working directory. The journal paths are now absolute.
                 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, recoveryMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
                 CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
