@@ -45,13 +45,6 @@ namespace Orts.SimulatorTester
 #pragma warning disable CA1303 // Do not pass literals as localized parameters
         private static async Task Main(string[] args)
         {
-            if (args.Length > 0 && string.Equals(args[0], JournalVerification.Option, StringComparison.OrdinalIgnoreCase))
-            {
-                Trace.Listeners.Add(new ConsoleTraceListener(true));
-                Environment.ExitCode = await JournalVerification.VerifyAsync(args).ConfigureAwait(false);
-                return;
-            }
-
             ImmutableArray<string> options = args.Where(a => a.StartsWith('-') || a.StartsWith('/')).Select(a => a[1..]).ToImmutableArray();
             List<string> files = args.Where(a => !a.StartsWith('-') && !a.StartsWith('/')).ToList();
 
@@ -63,7 +56,6 @@ namespace Orts.SimulatorTester
                 Console.WriteLine();
                 Console.WriteLine("Usage:");
                 Console.WriteLine("  {0} [options] <SAVE_FILE>", Path.GetFileNameWithoutExtension(RuntimeInfo.ApplicationFile));
-                JournalVerification.WriteUsage(Console.Out);
                 Console.WriteLine();
                 Console.WriteLine("Arguments:");
                 Console.WriteLine("  <SAVE_FILE>  {0} save file to use", RuntimeInfo.ProductName);
@@ -128,22 +120,10 @@ namespace Orts.SimulatorTester
             simulator.SetActivity(activityModel);
             simulator.Start(CancellationToken.None);
             simulator.SetCommandReceivers();
-            try
-            {
-                await simulator.Log.LoadLogAsync(Path.ChangeExtension(files[0], "replay"), saveState.SimulatorSaveState.ClockTime, CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
-            {
-                await Console.Error.WriteLineAsync($"Replay could not be loaded: {error.Message}").ConfigureAwait(false);
-                Environment.ExitCode = 1;
-                return;
-            }
-            foreach (IReplayEntry item in simulator.Log.CommandList.OrderBy(entry => entry.ClockTime))
+            simulator.Log.LoadLog(Path.ChangeExtension(files[0], "replay"));
+            foreach (ICommand item in simulator.Log.CommandList)
                 simulator.ReplayCommandList.Add(item);
             simulator.Log.CommandList.Clear();
-            simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
-            simulator.Log.BeginReplay(false, 0);
-            simulator.Log.CameraReplaySuspended = true;
 
             DateTimeOffset loadTime = DateTimeOffset.Now;
             if (userSettings.LogLevel > TraceEventType.Warning)
@@ -153,20 +133,12 @@ namespace Orts.SimulatorTester
             }
 
             userSettings.ProfilingFps = 10;
-            double step = 1d / userSettings.ProfilingFps;
-            if (!double.IsFinite(saveState.GameTime) || saveState.GameTime < simulator.GameTime)
-                throw new InvalidDataException("The saved simulation duration is invalid.");
-            do
+            float step = 1f / userSettings.ProfilingFps;
+            for (float tick = 0f; tick < saveState.GameTime; tick += step)
             {
-                double requestedTime = simulator.Log.PendingReplayWork ? 0 : Math.Min(step, saveState.GameTime - simulator.GameTime);
-                ReplayUpdateResult result = simulator.Update(requestedTime, ReplayWaitMode.Accelerated);
-                if (result.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Suspended or ReplayPlaybackState.Cutoff
-                    or ReplayPlaybackState.Waiting or ReplayPlaybackState.Failed)
-                    throw new InvalidOperationException($"Headless replay stopped at {simulator.ClockTime}: {result.Status}.");
-                if (result.ConsumedClockSeconds == 0 && !result.WorkBudgetPending && simulator.GameTime < saveState.GameTime)
-                    throw new InvalidOperationException($"Headless replay made no progress at {simulator.ClockTime}.");
+                simulator.Update(step);
+                simulator.Log.Update(simulator.ReplayCommandList);
             }
-            while (simulator.GameTime < saveState.GameTime || simulator.Log.PendingReplayWork);
 
             DateTimeOffset endTime = DateTimeOffset.Now;
             WorldLocation actualLocation = simulator.Trains[0].FrontLocation;

@@ -15,7 +15,7 @@ using FreeTrainSimulator.Models.Shim;
 using Orts.Simulation;
 using Orts.Simulation.Commanding;
 
-namespace Orts.SimulatorTester
+namespace FreeTrainSimulator.SimulatorVerifier
 {
     internal static class JournalVerification
     {
@@ -26,7 +26,7 @@ namespace Orts.SimulatorTester
 
         public static void WriteUsage(TextWriter output)
         {
-            output.WriteLine("  SimulatorTester --verify-journal <session-folder-or-.journal> --margin <seconds> --expect-clock <seconds> --expect-brake <value> --expect-torn-tail <true|false> [--profile <name>]");
+            output.WriteLine("  SimulatorVerifier --verify-journal <session-folder-or-.journal> --margin <seconds> --expect-clock <seconds> --expect-brake <value> --expect-torn-tail <true|false> [--profile <name>]");
             output.WriteLine("    Use inactive journal/baseline pairs. A session folder starts at 0001.journal with no numbering gaps.");
             output.WriteLine("    Use the recording's profile and settings. If omitted, the current profile is used.");
             output.WriteLine(FormattableString.Invariant($"    Verification is limited to {CommandJournalRecovery.MaximumUpdates:N0} updates of at most {CommandJournalRecovery.StepSeconds:G} simulation seconds."));

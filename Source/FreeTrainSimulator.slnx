@@ -7,7 +7,6 @@
   </Configurations>
   <Folder Name="/Contrib/">
     <Project Path="Contrib/ContentManager/ContentManager.csproj" />
-    <Project Path="Contrib/SimulatorTester/SimulatorTester.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path="../CONTRIBUTING.md" />
@@ -40,6 +39,7 @@
   <Project Path="Orts.Formats/Orts.Formats.csproj" />
   <Project Path="Orts.Scripting.Api/Orts.Scripting.Api.csproj" />
   <Project Path="Orts.Simulation/Orts.Simulation.csproj" />
+  <Project Path="SimulatorVerifier/SimulatorVerifier.csproj" />
   <Project Path="Toolbox/Toolbox.csproj" />
   <Project Path="Updater/Updater.csproj" />
 </Solution>
