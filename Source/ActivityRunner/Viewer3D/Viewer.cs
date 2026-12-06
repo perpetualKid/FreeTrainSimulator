@@ -592,11 +592,10 @@ namespace Orts.ActivityRunner.Viewer3D
                     windowManager[ViewerWindowType.DebugOverlay].ToggleVisibility();
             });
             UserCommandController.AddEvent(UserCommand.GameFullscreen, KeyEventType.KeyPressed, RenderProcess.ToggleFullScreen);
-            //            UserCommandController.AddEvent(UserCommand.GameSave, KeyEventType.KeyPressed, async delegate (UserCommandArgs userCommandArgs) { await Game.State.Save().ConfigureAwait(false); userCommandArgs.Handled = true; });
             UserCommandController.AddEvent(UserCommand.GameSave, KeyEventType.KeyPressed, async delegate (UserCommandArgs userCommandArgs)
-            { 
-                await Game.State.Save().ConfigureAwait(true); 
-                userCommandArgs.Handled = true; 
+            {
+                userCommandArgs.Handled = true;
+                await Game.State.Save().ConfigureAwait(false);
             });
             UserCommandController.AddEvent(UserCommand.DisplayHelpWindow, KeyEventType.KeyPressed, (UserCommandArgs userCommandArgs) =>
             {

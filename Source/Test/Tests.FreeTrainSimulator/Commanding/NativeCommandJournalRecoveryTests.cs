@@ -16,6 +16,7 @@ using FreeTrainSimulator.Models.Imported.ImportHandler;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
+using FreeTrainSimulator.Online.Operations;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -63,7 +64,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 live.PlayerLocomotive.SetTrainBrakeValue(0.35f);
                 live.PlayerLocomotive.SetThrottlePercentWithSound(25);
                 Assert.AreEqual(0.25f, live.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
-                Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(Path.Combine(directory, "manual.replay"), live.ClockTime));
                 if (!entirelySameClock)
                     live.Update(0.25);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.55f);
@@ -114,6 +114,49 @@ namespace Tests.FreeTrainSimulator.Commanding
                 if (recording != null)
                     await recording.StopAsync().ConfigureAwait(false);
                 Directory.Delete(directory, true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ManualReplayRoundTripsMixedAnalogThrottleAndBrakeAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManualReplayRoundTripsMixedAnalogThrottleAndBrakeAsync), [], TestContext, true).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-mixed-manual-replay-");
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                double clock = live.ClockTime;
+                live.PlayerLocomotive.SetThrottlePercentWithSound(30);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.45f);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(60);
+                string path = Path.Combine(directory.FullName, "mixed.replay");
+                live.PlayerLocomotive.ThrottleController.StartIncrease();
+                Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(path, clock));
+                live.PlayerLocomotive.ThrottleController.StopIncrease();
+                PendingReplaySave pending = live.Log.CaptureReplaySave(path, clock);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(80);
+                await pending.PublishAsync(token).ConfigureAwait(false);
+
+                Simulation replay = await CreateExploreAsync().ConfigureAwait(false);
+                await replay.Log.LoadLogAsync(path, clock, token).ConfigureAwait(false);
+                Assert.AreEqual(0f, replay.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.HasCount(4, replay.Log.CommandList);
+                Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(replay.Log.CommandList[1]);
+                foreach (IReplayEntry entry in replay.Log.CommandList)
+                    replay.ReplayCommandList.Add(entry);
+                replay.Log.CommandList.Clear();
+                replay.Log.BeginReplay(false, 0);
+                Assert.AreEqual(ReplayPlaybackState.Complete, replay.Update(0, ReplayWaitMode.Accelerated).Status);
+                Assert.AreEqual(0.60f, replay.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
+                Assert.AreEqual(0.45f, replay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                Assert.HasCount(4, replay.Log.CommandList, "Playback must not capture duplicate live inputs.");
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
             }
         }
 
@@ -266,8 +309,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 foreach (string file in inputs)
                     Assert.AreSequenceEqual(hashes[file], SHA256.HashData(await File.ReadAllBytesAsync(file, token).ConfigureAwait(false)), $"Verifier changed '{file}'.");
 
-                if (!includeThrottle)
-                    await VerifySaveComparisonAsync(executable, dataRoot, sessionRoot, profileName, live, selections, token).ConfigureAwait(false);
+                await VerifySaveComparisonAsync(executable, dataRoot, sessionRoot, profileName, live, selections, token).ConfigureAwait(false);
             }
             finally
             {

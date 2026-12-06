@@ -111,16 +111,16 @@ namespace Orts.Simulation.Commanding
         /// <summary>Records the outcome of a live hold without restarting the controller.</summary>
         public void RecordCompletedTrainBrakeAdjustment(bool increase, float target, double startTime)
         {
-            RecordAppliedBrakeEntry(new ReplayEntry<TrainBrakeAdjustment>(startTime, new TrainBrakeAdjustment(increase, target)));
+            RecordAppliedReplayEntry(new ReplayEntry<TrainBrakeAdjustment>(startTime, new TrainBrakeAdjustment(increase, target)));
         }
 
         /// <summary>Records an already-applied direct input, not a continuous brake ramp.</summary>
         public void RecordAppliedTrainBrakeValue(float value)
         {
-            RecordAppliedBrakeEntry(new ReplayEntry<TrainBrakeValue>(Simulator.ClockTime, new TrainBrakeValue(value)));
+            RecordAppliedReplayEntry(new ReplayEntry<TrainBrakeValue>(Simulator.ClockTime, new TrainBrakeValue(value)));
         }
 
-        private void RecordAppliedBrakeEntry(IReplayEntry entry)
+        private void RecordAppliedReplayEntry(IReplayEntry entry)
         {
             if (executingReplay)
                 return;
@@ -460,6 +460,11 @@ namespace Orts.Simulation.Commanding
                         case ReplayEntry<TrainBrakeValue> value:
                             TrainBrakeHandler.ApplyValue(Simulator.PlayerLocomotive, value.Payload);
                             break;
+                        case ReplayThrottleInput throttle:
+                            if (!CanReplayThrottle(Simulator.PlayerLocomotive))
+                                throw new InvalidDataException("Manual replay requires the original idle standalone throttle.");
+                            Simulator.PlayerLocomotive.ApplyThrottlePercentWithSound(throttle.Percent);
+                            break;
                         case JournalBrakeInput input:
                             TrainBrakeHandler.ApplyJournalInput(brakeJournalPlayback.ResolveController(Simulator), input);
                             break;
@@ -513,6 +518,8 @@ namespace Orts.Simulation.Commanding
                 throw new NotSupportedException("The session does not have a complete supported replay history.");
             if (ReplayOwnsInput || EnumerateTrainBrakeControllers().Any(controller => controller.TrainBrakeInteractionActive))
                 throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
+            if (Simulator.PlayerLocomotive?.ThrottleController is MSTSNotchController throttle && throttle.UpdateValue != 0)
+                throw new NotSupportedException("This replay format cannot publish an unfinished throttle interaction.");
 
             if (Simulator.ClockTime != snapshotClock)
                 throw new InvalidDataException("The simulator clock moved after the snapshot was captured.");

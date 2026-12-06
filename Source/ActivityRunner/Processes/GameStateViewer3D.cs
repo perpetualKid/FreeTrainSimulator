@@ -41,10 +41,12 @@ namespace Orts.ActivityRunner.Processes
 {
     internal sealed class GameStateViewer3D : GameState
     {
-        private static GameStateViewer3D instance;
         internal readonly Viewer Viewer;
-        private int savesInProgress;
-        internal bool SaveInProgress => Volatile.Read(ref savesInProgress) != 0;
+        private readonly object saveRequestLock = new object();
+        private TaskCompletionSource<Task> pendingSave;
+        private bool saveRequestsClosed;
+        private Task activeSave = Task.CompletedTask;
+        internal bool SaveInProgress => !Volatile.Read(ref activeSave).IsCompleted;
         private bool firstFrame = true;
         private int profileFrames;
 
@@ -72,7 +74,6 @@ namespace Orts.ActivityRunner.Processes
                 Viewer.PrepareCommandJournalTakeover();
             else
                 Viewer.Pause(viewer.UserSettings.PauseAtStart);
-            instance = this;
         }
 
         internal override void BeginRender(RenderFrame frame)
@@ -145,6 +146,7 @@ namespace Orts.ActivityRunner.Processes
             }
 
             Viewer.Update(frame, elapsedRealTime);
+            StartPendingSave();
         }
 
         internal override Task Load()
@@ -157,24 +159,60 @@ namespace Orts.ActivityRunner.Processes
         {
             if (disposing)
             {
-                Viewer.Terminate();
-                Simulator.Instance.Stop();
-                Program.SoundDebugForm?.Dispose();
+                Task saveToFinish;
+                lock (saveRequestLock)
+                {
+                    saveRequestsClosed = true;
+                    if (pendingSave != null)
+                    {
+                        Trace.TraceWarning("Manual save request was not captured before the game closed.");
+                        pendingSave.SetResult(Task.CompletedTask);
+                        pendingSave = null;
+                    }
+                    saveToFinish = activeSave;
+                }
+                try
+                {
+                    saveToFinish.GetAwaiter().GetResult();
+                }
+                finally
+                {
+                    Viewer.Terminate();
+                    Simulator.Instance.Stop();
+                    Program.SoundDebugForm?.Dispose();
+                }
             }
             base.Dispose(disposing);
         }
 
-        internal override async Task Save()
+        internal override Task Save()
         {
-            Interlocked.Increment(ref savesInProgress);
-            try
+            lock (saveRequestLock)
             {
-                await SaveGameAsync().ConfigureAwait(false);
+                if (saveRequestsClosed)
+                {
+                    Trace.TraceWarning("Manual save request was rejected because the game closed.");
+                    return Task.CompletedTask;
+                }
+
+                pendingSave ??= new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+                return pendingSave.Task.Unwrap();
             }
-            finally
+        }
+
+        private void StartPendingSave()
+        {
+            TaskCompletionSource<Task> request;
+            lock (saveRequestLock)
             {
-                Interlocked.Decrement(ref savesInProgress);
+                if (saveRequestsClosed || pendingSave == null || SaveInProgress)
+                    return;
+                request = pendingSave;
+                pendingSave = null;
+                Volatile.Write(ref activeSave, request.Task.Unwrap());
             }
+
+            request.SetResult(SaveGameAsync());
         }
 
         private async Task SaveGameAsync()
@@ -196,8 +234,9 @@ namespace Orts.ActivityRunner.Processes
             // This is the "sortable" date format, ISO 8601, but with "." in place of the ":" which are not valid in filenames.
             string fileStem = $"{simulator.SavePointName()} {Guid.NewGuid():N}";
 
-            instance.Viewer.PrepareSave(fileStem);
-            GameSaveState saveState = await instance.Snapshot().ConfigureAwait(false);
+            Viewer.PrepareSave(fileStem);
+            // Snapshot providers must not require the updater to resume; the updater holds this boundary until both captures finish.
+            GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
 
             PendingReplaySave replaySave = null;
             Exception replayError = null;
@@ -210,7 +249,17 @@ namespace Orts.ActivityRunner.Processes
                 replayError = error;
             }
 
-            await GameSaveState.ToFile(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile), saveState, CancellationToken.None).ConfigureAwait(false);
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            try
+            {
+                await GameSaveState.ToFile(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile), saveState, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Game save failed for {fileStem}: {error}");
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Could not save the game."));
+                return;
+            }
 
             try
             {
@@ -234,11 +283,17 @@ namespace Orts.ActivityRunner.Processes
 
             if (File.Exists(logFileName))
             {
-                Trace.Flush();
-                foreach (TraceListener listener in Trace.Listeners)
-                    listener.Flush();
-                File.Delete(logName);
-                File.Copy(logFileName, logName);
+                try
+                {
+                    Trace.Flush();
+                    foreach (TraceListener listener in Trace.Listeners)
+                        listener.Flush();
+                    File.Copy(logFileName, logName, overwrite: true);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"Could not copy the log for save {fileStem}: {error}");
+                }
             }
         }
 

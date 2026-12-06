@@ -29,6 +29,7 @@ namespace Orts.Simulation.Commanding
             BrakeAdjustment = 1,
             BrakeValue = 2,
             SaveMarker = 3,
+            ThrottlePercent = 4,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
@@ -69,6 +70,7 @@ namespace Orts.Simulation.Commanding
                             ReplayEntry<TrainBrakeAdjustment> adjustment => MemoryPackSerializer.Serialize(adjustment),
                             ReplayEntry<TrainBrakeValue> value => MemoryPackSerializer.Serialize(value),
                             ReplaySaveMarker marker => MemoryPackSerializer.Serialize(marker),
+                            ReplayThrottleInput throttle => MemoryPackSerializer.Serialize(throttle),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -129,6 +131,7 @@ namespace Orts.Simulation.Commanding
                         EntryKind.BrakeAdjustment => Decode<ReplayEntry<TrainBrakeAdjustment>>(payload),
                         EntryKind.BrakeValue => Decode<ReplayEntry<TrainBrakeValue>>(payload),
                         EntryKind.SaveMarker => Decode<ReplaySaveMarker>(payload),
+                        EntryKind.ThrottlePercent => Decode<ReplayThrottleInput>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -182,6 +185,7 @@ namespace Orts.Simulation.Commanding
                 && (adjustment.Payload.Target is not float target || float.IsFinite(target)) => EntryKind.BrakeAdjustment,
             ReplayEntry<TrainBrakeValue> value when value.Payload != null && float.IsFinite(value.Payload.Value) => EntryKind.BrakeValue,
             ReplaySaveMarker => EntryKind.SaveMarker,
+            ReplayThrottleInput => EntryKind.ThrottlePercent,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 

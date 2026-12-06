@@ -3891,7 +3891,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetThrottlePercentWithSound(float percent)
         {
-            simulator.Log?.RecordJournalThrottlePercent(this, percent);
+            simulator.Log?.RecordLiveThrottlePercent(this, percent);
             ApplyThrottlePercentWithSound(percent);
         }
 

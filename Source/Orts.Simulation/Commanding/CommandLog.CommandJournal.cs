@@ -206,13 +206,23 @@ namespace Orts.Simulation.Commanding
 
         private void RecordPeriodicJournalInput(IReplayJournalInput input) => periodicCommandJournal.Record(input);
 
-        internal void RecordJournalThrottlePercent(MSTSLocomotive locomotive, float percent)
+        private bool CanReplayThrottle(MSTSLocomotive locomotive) => locomotive != null
+            && ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
+            && ReferenceEquals(locomotive, Simulator.OriginalPlayerTrain?.LeadLocomotive)
+            && !Simulator.TimetableMode && Simulator.ActivityRun == null && !MultiPlayerManager.IsMultiPlayer()
+            && locomotive.StandaloneJournalThrottleAvailable && locomotive.ThrottleController.UpdateValue == 0;
+
+        internal void RecordLiveThrottlePercent(MSTSLocomotive locomotive, float percent)
         {
             if (executingReplay)
                 return;
 
-            // Manual origin replay and the legacy brake-only recorder cannot represent this input.
-            replayHistoryUnavailable = true;
+            bool supported = CanReplayThrottle(locomotive);
+            bool valid = float.IsFinite(percent) && percent is >= 0 and <= 100 && double.IsFinite(Simulator.ClockTime);
+            if (supported && valid)
+                RecordAppliedReplayEntry(new ReplayThrottleInput(Simulator.ClockTime, percent));
+            else
+                replayHistoryUnavailable = true;
             brakeJournalRecording?.Invalidate("The brake-only recorder cannot capture throttle input.");
             if (!PeriodicCommandJournalAcceptingInputs)
                 return;
@@ -220,9 +230,9 @@ namespace Orts.Simulation.Commanding
             if (!PeriodicCommandJournalAcceptingInputs)
                 return;
             if (commandJournalSelections == null || !ReferenceEquals(locomotive, periodicBrakeLocomotive)
-                || !locomotive.StandaloneJournalThrottleAvailable || locomotive.ThrottleController.UpdateValue != 0)
+                || !supported)
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
-            else if (!float.IsFinite(percent) || percent is < 0 or > 100)
+            else if (!valid)
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput);
             else
                 RecordPeriodicJournalInput(new JournalThrottleInput(Simulator.ClockTime, percent));
