@@ -29,6 +29,7 @@ namespace Orts.ActivityRunner.Processes
     internal sealed class UpdaterProcess : ProcessBase
     {
         private RenderFrame CurrentFrame;
+        internal bool StopRequested => cancellationTokenSource.IsCancellationRequested;
 
         public UpdaterProcess(GameHost gameHost): base(gameHost, "Updater")
         {

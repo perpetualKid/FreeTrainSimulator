@@ -1,5 +1,0 @@
-<DotnetToolSettings Version="1">
-  <Commands>
-	<Command Name="fts-verify" EntryPoint="SimulatorVerifier.dll" Runner="dotnet" />
-  </Commands>
-</DotnetToolSettings>

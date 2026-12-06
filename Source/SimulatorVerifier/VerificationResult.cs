@@ -2,7 +2,7 @@ using System;
 
 namespace FreeTrainSimulator.SimulatorVerifier
 {
-    internal sealed class VerificationResult<TActual, TExpected>
+    internal class VerificationResult<TActual, TExpected>
     {
         public string Schema { get; }
         public VerificationCommand Command { get; }

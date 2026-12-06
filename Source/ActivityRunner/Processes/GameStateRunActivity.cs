@@ -351,7 +351,7 @@ namespace Orts.ActivityRunner.Processes
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
                 CommandJournalRecording recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), profileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                CommandJournalSession journalSession = new CommandJournalSession(recording, simulator.Confirmer);
+                CommandJournalSession journalSession = new CommandJournalSession(recording, simulator.Confirmer, sessionFolder);
                 Game.FinishSessionShutdown = journalSession.DrainOnShutdown;
                 Trace.TraceInformation($"Experimental command journal: {journalPath}");
                 return journalSession;

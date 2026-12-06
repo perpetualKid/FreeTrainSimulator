@@ -43,7 +43,8 @@ namespace Orts.ActivityRunner.Processes
     {
         private static GameStateViewer3D instance;
         internal readonly Viewer Viewer;
-        private readonly CommandJournalSession commandJournalSession;
+        private int savesInProgress;
+        internal bool SaveInProgress => Volatile.Read(ref savesInProgress) != 0;
         private bool firstFrame = true;
         private int profileFrames;
 
@@ -66,7 +67,7 @@ namespace Orts.ActivityRunner.Processes
         internal GameStateViewer3D(Viewer viewer, CommandJournalSession commandJournalSession, bool recoveredCommandJournal)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
-            this.commandJournalSession = commandJournalSession;
+            Viewer.SetCommandJournalSession(commandJournalSession);
             if (recoveredCommandJournal)
                 Viewer.PrepareCommandJournalTakeover();
             else
@@ -144,7 +145,6 @@ namespace Orts.ActivityRunner.Processes
             }
 
             Viewer.Update(frame, elapsedRealTime);
-            commandJournalSession?.NotifyFailure();
         }
 
         internal override Task Load()
@@ -165,6 +165,19 @@ namespace Orts.ActivityRunner.Processes
         }
 
         internal override async Task Save()
+        {
+            Interlocked.Increment(ref savesInProgress);
+            try
+            {
+                await SaveGameAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref savesInProgress);
+            }
+        }
+
+        private async Task SaveGameAsync()
         {
             Simulator simulator = Simulator.Instance;
             if (MultiPlayerManager.IsMultiPlayer() && !MultiPlayerManager.IsServer())

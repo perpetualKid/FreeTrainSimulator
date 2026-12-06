@@ -91,7 +91,9 @@ namespace Orts.ActivityRunner.Viewer3D
 
     public class Viewer : IDisposable, ISaveStateApi<ViewerSaveState>
     {
-        private CommandJournalSession branchJournalSession;
+        private CommandJournalSession commandJournalSession;
+        private bool recoverySegmentRequested;
+        internal bool CanRequestRecoverySegment => commandJournalSession?.CanStartSuccessor == true;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
 
         private bool pauseWindow;
@@ -124,7 +126,7 @@ namespace Orts.ActivityRunner.Viewer3D
         /// </summary>
         public double RealTime { get; private set; }
 
-        private Thread dispatcherThread;
+        private volatile Thread dispatcherThread;
         private Dispatcher.DispatcherWindow dispatcherWindow;
 
 #pragma warning disable CA2213 // Disposable fields should be disposed
@@ -1142,7 +1144,8 @@ namespace Orts.ActivityRunner.Viewer3D
             ElapsedTime elapsedTime = new ElapsedTime(Simulator.GetElapsedClockSeconds(elapsedRealTime), elapsedRealTime);
 
             HandleUserInput(elapsedTime);
-            branchJournalSession?.NotifyFailure();
+            StartRequestedRecoverySegment();
+            commandJournalSession?.NotifyFailure();
             // We need to do it also here, because passing from manual to auto a ReverseFormation may be needed
             if (Camera is TrackingCamera && Camera.AttachedCar != null && Camera.AttachedCar.Train != null && Camera.AttachedCar.Train.FormationReversed)
             {
@@ -1425,6 +1428,32 @@ namespace Orts.ActivityRunner.Viewer3D
                 Catalog.GetString("Recovery paused. Use the train brake keys to take control and start a new recording."));
         }
 
+        internal void SetCommandJournalSession(CommandJournalSession session) => commandJournalSession = session;
+
+        internal void RequestRecoverySegment() => recoverySegmentRequested = true;
+
+        private void StartRequestedRecoverySegment()
+        {
+            if (!recoverySegmentRequested)
+                return;
+
+            recoverySegmentRequested = false;
+            if (Game.SessionExitRequested || Game.UpdaterProcess.StopRequested)
+                return;
+
+            QuitWindow pauseMenu = (QuitWindow)windowManager[ViewerWindowType.QuitWindow];
+            if (!pauseMenu.Visible || !Simulator.GamePaused || !CanRequestRecoverySegment || dispatcherThread != null
+                || Game.State is not GameStateViewer3D state || state.SaveInProgress)
+            {
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("Cannot start a recovery segment now. Keep the pause menu open, close the dispatcher, and wait for any save to finish."));
+            }
+            else
+            {
+                commandJournalSession.StartSuccessor(Log);
+            }
+        }
+
         internal void TakeOverRecoveredCommandJournal()
         {
             AwaitingCommandJournalTakeover = false;
@@ -1437,8 +1466,8 @@ namespace Orts.ActivityRunner.Viewer3D
                 // Input and physics share the updater. Complete publication before releasing the triggering input.
                 CommandJournalRecording recording = Log.BranchRecoveredCommandJournalAsync(journalPath,
                     Path.ChangeExtension(journalPath, ".baseline"), sessionId, CancellationToken.None).GetAwaiter().GetResult();
-                branchJournalSession = new CommandJournalSession(recording, Simulator.Confirmer);
-                Game.FinishSessionShutdown = branchJournalSession.DrainOnShutdown;
+                commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionFolder);
+                Game.FinishSessionShutdown = commandJournalSession.DrainOnShutdown;
                 Trace.TraceInformation($"Experimental command journal branch: {journalPath}");
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)

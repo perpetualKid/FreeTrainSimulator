@@ -190,24 +190,31 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Dictionary<string, byte[]> hashes = new Dictionary<string, byte[]>(inputs.Length);
                 foreach (string file in inputs)
                     hashes.Add(file, SHA256.HashData(await File.ReadAllBytesAsync(file, token).ConfigureAwait(false)));
+
+                VerifierProcessResult exactHandoff = await RunVerifierAsync(executable, dataRoot, sessionRoot, sessionId.ToString("N"), 0.75, start + 0.25, 0.35, false, profileName, token).ConfigureAwait(false);
+                AssertVerifierResult(exactHandoff, 0, start + 0.25, 0.35, false, 0.75, []);
+
                 double expectedClock = start + 0.875;
                 VerifierProcessResult match = await RunVerifierAsync(executable, dataRoot, sessionRoot, sessionId.ToString("N"), 0.125, expectedClock, 0.85, false, profileName, token).ConfigureAwait(false);
-                AssertVerifierResult(match, 0, expectedClock, 0.85, false);
+                AssertVerifierResult(match, 0, expectedClock, 0.85, false, 0.125, []);
 
                 VerifierProcessResult mismatch = await RunVerifierAsync(executable, dataRoot, sessionRoot, ".", 0.125, expectedClock, 0.75, false, profileName, token).ConfigureAwait(false);
-                AssertVerifierResult(mismatch, 1, expectedClock, 0.85, false);
+                AssertVerifierResult(mismatch, 1, expectedClock, 0.85, false, 0.125, ["brake"]);
+
+                VerifierProcessResult multipleMismatches = await RunVerifierAsync(executable, dataRoot, sessionRoot, ".", 0.125, expectedClock + 1, 0.75, true, profileName, token).ConfigureAwait(false);
+                AssertVerifierResult(multipleMismatches, 1, expectedClock, 0.85, false, 0.125, ["cutoffClock", "brake", "tornTail"]);
 
                 VerifierProcessResult torn = await RunVerifierAsync(executable, dataRoot, sessionRoot, Path.GetRelativePath(sessionRoot, tornSession), 0.125, expectedClock, 0.85, true, profileName, token).ConfigureAwait(false);
-                AssertVerifierResult(torn, 0, expectedClock, 0.85, true);
+                AssertVerifierResult(torn, 0, expectedClock, 0.85, true, 0.125, []);
 
                 string relativeDataRoot = Path.GetRelativePath(sessionRoot, dataRoot);
                 VerifierProcessResult inspected = await RunVerifierProcessAsync(executable, sessionRoot,
                     ["inspect-journal", sessionId.ToString("N"), "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
-                AssertInspection(inspected, start, 0.2, false);
+                AssertVerifierResult(inspected, 0, start, 0.2, false, 10, null);
 
                 VerifierProcessResult inspectedTorn = await RunVerifierProcessAsync(executable, sessionRoot,
                     ["inspect-journal", "torn", "--margin", "0.125", "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
-                AssertInspection(inspectedTorn, expectedClock, 0.85, true);
+                AssertVerifierResult(inspectedTorn, 0, expectedClock, 0.85, true, 0.125, null);
 
                 VerifierProcessResult shortenedId = await RunVerifierProcessAsync(executable, sessionRoot,
                     ["inspect-journal", sessionId.ToString("N")[..30], "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
@@ -219,6 +226,19 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual("error", result.GetProperty("outcome").GetString());
                     Assert.AreEqual(3, result.GetProperty("exitCode").GetInt32());
                     Assert.Contains("full 32 hexadecimal characters", result.GetProperty("message").GetString());
+                    AssertDiagnostics(result, 10, null);
+                }
+
+                VerifierProcessResult invalidArguments = await RunVerifierProcessAsync(executable, sessionRoot, ["verify-journal", ".", "--expect-clock", "0", "--expect-brake", "0", "--expect-torn-tail", "false", "--json"], token).ConfigureAwait(false);
+                Assert.AreEqual(2, invalidArguments.ExitCode, invalidArguments.StandardOutput);
+                Assert.AreEqual(string.Empty, invalidArguments.StandardError);
+                using (JsonDocument document = JsonDocument.Parse(invalidArguments.StandardOutput))
+                {
+                    JsonElement result = document.RootElement;
+                    Assert.AreEqual("fts-verify/cli-v1", result.GetProperty("schema").GetString());
+                    Assert.AreEqual("invalid-arguments", result.GetProperty("outcome").GetString());
+                    Assert.AreEqual(2, result.GetProperty("exitCode").GetInt32());
+                    Assert.IsFalse(result.TryGetProperty("diagnostics", out _));
                 }
 
                 foreach (string file in inputs)
@@ -332,6 +352,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(exitCode, result.ExitCode, result.StandardOutput);
                     Assert.AreEqual(string.Empty, result.StandardError);
                     Assert.AreEqual("fts-verify/save-v1", root.GetProperty("schema").GetString());
+                    Assert.IsFalse(root.TryGetProperty("diagnostics", out _));
                     Assert.AreEqual(exitCode, root.GetProperty("exitCode").GetInt32());
                     Assert.AreEqual(outcome, root.GetProperty("outcome").GetString());
                     Assert.Contains(message, root.GetProperty("message").GetString());
@@ -380,20 +401,19 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        private static void AssertInspection(VerifierProcessResult result, double expectedClock, double expectedBrake, bool expectedTornTail)
+        private static void AssertDiagnostics(JsonElement root, double margin, string[] mismatchedFields)
         {
-            AssertVerifierResult(result, 0, expectedClock, expectedBrake, expectedTornTail);
-            using (JsonDocument document = JsonDocument.Parse(result.StandardOutput))
-            {
-                JsonElement root = document.RootElement;
-                Assert.AreEqual("inspect-journal", root.GetProperty("command").GetString());
-                Assert.AreEqual("inspected", root.GetProperty("outcome").GetString());
-                Assert.AreEqual(JsonValueKind.Null, root.GetProperty("expected").ValueKind);
-            }
+            JsonElement diagnostics = root.GetProperty("diagnostics");
+            Assert.AreEqual(margin, diagnostics.GetProperty("marginSeconds").GetDouble());
+            JsonElement fields = diagnostics.GetProperty("mismatchedFields");
+            if (mismatchedFields == null)
+                Assert.AreEqual(JsonValueKind.Null, fields.ValueKind);
+            else
+                Assert.AreSequenceEqual(mismatchedFields, fields.EnumerateArray().Select(field => field.GetString()).ToArray());
         }
 
         private static void AssertVerifierResult(VerifierProcessResult result, int exitCode, double expectedClock,
-            double expectedBrake, bool expectedTornTail)
+            double expectedBrake, bool expectedTornTail, double margin, string[] mismatchedFields)
         {
             Assert.AreEqual(exitCode, result.ExitCode, $"stdout: {result.StandardOutput}{Environment.NewLine}stderr: {result.StandardError}");
             Assert.AreEqual(string.Empty, result.StandardError);
@@ -402,6 +422,18 @@ namespace Tests.FreeTrainSimulator.Commanding
                 JsonElement root = document.RootElement;
                 Assert.AreEqual("fts-verify/journal-v1", root.GetProperty("schema").GetString());
                 Assert.AreEqual(exitCode, root.GetProperty("exitCode").GetInt32());
+                if (mismatchedFields == null)
+                {
+                    Assert.AreEqual("inspect-journal", root.GetProperty("command").GetString());
+                    Assert.AreEqual("inspected", root.GetProperty("outcome").GetString());
+                    Assert.AreEqual(JsonValueKind.Null, root.GetProperty("expected").ValueKind);
+                }
+                else
+                {
+                    Assert.AreEqual("verify-journal", root.GetProperty("command").GetString());
+                    Assert.AreEqual(exitCode == 0 ? "passed" : "mismatch", root.GetProperty("outcome").GetString());
+                }
+                AssertDiagnostics(root, margin, mismatchedFields);
                 JsonElement actual = root.GetProperty("actual");
                 Assert.AreEqual(expectedClock, actual.GetProperty("cutoffClock").GetDouble(), 0.000001);
                 Assert.AreEqual(expectedBrake, actual.GetProperty("brake").GetDouble(), 0.001);

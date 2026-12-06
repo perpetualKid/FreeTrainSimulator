@@ -85,6 +85,7 @@ namespace Orts.ActivityRunner.Processes
 
         // Registered by the loader or by the updater at recovery takeover; invoked once after the workers join.
         internal Action FinishSessionShutdown { private get; set; }
+        internal bool SessionExitRequested => sessionExitRequested;
 
         public GameComponentCollection GameComponents { get; } = new GameComponentCollection();
 

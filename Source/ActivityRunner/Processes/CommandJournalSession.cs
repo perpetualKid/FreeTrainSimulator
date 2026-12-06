@@ -1,3 +1,7 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
 using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
@@ -10,14 +14,44 @@ namespace Orts.ActivityRunner.Processes
 {
     internal sealed class CommandJournalSession
     {
-        private readonly CommandJournalRecording recording;
+        private readonly string sessionFolder;
         private readonly Confirmer confirmer;
+        private CommandJournalRecording recording;
+        private bool successorStarted;
         private bool warningShown;
 
-        internal CommandJournalSession(CommandJournalRecording recording, Confirmer confirmer)
+        internal CommandJournalSession(CommandJournalRecording recording, Confirmer confirmer, string sessionFolder)
         {
             this.recording = recording;
             this.confirmer = confirmer;
+            this.sessionFolder = sessionFolder;
+        }
+
+        internal bool CanStartSuccessor => !successorStarted && recording.RecordingActive;
+
+        internal void StartSuccessor(CommandLog log)
+        {
+            string journalPath = Path.Combine(sessionFolder, "0002.journal");
+            string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
+            try
+            {
+                if (Path.Exists(journalPath) || Path.Exists(baselinePath))
+                    throw new IOException("The successor journal or baseline path already exists.");
+
+                // Keep input and simulation updates stopped until the successor owns the boundary.
+                recording = log.HandoffCommandJournalRecordingAsync(recording, journalPath, baselinePath, CancellationToken.None).GetAwaiter().GetResult();
+                successorStarted = true;
+                Trace.TraceInformation($"Experimental command journal successor: {journalPath}; handoff clock: {log.Simulator.ClockTime:R}.");
+                confirmer.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Recovery segment started."));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+            {
+                Trace.TraceWarning($"Command journal handoff failed for '{journalPath}': {error}");
+                warningShown = !recording.RecordingActive;
+                confirmer.Message(ConfirmLevel.Warning, warningShown
+                    ? Viewer.Catalog.GetString("The recovery segment could not be started and recording stopped. You can still save the game manually.")
+                    : Viewer.Catalog.GetString("The recovery segment could not be started. Recording continues. Release the train brake keys and see the log for details."));
+            }
         }
 
         internal void NotifyFailure()

@@ -9,25 +9,10 @@
 		<IsPackable>false</IsPackable>
 		<Configurations>Debug;Release;CodeAnalysis;UpdateContentVersion</Configurations>
 	</PropertyGroup>
-	<PropertyGroup Condition="'$(LocalToolPublishDirectory)' != ''">
-		<NuspecProperties>version=$(LocalToolPackageVersion);publishDir=$(LocalToolPublishDirectory)</NuspecProperties>
-	</PropertyGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\Orts.Simulation\Orts.Simulation.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<PackageReference Include="System.CommandLine" Version="2.0.0" />
 	</ItemGroup>
-	<Target Name="PackLocalTool" DependsOnTargets="Publish;GetBuildVersion">
-		<Error Condition="'$(Configuration)' != 'Release'" Text="PackLocalTool requires Configuration=Release." />
-		<PropertyGroup>
-			<LocalToolPackageOutput>$(MSBuildProjectDirectory)\..\..\artifacts\SimulatorVerifier</LocalToolPackageOutput>
-			<LocalToolPublishDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)'))</LocalToolPublishDirectory>
-			<LocalToolPackageVersion Condition="'$(LocalToolPackageVersion)' == ''">$(NuGetPackageVersion)</LocalToolPackageVersion>
-		</PropertyGroup>
-		<Error Condition="!Exists('$(LocalToolPublishDirectory)SimulatorVerifier.dll')" Text="SimulatorVerifier.dll was not found in the publish directory: $(LocalToolPublishDirectory)" />
-		<MSBuild Projects="$(MSBuildProjectFullPath)"
-			Targets="Pack"
-			Properties="Configuration=$(Configuration);IsPackable=true;NoBuild=true;PackageOutputPath=$(LocalToolPackageOutput);NuspecFile=$(MSBuildProjectDirectory)\SimulatorVerifier.Tool.nuspec;LocalToolPackageVersion=$(LocalToolPackageVersion);LocalToolPublishDirectory=$(LocalToolPublishDirectory)" />
-	</Target>
 </Project>

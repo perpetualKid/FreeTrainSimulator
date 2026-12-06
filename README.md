@@ -61,6 +61,16 @@ To install on Linux, please see the [Wiki](https://github.com/perpetualKid/ORTS-
 
 ## Build Information
 
+### SimulatorVerifier (developer tool)
+
+From the repository root on Windows, build and launch the headless verifier without locating its build output:
+
+```powershell
+dotnet run --project .\Source\SimulatorVerifier -- --help
+```
+
+See the [Simulator Verifier guide](https://github.com/perpetualKid/FreeTrainSimulator/wiki/Development-Simulator-Verifier) for save/replay comparison, journal recovery, and running the built executable from automation.
+
 |Release Type|Build Status|Build Version|
 |------------|------------|-------------|
 |Release|[![Build Status](https://dev.azure.com/perpetualKid/ORTS-MG/_apis/build/status/Build/Azure%20Cloud%20Build?branchName=development)](https://dev.azure.com/perpetualKid/ORTS-MG/_build/latest?definitionId=17&branchName=main)|![Release Build](https://img.shields.io/endpoint?url=https://orts.blob.core.windows.net/releases/badges/v/freetrainsimulator.json)|

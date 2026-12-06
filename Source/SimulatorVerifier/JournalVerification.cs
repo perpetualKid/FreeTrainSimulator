@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,23 +55,32 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
                 JournalActual actual = new JournalActual(clock, brake, tornTail);
                 if (expected == null)
-                    return WriteResult(VerificationOutcome.Inspected, actual, FormattableString.Invariant($"Journal recovered: cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail} (margin={margin:R} s; no comparison)."));
+                    return WriteResult(VerificationOutcome.Inspected, actual, null, FormattableString.Invariant($"Journal recovered: cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail} (margin={margin:R} s; no comparison)."));
 
-                bool passed = Math.Abs(clock - expected.CutoffClock) <= expected.ClockTolerance && Math.Abs(brake - expected.Brake) <= expected.BrakeTolerance && tornTail == expected.TornTail;
-                return WriteResult(passed ? VerificationOutcome.Passed : VerificationOutcome.Mismatch, actual,
+                ImmutableArray<JournalMismatchField>.Builder mismatchedFields = ImmutableArray.CreateBuilder<JournalMismatchField>();
+                if (!(Math.Abs(clock - expected.CutoffClock) <= expected.ClockTolerance))
+                    mismatchedFields.Add(JournalMismatchField.CutoffClock);
+                if (!(Math.Abs(brake - expected.Brake) <= expected.BrakeTolerance))
+                    mismatchedFields.Add(JournalMismatchField.Brake);
+                if (tornTail != expected.TornTail)
+                    mismatchedFields.Add(JournalMismatchField.TornTail);
+
+                ImmutableArray<JournalMismatchField> mismatches = mismatchedFields.ToImmutable();
+                bool passed = mismatches.IsEmpty;
+                return WriteResult(passed ? VerificationOutcome.Passed : VerificationOutcome.Mismatch, actual, mismatches,
                     passed
                         ? FormattableString.Invariant($"Journal matched: cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}.")
                         : FormattableString.Invariant($"Journal mismatch: expected cutoff_clock={expected.CutoffClock:R}, brake={expected.Brake:R}, torn_tail={expected.TornTail} but recovered cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}."));
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException or TypeInitializationException or KeyNotFoundException)
             {
-                return WriteResult(VerificationOutcome.Error, null, $"Journal recovery failed: {error.GetBaseException().Message}");
+                return WriteResult(VerificationOutcome.Error, null, null, $"Journal recovery failed: {error.GetBaseException().Message}");
             }
 
-            int WriteResult(VerificationOutcome outcome, JournalActual actual, string message)
+            int WriteResult(VerificationOutcome outcome, JournalActual actual, ImmutableArray<JournalMismatchField>? mismatchedFields, string message)
             {
-                VerificationResult<JournalActual, JournalExpected> verificationResult =
-                    new VerificationResult<JournalActual, JournalExpected>(VerificationSchemas.JournalV1, command, outcome, actual, expected, message);
+                JournalDiagnostics diagnostics = new JournalDiagnostics(margin, mismatchedFields);
+                JournalResult verificationResult = new JournalResult(command, outcome, actual, expected, message, diagnostics);
                 VerificationResultWriter.Write(verificationResult, json);
                 return verificationResult.ExitCode;
             }

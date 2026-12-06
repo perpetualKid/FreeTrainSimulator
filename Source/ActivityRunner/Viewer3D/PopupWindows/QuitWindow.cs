@@ -20,6 +20,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         private readonly UserCommandController<UserCommand> userCommandController;
         private readonly Viewer viewer;
         private bool replayCutoffChoice;
+        private bool recoverySegmentChoice;
 
         public QuitWindow(WindowManager owner, Point relativeLocation, Viewer viewer, Catalog catalog = null) :
             base(owner, (catalog ??= CatalogManager.Catalog).GetString("Pause Menu"), relativeLocation, new Point(320, 112), catalog)
@@ -57,6 +58,14 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                 buttonLine.Add(replayLabel);
                 layout.AddHorizontalSeparator();
             }
+            if (recoverySegmentChoice)
+            {
+                buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
+                Label segmentLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString("Start a new recovery segment"), HorizontalAlignment.Center);
+                segmentLabel.OnClick += RecoverySegmentLabel_OnClick;
+                buttonLine.Add(segmentLabel);
+                layout.AddHorizontalSeparator();
+            }
             buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
             Label continueLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString($"Continue playing ({viewer.UserSettings.KeyboardSettings.UserCommands[UserCommand.GamePauseMenu]})"), HorizontalAlignment.Center);
             continueLabel.OnClick += ContinueLabel_OnClick;
@@ -85,14 +94,28 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
             (Owner.Game as GameHost).PopState();
         }
 
-        public override bool Open()
+        private void RecoverySegmentLabel_OnClick(object sender, MouseClickEventArgs e)
+        {
+            if (viewer.CanRequestRecoverySegment)
+                viewer.RequestRecoverySegment();
+        }
+
+        private void RefreshRecoverySegmentChoice()
         {
             bool atCutoff = viewer.Log.ReplayCutoff && !viewer.AwaitingCommandJournalTakeover;
-            if (replayCutoffChoice != atCutoff)
+            bool offerSegment = viewer.CanRequestRecoverySegment;
+            if (replayCutoffChoice != atCutoff || recoverySegmentChoice != offerSegment)
             {
                 replayCutoffChoice = atCutoff;
-                Resize(new Point(320, MultiPlayerManager.IsMultiPlayer() ? 95 : replayCutoffChoice ? 144 : 112));
+                recoverySegmentChoice = offerSegment;
+                Resize(new Point(320, MultiPlayerManager.IsMultiPlayer() ? 95 : 112 + (atCutoff ? 32 : 0) + (offerSegment ? 32 : 0)));
             }
+        }
+
+        public override bool Open()
+        {
+            if (!Visible)
+                RefreshRecoverySegmentChoice();
             bool result = base.Open();
             if (result)
             {
