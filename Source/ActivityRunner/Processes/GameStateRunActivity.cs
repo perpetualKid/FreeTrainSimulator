@@ -36,6 +36,8 @@ using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
+using GetText;
+
 using MemoryPack;
 
 using Microsoft.Xna.Framework;
@@ -53,6 +55,7 @@ namespace Orts.ActivityRunner.Processes
 {
     internal sealed class GameStateRunActivity : GameState
     {
+        private const double recoveryMarginSeconds = 10;
         private static readonly char[] separatorChars = new char[] { '/', '\\' };
 
         private Simulator simulator;
@@ -66,11 +69,13 @@ namespace Orts.ActivityRunner.Processes
 
         private string[] arguments;
         private readonly bool recordCommandJournal;
+        private readonly string recoveryFolder;
 
-        public GameStateRunActivity(string[] args, bool recordCommandJournal)
+        public GameStateRunActivity(string[] args, bool recordCommandJournal, string recoveryFolder)
         {
             arguments = args;
             this.recordCommandJournal = recordCommandJournal;
+            this.recoveryFolder = recoveryFolder;
         }
 
         protected override void Dispose(bool disposing)
@@ -127,6 +132,12 @@ namespace Orts.ActivityRunner.Processes
             try
             {
                 InitLogging(Game.UserSettings.Parent.Id == ProfileModel.TestingProfile);
+                if (recoveryFolder != null)
+                {
+                    await RecoverCommandJournalAsync().ConfigureAwait(false);
+                    return;
+                }
+
                 profileSelections = await ResolveSelectionsFromCommandLine(arguments).ConfigureAwait(false);
                 arguments = null;
                 await InitLoading(profileSelections).ConfigureAwait(false);
@@ -226,6 +237,68 @@ namespace Orts.ActivityRunner.Processes
             }
             if (!Game.LoaderProcess.CancellationToken.IsCancellationRequested)
                 await UninitLoading().ConfigureAwait(false);
+        }
+
+        private async Task RecoverCommandJournalAsync()
+        {
+            CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
+            Catalog catalog = CatalogManager.Catalog;
+            if (string.IsNullOrWhiteSpace(recoveryFolder) || arguments.Length != 0 || recordCommandJournal)
+            {
+                ExitRecovery(catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", "-RecoverCommandJournal=<folder>"));
+                return;
+            }
+
+            CancellationToken cancellationToken = Game.LoaderProcess.CancellationToken;
+            bool incompleteTail;
+            try
+            {
+                IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = CommandJournalRecovery.DiscoverSessionPairs(recoveryFolder);
+                // ScriptManager resolves its compiler references from the working directory. The journal paths are now absolute.
+                Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, recoveryMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
+                or ArgumentException or NotSupportedException or KeyNotFoundException or MissingTrackNodeException)
+            {
+                Trace.TraceError($"Command journal recovery failed for '{recoveryFolder}': {error}");
+                ExitRecovery(catalog.GetString("Could not recover the command journal from '{0}'. Check the log for details.", recoveryFolder));
+                return;
+            }
+
+            InitializeViewer();
+            if (incompleteTail)
+            {
+                Trace.TraceWarning($"Command journal recovery skipped an incomplete final write in '{recoveryFolder}'.");
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("An incomplete final journal write was skipped. Recovery used only committed progress."));
+            }
+
+#pragma warning disable CA2000 // Dispose objects before losing scope
+            Game.ReplaceState(new GameStateViewer3D(Viewer, commandJournalSession: null, recoveredCommandJournal: true));
+#pragma warning restore CA2000 // Dispose objects before losing scope
+            if (!cancellationToken.IsCancellationRequested)
+                await UninitLoading().ConfigureAwait(false);
+        }
+
+        private async Task<Simulator> InitializeRecoveryExploreAsync(ProfileSelectionsModel selections, CancellationToken cancellationToken)
+        {
+            profileSelections = selections;
+            selections.Log();
+            await InitLoading(selections).ConfigureAwait(false);
+            await InitSimulator(Game.UserSettings, selections, cancellationToken).ConfigureAwait(false);
+            // PauseAtStart is a desktop preference; the replay scheduler pauses at the recovery cutoff.
+            simulator.GamePaused = false;
+            return simulator;
+        }
+
+        private void ExitRecovery(string message)
+        {
+            Trace.TraceError(message);
+            if (Game.UserSettings.ErrorDialogEnabled)
+                MessageBox.Show(message, $"{RuntimeInfo.ProductName} {VersionInfo.Version}", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Environment.ExitCode = -1;
+            Game.Exit();
         }
 
         /// <summary>
@@ -654,17 +727,21 @@ namespace Orts.ActivityRunner.Processes
             Task<ProfileKeyboardSettingsModel> keyboardSettingsTask = userSettings.Parent.LoadSettingsModel<ProfileKeyboardSettingsModel>(cancellationToken);
             Task<ProfileRailDriverSettingsModel> raildriverSettingsTask = userSettings.Parent.LoadSettingsModel<ProfileRailDriverSettingsModel>(cancellationToken);
 
-            FolderModel folderModel = await profileSelections.SelectedFolder(Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-            RouteModel routeModel = await folderModel.RouteModel(profileSelections.RouteId, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+            FolderModel folderModel = await profileSelections.SelectedFolder(cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidDataException($"Content folder '{profileSelections.FolderName}' is not registered locally.");
+            RouteModel routeModel = await folderModel.RouteModel(profileSelections.RouteId, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidDataException($"Route '{profileSelections.RouteId}' was not found in '{profileSelections.FolderName}'.");
 
             switch (profileSelections.ActivityType)
             {
                 case ActivityType.Explorer:
                     {
-                        PathModel pathModel = await routeModel.PathModel(profileSelections.PathId, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                        WagonSetModel wagonSetModel = await folderModel.WagonSetModel(profileSelections.WagonSetId, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                        PathModel pathModel = await routeModel.PathModel(profileSelections.PathId, cancellationToken).ConfigureAwait(false)
+                            ?? throw new InvalidDataException($"Explore path '{profileSelections.PathId}' was not found in route '{profileSelections.RouteId}'.");
+                        WagonSetModel wagonSetModel = await folderModel.WagonSetModel(profileSelections.WagonSetId, cancellationToken).ConfigureAwait(false)
+                            ?? throw new InvalidDataException($"Explore wagon set '{profileSelections.WagonSetId}' was not found in '{profileSelections.FolderName}'.");
 
-                        simulator = await Simulator.CreateAsync(userSettings, routeModel, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                        simulator = await Simulator.CreateAsync(userSettings, routeModel, cancellationToken).ConfigureAwait(false);
                         simulator.SetExplore(pathModel, wagonSetModel.SourceFile(), profileSelections.StartTime.ToTimeSpan(), profileSelections.Season, profileSelections.Weather);
                         break;
                     }

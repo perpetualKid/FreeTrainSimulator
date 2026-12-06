@@ -38,6 +38,7 @@ namespace Orts.ActivityRunner
 {
     internal static class Program
     {
+        private const string recoveryOption = "RecoverCommandJournal";
         private static readonly char[] optionSeparators = new[] { '=', ':' };
 
         public static Viewer Viewer;
@@ -53,6 +54,7 @@ namespace Orts.ActivityRunner
 
             List<string> argumentList = args.ToList();
             string profileName = ParseCommandLineOption(argumentList, "Profile");
+            string recoveryFolder = TakeRecoveryFolderOption(argumentList);
             bool recordCommandJournal = argumentList.RemoveAll(argument => string.Equals(argument, "-CommandJournal", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(argument, "/CommandJournal", StringComparison.OrdinalIgnoreCase)) > 0;
 
@@ -61,7 +63,7 @@ namespace Orts.ActivityRunner
                 (((ProfileModel)null).Get(profileName, CancellationToken.None)).ConfigureAwait(false));
 
             ProfileUserSettingsModel userSettings = await profile.LoadSettingsModel<ProfileUserSettingsModel>(CancellationToken.None).ConfigureAwait(false);
-            userSettings.MultiPlayer = !string.IsNullOrEmpty(ParseCommandLineOption(argumentList, "MultiplayerClient"));
+            userSettings.MultiPlayer = recoveryFolder == null && !string.IsNullOrEmpty(ParseCommandLineOption(argumentList, "MultiplayerClient"));
 
             //enables loading of dll for specific architecture(32 or 64bit) from distinct folders, useful when both versions require same name (as for soft_oal.dll)
             string path = Path.Combine(RuntimeInfo.ApplicationFolder, "Native", (Environment.Is64BitProcess) ? "x64" : "x86");
@@ -70,10 +72,23 @@ namespace Orts.ActivityRunner
             using (GameHost game = new GameHost(userSettings))
             {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                game.PushState(new GameStateRunActivity(argumentList.ToArray(), recordCommandJournal));
+                game.PushState(new GameStateRunActivity(argumentList.ToArray(), recordCommandJournal, recoveryFolder));
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 game.Run();
             }
+        }
+
+        private static string TakeRecoveryFolderOption(List<string> arguments)
+        {
+            int index = arguments.FindIndex(argument => argument.Length > 1 && (argument[0] is '-' or '/')
+                && string.Equals(argument[1..].Split(optionSeparators, 2)[0], recoveryOption, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
+                return null;
+
+            string option = arguments[index];
+            arguments.RemoveAt(index);
+            // A bare switch requests recovery but must not fall through to normal startup.
+            return option.Length > recoveryOption.Length + 1 ? option[(recoveryOption.Length + 2)..] : string.Empty;
         }
 
         private static string ParseCommandLineOption(List<string> arguments, string argumentName)

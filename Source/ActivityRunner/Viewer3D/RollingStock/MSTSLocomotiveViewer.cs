@@ -183,9 +183,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.Add(UserCommand.ControlThrottleIncrease, locomotive.StartThrottleIncrease, locomotive.StopThrottleIncrease);
             DrivingKeys.Add(UserCommand.ControlThrottleDecrease, locomotive.StartThrottleDecrease, locomotive.StopThrottleDecrease);
             DrivingKeys.Add(UserCommand.ControlThrottleZero, KeyEventType.KeyPressed, locomotive.ThrottleToZero);
-            DrivingKeys.Add(UserCommand.ControlTrainBrakeIncrease, locomotive.StartTrainBrakeIncrease, locomotive.StopTrainBrakeIncrease);
-            DrivingKeys.Add(UserCommand.ControlTrainBrakeDecrease, locomotive.StartTrainBrakeDecrease, locomotive.StopTrainBrakeDecrease);
-            DrivingKeys.Add(UserCommand.ControlTrainBrakeZero, KeyEventType.KeyPressed, locomotive.StartTrainBrakeZero);
+            DrivingKeys.AddRecoveryBrake(UserCommand.ControlTrainBrakeIncrease, locomotive.StartTrainBrakeIncrease, locomotive.StopTrainBrakeIncrease);
+            DrivingKeys.AddRecoveryBrake(UserCommand.ControlTrainBrakeDecrease, locomotive.StartTrainBrakeDecrease, locomotive.StopTrainBrakeDecrease);
+            DrivingKeys.Add(UserCommand.ControlTrainBrakeZero, KeyEventType.KeyPressed, locomotive.StartTrainBrakeZero, true);
             DrivingKeys.Add(UserCommand.ControlEngineBrakeIncrease, locomotive.StartEngineBrakeIncrease, locomotive.StopEngineBrakeIncrease);
             DrivingKeys.Add(UserCommand.ControlEngineBrakeDecrease, locomotive.StartEngineBrakeDecrease, locomotive.StopEngineBrakeDecrease);
             DrivingKeys.Add(UserCommand.ControlBrakemanBrakeIncrease, locomotive.StartBrakemanBrakeIncrease, locomotive.StopBrakemanBrakeIncrease);

@@ -83,7 +83,7 @@ namespace Orts.ActivityRunner.Processes
         private bool processesStopped;
         private volatile bool sessionExitRequested;
 
-        // Registered by the loader before publishing the running state; invoked once after the workers join.
+        // Registered by the loader or by the updater at recovery takeover; invoked once after the workers join.
         internal Action FinishSessionShutdown { private get; set; }
 
         public GameComponentCollection GameComponents { get; } = new GameComponentCollection();

@@ -59,10 +59,18 @@ namespace Orts.ActivityRunner.Processes
         }
 
         internal GameStateViewer3D(Viewer viewer, CommandJournalSession commandJournalSession)
+            : this(viewer, commandJournalSession, false)
+        {
+        }
+
+        internal GameStateViewer3D(Viewer viewer, CommandJournalSession commandJournalSession, bool recoveredCommandJournal)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
             this.commandJournalSession = commandJournalSession;
-            Viewer.Pause(viewer.UserSettings.PauseAtStart);
+            if (recoveredCommandJournal)
+                Viewer.PrepareCommandJournalTakeover();
+            else
+                Viewer.Pause(viewer.UserSettings.PauseAtStart);
             instance = this;
         }
 

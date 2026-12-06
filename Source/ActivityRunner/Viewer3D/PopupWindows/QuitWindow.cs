@@ -87,7 +87,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         public override bool Open()
         {
-            bool atCutoff = viewer.Log.ReplayCutoff;
+            bool atCutoff = viewer.Log.ReplayCutoff && !viewer.AwaitingCommandJournalTakeover;
             if (replayCutoffChoice != atCutoff)
             {
                 replayCutoffChoice = atCutoff;
@@ -106,7 +106,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         {
             userCommandController.RemoveEvent(UserCommand.GamePauseMenu, KeyEventType.KeyPressed, QuitGame);
             userCommandController.RemoveEvent(UserCommand.GameSave, KeyEventType.KeyPressed, SaveGame);
-            if (viewer.Log.ReplayCutoff || viewer.Log.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed)
+            if (!viewer.AwaitingCommandJournalTakeover && (viewer.Log.ReplayCutoff || viewer.Log.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed))
             {
                 viewer.TakeOverReplay();
                 viewer.ResumeReplaying();

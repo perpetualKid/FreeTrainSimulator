@@ -77,7 +77,7 @@ namespace Orts.Simulation.Commanding
         /// apply the triggering live input afterwards, once. If publication fails after takeover, live play may continue
         /// without recording. The original recovery artifacts are never modified.
         /// </remarks>
-        internal Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, CancellationToken cancellationToken)
+        public Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, Guid sessionId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!ReplayCutoff || recoveryBranchSelections == null)
@@ -86,7 +86,7 @@ namespace Orts.Simulation.Commanding
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             ProfileSelectionsModel selections = recoveryBranchSelections;
             TakeOverReplay();
-            return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, Guid.NewGuid(), Guid.NewGuid(),
+            return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, Guid.NewGuid(),
                 selections, null, cancellationToken);
         }
 

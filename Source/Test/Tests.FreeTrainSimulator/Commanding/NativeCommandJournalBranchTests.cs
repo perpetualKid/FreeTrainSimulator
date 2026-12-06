@@ -44,9 +44,10 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([source], 0.125,
                     (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
-                Func<string, string, CancellationToken, Task<CommandJournalRecording>> startBranch = typeof(CommandLog).GetMethod("BranchRecoveredCommandJournalAsync", BindingFlags.Instance | BindingFlags.NonPublic)
-                    .CreateDelegate<Func<string, string, CancellationToken, Task<CommandJournalRecording>>>(recovered.Log);
-                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => startBranch(branch.JournalPath, branch.BaselinePath, token)).ConfigureAwait(false);
+                Guid branchSessionId = Guid.NewGuid();
+                Task<CommandJournalRecording> StartBranch(string journalPath, string baselinePath, CancellationToken cancellationToken) =>
+                    recovered.Log.BranchRecoveredCommandJournalAsync(journalPath, baselinePath, branchSessionId, cancellationToken);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => StartBranch(branch.JournalPath, branch.BaselinePath, token)).ConfigureAwait(false);
                 Assert.IsFalse(File.Exists(branch.JournalPath));
                 Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Update(1).Status);
                 Assert.IsTrue(recovered.Log.ReplayCutoff);
@@ -55,13 +56,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 if (publicationCollision)
                 {
                     await File.WriteAllTextAsync(branch.BaselinePath, "keep", token).ConfigureAwait(false);
-                    await Assert.ThrowsExactlyAsync<IOException>(() => startBranch(branch.JournalPath, branch.BaselinePath, token)).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<IOException>(() => StartBranch(branch.JournalPath, branch.BaselinePath, token)).ConfigureAwait(false);
                     Assert.IsFalse(File.Exists(branch.JournalPath));
                     Assert.AreEqual("keep", await File.ReadAllTextAsync(branch.BaselinePath, token).ConfigureAwait(false));
                 }
                 else
                 {
-                    branchRecording = await startBranch(branch.JournalPath, branch.BaselinePath, token).ConfigureAwait(false);
+                    branchRecording = await StartBranch(branch.JournalPath, branch.BaselinePath, token).ConfigureAwait(false);
                 }
 
                 Assert.IsFalse(recovered.GamePaused);

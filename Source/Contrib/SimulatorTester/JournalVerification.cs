@@ -21,8 +21,6 @@ namespace Orts.SimulatorTester
     {
         public const string Option = "--verify-journal";
 
-        private const int maximumUpdates = 1_000_000;
-        private const double stepSeconds = 0.125;
         private const double clockToleranceSeconds = 0.000001;
         private const double brakeTolerance = 0.001;
 
@@ -31,7 +29,7 @@ namespace Orts.SimulatorTester
             output.WriteLine("  SimulatorTester --verify-journal <session-folder-or-.journal> --margin <seconds> --expect-clock <seconds> --expect-brake <value> --expect-torn-tail <true|false> [--profile <name>]");
             output.WriteLine("    Use inactive journal/baseline pairs. A session folder starts at 0001.journal with no numbering gaps.");
             output.WriteLine("    Use the recording's profile and settings. If omitted, the current profile is used.");
-            output.WriteLine(FormattableString.Invariant($"    Verification is limited to {maximumUpdates:N0} updates of at most {stepSeconds:G} simulation seconds."));
+            output.WriteLine(FormattableString.Invariant($"    Verification is limited to {CommandJournalRecovery.MaximumUpdates:N0} updates of at most {CommandJournalRecovery.StepSeconds:G} simulation seconds."));
             output.WriteLine(FormattableString.Invariant($"    Absolute tolerances: {clockToleranceSeconds:G} seconds for clock, {brakeTolerance:G} for brake."));
             output.WriteLine("    Journal exit codes: 0 match, 1 expectation mismatch, 2 invalid arguments, 3 reported recovery error.");
             output.WriteLine("    Treat any other process exit code as an unexpected failure.");
@@ -66,13 +64,16 @@ namespace Orts.SimulatorTester
 
             try
             {
-                IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(args[1]);
+                string path = Path.GetFullPath(args[1]);
+                IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = Directory.Exists(path)
+                    ? CommandJournalRecovery.DiscoverSessionPairs(path)
+                    : new[] { CommandJournalRecovery.ResolvePair(path) };
                 // ScriptManager resolves compiler references from the working directory; resolve user paths first.
                 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
                 StaticRandom.MakeDeterministic();
                 (Simulator simulator, bool tornTail) = await CommandLog.RecoverCommandJournalAsync(pairs, margin,
                     (selections, token) => InitializeExploreAsync(selections, profileName, token), CancellationToken.None).ConfigureAwait(false);
-                AdvanceToCutoff(simulator);
+                CommandJournalRecovery.AdvanceToCutoff(simulator, CancellationToken.None);
 
                 double clock = simulator.ClockTime;
                 float brake = simulator.PlayerLocomotive.TrainBrakeController.CurrentValue;
@@ -100,40 +101,6 @@ namespace Orts.SimulatorTester
             return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
         }
 
-        private static IReadOnlyList<(string JournalPath, string BaselinePath)> ResolveJournalPairs(string inputPath)
-        {
-            string path = Path.GetFullPath(inputPath);
-            if (!Directory.Exists(path))
-            {
-                if (!string.Equals(Path.GetExtension(path), ".journal", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
-                    throw new FileNotFoundException($"Session folder or .journal file not found: '{path}'.");
-                return new[] { ResolveBaseline(path) };
-            }
-
-            string[] journals = Directory.EnumerateFiles(path, "*.journal").Order(StringComparer.Ordinal).ToArray();
-            if (journals.Length == 0)
-                throw new InvalidDataException($"Session folder '{path}' has no .journal files; expected 0001.journal.");
-
-            (string JournalPath, string BaselinePath)[] pairs = new (string, string)[journals.Length];
-            for (int index = 0; index < journals.Length; index++)
-            {
-                string expectedName = FormattableString.Invariant($"{index + 1:D4}.journal");
-                string name = Path.GetFileName(journals[index]);
-                if (!string.Equals(name, expectedName, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"Expected '{expectedName}' in session folder '{path}', but found '{name}'.");
-                pairs[index] = ResolveBaseline(journals[index]);
-            }
-            return pairs;
-        }
-
-        private static (string JournalPath, string BaselinePath) ResolveBaseline(string journalPath)
-        {
-            string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
-            if (!File.Exists(baselinePath))
-                throw new FileNotFoundException($"Missing baseline '{baselinePath}' for journal '{journalPath}'.");
-            return (journalPath, baselinePath);
-        }
-
         private static async Task<Simulator> InitializeExploreAsync(ProfileSelectionsModel selections, string profileName, CancellationToken cancellationToken)
         {
             ProfileModel profile = profileName == null
@@ -156,24 +123,6 @@ namespace Orts.SimulatorTester
             // PauseAtStart is a desktop preference, not a replay boundary.
             simulator.GamePaused = false;
             return simulator;
-        }
-
-        private static void AdvanceToCutoff(Simulator simulator)
-        {
-            for (int update = 0; update < maximumUpdates && !simulator.Log.ReplayCutoff; update++)
-            {
-                double step = simulator.Log.PendingReplayWork ? 0 : stepSeconds;
-                ReplayUpdateResult result = simulator.Update(step, ReplayWaitMode.Accelerated);
-                if (result.Status == ReplayPlaybackState.Cutoff)
-                    return;
-                if (result.Status != ReplayPlaybackState.Running)
-                    throw new InvalidOperationException(FormattableString.Invariant($"Replay stopped before cutoff at clock {simulator.ClockTime:R}: {result.Status}."));
-                if (result.ConsumedClockSeconds <= 0 && !result.WorkBudgetPending)
-                    throw new InvalidOperationException(FormattableString.Invariant($"Replay made no progress at clock {simulator.ClockTime:R}."));
-            }
-
-            if (!simulator.Log.ReplayCutoff)
-                throw new InvalidOperationException(FormattableString.Invariant($"Replay exceeded the update limit before cutoff at clock {simulator.ClockTime:R}."));
         }
     }
 }

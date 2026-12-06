@@ -15,12 +15,10 @@
 // You should have received a copy of the GNU General Public License
 // along with Open Rails.  If not, see <http://www.gnu.org/licenses/>.
 
-using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Common.Position;
 
 using Microsoft.Xna.Framework;
@@ -30,42 +28,6 @@ using Orts.Simulation.RollingStocks;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
 {
-    internal sealed class LiveDrivingKeyBindings
-    {
-        private readonly Viewer viewer;
-        private readonly List<(UserCommand Command, KeyEventType Edge, Action<UserCommandArgs, GameTime> Handler)> bindings = new();
-
-        internal LiveDrivingKeyBindings(Viewer viewer)
-        {
-            this.viewer = viewer;
-        }
-
-        internal void Add(UserCommand command, KeyEventType edge, Action action)
-        {
-            void Handle(UserCommandArgs args, GameTime time)
-            {
-                viewer.TakeOverReplayForLiveInput();
-                action();
-            }
-
-            Action<UserCommandArgs, GameTime> handler = Handle;
-            viewer.UserCommandController.AddEvent(command, edge, handler);
-            bindings.Add((command, edge, handler));
-        }
-
-        internal void Add(UserCommand command, Action press, Action release)
-        {
-            Add(command, KeyEventType.KeyPressed, press);
-            Add(command, KeyEventType.KeyReleased, release);
-        }
-
-        internal void RemoveAll()
-        {
-            foreach (var binding in bindings)
-                viewer.UserCommandController.RemoveEvent(binding.Command, binding.Edge, binding.Handler);
-            bindings.Clear();
-        }
-    }
 
     public abstract class TrainCarViewer
     {

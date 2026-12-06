@@ -91,6 +91,9 @@ namespace Orts.ActivityRunner.Viewer3D
 
     public class Viewer : IDisposable, ISaveStateApi<ViewerSaveState>
     {
+        private CommandJournalSession branchJournalSession;
+        internal bool AwaitingCommandJournalTakeover { get; private set; }
+
         private bool pauseWindow;
 
         public static ICatalog Catalog { get; private set; }
@@ -1139,6 +1142,7 @@ namespace Orts.ActivityRunner.Viewer3D
             ElapsedTime elapsedTime = new ElapsedTime(Simulator.GetElapsedClockSeconds(elapsedRealTime), elapsedRealTime);
 
             HandleUserInput(elapsedTime);
+            branchJournalSession?.NotifyFailure();
             // We need to do it also here, because passing from manual to auto a ReverseFormation may be needed
             if (Camera is TrackingCamera && Camera.AttachedCar != null && Camera.AttachedCar.Train != null && Camera.AttachedCar.Train.FormationReversed)
             {
@@ -1365,6 +1369,8 @@ namespace Orts.ActivityRunner.Viewer3D
         /// </summary>
         public void ContinueReplay()
         {
+            if (AwaitingCommandJournalTakeover)
+                return;
             Log.ContinueReplay();
             ResumeReplaying();
         }
@@ -1374,7 +1380,74 @@ namespace Orts.ActivityRunner.Viewer3D
         /// </summary>
         public void TakeOverReplay()
         {
+            AwaitingCommandJournalTakeover = false;
             Log.TakeOverReplay();
+            SuspendedCamera = null;
+        }
+
+        internal void PrepareCommandJournalTakeover()
+        {
+            if (!Log.ReplayCutoff)
+                throw new InvalidOperationException("Command journal recovery has not reached its cutoff.");
+            AwaitingCommandJournalTakeover = true;
+            Log.PauseState = ReplayPauseState.During;
+            UserCommandController<UserCommand> recoveryInput = UserCommandController.AddTopLayerController();
+            foreach (UserCommand command in Enum.GetValues<UserCommand>())
+            {
+                if (command is UserCommand.ControlTrainBrakeIncrease or UserCommand.ControlTrainBrakeDecrease or UserCommand.ControlTrainBrakeZero
+                    or UserCommand.GamePauseMenu or UserCommand.GameQuit or UserCommand.GameSave)
+                    continue;
+                foreach (KeyEventType edge in Enum.GetValues<KeyEventType>())
+                    recoveryInput.AddEvent(command, edge, (UserCommandArgs args) =>
+                    {
+                        if (AwaitingCommandJournalTakeover)
+                            args.Handled = true;
+                    });
+            }
+            foreach (AnalogUserCommand command in Enum.GetValues<AnalogUserCommand>())
+            {
+                recoveryInput.AddEvent(command, (UserCommandArgs args, GameTime gameTime) =>
+                {
+                    if (AwaitingCommandJournalTakeover)
+                        args.Handled = true;
+                });
+            }
+            foreach (CommonUserCommand command in Enum.GetValues<CommonUserCommand>())
+            {
+                recoveryInput.AddEvent(command, (UserCommandArgs args) =>
+                {
+                    if (AwaitingCommandJournalTakeover)
+                        args.Handled = true;
+                });
+            }
+            Trace.TraceInformation(FormattableString.Invariant($"Command journal recovery cutoff: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
+            Simulator.Confirmer.Message(ConfirmLevel.Information,
+                Catalog.GetString("Recovery paused. Use the train brake keys to take control and start a new recording."));
+        }
+
+        internal void TakeOverRecoveredCommandJournal()
+        {
+            AwaitingCommandJournalTakeover = false;
+            try
+            {
+                Guid sessionId = Guid.NewGuid();
+                string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
+                Directory.CreateDirectory(sessionFolder);
+                string journalPath = Path.Combine(sessionFolder, "0001.journal");
+                // Input and physics share the updater. Complete publication before releasing the triggering input.
+                CommandJournalRecording recording = Log.BranchRecoveredCommandJournalAsync(journalPath,
+                    Path.ChangeExtension(journalPath, ".baseline"), sessionId, CancellationToken.None).GetAwaiter().GetResult();
+                branchJournalSession = new CommandJournalSession(recording, Simulator.Confirmer);
+                Game.FinishSessionShutdown = branchJournalSession.DrainOnShutdown;
+                Trace.TraceInformation($"Experimental command journal branch: {journalPath}");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+            {
+                Log.TakeOverReplay();
+                Trace.TraceWarning($"Command journal branch could not start: {error}");
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("Command journal recording could not start. You can still save the game manually."));
+            }
             SuspendedCamera = null;
         }
 
