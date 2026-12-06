@@ -463,6 +463,9 @@ namespace Orts.Simulation.Commanding
                         case JournalBrakeInput input:
                             TrainBrakeHandler.ApplyJournalInput(brakeJournalPlayback.ResolveController(Simulator), input);
                             break;
+                        case JournalThrottleInput input:
+                            brakeJournalPlayback.ResolveThrottleTarget(Simulator).ApplyThrottlePercentWithSound(input.Percent);
+                            break;
                         case ReplayJournalBoundary:
                             _ = brakeJournalPlayback.ResolveController(Simulator);
                             break;
@@ -479,7 +482,7 @@ namespace Orts.Simulation.Commanding
                 {
                     executingReplay = false;
                 }
-                if (command is not JournalBrakeInput and not ReplayJournalBoundary)
+                if (command is not IReplayJournalInput and not ReplayJournalBoundary)
                     CommandList.Add(command);
                 replayCommands.RemoveAt(0);
                 failed = false;

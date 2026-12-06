@@ -3835,6 +3835,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetThrottleValue(float value)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl != null)
             {
                 if (CruiseControl.UseThrottleAsForceSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
@@ -3884,9 +3885,18 @@ namespace Orts.Simulation.RollingStocks
                 ThrottleController.SetPercent(percent);
         }
 
+        internal bool StandaloneJournalThrottleAvailable => ThrottleController != null && this is not MSTSSteamLocomotive
+            && CombinedControlType == CombinedControl.None && CruiseControl == null
+            && !MultiPositionControllers.Any(controller => controller.ControllerBinding == CruiseControllerBinding.Throttle);
+
         public void SetThrottlePercentWithSound(float percent)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.RecordJournalThrottlePercent(this, percent);
+            ApplyThrottlePercentWithSound(percent);
+        }
+
+        internal void ApplyThrottlePercentWithSound(float percent)
+        {
             var oldThrottlePercent = ThrottleController.CurrentValue * 100;
             SetThrottlePercent(percent);
             if (Math.Abs(oldThrottlePercent - ThrottleController.CurrentValue * 100) > 2)
@@ -3895,6 +3905,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void ThrottleToZero()
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
@@ -3981,6 +3992,7 @@ namespace Orts.Simulation.RollingStocks
         /// </summary>
         public void SetCombinedHandleValue(float value)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             bool ccUseCombinedControl = CruiseControl != null && (CruiseControl.UseThrottleAsForceSelector || CruiseControl.UseThrottleAsSpeedSelector) && CruiseControl.UseThrottleInCombinedControl;
             if (CombinedControlType == CombinedControl.ThrottleDynamic && DynamicBrake && !TrainControlSystem.FullDynamicBrakingOrder &&
                 !(ccUseCombinedControl && !CruiseControl.DynamicBrakePriority && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto))

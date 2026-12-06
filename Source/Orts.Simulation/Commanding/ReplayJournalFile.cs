@@ -160,11 +160,13 @@ namespace Orts.Simulation.Commanding
                 IReplayJournalInput input = inputs[index];
                 ValidateInputClock(input, previousClock, clockTime);
                 previousClock = input.ClockTime;
-                byte[] encoded = ReplayJournalPayloadCodec.EncodeInput(input);
-                if (encoded.Length is <= 0 or > MaxInputBytes)
+                (byte tag, byte[] encoded) = ReplayJournalPayloadCodec.EncodeInput(input);
+                if (encoded.Length is <= 0 or >= MaxInputBytes)
                     throw new InvalidDataException("Journal input exceeds the supported size.");
-                BinaryPrimitives.WriteInt32LittleEndian(payload[offset..], encoded.Length);
+                // Negative lengths mark tagged inputs and are rejected by pre-tag readers.
+                BinaryPrimitives.WriteInt32LittleEndian(payload[offset..], -(encoded.Length + 1));
                 offset += sizeof(int);
+                payload[offset++] = tag;
                 encoded.CopyTo(payload[offset..]);
                 offset += encoded.Length;
             }
@@ -234,11 +236,17 @@ namespace Orts.Simulation.Commanding
             {
                 if (payload.Length < sizeof(int))
                     throw new InvalidDataException("Missing journal input length.");
-                int length = BinaryPrimitives.ReadInt32LittleEndian(payload);
+                int storedLength = BinaryPrimitives.ReadInt32LittleEndian(payload);
                 payload = payload[sizeof(int)..];
-                if (length is <= 0 or > MaxInputBytes || length > payload.Length)
+                if (storedLength is < -MaxInputBytes or 0 or > MaxInputBytes)
                     throw new InvalidDataException("Invalid journal input length.");
-                IReplayJournalInput input = ReplayJournalPayloadCodec.DecodeInput(payload[..length]);
+                bool tagged = storedLength < 0;
+                int length = Math.Abs(storedLength);
+                if (length > payload.Length || (tagged && length < 2))
+                    throw new InvalidDataException("Invalid journal input length.");
+                IReplayJournalInput input = tagged
+                    ? ReplayJournalPayloadCodec.DecodeTaggedInput(payload[..length])
+                    : ReplayJournalPayloadCodec.Decode<JournalBrakeInput>(payload[..length]);
                 ValidateInputClock(input, previousClock, clock);
                 previousClock = input.ClockTime;
                 inputs[index] = input;

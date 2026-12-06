@@ -7,14 +7,22 @@ namespace Orts.Simulation.Commanding
 {
     internal static class ReplayJournalPayloadCodec
     {
-        internal static byte[] EncodeInput(IReplayJournalInput input) => input switch
+        private const byte BrakeInputTag = 1;
+        private const byte ThrottleInputTag = 2;
+
+        internal static (byte Tag, byte[] Payload) EncodeInput(IReplayJournalInput input) => input switch
         {
-            JournalBrakeInput brake => MemoryPackSerializer.Serialize(brake),
+            JournalBrakeInput brake => (BrakeInputTag, MemoryPackSerializer.Serialize(brake)),
+            JournalThrottleInput throttle => (ThrottleInputTag, MemoryPackSerializer.Serialize(throttle)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
-        // The existing wire format has an untagged concrete brake payload, not a polymorphic envelope.
-        internal static IReplayJournalInput DecodeInput(ReadOnlySpan<byte> payload) => Decode<JournalBrakeInput>(payload);
+        internal static IReplayJournalInput DecodeTaggedInput(ReadOnlySpan<byte> payload) => payload[0] switch
+        {
+            BrakeInputTag => Decode<JournalBrakeInput>(payload[1..]),
+            ThrottleInputTag => Decode<JournalThrottleInput>(payload[1..]),
+            _ => throw new InvalidDataException($"Unknown journal input type: {payload[0]}."),
+        };
 
         internal static T Decode<T>(ReadOnlySpan<byte> payload) where T : class
         {

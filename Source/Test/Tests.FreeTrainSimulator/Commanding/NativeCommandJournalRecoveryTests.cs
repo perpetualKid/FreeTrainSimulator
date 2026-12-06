@@ -31,17 +31,17 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
-        [DataRow(2.0, 0.0, 0.0, 0.2f, false)]
-        [DataRow(0.0, 0.0, 0.0, 0.2f, false)]
-        [DataRow(0.875, 0.0, 0.125, 0.35f, false)]
-        [DataRow(0.75, 0.0, 0.25, 0.35f, false)]
-        [DataRow(0.625, 0.25, 0.375, 0.75f, false)]
-        [DataRow(0.125, 0.25, 0.875, 0.85f, true)]
-        [DataRow(0.0, 0.25, 1.0, 0.85f, false)]
-        public async Task RetainedCommandJournalRecoveryStopsAtAnExclusiveCutoffAsync(double margin, double restoredOffset, double cutoffOffset, float expectedBrake, bool tornTail)
+        [DataRow(2.0, 0.0, 0.0, 0.2f, 0.10f, false)]
+        [DataRow(0.0, 0.0, 0.0, 0.2f, 0.10f, false)]
+        [DataRow(0.875, 0.0, 0.125, 0.35f, 0.25f, false)]
+        [DataRow(0.75, 0.0, 0.25, 0.35f, 0.25f, false)]
+        [DataRow(0.625, 0.25, 0.375, 0.75f, 0.65f, false)]
+        [DataRow(0.125, 0.25, 0.875, 0.85f, 0.80f, true)]
+        [DataRow(0.0, 0.25, 1.0, 0.85f, 0.80f, false)]
+        public async Task RetainedCommandJournalRecoveryStopsAtAnExclusiveCutoffAsync(double margin, double restoredOffset, double cutoffOffset, float expectedBrake, float expectedThrottle, bool tornTail)
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalRecoveryStopsAtAnExclusiveCutoffAsync),
-                [margin, restoredOffset, cutoffOffset, expectedBrake, tornTail], TestContext, true).ConfigureAwait(false))
+                [margin, restoredOffset, cutoffOffset, expectedBrake, expectedThrottle, tornTail], TestContext, true).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -56,22 +56,34 @@ namespace Tests.FreeTrainSimulator.Commanding
                 double start = live.ClockTime;
                 bool entirelySameClock = margin == 0 && cutoffOffset == 0;
                 live.PlayerLocomotive.SetTrainBrakeValue(0.2f);
+                live.PlayerLocomotive.SetThrottlePercent(10);
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.3f);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(20);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.35f);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(25);
+                Assert.AreEqual(0.25f, live.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
+                Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(Path.Combine(directory, "manual.replay"), live.ClockTime));
                 if (!entirelySameClock)
                     live.Update(0.25);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.55f);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(55);
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, next.JournalPath, next.BaselinePath, token).ConfigureAwait(false);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.65f);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(60);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.75f);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(65);
                 if (!entirelySameClock)
                     live.Update(0.5);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.85f);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(80);
                 if (!entirelySameClock)
                     live.Update(0.25);
                 if (margin == 0)
+                {
                     live.PlayerLocomotive.SetTrainBrakeValue(0.95f);
+                    live.PlayerLocomotive.SetThrottlePercentWithSound(95);
+                }
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 if (tornTail)
                 {
@@ -84,15 +96,18 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (Simulation recovered, bool incomplete) = await CommandLog.RecoverCommandJournalAsync([root, next], margin, (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
                 Assert.AreEqual(tornTail, incomplete);
                 Assert.AreEqual(start + restoredOffset, recovered.ClockTime);
+                Assert.AreEqual(restoredOffset == 0 ? 0.10f : 0.55f, recovered.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
                 Assert.AreEqual(cutoffOffset == 0, recovered.Log.ReplayCutoff);
                 Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Update(5).Status);
                 Assert.IsTrue(recovered.Log.ReplayOwnsInput);
                 Assert.AreEqual(start + cutoffOffset, recovered.ClockTime);
                 Assert.AreEqual(expectedBrake, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                Assert.AreEqual(expectedThrottle, recovered.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
                 double pausedGameTime = recovered.GameTime;
                 Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Update(5).Status);
                 Assert.AreEqual(pausedGameTime, recovered.GameTime);
                 Assert.AreEqual(expectedBrake, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                Assert.AreEqual(expectedThrottle, recovered.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
             }
             finally
             {
@@ -120,8 +135,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
         [Timeout(120000, CooperativeCancellation = true)]
-        public async Task SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync()
+        public async Task SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync(bool includeThrottle)
         {
             string configuredExecutable = Environment.GetEnvironmentVariable("FTS_VERIFIER_EXECUTABLE");
             if (string.IsNullOrWhiteSpace(configuredExecutable))
@@ -130,7 +147,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             string executable = Path.GetFullPath(configuredExecutable);
             Assert.IsTrue(File.Exists(executable), $"Configured SimulatorVerifier executable was not found at '{executable}'.");
 
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [includeThrottle], TestContext, true).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -164,17 +181,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (string JournalPath, string BaselinePath) tip = RetainedPair(sessionRoot, "0002");
                 double start = live.ClockTime;
                 live.PlayerLocomotive.SetTrainBrakeValue(0.2f);
-                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
-                    sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.3f);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.35f);
+                if (includeThrottle)
+                    live.PlayerLocomotive.SetThrottlePercentWithSound(25);
                 live.Update(0.25);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.55f);
+                if (includeThrottle)
+                    live.PlayerLocomotive.SetThrottlePercentWithSound(55);
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, tip.JournalPath, tip.BaselinePath, token).ConfigureAwait(false);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.65f);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.75f);
                 live.Update(0.5);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.85f);
+                if (includeThrottle)
+                    live.PlayerLocomotive.SetThrottlePercentWithSound(80);
                 live.Update(0.25);
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 recording = null;
@@ -244,7 +266,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 foreach (string file in inputs)
                     Assert.AreSequenceEqual(hashes[file], SHA256.HashData(await File.ReadAllBytesAsync(file, token).ConfigureAwait(false)), $"Verifier changed '{file}'.");
 
-                await VerifySaveComparisonAsync(executable, dataRoot, sessionRoot, profileName, live, selections, token).ConfigureAwait(false);
+                if (!includeThrottle)
+                    await VerifySaveComparisonAsync(executable, dataRoot, sessionRoot, profileName, live, selections, token).ConfigureAwait(false);
             }
             finally
             {
@@ -306,6 +329,75 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Task AssertInvalidAsync((string JournalPath, string BaselinePath)[] pairs) => Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
                 CommandLog.RecoverCommandJournalAsync(pairs, 0, (_, _) => throw new AssertFailedException("Invalid chains must not initialize a simulator."), token));
+        }
+
+        [TestMethod]
+        public async Task RetainedCommandJournalReadsLegacyInputsAndRejectsUnknownTagsAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalReadsLegacyInputsAndRejectsUnknownTagsAsync), [], TestContext, true).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            (string JournalPath, string BaselinePath) pair = ($"brake-kind-{Guid.NewGuid():N}.journal", null);
+            pair.BaselinePath = Path.ChangeExtension(pair.JournalPath, ".baseline");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                double start = live.ClockTime;
+                live.PlayerLocomotive.SetTrainBrakeValue(0.2f);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.35f);
+                live.Update(0.25);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                byte[] tagged = await File.ReadAllBytesAsync(pair.JournalPath, token).ConfigureAwait(false);
+                const int prefixBytes = 2 * sizeof(int);
+                const int batchHeaderBytes = 2 * sizeof(long) + sizeof(double) + sizeof(int);
+                int batch = prefixBytes + BinaryPrimitives.ReadInt32LittleEndian(tagged) + SHA256.HashSizeInBytes;
+                int payload = batch + prefixBytes;
+                int inputLength = payload + batchHeaderBytes;
+                int tag = inputLength + sizeof(int);
+                int batchLength = BinaryPrimitives.ReadInt32LittleEndian(tagged.AsSpan(batch));
+                int taggedLength = -BinaryPrimitives.ReadInt32LittleEndian(tagged.AsSpan(inputLength));
+                Assert.IsGreaterThan(1, taggedLength);
+                Assert.AreEqual((byte)1, tagged[tag]);
+
+                // Recreate the old framing: positive length and the same concrete MemoryPack payload, without a tag.
+                byte[] legacy = new byte[tagged.Length - 1];
+                tagged.AsSpan(0, tag).CopyTo(legacy);
+                tagged.AsSpan(tag + 1).CopyTo(legacy.AsSpan(tag));
+                BinaryPrimitives.WriteInt32LittleEndian(legacy.AsSpan(inputLength), taggedLength - 1);
+                SealBatch(legacy, batchLength - 1);
+                await File.WriteAllBytesAsync(pair.JournalPath, legacy, token).ConfigureAwait(false);
+                (Simulation recovered, bool tornTail) = await CommandLog.RecoverCommandJournalAsync([pair], 0, (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToCutoff(recovered, token);
+                Assert.IsFalse(tornTail);
+                Assert.AreEqual(start + 0.25, recovered.ClockTime);
+                Assert.AreEqual(0.35f, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+
+                tagged[tag] = byte.MaxValue;
+                SealBatch(tagged, batchLength);
+                await File.WriteAllBytesAsync(pair.JournalPath, tagged, token).ConfigureAwait(false);
+                InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                    CommandLog.RecoverCommandJournalAsync([pair], 10, (_, _) => throw new AssertFailedException("Unknown tags must fail before simulator initialization."), token)).ConfigureAwait(false);
+                Assert.Contains("Unknown journal input type", error.Message);
+
+                void SealBatch(byte[] bytes, int length)
+                {
+                    BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(batch), length);
+                    BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(batch + sizeof(int)), ~length);
+                    _ = SHA256.HashData(bytes.AsSpan(payload, length), bytes.AsSpan(payload + length, SHA256.HashSizeInBytes));
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                File.Delete(pair.JournalPath);
+                File.Delete(pair.BaselinePath);
+            }
         }
 
         private static async Task<VerifierProcessResult> RunVerifierAsync(string executable, string dataRoot, string workingDirectory, string journalPathOrSessionId, double margin, double expectedClock, double expectedBrake, bool expectedTornTail, string profileName, CancellationToken cancellationToken)

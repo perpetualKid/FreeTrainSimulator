@@ -162,9 +162,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task CommandJournalHandoffRejectsAnActiveBrakeHoldWithoutEndingItAsync()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task CommandJournalHandoffRejectsAnActiveBrakeHoldWithoutEndingItAsync(bool checkThrottlePreflight)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffRejectsAnActiveBrakeHoldWithoutEndingItAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffRejectsAnActiveBrakeHoldWithoutEndingItAsync), [checkThrottlePreflight], TestContext, true).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -197,6 +199,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                 locomotive.StopTrainBrakeIncrease();
                 TrainBrakeCaptureState stopped = await CaptureBrakeAsync(locomotive).ConfigureAwait(false);
                 Assert.IsNull(stopped.Started);
+                if (checkThrottlePreflight)
+                {
+                    // Exercise the baseline guard independently of the keyboard handler's invalidation.
+                    locomotive.ThrottleController.StartIncrease();
+                    await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(previous, nextPath, nextBaseline, token)).ConfigureAwait(false);
+                    Assert.IsTrue(previous.RecordingActive);
+                    Assert.IsFalse(previous.RecordingFailed);
+                    Assert.HasCount(2, Directory.GetFiles(directory));
+                    locomotive.ThrottleController.StopIncrease();
+                }
                 next = await live.Log.HandoffCommandJournalRecordingAsync(previous, nextPath, nextBaseline, token).ConfigureAwait(false);
                 Assert.IsTrue((await next.StopAsync().ConfigureAwait(false)).CompletedCleanly);
 

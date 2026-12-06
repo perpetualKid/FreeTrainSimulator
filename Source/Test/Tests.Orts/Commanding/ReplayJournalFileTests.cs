@@ -28,13 +28,15 @@ namespace Tests.Orts.Commanding
                 Guid sessionId = Guid.NewGuid();
                 Guid baselineId = Guid.NewGuid();
                 JournalBrakeInput start = new JournalBrakeInput(101, JournalBrakeInputKind.StartIncrease, null, false);
+                JournalThrottleInput throttle = new JournalThrottleInput(101, 32.5f);
+                JournalBrakeInput stop = new JournalBrakeInput(101, JournalBrakeInputKind.StopIncrease, null, false);
                 long headerEnd;
                 long endpoint;
                 using (FileStream stream = OpenWriter(path))
                 {
                     ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, sessionId, baselineId, 100, CancellationToken.None).ConfigureAwait(false);
                     headerEnd = stream.Length;
-                    await writer.AppendAsync(105, [start], CancellationToken.None).ConfigureAwait(false);
+                    await writer.AppendAsync(105, [start, throttle, stop], CancellationToken.None).ConfigureAwait(false);
                     await writer.AppendAsync(110, Array.Empty<JournalBrakeInput>(), CancellationToken.None).ConfigureAwait(false);
                     endpoint = stream.Length;
                     await writer.AppendAsync(115, [new JournalBrakeInput(110, JournalBrakeInputKind.StopIncrease, null, false)], CancellationToken.None).ConfigureAwait(false);
@@ -45,9 +47,10 @@ namespace Tests.Orts.Commanding
                 const int framePrefixBytes = 2 * sizeof(int);
                 const int batchHeaderBytes = 2 * sizeof(long) + sizeof(double) + sizeof(int);
                 int inputOffset = checked((int)headerEnd) + framePrefixBytes + batchHeaderBytes;
-                byte[] legacyPayload = MemoryPackSerializer.Serialize(start);
-                Assert.AreEqual(legacyPayload.Length, BinaryPrimitives.ReadInt32LittleEndian(original.AsSpan(inputOffset)));
-                Assert.AreSequenceEqual(legacyPayload, original.AsSpan(inputOffset + sizeof(int), legacyPayload.Length).ToArray());
+                byte[] brakePayload = MemoryPackSerializer.Serialize(start);
+                Assert.AreEqual(-(brakePayload.Length + 1), BinaryPrimitives.ReadInt32LittleEndian(original.AsSpan(inputOffset)));
+                Assert.AreEqual((byte)1, original[inputOffset + sizeof(int)]);
+                Assert.AreSequenceEqual(brakePayload, original.AsSpan(inputOffset + sizeof(int) + 1, brakePayload.Length).ToArray());
 
                 List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
                 ReplayJournalScan recovered = await ReplayJournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
@@ -58,11 +61,16 @@ namespace Tests.Orts.Commanding
                 Assert.AreEqual(baselineId, recovered.Header.BaselineId);
                 Assert.HasCount(2, batches);
                 Assert.AreEqual(1L, batches[0].FirstSequence);
+                Assert.HasCount(3, batches[0].Inputs);
                 JournalBrakeInput decodedStart = (JournalBrakeInput)batches[0].Inputs[0];
                 Assert.AreEqual(JournalBrakeInputKind.StartIncrease, decodedStart.Kind);
                 Assert.IsNull(decodedStart.Value);
+                JournalThrottleInput decodedThrottle = (JournalThrottleInput)batches[0].Inputs[1];
+                Assert.AreEqual(101d, decodedThrottle.ClockTime);
+                Assert.AreEqual(32.5f, decodedThrottle.Percent);
+                Assert.AreEqual(JournalBrakeInputKind.StopIncrease, ((JournalBrakeInput)batches[0].Inputs[2]).Kind);
                 Assert.AreEqual(2L, batches[1].Number);
-                Assert.AreEqual(2L, batches[1].FirstSequence);
+                Assert.AreEqual(4L, batches[1].FirstSequence);
                 Assert.AreEqual(110d, batches[1].ClockTime);
                 Assert.IsEmpty(batches[1].Inputs);
                 Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false));

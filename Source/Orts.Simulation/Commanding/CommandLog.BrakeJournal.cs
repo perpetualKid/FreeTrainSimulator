@@ -24,24 +24,30 @@ namespace Orts.Simulation.Commanding
         private BrakeJournalPlayback brakeJournalPlayback;
         private MSTSLocomotive periodicBrakeLocomotive;
 
-        private (Action ConfirmBaseline, Func<bool> TargetsMatch) PrepareCommandJournalCapture()
+        private (Action ConfirmBaseline, Func<bool> TargetsMatch) PrepareCommandJournalCapture(bool recoverable)
         {
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true);
+            if (recoverable)
+                RequireSnapshotReadyJournalThrottle(locomotive);
             if (Simulator.TimetableMode || Simulator.ActivityRun != null || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
                 throw new InvalidOperationException("Periodic brake journaling requires the original player locomotive in single-player explore mode.");
             ScriptedBrakeController controller = locomotive.TrainBrakeController;
+            MSTSNotchController throttleController = locomotive.ThrottleController;
             return (ConfirmBaseline, TargetsMatch);
 
             void ConfirmBaseline()
             {
                 if (!ReferenceEquals(locomotive, GetIdleBrakeJournalTarget(true)) || !TargetsMatch())
                     throw new InvalidOperationException("The train-brake target changed while the command journal baseline was being initialized.");
+                if (recoverable)
+                    RequireSnapshotReadyJournalThrottle(locomotive);
                 periodicBrakeLocomotive = locomotive;
             }
 
             bool TargetsMatch() => ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
                 && ReferenceEquals(locomotive, Simulator.OriginalPlayerTrain?.LeadLocomotive)
                 && ReferenceEquals(controller, locomotive.TrainBrakeController)
+                && (!recoverable || ReferenceEquals(throttleController, locomotive.ThrottleController))
                 && controller.TrainBrakeCaptureSupported;
         }
 
@@ -198,6 +204,9 @@ namespace Orts.Simulation.Commanding
             bool checkpointFound = false;
             ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batch =>
             {
+                foreach (IReplayJournalInput input in batch.Inputs)
+                    if (input is not JournalBrakeInput)
+                        throw new InvalidDataException("Brake-only playback does not support this journal input.");
                 inputCount += batch.Inputs.Count;
                 if (++batchCount > maxBrakeJournalPlaybackBatches || inputCount > maxBrakeJournalPlaybackInputs)
                     throw new InvalidDataException("Brake journal exceeds the supported playback window.");
@@ -255,6 +264,7 @@ namespace Orts.Simulation.Commanding
         {
             private readonly MSTSLocomotive locomotive;
             private readonly ScriptedBrakeController controller;
+            private readonly MSTSNotchController throttleController;
 
             internal Queue<ReplayJournalBatch> Batches { get; }
 
@@ -262,6 +272,7 @@ namespace Orts.Simulation.Commanding
             {
                 this.locomotive = locomotive;
                 controller = locomotive.TrainBrakeController;
+                throttleController = locomotive.ThrottleController;
                 Batches = batches;
             }
 
@@ -270,6 +281,16 @@ namespace Orts.Simulation.Commanding
                 if (MultiPlayerManager.IsMultiPlayer() || !ReferenceEquals(locomotive, simulator.PlayerLocomotive) || !ReferenceEquals(controller, locomotive.TrainBrakeController)
                     || !controller.TrainBrakeCaptureSupported)
                     throw new InvalidDataException("The brake journal playback target changed.");
+                return locomotive;
+            }
+
+            internal MSTSLocomotive ResolveThrottleTarget(Simulator simulator)
+            {
+                _ = ResolveController(simulator);
+                if (!ReferenceEquals(locomotive, simulator.OriginalPlayerTrain?.LeadLocomotive)
+                    || !ReferenceEquals(throttleController, locomotive.ThrottleController)
+                    || !locomotive.StandaloneJournalThrottleAvailable || throttleController.UpdateValue != 0)
+                    throw new InvalidDataException("The journal playback target is not the original idle standalone throttle.");
                 return locomotive;
             }
         }

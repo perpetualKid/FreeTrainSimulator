@@ -8,6 +8,7 @@ using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 
 using Orts.Simulation.Multiplayer;
+using Orts.Simulation.RollingStocks;
 
 namespace Orts.Simulation.Commanding
 {
@@ -43,7 +44,8 @@ namespace Orts.Simulation.Commanding
         /// <summary>Drains a recoverable Explore recording and starts a new segment at the same simulation boundary.</summary>
         /// <remarks>
         /// Hold exclusive simulation access (including input and other journal lifecycle calls) until this task completes.
-        /// Requires an idle built-in train brake and two new paths. Once the drain starts it cannot be canceled.
+        /// Requires an idle built-in train brake, snapshot-ready standalone throttle (if fitted), and two new paths.
+        /// Once the drain starts it cannot be canceled.
         /// On failure or cancellation, inspect <see cref="CommandJournalRecording.RecordingActive"/> on the old handle:
         /// a closed recording is not restarted. The predecessor files are not removed or replaced.
         /// </remarks>
@@ -56,7 +58,7 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidOperationException("Only the active recoverable recording can be handed off.");
 
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
-            _ = GetIdleBrakeJournalTarget(true, true);
+            RequireSnapshotReadyJournalThrottle(GetIdleBrakeJournalTarget(true, true));
             PeriodicCommandJournal previous = periodicCommandJournal;
             double clock = Simulator.ClockTime;
             CommandJournalDrainResult drain = await current.StopAsync().ConfigureAwait(false);
@@ -103,7 +105,7 @@ namespace Orts.Simulation.Commanding
             Guid baselineId, ProfileSelectionsModel profileSelections, ReplayJournalPredecessor predecessor, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            (Action confirmBaseline, Func<bool> targetsMatch) = PrepareCommandJournalCapture();
+            (Action confirmBaseline, Func<bool> targetsMatch) = PrepareCommandJournalCapture(baselinePath != null);
             double clock = Simulator.ClockTime;
             CommandJournalStartupBaseline baseline = null;
             if (baselinePath != null)
@@ -203,6 +205,36 @@ namespace Orts.Simulation.Commanding
         private void ObservePeriodicJournalInputBoundary() => ObservePeriodicCommandBoundary(periodicNativeClock ?? periodicCommandClock);
 
         private void RecordPeriodicJournalInput(IReplayJournalInput input) => periodicCommandJournal.Record(input);
+
+        internal void RecordJournalThrottlePercent(MSTSLocomotive locomotive, float percent)
+        {
+            if (executingReplay)
+                return;
+
+            // Manual origin replay and the legacy brake-only recorder cannot represent this input.
+            replayHistoryUnavailable = true;
+            brakeJournalRecording?.Invalidate("The brake-only recorder cannot capture throttle input.");
+            if (!PeriodicCommandJournalAcceptingInputs)
+                return;
+            ObservePeriodicJournalInputBoundary();
+            if (!PeriodicCommandJournalAcceptingInputs)
+                return;
+            if (commandJournalSelections == null || !ReferenceEquals(locomotive, periodicBrakeLocomotive)
+                || !locomotive.StandaloneJournalThrottleAvailable || locomotive.ThrottleController.UpdateValue != 0)
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            else if (!float.IsFinite(percent) || percent is < 0 or > 100)
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput);
+            else
+                RecordPeriodicJournalInput(new JournalThrottleInput(Simulator.ClockTime, percent));
+        }
+
+        private static void RequireSnapshotReadyJournalThrottle(MSTSLocomotive locomotive)
+        {
+            if (locomotive.StandaloneJournalThrottleAvailable && (locomotive.ThrottleController.UpdateValue != 0
+                || !float.IsFinite(locomotive.ThrottleController.CurrentValue)
+                || locomotive.ThrottleController.CurrentValue != locomotive.ThrottleController.IntermediateValue))
+                throw new InvalidOperationException("A journal baseline requires a settled standalone throttle controller.");
+        }
 
         private void AdvancePeriodicJournalStep(double elapsedClockSeconds, double expectedClock, Action<double> nativeStep)
         {
