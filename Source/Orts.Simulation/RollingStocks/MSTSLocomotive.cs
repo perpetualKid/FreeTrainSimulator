@@ -3313,45 +3313,68 @@ namespace Orts.Simulation.RollingStocks
             if (Direction != direction && ThrottlePercent < 1)
             {
                 simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
-                Direction = direction;
-                switch (direction)
-                {
-                    case MidpointDirection.Reverse:
-                        SignalEvent(TrainEvent.ReverserToForwardBackward);
-                        break;
-                    case MidpointDirection.N:
-                        SignalEvent(TrainEvent.ReverserToNeutral);
-                        break;
-                    case MidpointDirection.Forward:
-                        SignalEvent(TrainEvent.ReverserToForwardBackward);
-                        break;
-                }
-                // passes event also to other locomotives
+                ApplyDirection(direction);
+            }
+        }
+
+        private void ApplyDirection(MidpointDirection direction)
+        {
+            Direction = direction;
+            if (direction is MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward)
+            {
+                TrainEvent positionEvent = direction == MidpointDirection.N ? TrainEvent.ReverserToNeutral : TrainEvent.ReverserToForwardBackward;
+                SignalEvent(positionEvent);
                 foreach (TrainCar car in Train.Cars)
                 {
-                    //                    if (loco != null && car != this && loco.AcceptMUSignals)
                     if (car is MSTSLocomotive loco && car != this && loco.RemoteControlGroup != RemoteControlGroup.Unconnected)
-                        switch (direction)
-                        {
-                            case MidpointDirection.Reverse:
-                                loco.SignalEvent(TrainEvent.ReverserToForwardBackward);
-                                break;
-                            case MidpointDirection.N:
-                                loco.SignalEvent(TrainEvent.ReverserToNeutral);
-                                break;
-                            case MidpointDirection.Forward:
-                                loco.SignalEvent(TrainEvent.ReverserToForwardBackward);
-                                break;
-                        }
-
+                        loco.SignalEvent(positionEvent);
                 }
-                SignalEvent(TrainEvent.ReverserChange);
-                if (direction == MidpointDirection.Forward)
-                    Train.MUReverserPercent = 100;
-                else
-                    Train.MUReverserPercent = -100;
+            }
+            SignalEvent(TrainEvent.ReverserChange);
+            Train.MUReverserPercent = direction == MidpointDirection.Forward ? 100 : -100;
+        }
+
+        /// <summary>Handles a discrete reverser key when the locomotive supports recorded reverser input.</summary>
+        /// <returns>Whether the input was handled, including a blocked or redundant press.</returns>
+        public bool TryHandleRecordedReverserKey(bool forward, Action beforeChange)
+        {
+            ArgumentNullException.ThrowIfNull(beforeChange);
+            if (simulator.Log?.SupportsRecordedReverser(this) != true)
+                return false;
+
+            MidpointDirection current = Direction;
+            if (current == (forward ? MidpointDirection.Forward : MidpointDirection.Reverse))
+                return true;
+            if (ThrottlePercent >= 1 || Math.Abs(SpeedMpS) > 1)
+            {
+                simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
+                return true;
             }
 
+            MidpointDirection next = current == MidpointDirection.N
+                ? (forward ? MidpointDirection.Forward : MidpointDirection.Reverse) : MidpointDirection.N;
+            if (!CanApplyReverserStep(next))
+                return true;
+
+            beforeChange();
+            simulator.Log.RecordLiveReverserStep(this, next);
+            ApplyReverserStep(next);
+            return true;
+        }
+
+        internal bool CanApplyReverserStep(MidpointDirection direction) => this.IsLeadLocomotive()
+            && ThrottlePercent < 1 && Math.Abs((int)Direction - (int)direction) == 1;
+
+        internal void ApplyReverserStep(MidpointDirection direction)
+        {
+            AlerterReset(TCSEvent.ReverserChanged);
+            ApplyDirection(direction);
+            simulator.Confirmer.Confirm(CabControl.Reverser, direction switch
+            {
+                MidpointDirection.Forward => CabSetting.On,
+                MidpointDirection.Reverse => CabSetting.Off,
+                _ => CabSetting.Neutral,
+            });
         }
 
         public virtual void StartReverseIncrease(float? target)

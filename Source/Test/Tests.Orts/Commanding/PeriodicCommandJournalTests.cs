@@ -288,6 +288,182 @@ namespace Tests.Orts.Commanding
             }
         }
 
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task LastRetainedBatchAcrossHandoffIsReadableAndCannotBeExceededAsync(bool rejectDuringRetry)
+        {
+            const int maxBatches = 1024;
+            string rootPath = $"batch-root-{Guid.NewGuid():N}.journal";
+            string tipPath = $"batch-tip-{Guid.NewGuid():N}.journal";
+            Guid sessionId = Guid.NewGuid();
+            CancellationToken token = TestContext.CancellationToken;
+            double clock = 100;
+            try
+            {
+                (ReplayJournalPredecessor predecessor, RetainedJournalUsage usage) boundary;
+                using (ControlledFileStream stream = new ControlledFileStream(rootPath))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), clock, time, token).ConfigureAwait(false);
+                    for (int count = 1; count < maxBatches; count++)
+                    {
+                        time.Advance(TimeSpan.FromSeconds(10));
+                        await PulseUntilAsync(journal, ++clock, () => stream.Attempts.Count == count).ConfigureAwait(false);
+                    }
+                    Assert.AreEqual(CommandJournalStopReason.Clean, (await journal.StopAsync(clock).ConfigureAwait(false)).Reason);
+                    boundary = journal.GetDrainedBoundary(clock);
+                }
+
+                using (ControlledFileStream stream = new ControlledFileStream(tipPath))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), clock,
+                        boundary.predecessor, boundary.usage, time, token).ConfigureAwait(false);
+                    time.Advance(TimeSpan.FromSeconds(10));
+                    stream.RejectWrites = rejectDuringRetry;
+                    await PulseUntilAsync(journal, ++clock, () => stream.Attempts.Count >= (rejectDuringRetry ? 2 : 1)).ConfigureAwait(false);
+                    if (rejectDuringRetry)
+                    {
+                        // The last batch slot remains reserved even after a write failure.
+                        journal.Record(BrakeValue(clock, 0.4f));
+                        Assert.AreEqual(CommandJournalStopReason.RetentionLimitReached, journal.Failure);
+                        stream.RejectWrites = false;
+                    }
+
+                    // With no rejected input, shutdown itself must reject a clock-only batch past the cap.
+                    CommandJournalStopResult result = await journal.StopAsync(clock + 1).ConfigureAwait(false);
+                    Assert.AreEqual(CommandJournalStopReason.RetentionLimitReached, result.Reason);
+                    Assert.AreEqual(0, result.UnpersistedInputCount);
+                    byte[][] attempts = stream.Attempts.ToArray();
+                    Assert.HasCount(rejectDuringRetry ? 3 : 1, attempts);
+                    foreach (byte[] retry in attempts.Skip(1))
+                        Assert.AreSequenceEqual(attempts[0], retry);
+                }
+
+                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
+                ReplayJournalScan rootScan = await ReplayJournalFile.ScanAsync(rootPath, batches.Add, token).ConfigureAwait(false);
+                Assert.IsFalse(rootScan.IncompleteTail);
+                Assert.HasCount(maxBatches - 1, batches);
+                ReplayJournalScan tipScan = await ReplayJournalFile.ScanAsync(tipPath, batches.Add, token).ConfigureAwait(false);
+                Assert.IsFalse(tipScan.IncompleteTail);
+                Assert.AreEqual(maxBatches - 1L, tipScan.Header.Predecessor.BatchNumber);
+                Assert.HasCount(maxBatches, batches);
+                Assert.AreEqual(1L, batches[^1].Number, "Persisted batch numbering remains segment-local.");
+                Assert.AreEqual(clock, batches[^1].ClockTime);
+            }
+            finally
+            {
+                File.Delete(rootPath);
+                File.Delete(tipPath);
+            }
+        }
+
+        [TestMethod]
+        public async Task LastRetainedInputAcrossHandoffCanCommitWhileExcessInputIsRejectedAsync()
+        {
+            const int maxInputs = 16_384;
+            string rootPath = $"input-root-{Guid.NewGuid():N}.journal";
+            string tipPath = $"input-tip-{Guid.NewGuid():N}.journal";
+            Guid sessionId = Guid.NewGuid();
+            CancellationToken token = TestContext.CancellationToken;
+            double clock = 100;
+            try
+            {
+                (ReplayJournalPredecessor predecessor, RetainedJournalUsage usage) boundary;
+                using (ControlledFileStream stream = new ControlledFileStream(rootPath))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), clock, time, token).ConfigureAwait(false);
+                    // Leave room in the live buffer if the preceding half-batch is still in flight.
+                    for (int remaining = maxInputs - 1, batch = 1; remaining > 0; batch++)
+                    {
+                        int size = Math.Min(remaining, ReplayJournalFile.MaxInputsPerBatch / 2);
+                        for (int index = 0; index < size; index++)
+                            journal.Record(BrakeValue(clock, 0.4f));
+                        remaining -= size;
+                        time.Advance(TimeSpan.FromSeconds(10));
+                        await PulseUntilAsync(journal, ++clock, () => stream.Attempts.Count == batch).ConfigureAwait(false);
+                    }
+                    Assert.AreEqual(CommandJournalStopReason.Clean, (await journal.StopAsync(clock).ConfigureAwait(false)).Reason);
+                    boundary = journal.GetDrainedBoundary(clock);
+                }
+
+                using (ControlledFileStream stream = new ControlledFileStream(tipPath))
+                {
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), clock,
+                        boundary.predecessor, boundary.usage, new ManualTimeProvider(), token).ConfigureAwait(false);
+                    stream.BlockFirstBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    try
+                    {
+                        journal.Record(BrakeValue(clock, 0.5f));
+                        await PulseUntilAsync(journal, ++clock, () => !stream.Attempts.IsEmpty).ConfigureAwait(false);
+                        journal.Record(BrakeValue(clock, 0.7f));
+                        Assert.AreEqual(CommandJournalStopReason.RetentionLimitReached, journal.Failure);
+                    }
+                    finally
+                    {
+                        stream.BlockFirstBatch.TrySetResult();
+                        await journal.StopAsync(clock).ConfigureAwait(false);
+                    }
+                    CommandJournalStopResult result = await journal.StopAsync(clock).ConfigureAwait(false);
+                    Assert.AreEqual(CommandJournalStopReason.RetentionLimitReached, result.Reason);
+                    Assert.AreEqual(0, result.UnpersistedInputCount);
+                    Assert.HasCount(1, stream.Attempts);
+                }
+
+                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
+                await ReplayJournalFile.ScanAsync(rootPath, batches.Add, token).ConfigureAwait(false);
+                ReplayJournalScan tipScan = await ReplayJournalFile.ScanAsync(tipPath, batches.Add, token).ConfigureAwait(false);
+                Assert.IsFalse(tipScan.IncompleteTail);
+                Assert.AreEqual(maxInputs - 1L, tipScan.Header.Predecessor.InputSequence);
+                Assert.AreEqual(maxInputs, batches.Sum(batch => batch.Inputs.Count));
+                Assert.HasCount(1, batches[^1].Inputs);
+                Assert.AreEqual(1L, batches[^1].FirstSequence, "Persisted input numbering remains segment-local.");
+                Assert.AreEqual(0.5f, Assert.IsInstanceOfType<JournalBrakeInput>(batches[^1].Inputs[0]).Value);
+            }
+            finally
+            {
+                File.Delete(rootPath);
+                File.Delete(tipPath);
+            }
+        }
+
+        [TestMethod]
+        public async Task HeaderOnlySegmentsConsumeRetainedPairBudgetAsync()
+        {
+            const int maxPairs = 16;
+            CancellationToken token = TestContext.CancellationToken;
+            Guid sessionId = Guid.NewGuid();
+            string[] paths = Enumerable.Range(0, maxPairs + 1).Select(_ => $"segment-{Guid.NewGuid():N}.journal").ToArray();
+            try
+            {
+                (ReplayJournalPredecessor predecessor, RetainedJournalUsage usage) boundary = default;
+                for (int index = 0; index < maxPairs; index++)
+                {
+                    using (ControlledFileStream stream = new ControlledFileStream(paths[index]))
+                    {
+                        PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
+                            boundary.predecessor, boundary.usage, new ManualTimeProvider(), token).ConfigureAwait(false);
+                        Assert.AreEqual(index < maxPairs - 1, journal.CanAddRetainedPair);
+                        Assert.AreEqual(CommandJournalStopReason.Clean, (await journal.StopAsync(100).ConfigureAwait(false)).Reason);
+                        boundary = journal.GetDrainedBoundary(100);
+                    }
+                }
+                using (ControlledFileStream stream = new ControlledFileStream(paths[^1]))
+                {
+                    await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
+                        boundary.predecessor, boundary.usage, new ManualTimeProvider(), token)).ConfigureAwait(false);
+                    Assert.AreEqual(0L, stream.Length);
+                }
+            }
+            finally
+            {
+                foreach (string path in paths)
+                    File.Delete(path);
+            }
+        }
+
         private async Task PulseUntilAsync(PeriodicCommandJournal journal, double clock, Func<bool> reached)
         {
             using (CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken))
@@ -336,8 +512,9 @@ namespace Tests.Orts.Commanding
             {
                 if (headerWritten)
                 {
+                    bool rejectWrite = RejectWrites;
                     Attempts.Enqueue(buffer.ToArray());
-                    if (RejectWrites)
+                    if (rejectWrite)
                         throw new IOException("Simulated write rejection.");
                     if (BlockFirstBatch != null && Attempts.Count == 1)
                         await BlockFirstBatch.Task.WaitAsync(cancellationToken).ConfigureAwait(false);

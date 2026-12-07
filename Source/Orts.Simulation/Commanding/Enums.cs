@@ -31,6 +31,7 @@
         Overflow,
         InvalidInput,
         WriteFailure,
+        RetentionLimitReached,
     }
 
     internal enum JournalBrakeInputKind : byte
@@ -59,5 +60,6 @@
         ThrottlePercent = 2,
         ThrottleKey = 3,
         ThrottleToZero = 4,
+        ReverserStep = 5,
     }
 }

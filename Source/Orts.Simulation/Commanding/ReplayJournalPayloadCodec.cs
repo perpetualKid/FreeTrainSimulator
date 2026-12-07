@@ -14,6 +14,7 @@ namespace Orts.Simulation.Commanding
             JournalThrottleInput throttle => (JournalInputKind.ThrottlePercent, MemoryPackSerializer.Serialize(throttle)),
             ThrottleKeyInput key => (JournalInputKind.ThrottleKey, MemoryPackSerializer.Serialize(key)),
             ThrottleToZeroInput zero => (JournalInputKind.ThrottleToZero, MemoryPackSerializer.Serialize(zero)),
+            ReverserStepInput reverser => (JournalInputKind.ReverserStep, MemoryPackSerializer.Serialize(reverser)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -23,6 +24,7 @@ namespace Orts.Simulation.Commanding
             JournalInputKind.ThrottlePercent => Decode<JournalThrottleInput>(payload),
             JournalInputKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
             JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
+            JournalInputKind.ReverserStep => Decode<ReverserStepInput>(payload),
             _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
 

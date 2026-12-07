@@ -128,30 +128,22 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             }
         }
 
-        protected virtual void ReverserControlForwards()
-        {
-            if (locomotive.Direction != MidpointDirection.Forward
-            && (locomotive.ThrottlePercent >= 1
-            || Math.Abs(locomotive.SpeedMpS) > 1))
-            {
-                Viewer.Simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
-                return;
-            }
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ReverserCommand(Viewer.Log, true);    // No harm in trying to engage Forward when already engaged.
-        }
+        protected virtual void ReverserControlForwards() => HandleReverserKey(true);
 
-        protected virtual void ReverserControlBackwards()
+        protected virtual void ReverserControlBackwards() => HandleReverserKey(false);
+
+        private void HandleReverserKey(bool forward)
         {
-            if (locomotive.Direction != MidpointDirection.Reverse
-            && (locomotive.ThrottlePercent >= 1
-            || Math.Abs(locomotive.SpeedMpS) > 1))
+            if (locomotive.TryHandleRecordedReverserKey(forward, Viewer.TakeOverReplayForLiveInput))
+                return;
+
+            if (locomotive.Direction != (forward ? MidpointDirection.Forward : MidpointDirection.Reverse)&& (locomotive.ThrottlePercent >= 1 || Math.Abs(locomotive.SpeedMpS) > 1))
             {
                 Viewer.Simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
                 return;
             }
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ReverserCommand(Viewer.Log, false);    // No harm in trying to engage Reverse when already engaged.
+            _ = new ReverserCommand(Viewer.Log, forward);
         }
 
         /// <summary>

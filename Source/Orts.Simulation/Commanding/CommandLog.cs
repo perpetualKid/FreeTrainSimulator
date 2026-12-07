@@ -500,6 +500,12 @@ namespace Orts.Simulation.Commanding
                                 motionTarget.ApplyThrottleToZero(0f);
                             replayThrottleMotion = motionTarget.ThrottleController.UpdateValue != 0 ? motionTarget.ThrottleController : null;
                             break;
+                        case ReverserStepInput reverser:
+                            MSTSLocomotive reverserTarget = brakeJournalPlayback?.ResolveController(Simulator) ?? Simulator.PlayerLocomotive;
+                            if (!SupportsRecordedReverser(reverserTarget) || !reverserTarget.CanApplyReverserStep(reverser.Direction))
+                                throw new InvalidDataException("Reverser playback requires an adjacent step on the original discrete reverser.");
+                            reverserTarget.ApplyReverserStep(reverser.Direction);
+                            break;
                         case ReplayJournalBoundary:
                             _ = brakeJournalPlayback.ResolveController(Simulator);
                             break;
@@ -517,7 +523,7 @@ namespace Orts.Simulation.Commanding
                     executingReplay = false;
                 }
                 if (command is not IReplayJournalInput and not ReplayJournalBoundary
-                    || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput))
+                    || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput or ReverserStepInput))
                     CommandList.Add(command);
                 replayCommands.RemoveAt(0);
                 failed = false;

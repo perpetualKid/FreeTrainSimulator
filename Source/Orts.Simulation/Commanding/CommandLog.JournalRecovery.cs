@@ -13,8 +13,6 @@ namespace Orts.Simulation.Commanding
 {
     public partial class CommandLog
     {
-        private const int maxRetainedJournalPairs = 16;
-
         private ProfileSelectionsModel recoveryBranchSelections;
 
         /// <summary>Stages an explicitly ordered root-to-tip Explore journal chain for replay to an exclusive recovery cutoff.</summary>
@@ -33,8 +31,8 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
 
             int pairCount = retainedPairs.Count;
-            if (pairCount is <= 0 or > maxRetainedJournalPairs)
-                throw new ArgumentException($"Supply between 1 and {maxRetainedJournalPairs} retained journal pairs.", nameof(retainedPairs));
+            if (pairCount is <= 0 or > CommandJournalRecovery.MaxRetainedPairs)
+                throw new ArgumentException($"Supply between 1 and {CommandJournalRecovery.MaxRetainedPairs} retained journal pairs.", nameof(retainedPairs));
 
             (string JournalPath, string BaselinePath)[] paths = new (string, string)[pairCount];
             for (int index = 0; index < paths.Length; index++)
@@ -54,7 +52,7 @@ namespace Orts.Simulation.Commanding
                 ReplayJournalBatch finalBatch = null;
                 ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(paths[index].JournalPath, batch =>
                 {
-                    if (++batchCount > maxBrakeJournalPlaybackBatches || inputs.Count + batch.Inputs.Count > maxBrakeJournalPlaybackInputs)
+                    if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputs.Count + batch.Inputs.Count > CommandJournalRecovery.MaxRetainedInputs)
                         throw new InvalidDataException("Retained command journals exceed the supported playback window.");
                     inputs.AddRange(batch.Inputs);
                     finalBatch = batch;

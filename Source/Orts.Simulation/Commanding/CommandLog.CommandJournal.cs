@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 
@@ -29,7 +30,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Starts command journal recording while the simulation is idle.</summary>
         /// <remarks>Serialize recording lifecycle calls and await startup before handing the simulator to the updater.</remarks>
         public Task<CommandJournalRecording> StartCommandJournalRecordingAsync(string journalPath, Guid sessionId, Guid baselineId, CancellationToken cancellationToken) =>
-            StartCommandJournalRecordingCoreAsync(journalPath, null, sessionId, baselineId, null, null, cancellationToken);
+            StartCommandJournalRecordingCoreAsync(journalPath, null, sessionId, baselineId, null, null, default, cancellationToken);
 
         /// <summary>Publishes a native Explore startup baseline and starts recording from that boundary.</summary>
         /// <remarks>Call after starting the simulator, and await completion before any live input or updates. Serialize lifecycle calls.</remarks>
@@ -38,7 +39,7 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, baselineId,
-                CommandJournalStartupBaseline.DetachSelections(profileSelections), null, cancellationToken);
+                CommandJournalStartupBaseline.DetachSelections(profileSelections), null, default, cancellationToken);
         }
 
         /// <summary>Drains a recoverable Explore recording and starts a new segment at the same simulation boundary.</summary>
@@ -56,21 +57,26 @@ namespace Orts.Simulation.Commanding
             ArgumentNullException.ThrowIfNull(current);
             if (!ReferenceEquals(current, commandJournalRecording) || !current.RecordingActive || commandJournalSelections == null)
                 throw new InvalidOperationException("Only the active recoverable recording can be handed off.");
+            PeriodicCommandJournal previous = periodicCommandJournal;
+
+            if (!previous.CanAddRetainedPair)
+                throw new InvalidOperationException("The retained command journal segment limit has been reached.");
 
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             RequireSnapshotReadyJournalThrottle(GetIdleBrakeJournalTarget(true, true));
-            PeriodicCommandJournal previous = periodicCommandJournal;
             double clock = Simulator.ClockTime;
             CommandJournalDrainResult drain = await current.StopAsync().ConfigureAwait(false);
+
             if (!drain.CompletedCleanly)
                 throw new IOException($"The previous journal did not drain cleanly; unacknowledged inputs: {drain.UnacknowledgedInputCount}.");
 
             cancellationToken.ThrowIfCancellationRequested();
-            ReplayJournalPredecessor predecessor = previous.GetDrainedBoundary(clock);
-            if (Simulator.ClockTime != clock)
-                throw new InvalidOperationException("The simulation moved while the previous journal was being drained.");
-            return await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, previous.SessionId, Guid.NewGuid(),
-                commandJournalSelections, predecessor, cancellationToken).ConfigureAwait(false);
+            (ReplayJournalPredecessor predecessor, RetainedJournalUsage usage) = previous.GetDrainedBoundary(clock);
+
+            return Simulator.ClockTime != clock
+                ? throw new InvalidOperationException("The simulation moved while the previous journal was being drained.")
+                : await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, previous.SessionId, Guid.NewGuid(),
+                commandJournalSelections, predecessor, usage, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>Ends recovery playback and starts an independent recording at the recovered boundary.</summary>
@@ -89,7 +95,7 @@ namespace Orts.Simulation.Commanding
             ProfileSelectionsModel selections = recoveryBranchSelections;
             TakeOverReplay();
             return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, Guid.NewGuid(),
-                selections, null, cancellationToken);
+                selections, null, default, cancellationToken);
         }
 
         private static (string JournalPath, string BaselinePath) ResolveCommandJournalPair(string journalPath, string baselinePath)
@@ -101,8 +107,8 @@ namespace Orts.Simulation.Commanding
             return (fullJournalPath, fullBaselinePath);
         }
 
-        private async Task<CommandJournalRecording> StartCommandJournalRecordingCoreAsync(string journalPath, string baselinePath, Guid sessionId,
-            Guid baselineId, ProfileSelectionsModel profileSelections, ReplayJournalPredecessor predecessor, CancellationToken cancellationToken)
+        private async Task<CommandJournalRecording> StartCommandJournalRecordingCoreAsync(string journalPath, string baselinePath, Guid sessionId, Guid baselineId, 
+            ProfileSelectionsModel profileSelections, ReplayJournalPredecessor predecessor, RetainedJournalUsage priorUsage, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             (Action confirmBaseline, Func<bool> targetsMatch) = PrepareCommandJournalCapture(baselinePath != null);
@@ -129,8 +135,7 @@ namespace Orts.Simulation.Commanding
                     baselinePublished = true;
                     ConfirmStartupBoundary();
                 }
-                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor,
-                    TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage, TimeProvider.System, cancellationToken).ConfigureAwait(false);
                 ConfirmStartupBoundary();
                 CommandJournalRecording recording = new CommandJournalRecording(journal, () => StopCommandJournalRecordingAsync(journal));
                 commandJournalTargetsMatch = targetsMatch;
@@ -206,21 +211,27 @@ namespace Orts.Simulation.Commanding
 
         private void RecordPeriodicJournalInput(IReplayJournalInput input) => periodicCommandJournal.Record(input);
 
-        internal bool SupportsRecordedThrottle(MSTSLocomotive locomotive) => locomotive != null
+        private bool IsOriginalExploreLocomotive(MSTSLocomotive locomotive) => locomotive != null
             && ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
             && ReferenceEquals(locomotive, Simulator.OriginalPlayerTrain?.LeadLocomotive)
-            && !Simulator.TimetableMode && Simulator.ActivityRun == null && !MultiPlayerManager.IsMultiPlayer()
-            && locomotive.StandaloneJournalThrottleAvailable;
+            && !Simulator.TimetableMode && Simulator.ActivityRun == null && !MultiPlayerManager.IsMultiPlayer();
+
+        internal bool SupportsRecordedThrottle(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive) && locomotive.StandaloneJournalThrottleAvailable;
+
+        internal bool SupportsRecordedReverser(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive) && locomotive is not MSTSSteamLocomotive;
 
         private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;
 
         internal void RecordLiveThrottleKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
-            RecordLiveThrottleMotion(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleKeyInput(Simulator.ClockTime, increase, pressed) : null);
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleKeyInput(Simulator.ClockTime, increase, pressed) : null);
 
         internal void RecordLiveThrottleToZero(MSTSLocomotive locomotive) =>
-            RecordLiveThrottleMotion(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleToZeroInput(Simulator.ClockTime) : null);
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleToZeroInput(Simulator.ClockTime) : null);
 
-        private void RecordLiveThrottleMotion(MSTSLocomotive locomotive, IReplayJournalInput input)
+        internal void RecordLiveReverserStep(MSTSLocomotive locomotive, MidpointDirection direction) =>
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ReverserStepInput(Simulator.ClockTime, direction) : null);
+
+        private void RecordLiveDiscreteCabInput(MSTSLocomotive locomotive, IReplayJournalInput input)
         {
             if (executingReplay)
                 return;
@@ -228,11 +239,12 @@ namespace Orts.Simulation.Commanding
             if (input == null)
             {
                 MarkReplayHistoryUnavailable();
+                CapturePeriodicCabInput(locomotive, true, false, null);
                 return;
             }
 
             RecordAppliedReplayEntry(input);
-            CapturePeriodicThrottle(locomotive, true, true, input);
+            CapturePeriodicCabInput(locomotive, true, true, input);
         }
 
         internal void RecordLiveThrottlePercent(MSTSLocomotive locomotive, float percent)
@@ -246,13 +258,13 @@ namespace Orts.Simulation.Commanding
                 RecordAppliedReplayEntry(new ReplayThrottleInput(Simulator.ClockTime, percent));
             else
                 replayHistoryUnavailable = true;
-            CapturePeriodicThrottle(locomotive, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
+            CapturePeriodicCabInput(locomotive, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
                 ? new JournalThrottleInput(Simulator.ClockTime, percent) : null);
         }
 
-        private void CapturePeriodicThrottle(MSTSLocomotive locomotive, bool supported, bool valid, IReplayJournalInput input)
+        private void CapturePeriodicCabInput(MSTSLocomotive locomotive, bool supported, bool valid, IReplayJournalInput input)
         {
-            brakeJournalRecording?.Invalidate("The brake-only recorder cannot capture throttle input.");
+            brakeJournalRecording?.Invalidate("The brake-only recorder cannot capture this cab input.");
             if (!PeriodicCommandJournalAcceptingInputs)
                 return;
             ObservePeriodicJournalInputBoundary();

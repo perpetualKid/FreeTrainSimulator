@@ -17,9 +17,6 @@ namespace Orts.Simulation.Commanding
 {
     public partial class CommandLog
     {
-        private const int maxBrakeJournalPlaybackBatches = 1024;
-        private const int maxBrakeJournalPlaybackInputs = 16_384;
-
         private BrakeJournalRecording brakeJournalRecording;
         private BrakeJournalPlayback brakeJournalPlayback;
         private MSTSLocomotive periodicBrakeLocomotive;
@@ -208,7 +205,7 @@ namespace Orts.Simulation.Commanding
                     if (input is not JournalBrakeInput)
                         throw new InvalidDataException("Brake-only playback does not support this journal input.");
                 inputCount += batch.Inputs.Count;
-                if (++batchCount > maxBrakeJournalPlaybackBatches || inputCount > maxBrakeJournalPlaybackInputs)
+                if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputCount > CommandJournalRecovery.MaxRetainedInputs)
                     throw new InvalidDataException("Brake journal exceeds the supported playback window.");
 
                 if (checkpoint == null || batch.Number > checkpoint.BatchNumber)

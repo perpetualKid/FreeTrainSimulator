@@ -48,7 +48,7 @@ namespace Orts.ActivityRunner.Processes
             {
                 Trace.TraceWarning($"Command journal handoff failed for '{journalPath}': {error}");
                 warningShown = !recording.RecordingActive;
-                confirmer.Message(ConfirmLevel.Warning, warningShown
+                confirmer.Message(ConfirmLevel.Warning, recording.RetentionLimitReached ? GetRetentionLimitWarning() : warningShown
                     ? Viewer.Catalog.GetString("The recovery segment could not be started and recording stopped. You can still save the game manually.")
                     : Viewer.Catalog.GetString("The recovery segment could not be started. Recording continues. Release the train brake keys and see the log for details."));
             }
@@ -59,8 +59,8 @@ namespace Orts.ActivityRunner.Processes
             if (!warningShown && recording.RecordingFailed)
             {
                 warningShown = true;
-                confirmer.Message(ConfirmLevel.Warning,
-                    Viewer.Catalog.GetString("Command journal recording stopped. You can still save the game manually."));
+                confirmer.Message(ConfirmLevel.Warning, recording.RetentionLimitReached ? GetRetentionLimitWarning()
+                    : Viewer.Catalog.GetString("Command journal recording stopped. You can still save the game manually."));
             }
         }
 
@@ -77,9 +77,12 @@ namespace Orts.ActivityRunner.Processes
             }
             if (!result.CompletedCleanly && !warningShown)
             {
-                string warning = Viewer.Catalog.GetString("Command journal recording did not finish normally. See the log for details.");
+                string warning = recording.RetentionLimitReached ? GetRetentionLimitWarning()
+                    : Viewer.Catalog.GetString("Command journal recording did not finish normally. See the log for details.");
                 MessageBox.Show(warning, RuntimeInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
+
+        private static string GetRetentionLimitWarning() => Viewer.Catalog.GetString("Command journal recording stopped at the recovery history limit. You can still save the game manually.");
     }
 }

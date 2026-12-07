@@ -389,6 +389,35 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public async Task OnlyAcceptedReverserStepsTakeOverQueuedReplayAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(OnlyAcceptedReverserStepsTakeOverQueuedReplayAsync), [], TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Viewer viewer = CreateDrivingViewer(simulator);
+            simulator.PlayerLocomotive.SetDirection(MidpointDirection.Forward);
+            BeginQueuedReplay(simulator);
+
+            TriggerKey(viewer, UserCommand.ControlReverserForward, KeyEventType.KeyPressed);
+            Assert.IsTrue(simulator.Log.ReplayActive, "A press at the end position must leave replay in control.");
+            simulator.PlayerLocomotive.ThrottlePercent = 30;
+            Assert.IsGreaterThanOrEqualTo(1f, simulator.PlayerLocomotive.ThrottlePercent);
+            TriggerKey(viewer, UserCommand.ControlReverserBackward, KeyEventType.KeyPressed);
+            Assert.IsTrue(simulator.Log.ReplayActive);
+            Assert.IsNotEmpty(simulator.ReplayCommandList);
+            Assert.IsEmpty(simulator.Log.CommandList);
+            Assert.AreEqual(MidpointDirection.Forward, simulator.PlayerLocomotive.Direction);
+
+            simulator.PlayerLocomotive.ThrottlePercent = 0;
+            TriggerKey(viewer, UserCommand.ControlReverserBackward, KeyEventType.KeyPressed);
+            Assert.IsFalse(simulator.Log.ReplayActive);
+            Assert.IsEmpty(simulator.ReplayCommandList);
+            Assert.HasCount(1, simulator.Log.CommandList);
+            Assert.AreEqual(MidpointDirection.N, simulator.PlayerLocomotive.Direction);
+        }
+
+        [TestMethod]
         public async Task BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))

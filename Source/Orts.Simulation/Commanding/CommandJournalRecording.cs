@@ -22,6 +22,9 @@ namespace Orts.Simulation.Commanding
         /// <summary>Whether this recording stopped accepting input because of a terminal failure.</summary>
         public bool RecordingFailed => journal.Failure.HasValue;
 
+        /// <summary>Whether recording stopped to keep the retained journal within the supported recovery window.</summary>
+        public bool RetentionLimitReached => journal.Failure == CommandJournalStopReason.RetentionLimitReached;
+
         /// <summary>Whether this recording is still accepting input, including after a rejected handoff.</summary>
         public bool RecordingActive
         {
