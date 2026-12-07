@@ -67,8 +67,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         internal void AddThrottle(UserCommand command, Action<bool, Action> handleEdge)
         {
-            Register(command, KeyEventType.KeyPressed, (_, _) => handleEdge(true, viewer.TakeOverReplayForLiveInput));
-            Register(command, KeyEventType.KeyReleased, (_, _) => handleEdge(false, viewer.TakeOverReplayForLiveInput));
+            AddWithDeferredTakeover(command, KeyEventType.KeyPressed, beforeChange => handleEdge(true, beforeChange));
+            AddWithDeferredTakeover(command, KeyEventType.KeyReleased, beforeChange => handleEdge(false, beforeChange));
+        }
+
+        internal void AddWithDeferredTakeover(UserCommand command, KeyEventType edge, Action<Action> handleEdge)
+        {
+            Register(command, edge, (_, _) => handleEdge(viewer.TakeOverReplayForLiveInput));
         }
 
         internal void Add(UserCommand command, Action press, Action release)

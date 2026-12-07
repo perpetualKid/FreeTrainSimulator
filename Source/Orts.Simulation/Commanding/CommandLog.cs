@@ -490,12 +490,15 @@ namespace Orts.Simulation.Commanding
                                 throw new InvalidDataException("Analog throttle playback requires an idle controller.");
                             analogTarget.ApplyThrottlePercentWithSound(input.Percent);
                             break;
-                        case ThrottleKeyInput key:
-                            MSTSLocomotive keyTarget = brakeJournalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
-                            if (!SupportsRecordedThrottle(keyTarget))
-                                throw new InvalidDataException("Throttle key playback requires the original standalone throttle.");
-                            keyTarget.ApplyStandaloneThrottleKey(key.Increase, key.Pressed);
-                            replayThrottleMotion = keyTarget.ThrottleController.UpdateValue != 0 ? keyTarget.ThrottleController : null;
+                        case ThrottleKeyInput or ThrottleToZeroInput:
+                            MSTSLocomotive motionTarget = brakeJournalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                            if (!SupportsRecordedThrottle(motionTarget))
+                                throw new InvalidDataException("Throttle motion playback requires the original standalone throttle.");
+                            if (command is ThrottleKeyInput key)
+                                motionTarget.ApplyStandaloneThrottleKey(key.Increase, key.Pressed);
+                            else
+                                motionTarget.ApplyThrottleToZero(0f);
+                            replayThrottleMotion = motionTarget.ThrottleController.UpdateValue != 0 ? motionTarget.ThrottleController : null;
                             break;
                         case ReplayJournalBoundary:
                             _ = brakeJournalPlayback.ResolveController(Simulator);
@@ -513,7 +516,8 @@ namespace Orts.Simulation.Commanding
                 {
                     executingReplay = false;
                 }
-                if ((command is not IReplayJournalInput and not ReplayJournalBoundary) || (command is ThrottleKeyInput && brakeJournalPlayback == null))
+                if (command is not IReplayJournalInput and not ReplayJournalBoundary
+                    || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput))
                     CommandList.Add(command);
                 replayCommands.RemoveAt(0);
                 failed = false;

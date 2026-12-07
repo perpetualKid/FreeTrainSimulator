@@ -3710,8 +3710,11 @@ namespace Orts.Simulation.RollingStocks
                 _ = new ContinuousThrottleCommand(simulator.Log, false, ThrottleController.CurrentValue, CommandStartTime);
         }
 
+        /// <exception cref="ArgumentNullException"><paramref name="beforeChange"/> is null.</exception>
         public void HandleLiveThrottleKey(bool increase, bool pressed, Action beforeChange)
         {
+            ArgumentNullException.ThrowIfNull(beforeChange);
+
             if (simulator.Log?.SupportsRecordedThrottle(this) == true)
             {
                 AcceptStandaloneThrottleKey(increase, pressed, beforeChange);
@@ -3992,8 +3995,22 @@ namespace Orts.Simulation.RollingStocks
                 SignalEvent(TrainEvent.ThrottleChange);
         }
 
-        public void ThrottleToZero()
+        public void ThrottleToZero() => ThrottleToZero(null);
+
+        public void ThrottleToZero(Action beforeChange)
         {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                if (ThrottleController.CurrentValue <= ThrottleController.MinimumValue)
+                    return;
+
+                beforeChange?.Invoke();
+                simulator.Log.RecordLiveThrottleToZero(this);
+                ApplyThrottleToZero(0f);
+                return;
+            }
+
+            beforeChange?.Invoke();
             simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
@@ -4044,6 +4061,11 @@ namespace Orts.Simulation.RollingStocks
             if (ThrottleController.CurrentValue <= ThrottleController.MinimumValue)
                 return;
 
+            ApplyThrottleToZero(target);
+        }
+
+        internal void ApplyThrottleToZero(float? target)
+        {
             ThrottleController.StartDecrease(target, true);
             if (ThrottleController.NotchCount() <= 0)
                 SignalEvent(TrainEvent.ThrottleChange);

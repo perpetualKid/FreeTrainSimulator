@@ -31,6 +31,7 @@ namespace Orts.Simulation.Commanding
             SaveMarker = 3,
             ThrottlePercent = 4,
             ThrottleKey = 5,
+            ThrottleToZero = 6,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
@@ -73,6 +74,7 @@ namespace Orts.Simulation.Commanding
                             ReplaySaveMarker marker => MemoryPackSerializer.Serialize(marker),
                             ReplayThrottleInput throttle => MemoryPackSerializer.Serialize(throttle),
                             ThrottleKeyInput key => MemoryPackSerializer.Serialize(key),
+                            ThrottleToZeroInput zero => MemoryPackSerializer.Serialize(zero),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -135,6 +137,7 @@ namespace Orts.Simulation.Commanding
                         EntryKind.SaveMarker => Decode<ReplaySaveMarker>(payload),
                         EntryKind.ThrottlePercent => Decode<ReplayThrottleInput>(payload),
                         EntryKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
+                        EntryKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -190,6 +193,7 @@ namespace Orts.Simulation.Commanding
             ReplaySaveMarker => EntryKind.SaveMarker,
             ReplayThrottleInput => EntryKind.ThrottlePercent,
             ThrottleKeyInput => EntryKind.ThrottleKey,
+            ThrottleToZeroInput => EntryKind.ThrottleToZero,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 

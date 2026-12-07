@@ -52,4 +52,12 @@
         During,
         Done
     };
+
+    internal enum JournalInputKind : byte
+    {
+        BrakeInput = 1,
+        ThrottlePercent = 2,
+        ThrottleKey = 3,
+        ThrottleToZero = 4,
+    }
 }

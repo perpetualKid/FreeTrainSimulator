@@ -160,13 +160,13 @@ namespace Orts.Simulation.Commanding
                 IReplayJournalInput input = inputs[index];
                 ValidateInputClock(input, previousClock, clockTime);
                 previousClock = input.ClockTime;
-                (byte tag, byte[] encoded) = ReplayJournalPayloadCodec.EncodeInput(input);
+                (JournalInputKind kind, byte[] encoded) = ReplayJournalPayloadCodec.EncodeInput(input);
                 if (encoded.Length is <= 0 or >= MaxInputBytes)
                     throw new InvalidDataException("Journal input exceeds the supported size.");
                 // Negative lengths mark tagged inputs and are rejected by pre-tag readers.
                 BinaryPrimitives.WriteInt32LittleEndian(payload[offset..], -(encoded.Length + 1));
                 offset += sizeof(int);
-                payload[offset++] = tag;
+                payload[offset++] = (byte)kind;
                 encoded.CopyTo(payload[offset..]);
                 offset += encoded.Length;
             }
@@ -245,7 +245,7 @@ namespace Orts.Simulation.Commanding
                 if (length > payload.Length || (tagged && length < 2))
                     throw new InvalidDataException("Invalid journal input length.");
                 IReplayJournalInput input = tagged
-                    ? ReplayJournalPayloadCodec.DecodeTaggedInput(payload[..length])
+                    ? ReplayJournalPayloadCodec.DecodeInput((JournalInputKind)payload[0], payload[1..length])
                     : ReplayJournalPayloadCodec.Decode<JournalBrakeInput>(payload[..length]);
                 ValidateInputClock(input, previousClock, clock);
                 previousClock = input.ClockTime;

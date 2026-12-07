@@ -7,24 +7,23 @@ namespace Orts.Simulation.Commanding
 {
     internal static class ReplayJournalPayloadCodec
     {
-        private const byte BrakeInputTag = 1;
-        private const byte ThrottleInputTag = 2;
-        private const byte ThrottleKeyTag = 3;
 
-        internal static (byte Tag, byte[] Payload) EncodeInput(IReplayJournalInput input) => input switch
+        internal static (JournalInputKind Kind, byte[] Payload) EncodeInput(IReplayJournalInput input) => input switch
         {
-            JournalBrakeInput brake => (BrakeInputTag, MemoryPackSerializer.Serialize(brake)),
-            JournalThrottleInput throttle => (ThrottleInputTag, MemoryPackSerializer.Serialize(throttle)),
-            ThrottleKeyInput key => (ThrottleKeyTag, MemoryPackSerializer.Serialize(key)),
+            JournalBrakeInput brake => (JournalInputKind.BrakeInput, MemoryPackSerializer.Serialize(brake)),
+            JournalThrottleInput throttle => (JournalInputKind.ThrottlePercent, MemoryPackSerializer.Serialize(throttle)),
+            ThrottleKeyInput key => (JournalInputKind.ThrottleKey, MemoryPackSerializer.Serialize(key)),
+            ThrottleToZeroInput zero => (JournalInputKind.ThrottleToZero, MemoryPackSerializer.Serialize(zero)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
-        internal static IReplayJournalInput DecodeTaggedInput(ReadOnlySpan<byte> payload) => payload[0] switch
+        internal static IReplayJournalInput DecodeInput(JournalInputKind kind, ReadOnlySpan<byte> payload) => kind switch
         {
-            BrakeInputTag => Decode<JournalBrakeInput>(payload[1..]),
-            ThrottleInputTag => Decode<JournalThrottleInput>(payload[1..]),
-            ThrottleKeyTag => Decode<ThrottleKeyInput>(payload[1..]),
-            _ => throw new InvalidDataException($"Unknown journal input type: {payload[0]}."),
+            JournalInputKind.BrakeInput => Decode<JournalBrakeInput>(payload),
+            JournalInputKind.ThrottlePercent => Decode<JournalThrottleInput>(payload),
+            JournalInputKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
+            JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
+            _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
 
         internal static T Decode<T>(ReadOnlySpan<byte> payload) where T : class

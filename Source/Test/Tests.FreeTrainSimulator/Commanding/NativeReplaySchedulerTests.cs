@@ -364,6 +364,31 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public async Task ThrottleZeroKeyTakesOverOnlyWhenItCanStartMovementAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ThrottleZeroKeyTakesOverOnlyWhenItCanStartMovementAsync), [], TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            BindControls(simulator);
+            Viewer viewer = CreateDrivingViewer(simulator);
+            BeginQueuedReplay(simulator);
+
+            TriggerKey(viewer, UserCommand.ControlThrottleZero, KeyEventType.KeyPressed);
+            Assert.IsTrue(simulator.Log.ReplayActive);
+            Assert.IsNotEmpty(simulator.ReplayCommandList);
+            Assert.IsEmpty(simulator.Log.CommandList);
+
+            simulator.PlayerLocomotive.SetThrottlePercent(80);
+            TriggerKey(viewer, UserCommand.ControlThrottleZero, KeyEventType.KeyPressed);
+            Assert.IsFalse(simulator.Log.ReplayActive);
+            Assert.IsEmpty(simulator.ReplayCommandList);
+            Assert.HasCount(1, simulator.Log.CommandList);
+            Assert.AreEqual(-1f, simulator.PlayerLocomotive.ThrottleController.UpdateValue);
+            Assert.IsTrue(simulator.PlayerLocomotive.ThrottleController.ToZero);
+        }
+
+        [TestMethod]
         public async Task BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))

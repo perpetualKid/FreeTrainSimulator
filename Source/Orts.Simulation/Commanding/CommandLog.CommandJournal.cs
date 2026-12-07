@@ -214,18 +214,23 @@ namespace Orts.Simulation.Commanding
 
         private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;
 
-        internal void RecordLiveThrottleKey(MSTSLocomotive locomotive, bool increase, bool pressed)
+        internal void RecordLiveThrottleKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
+            RecordLiveThrottleMotion(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleKeyInput(Simulator.ClockTime, increase, pressed) : null);
+
+        internal void RecordLiveThrottleToZero(MSTSLocomotive locomotive) =>
+            RecordLiveThrottleMotion(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleToZeroInput(Simulator.ClockTime) : null);
+
+        private void RecordLiveThrottleMotion(MSTSLocomotive locomotive, IReplayJournalInput input)
         {
             if (executingReplay)
                 return;
 
-            if (!double.IsFinite(Simulator.ClockTime))
+            if (input == null)
             {
                 MarkReplayHistoryUnavailable();
                 return;
             }
 
-            ThrottleKeyInput input = new ThrottleKeyInput(Simulator.ClockTime, increase, pressed);
             RecordAppliedReplayEntry(input);
             CapturePeriodicThrottle(locomotive, true, true, input);
         }
