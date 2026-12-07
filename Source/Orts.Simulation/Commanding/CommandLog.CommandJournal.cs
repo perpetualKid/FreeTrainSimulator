@@ -206,11 +206,29 @@ namespace Orts.Simulation.Commanding
 
         private void RecordPeriodicJournalInput(IReplayJournalInput input) => periodicCommandJournal.Record(input);
 
-        private bool CanReplayThrottle(MSTSLocomotive locomotive) => locomotive != null
+        internal bool SupportsRecordedThrottle(MSTSLocomotive locomotive) => locomotive != null
             && ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
             && ReferenceEquals(locomotive, Simulator.OriginalPlayerTrain?.LeadLocomotive)
             && !Simulator.TimetableMode && Simulator.ActivityRun == null && !MultiPlayerManager.IsMultiPlayer()
-            && locomotive.StandaloneJournalThrottleAvailable && locomotive.ThrottleController.UpdateValue == 0;
+            && locomotive.StandaloneJournalThrottleAvailable;
+
+        private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;
+
+        internal void RecordLiveThrottleKey(MSTSLocomotive locomotive, bool increase, bool pressed)
+        {
+            if (executingReplay)
+                return;
+
+            if (!double.IsFinite(Simulator.ClockTime))
+            {
+                MarkReplayHistoryUnavailable();
+                return;
+            }
+
+            ThrottleKeyInput input = new ThrottleKeyInput(Simulator.ClockTime, increase, pressed);
+            RecordAppliedReplayEntry(input);
+            CapturePeriodicThrottle(locomotive, true, true, input);
+        }
 
         internal void RecordLiveThrottlePercent(MSTSLocomotive locomotive, float percent)
         {
@@ -223,6 +241,12 @@ namespace Orts.Simulation.Commanding
                 RecordAppliedReplayEntry(new ReplayThrottleInput(Simulator.ClockTime, percent));
             else
                 replayHistoryUnavailable = true;
+            CapturePeriodicThrottle(locomotive, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
+                ? new JournalThrottleInput(Simulator.ClockTime, percent) : null);
+        }
+
+        private void CapturePeriodicThrottle(MSTSLocomotive locomotive, bool supported, bool valid, IReplayJournalInput input)
+        {
             brakeJournalRecording?.Invalidate("The brake-only recorder cannot capture throttle input.");
             if (!PeriodicCommandJournalAcceptingInputs)
                 return;
@@ -235,7 +259,7 @@ namespace Orts.Simulation.Commanding
             else if (!valid)
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput);
             else
-                RecordPeriodicJournalInput(new JournalThrottleInput(Simulator.ClockTime, percent));
+                RecordPeriodicJournalInput(input);
         }
 
         private static void RequireSnapshotReadyJournalThrottle(MSTSLocomotive locomotive)

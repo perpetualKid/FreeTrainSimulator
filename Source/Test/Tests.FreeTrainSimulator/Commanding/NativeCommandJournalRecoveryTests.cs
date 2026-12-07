@@ -118,6 +118,83 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync(bool increase)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync), [increase], TestContext, true).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-throttle-hold-");
+            (string JournalPath, string BaselinePath) source = RetainedPair(directory.FullName, "source");
+            (string JournalPath, string BaselinePath) branch = RetainedPair(directory.FullName, "branch");
+            CommandJournalRecording recording = null;
+            CommandJournalRecording continuation = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                double start = live.ClockTime;
+                live.PlayerLocomotive.SetThrottlePercent(50);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(source.JournalPath, source.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                if (increase)
+                {
+                    live.PlayerLocomotive.StartThrottleDecrease();
+                    live.PlayerLocomotive.StartThrottleIncrease();
+                }
+                else
+                {
+                    live.PlayerLocomotive.StartThrottleIncrease();
+                    live.PlayerLocomotive.StartThrottleDecrease();
+                }
+                live.PlayerLocomotive.SetTrainBrakeValue(0.45f);
+                live.Update(0.25);
+                float held = live.PlayerLocomotive.ThrottleController.CurrentValue;
+                Assert.IsTrue(increase ? held > 0.5f : held < 0.5f);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, branch.JournalPath, branch.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+
+                if (increase)
+                    live.PlayerLocomotive.StopThrottleIncrease();
+                else
+                    live.PlayerLocomotive.StopThrottleDecrease();
+                live.Update(0.25);
+                Assert.AreEqual(held, live.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                (Simulation completed, _) = await CommandLog.RecoverCommandJournalAsync([source], 0,
+                    (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
+                Assert.AreEqual(ReplayPlaybackState.Cutoff, completed.Update(1).Status);
+                Assert.AreEqual(held, completed.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
+                Assert.AreEqual(0f, completed.PlayerLocomotive.ThrottleController.UpdateValue);
+
+                (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([source], 0.25,
+                    (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
+                Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Update(1).Status);
+                Assert.AreEqual(start + 0.25, recovered.ClockTime);
+                Assert.AreEqual(held, recovered.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
+                Assert.AreEqual(increase ? 1f : -1f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
+                Assert.AreEqual(0.45f, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                Assert.IsEmpty(recovered.Log.CommandList);
+
+                continuation = await recovered.Log.BranchRecoveredCommandJournalAsync(branch.JournalPath, branch.BaselinePath, Guid.NewGuid(), token).ConfigureAwait(false);
+                Assert.AreEqual(0f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
+                Assert.IsEmpty(recovered.Log.CommandList, "Takeover must not synthesize a live release.");
+                recovered.Update(0.25);
+                Assert.AreEqual(held, recovered.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
+                Assert.IsTrue((await continuation.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+            }
+            finally
+            {
+                if (continuation != null)
+                    await continuation.StopAsync().ConfigureAwait(false);
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public async Task ManualReplayRoundTripsMixedAnalogThrottleAndBrakeAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManualReplayRoundTripsMixedAnalogThrottleAndBrakeAsync), [], TestContext, true).ConfigureAwait(false))
@@ -131,6 +208,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 double clock = live.ClockTime;
                 live.PlayerLocomotive.SetThrottlePercentWithSound(30);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.45f);
+                live.PlayerLocomotive.StartThrottleIncrease();
+                live.PlayerLocomotive.StopThrottleIncrease();
                 live.PlayerLocomotive.SetThrottlePercentWithSound(60);
                 string path = Path.Combine(directory.FullName, "mixed.replay");
                 live.PlayerLocomotive.ThrottleController.StartIncrease();
@@ -143,7 +222,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation replay = await CreateExploreAsync().ConfigureAwait(false);
                 await replay.Log.LoadLogAsync(path, clock, token).ConfigureAwait(false);
                 Assert.AreEqual(0f, replay.PlayerLocomotive.ThrottleController.CurrentValue);
-                Assert.HasCount(4, replay.Log.CommandList);
+                Assert.HasCount(6, replay.Log.CommandList);
                 Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(replay.Log.CommandList[1]);
                 foreach (IReplayEntry entry in replay.Log.CommandList)
                     replay.ReplayCommandList.Add(entry);
@@ -152,7 +231,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(ReplayPlaybackState.Complete, replay.Update(0, ReplayWaitMode.Accelerated).Status);
                 Assert.AreEqual(0.60f, replay.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
                 Assert.AreEqual(0.45f, replay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
-                Assert.HasCount(4, replay.Log.CommandList, "Playback must not capture duplicate live inputs.");
+                Assert.HasCount(6, replay.Log.CommandList, "Playback must not capture duplicate live inputs.");
             }
             finally
             {

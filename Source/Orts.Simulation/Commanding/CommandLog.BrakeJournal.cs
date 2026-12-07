@@ -289,8 +289,8 @@ namespace Orts.Simulation.Commanding
                 _ = ResolveController(simulator);
                 if (!ReferenceEquals(locomotive, simulator.OriginalPlayerTrain?.LeadLocomotive)
                     || !ReferenceEquals(throttleController, locomotive.ThrottleController)
-                    || !locomotive.StandaloneJournalThrottleAvailable || throttleController.UpdateValue != 0)
-                    throw new InvalidDataException("The journal playback target is not the original idle standalone throttle.");
+                    || !locomotive.StandaloneJournalThrottleAvailable)
+                    throw new InvalidDataException("The journal playback target is not the original standalone throttle.");
                 return locomotive;
             }
         }

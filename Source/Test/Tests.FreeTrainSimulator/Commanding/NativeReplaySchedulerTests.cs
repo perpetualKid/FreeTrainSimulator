@@ -337,6 +337,33 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task RejectedThrottleKeyAndIdleReleasePreserveQueuedReplayAsync(bool increase)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RejectedThrottleKeyAndIdleReleasePreserveQueuedReplayAsync), [increase], TestContext, true).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            BindControls(simulator);
+            MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+            Viewer viewer = CreateDrivingViewer(simulator);
+            UserCommand command = increase ? UserCommand.ControlThrottleIncrease : UserCommand.ControlThrottleDecrease;
+            float limit = increase ? locomotive.ThrottleController.MaximumValue : locomotive.ThrottleController.MinimumValue;
+            locomotive.ThrottleController.SetValue(limit);
+            BeginQueuedReplay(simulator);
+            int queued = simulator.ReplayCommandList.Count;
+
+            TriggerKey(viewer, command, KeyEventType.KeyPressed);
+            Assert.IsTrue(simulator.Log.ReplayActive, "A press at the throttle limit must not take over.");
+            TriggerKey(viewer, command, KeyEventType.KeyReleased);
+            Assert.IsTrue(simulator.Log.ReplayActive, "An idle release must not take over.");
+            Assert.HasCount(queued, simulator.ReplayCommandList);
+            Assert.AreEqual(limit, locomotive.ThrottleController.CurrentValue);
+            Assert.AreEqual(0f, locomotive.ThrottleController.UpdateValue);
+        }
+
+        [TestMethod]
         public async Task BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))

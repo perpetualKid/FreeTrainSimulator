@@ -30,6 +30,7 @@ namespace Orts.Simulation.Commanding
             BrakeValue = 2,
             SaveMarker = 3,
             ThrottlePercent = 4,
+            ThrottleKey = 5,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
@@ -71,6 +72,7 @@ namespace Orts.Simulation.Commanding
                             ReplayEntry<TrainBrakeValue> value => MemoryPackSerializer.Serialize(value),
                             ReplaySaveMarker marker => MemoryPackSerializer.Serialize(marker),
                             ReplayThrottleInput throttle => MemoryPackSerializer.Serialize(throttle),
+                            ThrottleKeyInput key => MemoryPackSerializer.Serialize(key),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -132,6 +134,7 @@ namespace Orts.Simulation.Commanding
                         EntryKind.BrakeValue => Decode<ReplayEntry<TrainBrakeValue>>(payload),
                         EntryKind.SaveMarker => Decode<ReplaySaveMarker>(payload),
                         EntryKind.ThrottlePercent => Decode<ReplayThrottleInput>(payload),
+                        EntryKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -186,6 +189,7 @@ namespace Orts.Simulation.Commanding
             ReplayEntry<TrainBrakeValue> value when value.Payload != null && float.IsFinite(value.Payload.Value) => EntryKind.BrakeValue,
             ReplaySaveMarker => EntryKind.SaveMarker,
             ReplayThrottleInput => EntryKind.ThrottlePercent,
+            ThrottleKeyInput => EntryKind.ThrottleKey,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 

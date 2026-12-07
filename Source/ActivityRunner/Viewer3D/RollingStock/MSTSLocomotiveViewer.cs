@@ -180,8 +180,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.Add(UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed, DebugToggleAdvancedAdhesionCommand);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserForward, KeyEventType.KeyPressed, ReverserControlForwards, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyPressed, ReverserControlBackwards, true);
-            DrivingKeys.Add(UserCommand.ControlThrottleIncrease, locomotive.StartThrottleIncrease, locomotive.StopThrottleIncrease);
-            DrivingKeys.Add(UserCommand.ControlThrottleDecrease, locomotive.StartThrottleDecrease, locomotive.StopThrottleDecrease);
+            DrivingKeys.AddThrottle(UserCommand.ControlThrottleIncrease, (pressed, beforeChange) => locomotive.HandleLiveThrottleKey(true, pressed, beforeChange));
+            DrivingKeys.AddThrottle(UserCommand.ControlThrottleDecrease, (pressed, beforeChange) => locomotive.HandleLiveThrottleKey(false, pressed, beforeChange));
             DrivingKeys.Add(UserCommand.ControlThrottleZero, KeyEventType.KeyPressed, locomotive.ThrottleToZero);
             DrivingKeys.AddRecoveryBrake(UserCommand.ControlTrainBrakeIncrease, locomotive.StartTrainBrakeIncrease, locomotive.StopTrainBrakeIncrease);
             DrivingKeys.AddRecoveryBrake(UserCommand.ControlTrainBrakeDecrease, locomotive.StartTrainBrakeDecrease, locomotive.StopTrainBrakeDecrease);

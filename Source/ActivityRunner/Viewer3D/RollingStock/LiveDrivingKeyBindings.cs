@@ -56,9 +56,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 action();
             }
 
-            Action<UserCommandArgs, GameTime> handler = Handle;
+            Register(command, edge, Handle);
+        }
+
+        private void Register(UserCommand command, KeyEventType edge, Action<UserCommandArgs, GameTime> handler)
+        {
             viewer.UserCommandController.AddEvent(command, edge, handler);
             bindings.Add((command, edge, handler));
+        }
+
+        internal void AddThrottle(UserCommand command, Action<bool, Action> handleEdge)
+        {
+            Register(command, KeyEventType.KeyPressed, (_, _) => handleEdge(true, viewer.TakeOverReplayForLiveInput));
+            Register(command, KeyEventType.KeyReleased, (_, _) => handleEdge(false, viewer.TakeOverReplayForLiveInput));
         }
 
         internal void Add(UserCommand command, Action press, Action release)

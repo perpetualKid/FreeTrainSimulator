@@ -68,7 +68,10 @@ namespace Orts.Simulation.Commanding
         public bool ReplayActive => replayStarted && !completionReported;
 
         /// <summary>Whether playback or a captured replay-origin brake interaction still owns simulation input.</summary>
-        public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
+        public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
+            || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
+
+        private MSTSNotchController replayThrottleMotion;
 
         /// <summary>Whether the exclusive frozen replay boundary has been reached.</summary>
         public bool ReplayCutoff { get; private set; }
@@ -132,6 +135,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Begins a loaded replay and freezes its end and exclusive pause-before-end boundary.</summary>
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
+            InterruptReplayThrottle();
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
             InvalidatePeriodicCommandJournal(CommandJournalStopReason.ReplayStarted);
@@ -171,6 +175,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Abandons unapplied commands and debt, releasing only the cutoff's pause.</summary>
         public void TakeOverReplay()
         {
+            InterruptReplayThrottle();
             recoveryBranchSelections = null;
             brakeJournalPlayback = null;
             foreach (ScriptedBrakeController controller in EnumerateTrainBrakeControllers())
@@ -192,6 +197,17 @@ namespace Orts.Simulation.Commanding
             ReplayComplete = false;
             PauseState = ReplayPauseState.Done;
             Status = ReplayPlaybackState.Inactive;
+        }
+
+        private void InterruptReplayThrottle()
+        {
+            if (replayThrottleMotion != null)
+            {
+                if (replayThrottleMotion.UpdateValue != 0)
+                    replayHistoryUnavailable = true;
+                replayThrottleMotion.StopIncrease(); // Either stop method clears the controller's movement without input effects.
+                replayThrottleMotion = null;
+            }
         }
 
         private IEnumerable<ScriptedBrakeController> EnumerateTrainBrakeControllers()
@@ -469,7 +485,17 @@ namespace Orts.Simulation.Commanding
                             TrainBrakeHandler.ApplyJournalInput(brakeJournalPlayback.ResolveController(Simulator), input);
                             break;
                         case JournalThrottleInput input:
-                            brakeJournalPlayback.ResolveThrottleTarget(Simulator).ApplyThrottlePercentWithSound(input.Percent);
+                            MSTSLocomotive analogTarget = brakeJournalPlayback.ResolveThrottleTarget(Simulator);
+                            if (analogTarget.ThrottleController.UpdateValue != 0)
+                                throw new InvalidDataException("Analog throttle playback requires an idle controller.");
+                            analogTarget.ApplyThrottlePercentWithSound(input.Percent);
+                            break;
+                        case ThrottleKeyInput key:
+                            MSTSLocomotive keyTarget = brakeJournalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                            if (!SupportsRecordedThrottle(keyTarget))
+                                throw new InvalidDataException("Throttle key playback requires the original standalone throttle.");
+                            keyTarget.ApplyStandaloneThrottleKey(key.Increase, key.Pressed);
+                            replayThrottleMotion = keyTarget.ThrottleController.UpdateValue != 0 ? keyTarget.ThrottleController : null;
                             break;
                         case ReplayJournalBoundary:
                             _ = brakeJournalPlayback.ResolveController(Simulator);
@@ -487,7 +513,7 @@ namespace Orts.Simulation.Commanding
                 {
                     executingReplay = false;
                 }
-                if (command is not IReplayJournalInput and not ReplayJournalBoundary)
+                if ((command is not IReplayJournalInput and not ReplayJournalBoundary) || (command is ThrottleKeyInput && brakeJournalPlayback == null))
                     CommandList.Add(command);
                 replayCommands.RemoveAt(0);
                 failed = false;

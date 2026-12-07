@@ -3451,6 +3451,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleIncrease()
         {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(true, true, null);
+                return;
+            }
+
             simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
@@ -3500,7 +3506,7 @@ namespace Orts.Simulation.RollingStocks
             //        checkBraking = false;
             //    }
             //}
-            if (DynamicBrakeController != null && DynamicBrakeController.CurrentValue >= 0 && (DynamicBrakePercent >= 0 || !(DynamicBrakePercent == -1 && !DynamicBrake || DynamicBrakePercent >= 0 && DynamicBrake)))
+            if (DynamicBrakeBlocksThrottleIncrease())
             {
                 if (!(CombinedControlType == CombinedControl.ThrottleDynamic
                     || CombinedControlType == CombinedControl.ThrottleAir && TrainBrakeController.CurrentValue > 0))
@@ -3520,6 +3526,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopThrottleIncrease()
         {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(true, false, null);
+                return;
+            }
+
             MultiPositionController mpc = MultiPositionControllers.Where(x => x.ControllerBinding == CruiseControllerBinding.Throttle).FirstOrDefault();
             if (mpc != null)
             {
@@ -3584,6 +3596,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleDecrease()
         {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(false, true, null);
+                return;
+            }
+
             simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
@@ -3641,6 +3659,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopThrottleDecrease()
         {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(false, false, null);
+                return;
+            }
+
             MultiPositionController mpc = MultiPositionControllers.Where(x => x.ControllerBinding == CruiseControllerBinding.Throttle).FirstOrDefault();
             if (mpc != null)
             {
@@ -3684,6 +3708,71 @@ namespace Orts.Simulation.RollingStocks
                 StopTrainBrakeIncrease();
             if (ThrottleController.SmoothMin() != null)
                 _ = new ContinuousThrottleCommand(simulator.Log, false, ThrottleController.CurrentValue, CommandStartTime);
+        }
+
+        public void HandleLiveThrottleKey(bool increase, bool pressed, Action beforeChange)
+        {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(increase, pressed, beforeChange);
+                return;
+            }
+
+            beforeChange();
+            if (increase && pressed)
+                StartThrottleIncrease();
+            else if (increase)
+                StopThrottleIncrease();
+            else if (pressed)
+                StartThrottleDecrease();
+            else
+                StopThrottleDecrease();
+        }
+
+        private bool DynamicBrakeBlocksThrottleIncrease() => DynamicBrakeController != null && DynamicBrakeController.CurrentValue >= 0
+            && (DynamicBrakePercent >= 0 || !(DynamicBrakePercent == -1 && !DynamicBrake || DynamicBrakePercent >= 0 && DynamicBrake));
+
+        private void AcceptStandaloneThrottleKey(bool increase, bool pressed, Action beforeChange)
+        {
+            if (pressed && increase && DynamicBrakeBlocksThrottleIncrease())
+            {
+                simulator.Confirmer.Warning(CabControl.Throttle, CabSetting.Warn1);
+                return;
+            }
+            if (pressed && (increase ? ThrottleController.CurrentValue >= ThrottleController.MaximumValue
+                : ThrottleController.CurrentValue <= ThrottleController.MinimumValue))
+                return;
+            if (!pressed && ThrottleController.UpdateValue == 0 && simulator.Log.ReplayOwnsInput)
+                return;
+
+            beforeChange?.Invoke();
+            simulator.Log.RecordLiveThrottleKey(this, increase, pressed);
+            ApplyStandaloneThrottleKey(increase, pressed);
+        }
+
+        internal void ApplyStandaloneThrottleKey(bool increase, bool pressed)
+        {
+            if (!pressed)
+            {
+                AlerterReset(TCSEvent.ThrottleChanged);
+                if (increase)
+                    ThrottleController.StopIncrease();
+                else
+                    ThrottleController.StopDecrease();
+                return;
+            }
+
+            float? target = increase ? ThrottleController.SmoothMax() : ThrottleController.SmoothMin();
+            if (!target.HasValue)
+                AdjustNotchedThrottle(increase);
+            else if (increase)
+                ThrottleController.StartIncrease(target);
+            else
+                ThrottleController.StartDecrease(target);
+
+            SignalEvent(TrainEvent.ThrottleChange);
+            AlerterReset(TCSEvent.ThrottleChanged);
+            CommandStartTime = simulator.ClockTime;
         }
 
         //Steam Heat Controller

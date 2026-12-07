@@ -9,11 +9,13 @@ namespace Orts.Simulation.Commanding
     {
         private const byte BrakeInputTag = 1;
         private const byte ThrottleInputTag = 2;
+        private const byte ThrottleKeyTag = 3;
 
         internal static (byte Tag, byte[] Payload) EncodeInput(IReplayJournalInput input) => input switch
         {
             JournalBrakeInput brake => (BrakeInputTag, MemoryPackSerializer.Serialize(brake)),
             JournalThrottleInput throttle => (ThrottleInputTag, MemoryPackSerializer.Serialize(throttle)),
+            ThrottleKeyInput key => (ThrottleKeyTag, MemoryPackSerializer.Serialize(key)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -21,6 +23,7 @@ namespace Orts.Simulation.Commanding
         {
             BrakeInputTag => Decode<JournalBrakeInput>(payload[1..]),
             ThrottleInputTag => Decode<JournalThrottleInput>(payload[1..]),
+            ThrottleKeyTag => Decode<ThrottleKeyInput>(payload[1..]),
             _ => throw new InvalidDataException($"Unknown journal input type: {payload[0]}."),
         };
 
