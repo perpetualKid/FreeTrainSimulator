@@ -934,9 +934,14 @@ namespace Tests.FreeTrainSimulator.Toolbox
         {
             WorldLocation location = default(WorldLocation);
             return new PathChartProfile(true, string.Empty,
-                ImmutableArray.Create(new PathChartSample(0, 100, -1, -2, location), new PathChartSample(5000, 150, 0, 0, location), new PathChartSample(10000, 120, 2, 3, location)),
+                ImmutableArray.Create(
+                    new PathChartSample { Distance = 0, Elevation = 100, GradePercent = -1, CurvaturePerKilometre = -2, Location = location },
+                    new PathChartSample { Distance = 5000, Elevation = 150, GradePercent = 0, CurvaturePerKilometre = 0, Location = location },
+                    new PathChartSample { Distance = 10000, Elevation = 120, GradePercent = 2, CurvaturePerKilometre = 3, Location = location }),
                 ImmutableArray.Create(new PathChartStationVisit("First", 1000, 900, 1100, location, ImmutableArray<PathChartPlatformEncounter>.Empty), new PathChartStationVisit("Last", 9500, 9400, 9600, location, ImmutableArray<PathChartPlatformEncounter>.Empty)),
-                ImmutableArray.Create(new PathChartMarker(2500, 50, PathChartMarkerKind.Speedpost, true, location), new PathChartMarker(7500, 12, PathChartMarkerKind.Milepost, true, location)),
+                ImmutableArray.Create(
+                    new PathChartMarker { Distance = 2500, Value = 50, Kind = PathChartMarkerKind.Speedpost, IsMiles = true, Location = location },
+                    new PathChartMarker { Distance = 7500, Value = 12, Kind = PathChartMarkerKind.Milepost, IsMiles = true, Location = location }),
                 10000, ImmutableArray<string>.Empty);
         }
 

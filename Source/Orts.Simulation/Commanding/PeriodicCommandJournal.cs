@@ -5,6 +5,8 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Models.Recovery;
+
 namespace Orts.Simulation.Commanding
 {
 
@@ -62,7 +64,7 @@ namespace Orts.Simulation.Commanding
 
         internal bool Stopped => finished;
         internal Guid SessionId => writer.Header.SessionId;
-        internal bool CanAddRetainedPair => retainedPairCount < CommandJournalRecovery.MaxRetainedPairs;
+        internal bool CanAddRetainedPair => retainedPairCount < RecoveryCatalog.MaxRetainedPairs;
 
         internal (ReplayJournalPredecessor Predecessor, RetainedJournalUsage Usage) GetDrainedBoundary(double clock) => finished && !Failure.HasValue
             ? (writer.GetDrainedBoundary(clock), new RetainedJournalUsage(retainedPairCount, acknowledgedBatchCount, acknowledgedInputCount))
@@ -76,7 +78,7 @@ namespace Orts.Simulation.Commanding
             ReplayJournalPredecessor predecessor, RetainedJournalUsage priorUsage, TimeProvider timeProvider, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(timeProvider);
-            if (priorUsage.PairCount >= CommandJournalRecovery.MaxRetainedPairs)
+            if (priorUsage.PairCount >= RecoveryCatalog.MaxRetainedPairs)
                 throw new InvalidOperationException("The retained command journal segment limit has been reached.");
             ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, cancellationToken).ConfigureAwait(false);
             return new PeriodicCommandJournal(stream, writer, timeProvider, clock, priorUsage);

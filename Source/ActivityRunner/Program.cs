@@ -17,6 +17,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -25,8 +26,11 @@ using System.Windows.Forms;
 
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Native;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
+
+using GetText;
 
 using Orts.ActivityRunner.Processes;
 using Orts.ActivityRunner.Viewer3D;
@@ -58,9 +62,45 @@ namespace Orts.ActivityRunner
             bool recordCommandJournal = argumentList.RemoveAll(argument => string.Equals(argument, "-CommandJournal", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(argument, "/CommandJournal", StringComparison.OrdinalIgnoreCase)) > 0;
 
-            ProfileModel profile = await (string.IsNullOrEmpty(profileName) ?
-                ((ProfileModel)null).Current(CancellationToken.None).ConfigureAwait(false) :
-                (((ProfileModel)null).Get(profileName, CancellationToken.None)).ConfigureAwait(false));
+            ProfileModel profile;
+            if (!string.IsNullOrWhiteSpace(recoveryFolder))
+            {
+                if (string.IsNullOrWhiteSpace(profileName))
+                {
+                    try
+                    {
+                        RecoverySummary summary = await RecoveryCatalog.ReadSessionSummaryAsync(recoveryFolder, CancellationToken.None).ConfigureAwait(false);
+                        profileName = summary?.ProfileName;
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+                    {
+                        Trace.TraceError($"Command journal recovery could not open '{recoveryFolder}': {error}");
+                        CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
+                        ShowRecoveryError(CatalogManager.Catalog.GetString("Could not open the recovery session '{0}'. Check the folder and its journal files.", recoveryFolder));
+                        return;
+                    }
+                }
+
+                profile = (await ((ProfileModel)null).GetProfiles(CancellationToken.None).ConfigureAwait(false)).GetByName(profileName);
+                if (profile == null)
+                {
+                    ProfileModel current = await ((ProfileModel)null).Current(CancellationToken.None).ConfigureAwait(false);
+                    if (string.Equals(current.Name, profileName, StringComparison.OrdinalIgnoreCase))
+                        profile = current;
+                }
+                if (profile == null)
+                {
+                    CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
+                    ShowRecoveryError(CatalogManager.Catalog.GetString("The recovery profile is unknown or unavailable. Specify an existing profile with {0}.", "-Profile=<name>"));
+                    return;
+                }
+            }
+            else
+            {
+                profile = string.IsNullOrEmpty(profileName)
+                    ? await ((ProfileModel)null).Current(CancellationToken.None).ConfigureAwait(false)
+                    : await ((ProfileModel)null).Get(profileName, CancellationToken.None).ConfigureAwait(false);
+            }
 
             ProfileUserSettingsModel userSettings = await profile.LoadSettingsModel<ProfileUserSettingsModel>(CancellationToken.None).ConfigureAwait(false);
             userSettings.MultiPlayer = recoveryFolder == null && !string.IsNullOrEmpty(ParseCommandLineOption(argumentList, "MultiplayerClient"));
@@ -76,6 +116,13 @@ namespace Orts.ActivityRunner
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 game.Run();
             }
+        }
+
+        private static void ShowRecoveryError(string message)
+        {
+            Console.Error.WriteLine(message);
+            MessageBox.Show(message, RuntimeInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Environment.ExitCode = -1;
         }
 
         private static string TakeRecoveryFolderOption(List<string> arguments)

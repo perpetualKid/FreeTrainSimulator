@@ -84,10 +84,11 @@ namespace FreeTrainSimulator.Menu
         public string SelectedSaveFile { get; private set; }
         public GamePlayAction SelectedAction { get; private set; }
         private readonly bool multiplayer;
+        private readonly bool manualSavesAvailable;
 
         private readonly Catalog catalog;
 
-        internal ResumeForm(ProfileUserSettingsModel userSettings, ProfileSelectionsModel profileSelections, RouteModelHeader route, ActivityModelHeader activity, TimetableModel timeTable)
+        internal ResumeForm(ProfileUserSettingsModel userSettings, ProfileSelectionsModel profileSelections, RouteModelHeader route, ActivityModelHeader activity, TimetableModel timeTable, string profileName, bool multiplayer)
         {
             catalog = CatalogManager.Catalog;
             InitializeComponent();  // Needed so that setting StartPosition = CenterParent is respected.
@@ -98,33 +99,46 @@ namespace FreeTrainSimulator.Menu
             this.route = route;
             this.activity = activity;
             this.timeTable = timeTable;
+            this.multiplayer = multiplayer;
+            manualSavesAvailable = route != null;
 
             checkBoxReplayPauseBeforeEnd.Checked = userSettings.ReplayPause;
             numericReplayPauseBeforeEnd.Value = userSettings.ReplayPauseDuration;
 
             GridSaves_SelectionChanged(null, null);
 
-            Text += profileSelections.ActivityType switch
+            if (this.manualSavesAvailable)
             {
-                ActivityType.Explorer => $" - {route?.Name} - {catalog.GetString("Explore Route")}",
-                ActivityType.ExploreActivity => $" - {route?.Name} - {catalog.GetString("Explore in Activity Mode")}",
-                ActivityType.Activity => $" - {route?.Name} - {activity?.Name}",
-                ActivityType.TimeTable => $" - {route?.Name} - {timeTable?.Name}",
-                _ => throw new NotImplementedException(),
-            };
+                Text += profileSelections.ActivityType switch
+                {
+                    ActivityType.Explorer => $" - {route.Name} - {catalog.GetString("Explore Route")}",
+                    ActivityType.ExploreActivity => $" - {route.Name} - {catalog.GetString("Explore in Activity Mode")}",
+                    ActivityType.Activity => $" - {route.Name} - {activity?.Name}",
+                    ActivityType.TimeTable => $" - {route.Name} - {timeTable?.Name}",
+                    _ => throw new NotImplementedException(),
+                };
+            }
 
-            multiplayer = profileSelections.GamePlayAction == GamePlayAction.MultiplayerClientGame;
             if (multiplayer)
+            {
                 Text += $" - {catalog.GetString("Multiplayer")} ";
+                resumeTabs.Hide();
+                Padding = new Padding(12, 11, 12, 11);
+                Controls.Add(tableLayoutPanel);
+            }
+            else
+                ConfigureRecoveryTab(profileName);
         }
 
         private async void ResumeForm_Shown(object sender, EventArgs e)
         {
-            await LoadSavePointsAsync().ConfigureAwait(true);
+            if (manualSavesAvailable)
+                await LoadSavePointsAsync().ConfigureAwait(true);
         }
 
         private void ResumeForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            recoveryLoader?.Cancel();
             if (null != ctsLoader && !ctsLoader.IsCancellationRequested)
             {
                 ctsLoader.Cancel();
@@ -143,6 +157,7 @@ namespace FreeTrainSimulator.Menu
                 semaphoreSlim?.Dispose();
                 components?.Dispose();
                 ctsLoader?.Dispose();
+                recoveryLoader?.Cancel();
             }
             base.Dispose(disposing);
         }
@@ -150,8 +165,22 @@ namespace FreeTrainSimulator.Menu
 
         private async Task LoadSavePointsAsync()
         {
-            ctsLoader = await ctsLoader.ResetCancellationTokenSource(semaphoreSlim, true).ConfigureAwait(false);
+            if (!manualSavesAvailable)
+                return;
 
+            ctsLoader = await ctsLoader.ResetCancellationTokenSource(semaphoreSlim, true).ConfigureAwait(true);
+            CancellationToken token = ctsLoader.Token;
+            try
+            {
+                await LoadSavePointsAsync(token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+        }
+
+        private async Task LoadSavePointsAsync(CancellationToken token)
+        {
             StringBuilder warnings = new StringBuilder();
             string prefix = string.Empty;
 
@@ -164,9 +193,12 @@ namespace FreeTrainSimulator.Menu
                 _ => throw new NotImplementedException(),
             };
 
-            ImmutableArray<RouteModelHeader> globalRoutes = await route.Parent.GetRoutes(ctsLoader.Token).ConfigureAwait(false);
+            ImmutableArray<RouteModelHeader> globalRoutes = await route.Parent.GetRoutes(token).ConfigureAwait(true);
+            token.ThrowIfCancellationRequested();
 
-            savePoints = await route.RefreshSavePoints(prefix, ctsLoader.Token).ConfigureAwait(true);
+            ImmutableArray<SavePointModel> loadedSavePoints = await route.RefreshSavePoints(prefix, token).ConfigureAwait(true);
+            token.ThrowIfCancellationRequested();
+            savePoints = loadedSavePoints;
             savePoints = savePoints.Where(s => (!s.MultiplayerGame ^ multiplayer)).
                 // SavePacks are all in the same folder and activities may have the same name 
                 // (e.g. Short Passenger Run shrtpass.act) but belong to a different route,

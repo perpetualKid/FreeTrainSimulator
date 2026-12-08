@@ -78,8 +78,17 @@ namespace FreeTrainSimulator.Toolbox
                                 if (prepared.Candidates.Length > 1 && editor.BeginPathCombinationPreview())
                                 {
                                     ImmutableArray<TrainPathCombinationRow> rows = prepared.Candidates.Select((candidate, index) =>
-                                        new TrainPathCombinationRow(requestVersion, index, first.Name ?? first.Id, second.Name ?? second.Id,
-                                            candidate.FirstReversed, candidate.SecondReversed, candidate.Combination.PathModel.Start, candidate.Combination.PathModel.End)).ToImmutableArray();
+                                        new TrainPathCombinationRow
+                                        {
+                                            RequestVersion = requestVersion,
+                                            CandidateIndex = index,
+                                            FirstName = first.Name ?? first.Id,
+                                            SecondName = second.Name ?? second.Id,
+                                            FirstReversed = candidate.FirstReversed,
+                                            SecondReversed = candidate.SecondReversed,
+                                            Start = candidate.Combination.PathModel.Start,
+                                            End = candidate.Combination.PathModel.End,
+                                        }).ToImmutableArray();
                                     pendingPathCombination = new PendingPathCombination(editor, prepared.Candidates, rows,
                                         () => !IsStopping && ReferenceEquals(selectedRoute, route) && ReferenceEquals(toolboxContent, content)
                                             && version == routeContentVersion && ReferenceEquals(pathEditor, editor) && ReferenceEquals(editor.RuntimeTrackWorld, world)

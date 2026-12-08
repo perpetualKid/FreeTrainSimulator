@@ -20,7 +20,7 @@ namespace Orts.Simulation.Commanding
                 : payload;
         }
 
-        internal static async Task PublishAsync(string path, ReadOnlyMemory<byte> signature, byte[] payload, bool overwrite, CancellationToken cancellationToken)
+        internal static async Task PublishAsync(string path, ReadOnlyMemory<byte> prefix, byte[] payload, bool overwrite, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string temporary = path + $".{Guid.NewGuid():N}.tmp";
@@ -30,7 +30,7 @@ namespace Orts.Simulation.Commanding
                 await using (FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
                 {
                     created = true;
-                    await stream.WriteAsync(signature, cancellationToken).ConfigureAwait(false);
+                    await stream.WriteAsync(prefix, cancellationToken).ConfigureAwait(false);
                     await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
                     await stream.WriteAsync(SHA256.HashData(payload), cancellationToken).ConfigureAwait(false);
                     await stream.FlushAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
@@ -52,31 +52,38 @@ namespace Orts.Simulation.Commanding
         {
             await using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous))
             {
-                long length = stream.Length - signature.Length - SHA256.HashSizeInBytes;
-                if (length is <= 0 or > MaxPayloadBytes)
-                    throw new InvalidDataException("Invalid recovery snapshot length.");
                 byte[] actualSignature = new byte[signature.Length];
                 await stream.ReadExactlyAsync(actualSignature, cancellationToken).ConfigureAwait(false);
-                if (!signature.Span.SequenceEqual(actualSignature))
-                    throw new InvalidDataException("Unknown recovery snapshot format or version.");
+                
+                return !signature.Span.SequenceEqual(actualSignature)
+                    ? throw new InvalidDataException("Unknown recovery snapshot format or version.")
+                    : await ReadPayloadAsync<T>(stream, cancellationToken).ConfigureAwait(false);
+            }
+        }
 
-                byte[] payload = new byte[(int)length];
-                byte[] hash = new byte[SHA256.HashSizeInBytes];
-                await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
-                await stream.ReadExactlyAsync(hash, cancellationToken).ConfigureAwait(false);
-                if (!hash.AsSpan().SequenceEqual(SHA256.HashData(payload)))
-                    throw new InvalidDataException("Recovery snapshot checksum does not match.");
-                try
-                {
-                    T recovery = null;
-                    return MemoryPackSerializer.Deserialize(payload, ref recovery) != payload.Length || recovery == null
-                        ? throw new InvalidDataException("Invalid recovery snapshot payload.")
-                        : recovery;
-                }
-                catch (Exception error) when (error is MemoryPackSerializationException or ArgumentException)
-                {
-                    throw new InvalidDataException("Invalid recovery snapshot payload.", error);
-                }
+        internal static async Task<T> ReadPayloadAsync<T>(FileStream stream, CancellationToken cancellationToken) where T : class
+        {
+            long length = stream.Length - stream.Position - SHA256.HashSizeInBytes;
+            if (length is <= 0 or > MaxPayloadBytes)
+                throw new InvalidDataException("Invalid recovery snapshot length.");
+
+            byte[] payload = new byte[(int)length];
+            byte[] hash = new byte[SHA256.HashSizeInBytes];
+            await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+            await stream.ReadExactlyAsync(hash, cancellationToken).ConfigureAwait(false);
+            
+            if (!hash.AsSpan().SequenceEqual(SHA256.HashData(payload)))
+                throw new InvalidDataException("Recovery snapshot checksum does not match.");
+            try
+            {
+                T recovery = null;
+                return MemoryPackSerializer.Deserialize(payload, ref recovery) != payload.Length || recovery == null
+                    ? throw new InvalidDataException("Invalid recovery snapshot payload.")
+                    : recovery;
+            }
+            catch (Exception error) when (error is MemoryPackSerializationException or ArgumentException)
+            {
+                throw new InvalidDataException("Invalid recovery snapshot payload.", error);
             }
         }
     }

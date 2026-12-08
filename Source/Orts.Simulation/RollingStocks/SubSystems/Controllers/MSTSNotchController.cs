@@ -384,6 +384,25 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             Notches.Add(new MSTSNotch(value, false, (int)ControllerState.Dummy));
         }
 
+        internal bool ValueWouldChange(float value)
+        {
+            (float current, float intermediate, int notch) = ResolveSetValue(value);
+            return current != CurrentValue || intermediate != IntermediateValue || notch != NotchIndex;
+        }
+
+        private (float Current, float Intermediate, int Notch) ResolveSetValue(float value)
+        {
+            float intermediate = MathHelper.Clamp(value, MinimumValue, MaximumValue);
+            int notch;
+            for (notch = Notches.Count - 1; notch > 0; notch--)
+            {
+                if (Notches[notch].Value <= intermediate)
+                    break;
+            }
+            float current = notch >= 0 && !Notches[notch].Smooth ? Notches[notch].Value : intermediate;
+            return (current, intermediate, notch);
+        }
+
         /// <summary>
         /// Sets the actual value of the controller, and adjusts the actual notch to match.
         /// </summary>
@@ -393,17 +412,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         /// Sign is indicating the direction of change, being displayed by confirmer text.</returns>
         public int SetValue(float value)
         {
-            CurrentValue = IntermediateValue = MathHelper.Clamp(value, MinimumValue, MaximumValue);
             var oldNotch = NotchIndex;
-
-            for (NotchIndex = Notches.Count - 1; NotchIndex > 0; NotchIndex--)
-            {
-                if (Notches[NotchIndex].Value <= CurrentValue)
-                    break;
-            }
-
-            if (NotchIndex >= 0 && !Notches[NotchIndex].Smooth)
-                CurrentValue = Notches[NotchIndex].Value;
+            (CurrentValue, IntermediateValue, NotchIndex) = ResolveSetValue(value);
 
             var change = NotchIndex > oldNotch || CurrentValue > previousValue + 0.1f || CurrentValue == 1 && previousValue < 1
                 ? 1 : NotchIndex < oldNotch || CurrentValue < previousValue - 0.1f || CurrentValue == 0 && previousValue > 0 ? -1 : 0;

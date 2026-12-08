@@ -61,5 +61,6 @@
         ThrottleKey = 3,
         ThrottleToZero = 4,
         ReverserStep = 5,
+        EngineBrakeKey = 6,
     }
 }

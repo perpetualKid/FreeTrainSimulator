@@ -1,0 +1,169 @@
+using System;
+using System.Buffers.Binary;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+
+using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.Settings;
+
+using MemoryPack;
+
+namespace FreeTrainSimulator.Models.Recovery
+{
+    /// <summary>Frames a baseline's optional display metadata separately from its snapshot.</summary>
+    public static class RecoveryBaselineHeaderCodec
+    {
+        private static readonly byte[] signature = "FTSBASE3"u8.ToArray();
+        private const int MaxBytes = 8 * 1024;
+        private const int MaxNameLength = 256;
+
+        /// <summary>Encodes a prefix for a root baseline, including its session display metadata.</summary>
+        public static byte[] Encode(Guid sessionId, ProfileSelectionsModel selections, string profileName, string routeName, string pathName, string consistName)
+        {
+            ArgumentNullException.ThrowIfNull(selections);
+            
+            RecoveryBaselineHeader header = new RecoveryBaselineHeader
+            {
+                SessionId = sessionId,
+                Mode = selections.ActivityType,
+                Summary = new RecoverySummary
+                {
+                    ContentFolderName = DisplayName(null, selections.FolderName),
+                    RouteName = DisplayName(routeName, selections.RouteId),
+                    PathName = DisplayName(pathName, selections.PathId),
+                    ConsistName = DisplayName(consistName, selections.WagonSetId),
+                    StartTime = selections.StartTime,
+                    Season = selections.Season,
+                    Weather = selections.Weather,
+                    ProfileName = ValidName(profileName) ? profileName : null,
+                },
+            };
+            byte[] metadata = MemoryPackSerializer.Serialize(header);
+            
+            return metadata.Length > MaxBytes
+                ? throw new InvalidDataException("Recovery baseline header exceeds the supported size.")
+                : Frame(metadata);
+        }
+
+        /// <summary>Encodes a successor baseline prefix without duplicating the root's display metadata.</summary>
+        public static byte[] EncodeWithoutSummary() => Frame(ReadOnlySpan<byte>.Empty);
+
+        private static byte[] Frame(ReadOnlySpan<byte> metadata)
+        {
+            byte[] prefix = new byte[signature.Length + sizeof(int) + metadata.Length];
+            signature.CopyTo(prefix, 0);
+            BinaryPrimitives.WriteInt32LittleEndian(prefix.AsSpan(signature.Length), metadata.Length);
+            metadata.CopyTo(prefix.AsSpan(signature.Length + sizeof(int)));
+            return prefix;
+        }
+
+        private static async Task<int> ReadLengthAsync(FileStream stream, CancellationToken cancellationToken)
+        {
+            byte[] prefix = new byte[signature.Length + sizeof(int)];
+            await stream.ReadExactlyAsync(prefix, cancellationToken).ConfigureAwait(false);
+
+            return ReadLength(prefix, stream.Length - stream.Position);
+        }
+
+        internal static void ValidateFraming(FileStream stream)
+        {
+            Span<byte> prefix = stackalloc byte[signature.Length + sizeof(int)];
+            stream.ReadExactly(prefix);
+            long remainingBytes = stream.Length - stream.Position;
+            int metadataLength = ReadLength(prefix, remainingBytes);
+            if (remainingBytes - metadataLength <= SHA256.HashSizeInBytes)
+                throw new InvalidDataException("Recovery baseline has no snapshot payload and checksum.");
+        }
+
+        private static int ReadLength(ReadOnlySpan<byte> prefix, long remainingBytes)
+        {
+            if (!prefix[..signature.Length].SequenceEqual(signature))
+                throw new InvalidDataException("Unknown recovery baseline format or version.");
+
+            int length = BinaryPrimitives.ReadInt32LittleEndian(prefix[signature.Length..]);
+
+            return length is < 0 or > MaxBytes || length > remainingBytes
+                ? throw new InvalidDataException("Invalid recovery baseline header length.")
+                : length;
+        }
+
+        /// <summary>Validates the framing and positions the stream at the independently checksummed snapshot.</summary>
+        public static async Task SkipAsync(FileStream stream, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(stream);
+            int length = await ReadLengthAsync(stream, cancellationToken).ConfigureAwait(false);
+            _ = stream.Seek(length, SeekOrigin.Current);
+        }
+
+        internal static async Task<RecoverySummary> ReadAsync(string sessionFolder, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string path = Path.Combine(sessionFolder, "0001.baseline");
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException($"Unexpected reparse point at '{path}'.");
+                FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 0, FileOptions.Asynchronous);
+                // Disable read-ahead so browsing does not read into the snapshot.
+                await using (stream.ConfigureAwait(false))
+                {
+                    int length = await ReadLengthAsync(stream, cancellationToken).ConfigureAwait(false);
+                    if (length == 0)
+                        return null;
+                 
+                    byte[] bytes = new byte[length];
+                    await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+                    RecoverySummary summary = Decode(bytes, Path.GetFileName(sessionFolder));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return summary;
+                }
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not read command journal recovery summary '{path}': {error.Message}");
+                return null;
+            }
+        }
+
+        private static bool ValidName(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= MaxNameLength;
+
+        private static RecoverySummary Decode(byte[] bytes, string folderName)
+        {
+            RecoveryBaselineHeader header = null;
+            try
+            {
+                if (MemoryPackSerializer.Deserialize(bytes, ref header) != bytes.Length || header == null)
+                    throw new InvalidDataException("Invalid recovery baseline metadata payload.");
+            }
+            catch (Exception error) when (error is MemoryPackSerializationException or ArgumentException)
+            {
+                throw new InvalidDataException("Invalid recovery baseline metadata payload.", error);
+            }
+
+            if (header.Mode != ActivityType.Explorer || !Guid.TryParseExact(folderName, "N", out Guid sessionId) || sessionId == Guid.Empty || header.SessionId != sessionId)
+                throw new InvalidDataException("Invalid recovery summary mode or session identity.");
+
+            RecoverySummary summary = header.Summary;
+            return summary == null || !ValidName(summary.ContentFolderName) || !ValidName(summary.RouteName) || !ValidName(summary.PathName) || !ValidName(summary.ConsistName)
+                || !Enum.IsDefined(summary.Season) || !Enum.IsDefined(summary.Weather) || summary.StartTime.Ticks is < 0 or >= TimeSpan.TicksPerDay
+                ? throw new InvalidDataException("Invalid recovery summary launch details.")
+                : ValidName(summary.ProfileName) ? summary : summary with { ProfileName = null };
+        }
+
+        private static string DisplayName(string name, string identifier)
+        {
+            string value = (string.IsNullOrWhiteSpace(name) ? identifier : name).Trim();
+            
+            return value.Length <= MaxNameLength
+                ? value
+                : value[..(char.IsHighSurrogate(value[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength)];
+        }
+    }
+}

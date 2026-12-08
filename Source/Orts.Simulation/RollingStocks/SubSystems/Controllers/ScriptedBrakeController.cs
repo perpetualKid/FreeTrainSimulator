@@ -55,6 +55,17 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         private TrainBrakeCaptureState pendingTrainBrakeCapture;
 
         internal bool TrainBrakeCaptureSupported => this is ScriptedTrainBrakeController && script is MSTSBrakeController;
+        internal bool BuiltInEngineBrake => this is ScriptedEngineBrakeController && script is MSTSBrakeController;
+
+        internal TrainBrakeMotionState CaptureJournalEngineBrakeMotion() => ((MSTSBrakeController)script).NotchController.CaptureBrakeMotion();
+
+        internal void RestoreJournalEngineBrakeMotion(TrainBrakeMotionState motion)
+        {
+            MSTSNotchController controller = ((MSTSBrakeController)script).NotchController;
+            controller.RestoreBrakeMotion(motion);
+            CurrentValue = controller.CurrentValue;
+            UpdateValue = controller.UpdateValue;
+        }
 
         internal bool ReplayTrainBrakeActive => TrainBrakeCaptureSupported && trainBrakeStarted?.Header.ReplayOrigin == true;
         internal bool TrainBrakeInteractionActive => trainBrakeStarted != null || UpdateValue != 0;
@@ -531,6 +542,14 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 SignalEvent(BrakeControllerEvent.SetCurrentPercent, percent);
             return CurrentValue;
         }
+
+        internal bool EngineBrakeValueWouldChange(float value) => script switch
+        {
+            MSTSBrakeController builtIn => builtIn.NotchController.ValueWouldChange(value),
+            null => CurrentValue != value,
+            // A custom script can mutate even when the requested value equals the reported handle value.
+            _ => true,
+        };
 
         public int SetValue(float value)
         {

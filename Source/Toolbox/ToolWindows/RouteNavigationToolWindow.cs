@@ -41,30 +41,24 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
     internal sealed record RouteNavigationSnapshot
     {
         /// <summary>Selectable station rows for the Stations tab.</summary>
-        public ImmutableArray<RouteNavigationRow> Stations { get; init; }
+        public required ImmutableArray<RouteNavigationRow> Stations { get; init; }
 
         /// <summary>Selectable platform rows (grouped by station) for the Platforms tab.</summary>
-        public ImmutableArray<RouteNavigationRow> Platforms { get; init; }
+        public required ImmutableArray<RouteNavigationRow> Platforms { get; init; }
 
         /// <summary>Selectable siding rows (grouped by nearest station) for the Sidings tab.</summary>
-        public ImmutableArray<RouteNavigationRow> Sidings { get; init; }
+        public required ImmutableArray<RouteNavigationRow> Sidings { get; init; }
 
         /// <summary>Name/value detail rows for the selected (pinned) entity, or the item currently hovered on the map.</summary>
-        public ImmutableArray<ToolWindowRow> DetailRows { get; init; }
+        public required ImmutableArray<ToolWindowRow> DetailRows { get; init; }
 
-        public RouteNavigationSnapshot(ImmutableArray<RouteNavigationRow> stations,
-            ImmutableArray<RouteNavigationRow> platforms, ImmutableArray<RouteNavigationRow> sidings,
-            ImmutableArray<ToolWindowRow> detailRows)
+        public static RouteNavigationSnapshot Empty { get; } = new RouteNavigationSnapshot
         {
-            Stations = stations;
-            Platforms = platforms;
-            Sidings = sidings;
-            DetailRows = detailRows;
-        }
-
-        public static RouteNavigationSnapshot Empty { get; } = new RouteNavigationSnapshot(
-            ImmutableArray<RouteNavigationRow>.Empty, ImmutableArray<RouteNavigationRow>.Empty,
-            ImmutableArray<RouteNavigationRow>.Empty, ImmutableArray<ToolWindowRow>.Empty);
+            Stations = ImmutableArray<RouteNavigationRow>.Empty,
+            Platforms = ImmutableArray<RouteNavigationRow>.Empty,
+            Sidings = ImmutableArray<RouteNavigationRow>.Empty,
+            DetailRows = ImmutableArray<ToolWindowRow>.Empty,
+        };
     }
 
     /// <summary>
@@ -165,7 +159,13 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
                 return;
 
             lastDetailRows = detailRows;
-            snapshot = new RouteNavigationSnapshot(stationRows, platformRows, sidingRows, detailRows);
+            snapshot = new RouteNavigationSnapshot
+            {
+                Stations = stationRows,
+                Platforms = platformRows,
+                Sidings = sidingRows,
+                DetailRows = detailRows,
+            };
         }
 
         // Picks the detail source for the lower pane: the hovered track node/item provider when the cursor is

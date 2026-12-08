@@ -172,14 +172,14 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.Add(UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed, DebugToggleAdvancedAdhesionCommand);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserForward, KeyEventType.KeyPressed, ReverserControlForwards, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyPressed, ReverserControlBackwards, true);
-            DrivingKeys.AddThrottle(UserCommand.ControlThrottleIncrease, (pressed, beforeChange) => locomotive.HandleLiveThrottleKey(true, pressed, beforeChange));
-            DrivingKeys.AddThrottle(UserCommand.ControlThrottleDecrease, (pressed, beforeChange) => locomotive.HandleLiveThrottleKey(false, pressed, beforeChange));
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlThrottleIncrease, (pressed, beforeChange) => locomotive.HandleLiveThrottleKey(true, pressed, beforeChange));
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlThrottleDecrease, (pressed, beforeChange) => locomotive.HandleLiveThrottleKey(false, pressed, beforeChange));
             DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlThrottleZero, KeyEventType.KeyPressed, locomotive.ThrottleToZero);
             DrivingKeys.AddRecoveryBrake(UserCommand.ControlTrainBrakeIncrease, locomotive.StartTrainBrakeIncrease, locomotive.StopTrainBrakeIncrease);
             DrivingKeys.AddRecoveryBrake(UserCommand.ControlTrainBrakeDecrease, locomotive.StartTrainBrakeDecrease, locomotive.StopTrainBrakeDecrease);
             DrivingKeys.Add(UserCommand.ControlTrainBrakeZero, KeyEventType.KeyPressed, locomotive.StartTrainBrakeZero, true);
-            DrivingKeys.Add(UserCommand.ControlEngineBrakeIncrease, locomotive.StartEngineBrakeIncrease, locomotive.StopEngineBrakeIncrease);
-            DrivingKeys.Add(UserCommand.ControlEngineBrakeDecrease, locomotive.StartEngineBrakeDecrease, locomotive.StopEngineBrakeDecrease);
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlEngineBrakeIncrease, (pressed, beforeChange) => locomotive.HandleLiveEngineBrakeKey(true, pressed, beforeChange));
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlEngineBrakeDecrease, (pressed, beforeChange) => locomotive.HandleLiveEngineBrakeKey(false, pressed, beforeChange));
             DrivingKeys.Add(UserCommand.ControlBrakemanBrakeIncrease, locomotive.StartBrakemanBrakeIncrease, locomotive.StopBrakemanBrakeIncrease);
             DrivingKeys.Add(UserCommand.ControlBrakemanBrakeDecrease, locomotive.StartBrakemanBrakeDecrease, locomotive.StopBrakemanBrakeDecrease);
             DrivingKeys.Add(UserCommand.ControlDynamicBrakeIncrease, locomotive.StartDynamicBrakeIncrease, locomotive.StopDynamicBrakeIncrease);

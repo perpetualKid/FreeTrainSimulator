@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
@@ -41,9 +42,9 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 if (!sessionFolder && Path.GetFileName(pathText) == pathText && !Path.HasExtension(pathText) && !File.Exists(path))
                     throw new FileNotFoundException($"No journal file or session folder found at '{path}'. If you meant a recovery session ID, copy the full 32 hexadecimal characters from the Recovery folder. Otherwise, check the path.", path);
 
-                IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = sessionFolder
-                    ? CommandJournalRecovery.DiscoverSessionPairs(path)
-                    : new[] { CommandJournalRecovery.ResolvePair(path) };
+                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = sessionFolder
+                    ? RecoveryCatalog.DiscoverSessionPairs(path)
+                    : [RecoveryCatalog.ResolvePair(path)];
                 StaticRandom.MakeDeterministic();
                 (Simulator simulator, bool tornTail) = await CommandLog.RecoverCommandJournalAsync(pairs, margin, (selections, token) => InitializeExploreAsync(selections, profileName, token), cancellationToken).ConfigureAwait(false);
                 CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);

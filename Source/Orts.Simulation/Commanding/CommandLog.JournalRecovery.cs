@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 
 using Orts.Simulation.RollingStocks;
@@ -31,8 +32,8 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
 
             int pairCount = retainedPairs.Count;
-            if (pairCount is <= 0 or > CommandJournalRecovery.MaxRetainedPairs)
-                throw new ArgumentException($"Supply between 1 and {CommandJournalRecovery.MaxRetainedPairs} retained journal pairs.", nameof(retainedPairs));
+            if (pairCount is <= 0 or > RecoveryCatalog.MaxRetainedPairs)
+                throw new ArgumentException($"Supply between 1 and {RecoveryCatalog.MaxRetainedPairs} retained journal pairs.", nameof(retainedPairs));
 
             (string JournalPath, string BaselinePath)[] paths = new (string, string)[pairCount];
             for (int index = 0; index < paths.Length; index++)

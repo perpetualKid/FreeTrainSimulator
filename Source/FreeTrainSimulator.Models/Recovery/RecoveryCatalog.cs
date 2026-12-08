@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Immutable;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace FreeTrainSimulator.Models.Recovery
+{
+    /// <summary>Locates recovery artifacts without reading journal entries or simulator snapshots.</summary>
+    public static class RecoveryCatalog
+    {
+        /// <summary>The maximum number of baseline and journal pairs in a retained chain.</summary>
+        public const int MaxRetainedPairs = 16;
+
+        /// <summary>Lists readable sessions with supported baseline framing, without validating journal or snapshot contents.</summary>
+        public static ImmutableArray<RecoveryCandidate> DiscoverCandidates(string recoveryFolder)
+        {
+            ImmutableArray<RecoveryCandidate>.Builder candidates = ImmutableArray.CreateBuilder<RecoveryCandidate>();
+            try
+            {
+                foreach (string folder in Directory.EnumerateDirectories(recoveryFolder))
+                {
+                    if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out _))
+                        continue;
+
+                    try
+                    {
+                        candidates.Add(ProbeSession(folder));
+                    }
+                    catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                    {
+                        // Unreadable, incomplete, or disappearing sessions do not prevent listing other candidates.
+                    }
+                }
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return ImmutableArray<RecoveryCandidate>.Empty;
+            }
+
+            return candidates.ToImmutable();
+        }
+
+        /// <summary>Reads optional launch details without validating the recovery journal. Returns null when unavailable.</summary>
+        public static Task<RecoverySummary> ReadSummaryAsync(RecoveryCandidate candidate, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(candidate);
+            return RecoveryBaselineHeaderCodec.ReadAsync(candidate.FolderPath, cancellationToken);
+        }
+
+        /// <summary>Checks the selected session's files and reads its optional launch details.</summary>
+        public static Task<RecoverySummary> ReadSessionSummaryAsync(string sessionFolder, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return ReadSummaryAsync(ProbeSession(sessionFolder), cancellationToken);
+        }
+
+        private static RecoveryCandidate ProbeSession(string sessionFolder)
+        {
+            string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sessionFolder));
+            if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException($"Unexpected reparse point at '{folder}'.");
+
+            ImmutableArray<(string JournalPath, string BaselinePath)> pairs = DiscoverSessionPairs(folder);
+            if (pairs.Length > MaxRetainedPairs)
+                throw new InvalidDataException($"Too many recovery segments in '{folder}'.");
+
+            DateTime lastWriteUtc = DateTime.MinValue;
+            foreach ((string journal, string baseline) in pairs)
+            {
+                // The recorder holds FileShare.None. Do not list a session while it is active.
+                DateTime journalWriteTime = ProbeRecoveryFile(journal, validateBaseline: false);
+                _ = ProbeRecoveryFile(baseline, validateBaseline: true);
+                if (journalWriteTime > lastWriteUtc)
+                    lastWriteUtc = journalWriteTime;
+            }
+            return new RecoveryCandidate { FolderPath = folder, LastWriteUtc = lastWriteUtc };
+        }
+
+        private static DateTime ProbeRecoveryFile(string path, bool validateBaseline)
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException($"Unexpected reparse point at '{path}'.");
+
+            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 0))
+            {
+                if (stream.Length == 0)
+                    throw new InvalidDataException($"Empty recovery file '{path}'.");
+                if (validateBaseline)
+                    RecoveryBaselineHeaderCodec.ValidateFraming(stream);
+                return File.GetLastWriteTimeUtc(stream.SafeFileHandle);
+            }
+        }
+
+        /// <summary>Resolves same-stem pairs in segment order, starting at 0001 without gaps.</summary>
+        public static ImmutableArray<(string JournalPath, string BaselinePath)> DiscoverSessionPairs(string sessionFolder)
+        {
+            string path = Path.GetFullPath(sessionFolder);
+            string[] journals = Directory.GetFiles(path, "*.journal");
+            if (journals.Length == 0)
+                throw new InvalidDataException($"Session folder '{path}' has no .journal files; expected 0001.journal.");
+
+            Array.Sort(journals, StringComparer.Ordinal);
+            ImmutableArray<(string JournalPath, string BaselinePath)>.Builder pairs = ImmutableArray.CreateBuilder<(string JournalPath, string BaselinePath)>(journals.Length);
+            for (int index = 0; index < journals.Length; index++)
+            {
+                string expectedName = FormattableString.Invariant($"{index + 1:D4}.journal");
+                string name = Path.GetFileName(journals[index]);
+                if (!string.Equals(name, expectedName, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Expected '{expectedName}' in session folder '{path}', but found '{name}'.");
+                pairs.Add(ResolvePair(journals[index]));
+            }
+            return pairs.MoveToImmutable();
+        }
+
+        /// <summary>Resolves the baseline accompanying an explicitly chosen journal file.</summary>
+        public static (string JournalPath, string BaselinePath) ResolvePair(string journalFile)
+        {
+            string journalPath = Path.GetFullPath(journalFile);
+            if (!string.Equals(Path.GetExtension(journalPath), ".journal", StringComparison.OrdinalIgnoreCase) || !File.Exists(journalPath))
+                throw new FileNotFoundException($"Journal file not found: '{journalPath}'.", journalPath);
+
+            string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
+            return !File.Exists(baselinePath)
+                ? throw new FileNotFoundException($"Missing baseline '{baselinePath}' for journal '{journalPath}'.", baselinePath)
+                : ((string JournalPath, string BaselinePath))(journalPath, baselinePath);
+        }
+    }
+}

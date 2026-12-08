@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
@@ -15,8 +16,6 @@ namespace Orts.Simulation.Commanding
     [MemoryPackable]
     internal sealed partial class CommandJournalStartupBaseline
     {
-        private static readonly byte[] signature = "FTSBASE1"u8.ToArray();
-
         /// <summary>Gets the recording session paired with this initial snapshot.</summary>
         public Guid SessionId { get; }
         /// <summary>Gets the identity of this snapshot within the session.</summary>
@@ -33,9 +32,11 @@ namespace Orts.Simulation.Commanding
         public ProfileSelectionsModel ProfileSelections { get; }
         /// <summary>Gets the native simulator snapshot captured before accepting journal inputs.</summary>
         public SimulatorSaveState Snapshot { get; }
+        /// <summary>Gets the idle built-in independent brake motion, absent in older baselines or when not fitted.</summary>
+        public TrainBrakeMotionState EngineBrakeMotion { get; }
 
         public CommandJournalStartupBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy, string pathName,
-            WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot)
+            WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, TrainBrakeMotionState engineBrakeMotion)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || !double.IsFinite(clockTime))
@@ -51,6 +52,7 @@ namespace Orts.Simulation.Commanding
             InitialLocation = initialLocation;
             ProfileSelections = DetachSelections(profileSelections);
             Snapshot = snapshot;
+            EngineBrakeMotion = engineBrakeMotion;
         }
 
         internal static ProfileSelectionsModel DetachSelections(ProfileSelectionsModel selections)
@@ -89,10 +91,17 @@ namespace Orts.Simulation.Commanding
                 : throw new ArgumentException("Use a .baseline destination for a journal startup snapshot.", nameof(path));
         }
 
-        internal Task PublishAsync(string path, CancellationToken cancellationToken) =>
-            ReplayJournalSnapshotFile.PublishAsync(path, signature, ReplayJournalSnapshotFile.Freeze(this), false, cancellationToken);
+        internal Task PublishAsync(string path, ReadOnlyMemory<byte> header, CancellationToken cancellationToken) =>
+            ReplayJournalSnapshotFile.PublishAsync(path, header, ReplayJournalSnapshotFile.Freeze(this), false, cancellationToken);
 
-        internal static Task<CommandJournalStartupBaseline> ReadAsync(string path, CancellationToken cancellationToken) =>
-            ReplayJournalSnapshotFile.ReadAsync<CommandJournalStartupBaseline>(ResolvePath(path), signature, cancellationToken);
+        internal static async Task<CommandJournalStartupBaseline> ReadAsync(string path, CancellationToken cancellationToken)
+        {
+            FileStream stream = new FileStream(ResolvePath(path), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous);
+            await using (stream.ConfigureAwait(false))
+            {
+                await RecoveryBaselineHeaderCodec.SkipAsync(stream, cancellationToken).ConfigureAwait(false);
+                return await ReplayJournalSnapshotFile.ReadPayloadAsync<CommandJournalStartupBaseline>(stream, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 }

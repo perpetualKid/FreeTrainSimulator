@@ -33,6 +33,7 @@ namespace Orts.Simulation.Commanding
             ThrottleKey = 5,
             ThrottleToZero = 6,
             ReverserStep = 7,
+            EngineBrakeKey = 8,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
@@ -77,6 +78,7 @@ namespace Orts.Simulation.Commanding
                             ThrottleKeyInput key => MemoryPackSerializer.Serialize(key),
                             ThrottleToZeroInput zero => MemoryPackSerializer.Serialize(zero),
                             ReverserStepInput reverser => MemoryPackSerializer.Serialize(reverser),
+                            EngineBrakeKeyInput engineBrake => MemoryPackSerializer.Serialize(engineBrake),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -141,6 +143,7 @@ namespace Orts.Simulation.Commanding
                         EntryKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
                         EntryKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
                         EntryKind.ReverserStep => Decode<ReverserStepInput>(payload),
+                        EntryKind.EngineBrakeKey => Decode<EngineBrakeKeyInput>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -198,6 +201,7 @@ namespace Orts.Simulation.Commanding
             ThrottleKeyInput => EntryKind.ThrottleKey,
             ThrottleToZeroInput => EntryKind.ThrottleToZero,
             ReverserStepInput => EntryKind.ReverserStep,
+            EngineBrakeKeyInput => EntryKind.EngineBrakeKey,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 

@@ -63,12 +63,14 @@ namespace FreeTrainSimulator.Toolbox.Settings
             // GetWindowPlacement reports the restored (normal) rectangle even when the window is maximized or
             // minimized, so the saved bounds are always the un-maximized size. Only the maximized state is
             // durable; a minimized window is persisted as non-maximized so the shell never restores minimized.
-            settings.WindowPlacements = new WindowPlacementSettings(
-                placement.NormalPositionLeft,
-                placement.NormalPositionTop,
-                placement.NormalPositionRight,
-                placement.NormalPositionBottom,
-                placement.ShowCommand == NativeMethods.SwShowMaximized);
+            settings.WindowPlacements = new WindowPlacementSettings
+            {
+                Left = placement.NormalPositionLeft,
+                Top = placement.NormalPositionTop,
+                Right = placement.NormalPositionRight,
+                Bottom = placement.NormalPositionBottom,
+                Maximized = placement.ShowCommand == NativeMethods.SwShowMaximized,
+            };
         }
 
         // Null means nothing has been saved yet; a degenerate (empty) rectangle is also rejected so the shell is

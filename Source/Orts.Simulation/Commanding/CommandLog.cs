@@ -69,9 +69,11 @@ namespace Orts.Simulation.Commanding
 
         /// <summary>Whether playback or a captured replay-origin brake interaction still owns simulation input.</summary>
         public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
+            || (replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
             || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
 
         private MSTSNotchController replayThrottleMotion;
+        private ScriptedBrakeController replayEngineBrakeMotion;
 
         /// <summary>Whether the exclusive frozen replay boundary has been reached.</summary>
         public bool ReplayCutoff { get; private set; }
@@ -136,6 +138,7 @@ namespace Orts.Simulation.Commanding
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
             InterruptReplayThrottle();
+            InterruptReplayEngineBrake();
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
             InvalidatePeriodicCommandJournal(CommandJournalStopReason.ReplayStarted);
@@ -176,6 +179,7 @@ namespace Orts.Simulation.Commanding
         public void TakeOverReplay()
         {
             InterruptReplayThrottle();
+            InterruptReplayEngineBrake();
             recoveryBranchSelections = null;
             brakeJournalPlayback = null;
             foreach (ScriptedBrakeController controller in EnumerateTrainBrakeControllers())
@@ -208,6 +212,18 @@ namespace Orts.Simulation.Commanding
                 replayThrottleMotion.StopIncrease(); // Either stop method clears the controller's movement without input effects.
                 replayThrottleMotion = null;
             }
+        }
+
+        private void InterruptReplayEngineBrake()
+        {
+            if (replayEngineBrakeMotion == null)
+                return;
+            if (replayEngineBrakeMotion.UpdateValue != 0)
+            {
+                replayHistoryUnavailable = true;
+                replayEngineBrakeMotion.StopIncrease();
+            }
+            replayEngineBrakeMotion = null;
         }
 
         private IEnumerable<ScriptedBrakeController> EnumerateTrainBrakeControllers()
@@ -506,6 +522,13 @@ namespace Orts.Simulation.Commanding
                                 throw new InvalidDataException("Reverser playback requires an adjacent step on the original discrete reverser.");
                             reverserTarget.ApplyReverserStep(reverser.Direction);
                             break;
+                        case EngineBrakeKeyInput engineBrake:
+                            MSTSLocomotive brakeTarget = brakeJournalPlayback?.ResolveEngineBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                            if (!SupportsRecordedEngineBrake(brakeTarget))
+                                throw new InvalidDataException("Independent brake playback requires the original built-in controller without cruise control.");
+                            brakeTarget.ApplyEngineBrakeKey(engineBrake.Increase, engineBrake.Pressed);
+                            replayEngineBrakeMotion = brakeTarget.EngineBrakeController.UpdateValue != 0 ? brakeTarget.EngineBrakeController : null;
+                            break;
                         case ReplayJournalBoundary:
                             _ = brakeJournalPlayback.ResolveController(Simulator);
                             break;
@@ -523,7 +546,7 @@ namespace Orts.Simulation.Commanding
                     executingReplay = false;
                 }
                 if (command is not IReplayJournalInput and not ReplayJournalBoundary
-                    || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput or ReverserStepInput))
+                    || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput or ReverserStepInput or EngineBrakeKeyInput))
                     CommandList.Add(command);
                 replayCommands.RemoveAt(0);
                 failed = false;
@@ -556,6 +579,8 @@ namespace Orts.Simulation.Commanding
                 throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
             if (Simulator.PlayerLocomotive?.ThrottleController is MSTSNotchController throttle && throttle.UpdateValue != 0)
                 throw new NotSupportedException("This replay format cannot publish an unfinished throttle interaction.");
+            if (Simulator.PlayerLocomotive?.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.UpdateValue != 0)
+                throw new NotSupportedException("This replay format cannot publish an unfinished independent brake interaction.");
 
             if (Simulator.ClockTime != snapshotClock)
                 throw new InvalidDataException("The simulator clock moved after the snapshot was captured.");

@@ -4541,6 +4541,44 @@ namespace Orts.Simulation.RollingStocks
         #endregion
 
         #region EngineBrakeController
+        public void HandleLiveEngineBrakeKey(bool increase, bool pressed, Action beforeChange)
+        {
+            ArgumentNullException.ThrowIfNull(beforeChange);
+            if (EngineBrakeController == null)
+                return;
+
+            if (simulator.Log?.SupportsRecordedEngineBrake(this) == true)
+            {
+                if (!pressed && EngineBrakeController.UpdateValue == 0 && simulator.Log.ReplayOwnsInput)
+                    return;
+                beforeChange();
+                simulator.Log.RecordLiveEngineBrakeKey(this, increase, pressed);
+                ApplyEngineBrakeKey(increase, pressed);
+                return;
+            }
+
+            beforeChange();
+            if (increase && pressed)
+                StartEngineBrakeIncrease();
+            else if (increase)
+                StopEngineBrakeIncrease();
+            else if (pressed)
+                StartEngineBrakeDecrease();
+            else
+                StopEngineBrakeDecrease();
+        }
+
+        internal void ApplyEngineBrakeKey(bool increase, bool pressed)
+        {
+            AlerterReset(TCSEvent.EngineBrakeChanged);
+            if (pressed)
+                ApplyEngineBrakeStart(increase, null);
+            else if (increase)
+                EngineBrakeController.StopIncrease();
+            else
+                EngineBrakeController.StopDecrease();
+        }
+
         public void StartEngineBrakeIncrease()
         {
             StartEngineBrakeIncrease(null);
@@ -4555,9 +4593,7 @@ namespace Orts.Simulation.RollingStocks
 
             if (CruiseControl != null)
                 CruiseControl.EngineBrakePriority = true;
-            EngineBrakeController.StartIncrease(target);
-            simulator.Confirmer.Confirm(CabControl.EngineBrake, CabSetting.Increase, GetEngineBrakeStatus());
-            SignalEvent(TrainEvent.EngineBrakeChange);
+            ApplyEngineBrakeStart(true, target);
         }
 
         /// <summary>
@@ -4585,8 +4621,18 @@ namespace Orts.Simulation.RollingStocks
                 return;
 
             AlerterReset(TCSEvent.EngineBrakeChanged);
-            EngineBrakeController.StartDecrease(target);
-            EngineBrakeController.CommandStartTime = simulator.ClockTime; // Remember when the command was issued
+            ApplyEngineBrakeStart(false, target);
+        }
+
+        private void ApplyEngineBrakeStart(bool increase, float? target)
+        {
+            if (increase)
+                EngineBrakeController.StartIncrease(target);
+            else
+            {
+                EngineBrakeController.StartDecrease(target);
+                EngineBrakeController.CommandStartTime = simulator.ClockTime;
+            }
             simulator.Confirmer.Confirm(CabControl.EngineBrake, CabSetting.Increase, GetEngineBrakeStatus());
             SignalEvent(TrainEvent.EngineBrakeChange);
         }
@@ -4626,6 +4672,8 @@ namespace Orts.Simulation.RollingStocks
         {
             var controller = EngineBrakeController;
             var oldValue = controller.IntermediateValue;
+            if (controller.EngineBrakeValueWouldChange(value))
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             var change = controller.SetValue(value);
             if (change != 0)
             {

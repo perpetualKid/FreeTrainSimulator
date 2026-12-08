@@ -190,6 +190,7 @@ namespace Orts.Simulation
         public string UserWeatherFile { get; private set; } = string.Empty;
 
         public string ConsistFileName { get; private set; }
+        internal string ExploreConsistName { get; private set; }
 
         public LevelCrossings LevelCrossings { get; private set; }
 
@@ -1291,6 +1292,7 @@ namespace Orts.Simulation
             train.RearTrackTraveller = aiPath.CreateInitialTraveller();
 
             ConsistFile conFile = new ConsistFile(ConsistFileName);
+            ExploreConsistName = conFile.Name;
             CurveDurability = conFile.Train.Durability;   // Finds curve durability of consist based upon the value in consist file
             train.TcsParametersFileName = conFile.Train.TcsParametersFileName;
 

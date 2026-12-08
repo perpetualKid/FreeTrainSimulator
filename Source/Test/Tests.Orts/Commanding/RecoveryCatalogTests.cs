@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+using FreeTrainSimulator.Models.Recovery;
+using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Common;
+
+namespace Tests.Orts.Commanding
+{
+    [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
+    public class RecoveryCatalogTests
+    {
+        private string recoveryFolder;
+        public TestContext TestContext { get; set; }
+
+        [TestInitialize]
+        public void Initialize()
+        {
+            recoveryFolder = Path.Combine(AppContext.BaseDirectory, $"RecoveryCandidateTests-{Guid.NewGuid():N}");
+        }
+
+        [TestCleanup]
+        public void Cleanup()
+        {
+            if (Directory.Exists(recoveryFolder))
+                Directory.Delete(recoveryFolder, true);
+        }
+
+        [TestMethod]
+        public void MissingRecoveryFolderIsEmptyAndIsNotCreated()
+        {
+            Assert.IsEmpty(RecoveryCatalog.DiscoverCandidates(recoveryFolder));
+            Assert.IsFalse(Directory.Exists(recoveryFolder));
+        }
+
+        [TestMethod]
+        public void ListsOnlyCompleteSessionsWithLatestJournalWriteTime()
+        {
+            string earlier = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            string later = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            string missing = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            string gap = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            string empty = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            string incompatible = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            string truncated = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            string nonSession = CreateSessionFolder("not-a-session");
+
+            DateTime earlierWriteUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            DateTime laterWriteUtc = earlierWriteUtc.AddHours(1);
+            WritePair(earlier, "0001", earlierWriteUtc);
+            WritePair(later, "0001", earlierWriteUtc.AddHours(-1));
+            WritePair(later, "0002", laterWriteUtc);
+            WritePair(nonSession, "0001", laterWriteUtc);
+            WritePair(gap, "0001", laterWriteUtc);
+            WritePair(gap, "0003", laterWriteUtc);
+            WritePair(incompatible, "0001", laterWriteUtc);
+            WritePair(incompatible, "0002", laterWriteUtc);
+            File.WriteAllBytes(Path.Combine(incompatible, "0002.baseline"), "FTSBASE1\0\0\0\0"u8.ToArray());
+            WritePair(truncated, "0001", laterWriteUtc);
+            File.WriteAllBytes(Path.Combine(truncated, "0001.baseline"), RecoveryBaselineHeaderCodec.EncodeWithoutSummary());
+            File.WriteAllText(Path.Combine(missing, "0001.journal"), "journal");
+            File.WriteAllText(Path.Combine(empty, "0001.journal"), string.Empty);
+            File.WriteAllText(Path.Combine(empty, "0001.baseline"), "baseline");
+
+            ImmutableArray<RecoveryCandidate> candidates = RecoveryCatalog.DiscoverCandidates(recoveryFolder);
+
+            Assert.HasCount(2, candidates);
+            Assert.AreEqual(earlierWriteUtc, candidates.Single(candidate => candidate.FolderPath == earlier).LastWriteUtc);
+            Assert.AreEqual(laterWriteUtc, candidates.Single(candidate => candidate.FolderPath == later).LastWriteUtc);
+            Assert.AreEqual("journal", File.ReadAllText(Path.Combine(later, "0002.journal")));
+            Assert.AreSequenceEqual(WithSnapshotSpace(RecoveryBaselineHeaderCodec.EncodeWithoutSummary()), File.ReadAllBytes(Path.Combine(later, "0002.baseline")));
+        }
+
+        [TestMethod]
+        public void ExcludesSessionWhileAnyJournalIsExclusivelyHeld()
+        {
+            string folder = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            DateTime lastWriteUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            WritePair(folder, "0001", lastWriteUtc);
+            string latestJournal = WritePair(folder, "0002", lastWriteUtc);
+
+            using (FileStream writer = File.Open(latestJournal, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.IsEmpty(RecoveryCatalog.DiscoverCandidates(recoveryFolder));
+            }
+
+            Assert.AreEqual(folder, RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single().FolderPath);
+        }
+
+        [TestMethod]
+        public void RescanningUsesSnapshotValuesWithoutChangingSessionIdentity()
+        {
+            string folder = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            DateTime initialWriteUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            string journal = WritePair(folder, "0001", initialWriteUtc);
+
+            RecoveryCandidate original = RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single();
+            Assert.AreEqual(original, RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single());
+
+            File.SetLastWriteTimeUtc(journal, initialWriteUtc.AddHours(1));
+            RecoveryCandidate updated = RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single();
+            Assert.AreNotEqual(original, updated);
+            Assert.AreEqual(original.FolderPath, updated.FolderPath);
+        }
+
+        [TestMethod]
+        public async Task ReadsTheRecordingProfileWithoutReadingTheSnapshotAsync()
+        {
+            Guid sessionId = Guid.NewGuid();
+            string folder = CreateSessionFolder(sessionId.ToString("N"));
+            WritePair(folder, "0001", DateTime.UnixEpoch);
+            ProfileSelectionsModel selections = new ProfileSelectionsModel { ActivityType = ActivityType.Explorer, FolderName = "Test content" };
+            string baseline = Path.Combine(folder, "0001.baseline");
+            byte[] header = RecoveryBaselineHeaderCodec.Encode(sessionId, selections, "Recording profile", "Route", "Path", "Consist");
+            await File.WriteAllBytesAsync(baseline, WithSnapshotSpace(header), TestContext.CancellationToken).ConfigureAwait(false);
+
+            RecoveryCandidate candidate = RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single();
+            RecoverySummary summary = await RecoveryCatalog.ReadSummaryAsync(candidate, TestContext.CancellationToken).ConfigureAwait(false);
+
+            Assert.IsNotNull(summary);
+            Assert.AreEqual("Recording profile", summary.ProfileName);
+            Assert.AreEqual(summary, await RecoveryCatalog.ReadSessionSummaryAsync(folder + Path.DirectorySeparatorChar, TestContext.CancellationToken).ConfigureAwait(false));
+            await Assert.ThrowsAsync<IOException>(() => RecoveryCatalog.ReadSessionSummaryAsync(Path.Combine(folder, "missing"), TestContext.CancellationToken)).ConfigureAwait(false);
+        }
+
+        private string CreateSessionFolder(string name) => Directory.CreateDirectory(Path.Combine(recoveryFolder, name)).FullName;
+
+        private static string WritePair(string folder, string segment, DateTime journalWriteUtc)
+        {
+            string journal = Path.Combine(folder, $"{segment}.journal");
+            File.WriteAllText(journal, "journal");
+            File.SetLastWriteTimeUtc(journal, journalWriteUtc);
+            File.WriteAllBytes(Path.ChangeExtension(journal, ".baseline"), WithSnapshotSpace(RecoveryBaselineHeaderCodec.EncodeWithoutSummary()));
+            return journal;
+        }
+
+        private static byte[] WithSnapshotSpace(byte[] header) => [..header, ..new byte[1 + SHA256.HashSizeInBytes]];
+    }
+}

@@ -55,12 +55,12 @@ namespace Tests.FreeTrainSimulator.Toolbox.Settings
         {
             byte[] payload = MemoryPackSerializer.Serialize(new PreTabProfileToolboxSettingsModel
             {
-                WindowPlacements = new WindowPlacementSettings(10, 20, 800, 600, true),
+                WindowPlacements = new WindowPlacementSettings { Left = 10, Top = 20, Right = 800, Bottom = 600, Maximized = true },
             });
 
             ProfileToolboxSettingsModel restored = MemoryPackSerializer.Deserialize<ProfileToolboxSettingsModel>(payload);
 
-            Assert.AreEqual(new WindowPlacementSettings(10, 20, 800, 600, true), restored.WindowPlacements);
+            Assert.AreEqual(new WindowPlacementSettings { Left = 10, Top = 20, Right = 800, Bottom = 600, Maximized = true }, restored.WindowPlacements);
         }
 
         [TestMethod]

@@ -1,0 +1,41 @@
+using System;
+
+using FreeTrainSimulator.Common;
+
+using MemoryPack;
+
+namespace FreeTrainSimulator.Models.Recovery
+{
+    /// <summary>Original Explore launch details for display alongside a recovery candidate.</summary>
+    [MemoryPackable]
+    public sealed partial record RecoverySummary
+    {
+        /// <summary>The original launcher content folder name.</summary>
+        public required string ContentFolderName { get; init; }
+
+        /// <summary>The route display name or its saved identifier.</summary>
+        public required string RouteName { get; init; }
+
+        /// <summary>The path display name or its saved identifier.</summary>
+        public required string PathName { get; init; }
+
+        /// <summary>The consist display name or its saved identifier.</summary>
+        public required string ConsistName { get; init; }
+
+        /// <summary>The selected start time, not the recovered simulation clock.</summary>
+        public required TimeOnly StartTime { get; init; }
+
+        /// <summary>The selected start season.</summary>
+        public required SeasonType Season { get; init; }
+
+        /// <summary>The selected start weather.</summary>
+        public required WeatherType Weather { get; init; }
+
+        /// <summary>The original profile name, when available.</summary>
+        public string ProfileName { get; init; }
+
+        internal RecoverySummary()
+        {
+        }
+    }
+}

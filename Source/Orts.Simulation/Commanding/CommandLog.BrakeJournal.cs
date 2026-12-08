@@ -25,11 +25,12 @@ namespace Orts.Simulation.Commanding
         {
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true);
             if (recoverable)
-                RequireSnapshotReadyJournalThrottle(locomotive);
+                RequireSnapshotReadyJournalCabControls(locomotive);
             if (Simulator.TimetableMode || Simulator.ActivityRun != null || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
                 throw new InvalidOperationException("Periodic brake journaling requires the original player locomotive in single-player explore mode.");
             ScriptedBrakeController controller = locomotive.TrainBrakeController;
             MSTSNotchController throttleController = locomotive.ThrottleController;
+            ScriptedBrakeController engineBrakeController = locomotive.EngineBrakeController;
             return (ConfirmBaseline, TargetsMatch);
 
             void ConfirmBaseline()
@@ -37,7 +38,7 @@ namespace Orts.Simulation.Commanding
                 if (!ReferenceEquals(locomotive, GetIdleBrakeJournalTarget(true)) || !TargetsMatch())
                     throw new InvalidOperationException("The train-brake target changed while the command journal baseline was being initialized.");
                 if (recoverable)
-                    RequireSnapshotReadyJournalThrottle(locomotive);
+                    RequireSnapshotReadyJournalCabControls(locomotive);
                 periodicBrakeLocomotive = locomotive;
             }
 
@@ -45,6 +46,7 @@ namespace Orts.Simulation.Commanding
                 && ReferenceEquals(locomotive, Simulator.OriginalPlayerTrain?.LeadLocomotive)
                 && ReferenceEquals(controller, locomotive.TrainBrakeController)
                 && (!recoverable || ReferenceEquals(throttleController, locomotive.ThrottleController))
+                && (!recoverable || ReferenceEquals(engineBrakeController, locomotive.EngineBrakeController))
                 && controller.TrainBrakeCaptureSupported;
         }
 
@@ -187,6 +189,21 @@ namespace Orts.Simulation.Commanding
             if (controller == null || !controller.TrainBrakeCaptureSupported || controller.TrainBrakeInteractionActive)
                 throw new InvalidDataException("The startup baseline does not contain an idle built-in train brake.");
 
+            if (baseline.EngineBrakeMotion != null)
+            {
+                ScriptedBrakeController engineBrake = locomotive.EngineBrakeController;
+                if (engineBrake?.BuiltInEngineBrake != true || baseline.EngineBrakeMotion.Direction != 0)
+                    throw new InvalidDataException("The startup baseline does not match an idle built-in independent brake.");
+                try
+                {
+                    engineBrake.RestoreJournalEngineBrakeMotion(baseline.EngineBrakeMotion);
+                }
+                catch (ArgumentException error)
+                {
+                    throw new InvalidDataException("The startup baseline independent brake motion does not match the restored controller.", error);
+                }
+            }
+
             simulator.PlayerLocomotive = locomotive;
             simulator.SetCommandReceivers();
             simulator.Log.MarkReplayHistoryUnavailable();
@@ -262,6 +279,7 @@ namespace Orts.Simulation.Commanding
             private readonly MSTSLocomotive locomotive;
             private readonly ScriptedBrakeController controller;
             private readonly MSTSNotchController throttleController;
+            private readonly ScriptedBrakeController engineBrakeController;
 
             internal Queue<ReplayJournalBatch> Batches { get; }
 
@@ -270,25 +288,34 @@ namespace Orts.Simulation.Commanding
                 this.locomotive = locomotive;
                 controller = locomotive.TrainBrakeController;
                 throttleController = locomotive.ThrottleController;
+                engineBrakeController = locomotive.EngineBrakeController;
                 Batches = batches;
             }
 
             internal MSTSLocomotive ResolveController(Simulator simulator)
             {
-                if (MultiPlayerManager.IsMultiPlayer() || !ReferenceEquals(locomotive, simulator.PlayerLocomotive) || !ReferenceEquals(controller, locomotive.TrainBrakeController)
-                    || !controller.TrainBrakeCaptureSupported)
-                    throw new InvalidDataException("The brake journal playback target changed.");
-                return locomotive;
+                return MultiPlayerManager.IsMultiPlayer() || !ReferenceEquals(locomotive, simulator.PlayerLocomotive) || !ReferenceEquals(controller, locomotive.TrainBrakeController)
+                    || !controller.TrainBrakeCaptureSupported
+                    ? throw new InvalidDataException("The brake journal playback target changed.")
+                    : locomotive;
+            }
+
+            internal MSTSLocomotive ResolveEngineBrakeTarget(Simulator simulator)
+            {
+                _ = ResolveController(simulator);
+                return !ReferenceEquals(engineBrakeController, locomotive.EngineBrakeController)
+                    ? throw new InvalidDataException("The independent brake journal playback target changed.")
+                    : locomotive;
             }
 
             internal MSTSLocomotive ResolveThrottleTarget(Simulator simulator)
             {
                 _ = ResolveController(simulator);
-                if (!ReferenceEquals(locomotive, simulator.OriginalPlayerTrain?.LeadLocomotive)
+                return !ReferenceEquals(locomotive, simulator.OriginalPlayerTrain?.LeadLocomotive)
                     || !ReferenceEquals(throttleController, locomotive.ThrottleController)
-                    || !locomotive.StandaloneJournalThrottleAvailable)
-                    throw new InvalidDataException("The journal playback target is not the original standalone throttle.");
-                return locomotive;
+                    || !locomotive.StandaloneJournalThrottleAvailable
+                    ? throw new InvalidDataException("The journal playback target is not the original standalone throttle.")
+                    : locomotive;
             }
         }
 

@@ -10,24 +10,19 @@ namespace FreeTrainSimulator.Toolbox.Settings
     [MemoryPackable]
     public sealed partial record WindowPlacementSettings
     {
-        [MemoryPackConstructor]
-        public WindowPlacementSettings(int left, int top, int right, int bottom, bool maximized)
-        {
-            Left = left;
-            Top = top;
-            Right = right;
-            Bottom = bottom;
-            Maximized = maximized;
-        }
+        /// <summary>Left edge of the restored window rectangle.</summary>
+        public required int Left { get; init; }
 
-        public int Left { get; init; }
+        /// <summary>Top edge of the restored window rectangle.</summary>
+        public required int Top { get; init; }
 
-        public int Top { get; init; }
+        /// <summary>Right edge of the restored window rectangle.</summary>
+        public required int Right { get; init; }
 
-        public int Right { get; init; }
+        /// <summary>Bottom edge of the restored window rectangle.</summary>
+        public required int Bottom { get; init; }
 
-        public int Bottom { get; init; }
-
-        public bool Maximized { get; init; }
+        /// <summary>Whether to reopen the window maximized.</summary>
+        public required bool Maximized { get; init; }
     }
 }

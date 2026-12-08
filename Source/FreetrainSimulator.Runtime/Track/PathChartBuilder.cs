@@ -432,7 +432,17 @@ namespace FreeTrainSimulator.Runtime.Track
                         double startDistance = traversal.Distance + Math.Abs((traversal.End > traversal.Start ? start : end) - traversal.Start);
                         double endDistance = startDistance + end - start;
                         double midpoint = (startDistance + endDistance) / 2;
-                        PathChartPlatformEncounter encounter = new PathChartPlatformEncounter(platform.StationName, platform.PlatformName, platform.TrackItemIndex, other.TrackItemIndex, midpoint, startDistance, endDistance, LocationAt(sections, midpoint));
+                        PathChartPlatformEncounter encounter = new PathChartPlatformEncounter
+                        {
+                            StationName = platform.StationName,
+                            PlatformName = platform.PlatformName,
+                            FirstPlatformItemIndex = platform.TrackItemIndex,
+                            SecondPlatformItemIndex = other.TrackItemIndex,
+                            Distance = midpoint,
+                            StartDistance = startDistance,
+                            EndDistance = endDistance,
+                            Location = LocationAt(sections, midpoint),
+                        };
                         platforms.Add(new PlatformOccurrence(encounter, traversal.DirectionSequence, traversal.Node.NodeIndex, traversalIndex));
                         continue;
                     }
@@ -461,8 +471,14 @@ namespace FreeTrainSimulator.Runtime.Track
                     if (Math.Cos(relativeAngle) <= 0)
                         continue;
                     double distance = traversal.Distance + Math.Abs(position - traversal.Start);
-                    markers.Add(new PathChartMarker(distance, speedpost.SpeedValue, PathChartMarkerKind.Speedpost,
-                        !speedpost.SpeedpostType.HasFlag(SpeedpostType.Metric), LocationAt(sections, distance)));
+                    markers.Add(new PathChartMarker
+                    {
+                        Distance = distance,
+                        Value = speedpost.SpeedValue,
+                        Kind = PathChartMarkerKind.Speedpost,
+                        IsMiles = !speedpost.SpeedpostType.HasFlag(SpeedpostType.Metric),
+                        Location = LocationAt(sections, distance),
+                    });
                 }
             }
         }
@@ -599,7 +615,14 @@ namespace FreeTrainSimulator.Runtime.Track
                     double curvature = section.Geometry.Curved
                         ? Math.Sign(section.Geometry.ArcAngle) * Math.Sign(section.EndOffset - section.StartOffset) * 1000 / section.Geometry.Radius
                         : 0;
-                    PathChartSample sample = new PathChartSample(distance, location.Location.Y, grade, curvature, location);
+                    PathChartSample sample = new PathChartSample
+                    {
+                        Distance = distance,
+                        Elevation = location.Location.Y,
+                        GradePercent = grade,
+                        CurvaturePerKilometre = curvature,
+                        Location = location,
+                    };
                     // Keep both one-sided values at a grade/curvature boundary; remove identical boundary copies only.
                     if (samples.Count == 0 || samples[^1] != sample)
                         samples.Add(sample);

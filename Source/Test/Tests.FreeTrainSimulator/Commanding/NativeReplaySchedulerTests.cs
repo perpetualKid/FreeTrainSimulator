@@ -820,7 +820,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             return locomotiveViewer;
         }
 
-        private static IReplayEntry BeginQueuedReplay(Simulation simulator)
+        private static ReplaySaveMarker BeginQueuedReplay(Simulation simulator)
         {
             ReplaySaveMarker suffix = new ReplaySaveMarker(simulator.ClockTime + 1, "unapplied");
             simulator.ReplayCommandList.Add(suffix);

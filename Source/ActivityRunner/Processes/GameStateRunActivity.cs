@@ -18,6 +18,7 @@
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -32,6 +33,7 @@ using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Native;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
@@ -251,7 +253,7 @@ namespace Orts.ActivityRunner.Processes
             bool incompleteTail;
             try
             {
-                IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = CommandJournalRecovery.DiscoverSessionPairs(recoveryFolder);
+                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(recoveryFolder);
                 // ScriptManager resolves its compiler references from the working directory. The journal paths are now absolute.
                 Directory.SetCurrentDirectory(AppContext.BaseDirectory);
                 (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);

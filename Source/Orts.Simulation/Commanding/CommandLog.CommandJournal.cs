@@ -6,10 +6,12 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
 namespace Orts.Simulation.Commanding
 {
@@ -45,7 +47,8 @@ namespace Orts.Simulation.Commanding
         /// <summary>Drains a recoverable Explore recording and starts a new segment at the same simulation boundary.</summary>
         /// <remarks>
         /// Hold exclusive simulation access (including input and other journal lifecycle calls) until this task completes.
-        /// Requires an idle built-in train brake, snapshot-ready standalone throttle (if fitted), and two new paths.
+        /// Requires an idle built-in train brake and independent brake (if fitted and built-in),
+        /// a snapshot-ready standalone throttle (if fitted), and two new paths.
         /// Once the drain starts it cannot be canceled.
         /// On failure or cancellation, inspect <see cref="CommandJournalRecording.RecordingActive"/> on the old handle:
         /// a closed recording is not restarted. The predecessor files are not removed or replaced.
@@ -63,7 +66,7 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidOperationException("The retained command journal segment limit has been reached.");
 
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
-            RequireSnapshotReadyJournalThrottle(GetIdleBrakeJournalTarget(true, true));
+            RequireSnapshotReadyJournalCabControls(GetIdleBrakeJournalTarget(true, true));
             double clock = Simulator.ClockTime;
             CommandJournalDrainResult drain = await current.StopAsync().ConfigureAwait(false);
 
@@ -118,9 +121,11 @@ namespace Orts.Simulation.Commanding
             {
                 if (!CommandJournalStartupBaseline.MatchesExploreSelections(Simulator, profileSelections))
                     throw new InvalidOperationException("Launch selections do not match the initialized Explore route and path.");
+                ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
+                TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
                 SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
                 baseline = new CommandJournalStartupBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName,
-                    Simulator.InitialLocation, profileSelections, snapshot);
+                    Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion);
                 ConfirmStartupBoundary();
             }
 
@@ -131,7 +136,10 @@ namespace Orts.Simulation.Commanding
                 stream = new FileStream(journalPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);
                 if (baseline != null)
                 {
-                    await baseline.PublishAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+                    byte[] header = predecessor == null
+                        ? RecoveryBaselineHeaderCodec.Encode(sessionId, baseline.ProfileSelections, Simulator.UserSettings.Name, Simulator.RouteModel.Name, Simulator.PlayerPath?.Name, Simulator.ExploreConsistName)
+                        : RecoveryBaselineHeaderCodec.EncodeWithoutSummary();
+                    await baseline.PublishAsync(baselinePath, header, cancellationToken).ConfigureAwait(false);
                     baselinePublished = true;
                     ConfirmStartupBoundary();
                 }
@@ -220,6 +228,9 @@ namespace Orts.Simulation.Commanding
 
         internal bool SupportsRecordedReverser(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive) && locomotive is not MSTSSteamLocomotive;
 
+        internal bool SupportsRecordedEngineBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
+            && locomotive.CruiseControl == null && locomotive.EngineBrakeController?.BuiltInEngineBrake == true;
+
         private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;
 
         internal void RecordLiveThrottleKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
@@ -230,6 +241,9 @@ namespace Orts.Simulation.Commanding
 
         internal void RecordLiveReverserStep(MSTSLocomotive locomotive, MidpointDirection direction) =>
             RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ReverserStepInput(Simulator.ClockTime, direction) : null);
+
+        internal void RecordLiveEngineBrakeKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new EngineBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null);
 
         private void RecordLiveDiscreteCabInput(MSTSLocomotive locomotive, IReplayJournalInput input)
         {
@@ -279,12 +293,15 @@ namespace Orts.Simulation.Commanding
                 RecordPeriodicJournalInput(input);
         }
 
-        private static void RequireSnapshotReadyJournalThrottle(MSTSLocomotive locomotive)
+        private static void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
             if (locomotive.StandaloneJournalThrottleAvailable && (locomotive.ThrottleController.UpdateValue != 0
                 || !float.IsFinite(locomotive.ThrottleController.CurrentValue)
                 || locomotive.ThrottleController.CurrentValue != locomotive.ThrottleController.IntermediateValue))
                 throw new InvalidOperationException("A journal baseline requires a settled standalone throttle controller.");
+            if (locomotive.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.BuiltInEngineBrake
+                && (engineBrake.UpdateValue != 0 || !float.IsFinite(engineBrake.CurrentValue) || !float.IsFinite(engineBrake.IntermediateValue)))
+                throw new InvalidOperationException("A journal baseline requires a settled independent brake controller.");
         }
 
         private void AdvancePeriodicJournalStep(double elapsedClockSeconds, double expectedClock, Action<double> nativeStep)

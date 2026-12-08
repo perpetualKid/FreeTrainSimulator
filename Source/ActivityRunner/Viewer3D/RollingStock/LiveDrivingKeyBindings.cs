@@ -65,7 +65,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             bindings.Add((command, edge, handler));
         }
 
-        internal void AddThrottle(UserCommand command, Action<bool, Action> handleEdge)
+        internal void AddWithDeferredTakeover(UserCommand command, Action<bool, Action> handleEdge)
         {
             AddWithDeferredTakeover(command, KeyEventType.KeyPressed, beforeChange => handleEdge(true, beforeChange));
             AddWithDeferredTakeover(command, KeyEventType.KeyReleased, beforeChange => handleEdge(false, beforeChange));
