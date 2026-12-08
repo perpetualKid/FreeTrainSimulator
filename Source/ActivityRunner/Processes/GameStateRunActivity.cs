@@ -245,7 +245,7 @@ namespace Orts.ActivityRunner.Processes
             Catalog catalog = CatalogManager.Catalog;
             if (string.IsNullOrWhiteSpace(recoveryFolder) || arguments.Length != 0 || recordCommandJournal)
             {
-                ExitRecovery(catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", "-RecoverCommandJournal=<folder>"));
+                ExitRecovery(catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{ActivityRunnerLaunchArguments.RecoveryOption} <folder>"));
                 return;
             }
 

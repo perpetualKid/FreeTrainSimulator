@@ -81,8 +81,8 @@ namespace FreeTrainSimulator.Menu
                         };
                         if (recovery != null)
                         {
-                            processStartInfo.ArgumentList.Add($"-Profile={recoveryProfile}");
-                            processStartInfo.ArgumentList.Add($"-RecoverCommandJournal={recovery.FolderPath}");
+                            foreach (string argument in ActivityRunnerLaunchArguments.CreateRecoveryArguments(recoveryProfile, recovery.FolderPath))
+                                processStartInfo.ArgumentList.Add(argument);
                         }
 
                         using (Process process = Process.Start(processStartInfo))

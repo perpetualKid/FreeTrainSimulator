@@ -1,0 +1,159 @@
+using System.CommandLine;
+using System.IO;
+
+using FreeTrainSimulator.Common;
+
+using GetText;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+using Orts.ActivityRunner;
+
+namespace Tests.FreeTrainSimulator.ActivityRunner
+{
+    [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
+    public class ActivityRunnerCommandLineTests
+    {
+        [TestMethod]
+        [DataRow("--recover", @"C:\Recovery Folder\session", "--profile", "Driver Profile")]
+        [DataRow("--profile=Driver Profile", @"--recover=C:\Recovery Folder\session")]
+        public void ReadsRecoveryOptionsWithSpaces(params string[] args)
+        {
+            ActivityRunnerCommandLine commandLine = Parse(args);
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.AreEqual(@"C:\Recovery Folder\session", commandLine.RecoveryFolder);
+            Assert.AreEqual("Driver Profile", commandLine.ProfileName);
+            Assert.IsEmpty(commandLine.GameplayArguments);
+            Assert.IsNull(commandLine.Result.Action);
+        }
+
+        [TestMethod]
+        [DataRow("Driver Profile", @"C:\Recovery Folder\session")]
+        [DataRow("-Night Shift", "-session folder")]
+        public void ReadsRecoveryArgumentsProducedForMenu(string profileName, string sessionFolder)
+        {
+            ActivityRunnerCommandLine commandLine = Parse([.. ActivityRunnerLaunchArguments.CreateRecoveryArguments(profileName, sessionFolder)]);
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.AreEqual(sessionFolder, commandLine.RecoveryFolder);
+            Assert.AreEqual(profileName, commandLine.ProfileName);
+            Assert.IsEmpty(commandLine.GameplayArguments);
+        }
+
+        private static readonly string[] expectedArraySinglePlayerResume = new[] { "-SingleplayerResume", "false" };
+        private static readonly string[] expectedArraySingleplayerNewGame = new[] { "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear" };
+        private static readonly string[] expectedArraySingleplayerResumeSave = new[] { "-SingleplayerResume", "@existing-save" };
+
+        [TestMethod]
+        [DataRow("-MultiplayerClient", true)]
+        [DataRow("/MultiplayerClient:", false)]
+        public void LegacyMultiplayerDoesNotConsumeTheSaveName(string multiplayer, bool enabled)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("-SingleplayerResume", multiplayer, "false");
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.AreEqual(enabled, commandLine.MultiplayerClient);
+            Assert.AreSequenceEqual(expectedArraySinglePlayerResume, commandLine.GameplayArguments);
+        }
+
+        [TestMethod]
+        public void ReadsCaseInsensitiveStartupOptions()
+        {
+            ActivityRunnerCommandLine commandLine = Parse(@"--rEcOvEr:C:\Recovery Folder\session", "-pRoFiLe=Driver Profile");
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.AreEqual(@"C:\Recovery Folder\session", commandLine.RecoveryFolder);
+            Assert.AreEqual("Driver Profile", commandLine.ProfileName);
+        }
+
+        [TestMethod]
+        public void PreservesGameplayTokensAndLegacyMultiplayerPresence()
+        {
+            ActivityRunnerCommandLine commandLine = Parse("-MultiplayerClient=false", "--command-journal", "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear");
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.IsTrue(commandLine.MultiplayerClient);
+            Assert.IsTrue(commandLine.RecordCommandJournal);
+            Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, commandLine.GameplayArguments);
+        }
+
+        [TestMethod]
+        public void KeepsDefaultLaunchAndLiteralResponseFileToken()
+        {
+            ActivityRunnerCommandLine defaultLaunch = Parse();
+            Assert.IsEmpty(defaultLaunch.Result.Errors);
+            Assert.IsNull(defaultLaunch.ValidationError);
+            Assert.IsNull(defaultLaunch.ProfileName);
+            Assert.IsNull(defaultLaunch.RecoveryFolder);
+            Assert.IsEmpty(defaultLaunch.GameplayArguments);
+            Assert.IsFalse(defaultLaunch.RecordCommandJournal);
+            Assert.IsFalse(defaultLaunch.MultiplayerClient);
+
+            ActivityRunnerCommandLine commandLine = Parse("-SingleplayerResume", "@existing-save");
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.AreSequenceEqual(expectedArraySingleplayerResumeSave, commandLine.GameplayArguments);
+        }
+
+        [TestMethod]
+        [DataRow("--recover")]
+        [DataRow("--recover=")]
+        [DataRow("--recover=", "session")]
+        [DataRow("--recover", " ")]
+        [DataRow("--recover", "-Explorer")]
+        [DataRow("--recover", "/Explorer")]
+        [DataRow("--recover=session", "--recover=other")]
+        [DataRow("--recover=session", "-SingleplayerResume")]
+        [DataRow("--recover=session", "--command-journal")]
+        [DataRow("--recover=session", "--multiplayer-client=false")]
+        [DataRow("--recover=session", "--", "-SingleplayerResume")]
+        [DataRow("--profile", "-SingleplayerResume")]
+        public void RejectsInvalidStartupArguments(params string[] args)
+        {
+            ActivityRunnerCommandLine commandLine = Parse(args);
+
+            Assert.IsTrue(commandLine.Result.Errors.Count != 0 || commandLine.ValidationError != null);
+        }
+
+        [TestMethod]
+        [DataRow("--recover-command-journal=session")]
+        [DataRow("-RecoverCommandJournal=session")]
+        [DataRow("/RecoverCommandJournal=session")]
+        [DataRow("-rcj=session")]
+        [DataRow("-CommandJournal")]
+        [DataRow("/CommandJournal")]
+        [DataRow("-cj")]
+        public void DoesNotRecognizeObsoleteJournalSwitches(string option)
+        {
+            ActivityRunnerCommandLine commandLine = Parse(option);
+
+            Assert.IsNull(commandLine.RecoveryFolder);
+            Assert.IsFalse(commandLine.RecordCommandJournal);
+            Assert.AreSequenceEqual(new[] { option }, commandLine.GameplayArguments);
+        }
+
+        [TestMethod]
+        public void HelpListsCurrentJournalSwitches()
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--help");
+            using (StringWriter output = new StringWriter())
+            {
+                Assert.IsEmpty(commandLine.Result.Errors);
+                Assert.IsNotNull(commandLine.Result.Action);
+                Assert.AreEqual(0, commandLine.Result.Invoke(new InvocationConfiguration { Output = output }));
+                string help = output.ToString();
+                Assert.Contains("--recover <folder>", help);
+                Assert.Contains("--command-journal", help);
+                Assert.DoesNotContain("-cj", help);
+            }
+        }
+
+        private static ActivityRunnerCommandLine Parse(params string[] args) => new ActivityRunnerCommandLine(args, CatalogManager.Catalog);
+    }
+}

@@ -63,6 +63,7 @@
 		<PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.6.1" />
 		<PackageReference Include="GetText.NET" Version="11.1.12-rc" />
 		<PackageReference Include="GetText.NET.WindowsForms" Version="11.1.12-rc" />
+		<PackageReference Include="System.CommandLine" Version="2.0.0" />
 		<PackageReference Include="OpenAL-Soft" Version="1.16.0">
 			<GeneratePathProperty>True</GeneratePathProperty>
 		</PackageReference>
