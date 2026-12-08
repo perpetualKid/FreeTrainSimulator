@@ -10,7 +10,7 @@ trigger:
   paths:
     exclude: # file paths which will not trigger a build
     - Build/*
-    - *.md
+    - '*.md'
     - Wiki
     - .github
 
