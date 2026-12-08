@@ -5,7 +5,7 @@ using FreeTrainSimulator.Models.Imported.State;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     [MemoryPackable]
     internal sealed partial class ReplayJournalRecovery

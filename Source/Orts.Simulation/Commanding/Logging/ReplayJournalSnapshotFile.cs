@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     internal static class ReplayJournalSnapshotFile
     {

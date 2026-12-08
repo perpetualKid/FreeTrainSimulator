@@ -1,4 +1,4 @@
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>The actual native advancement and retained scheduler work from one update.</summary>
     public readonly record struct ReplayUpdateResult

@@ -56,13 +56,12 @@ using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.ActivityRunner.Viewer3D.Shapes;
 using Orts.ActivityRunner.Viewer3D.Sound;
-using Orts.Formats.Msts;
 using Orts.Formats.Msts.Files;
-using Orts.Formats.Msts.Models;
 using Orts.Simulation;
 using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
@@ -157,7 +156,7 @@ namespace Orts.ActivityRunner.Viewer3D
         public FreeRoamCamera FreeRoamCamera { get { return FreeRoamCameraList[0]; } } // Camera 8
         public CabCamera3D ThreeDimCabCamera { get; } //Camera 0
 
-        private List<Camera> WellKnownCameras; // Providing Camera save functionality by GeorgeS
+        private readonly List<Camera> WellKnownCameras; // Providing Camera save functionality by GeorgeS
 
         private TrainCarViewer playerLocomotiveViewer;
 
@@ -393,8 +392,7 @@ namespace Orts.ActivityRunner.Viewer3D
             railDriverInput.Initialize(UserSettings.RailDriverSettings.UserCommands, railDriverInputGameComponent, UserCommandController);
             #endregion
 
-            if (PlayerLocomotive == null)
-                PlayerLocomotive = Simulator.InitialPlayerLocomotive();
+            PlayerLocomotive ??= Simulator.InitialPlayerLocomotive();
             SelectedTrain = PlayerTrain;
             PlayerTrain.InitializePlayerTrainData();
             if (PlayerTrain.TrainType == TrainType.AiPlayerHosting)
@@ -521,8 +519,7 @@ namespace Orts.ActivityRunner.Viewer3D
             SoundProcess.AddSoundSource(this, ViewerSounds);
             Simulator.Confirmer.PlayErrorSound += (s, e) =>
             {
-                if (World.GameSounds != null)
-                    World.GameSounds.HandleEvent(TrainEvent.ControlError);
+                World.GameSounds?.HandleEvent(TrainEvent.ControlError);
             };
             Simulator.Confirmer.DisplayMessage += (s, e) => (windowManager[ViewerWindowType.NotificationOverlay] as NotificationOverlay).AddMessage(e.Key, e.Text, e.Duration);
 
@@ -975,8 +972,7 @@ namespace Orts.ActivityRunner.Viewer3D
                     windowManager[windowType].Open();
             }
             windowManager[ViewerWindowType.NotificationOverlay].Open();
-            if (Simulator.ActivityRun != null)
-                Simulator.ActivityRun.OnEventTriggered += ActivityRun_OnEventTriggered;
+            Simulator.ActivityRun?.OnEventTriggered += ActivityRun_OnEventTriggered;
         }
 
         private void WindowManager_OnModalWindow(object sender, ModalWindowEventArgs e)
@@ -1286,8 +1282,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private void HandleUserInput(in ElapsedTime elapsedTime)
         {
-            if (PlayerLocomotiveViewer != null)
-                PlayerLocomotiveViewer.HandleUserInput(elapsedTime);
+            PlayerLocomotiveViewer?.HandleUserInput(elapsedTime);
 
             // TODO 2024-01-14 remove legacy code
             ////in the dispatcher window, when one clicks a train and "See in Game", will jump to see that train
@@ -1362,8 +1357,7 @@ namespace Orts.ActivityRunner.Viewer3D
             Simulator.GamePaused = Simulator.ActivityRun?.PendingEvent == true;
 
             Log.CameraReplaySuspended = false;
-            if (SuspendedCamera != null)
-                SuspendedCamera.Activate();
+            SuspendedCamera?.Activate();
         }
 
         /// <summary>
@@ -1397,6 +1391,7 @@ namespace Orts.ActivityRunner.Viewer3D
             foreach (UserCommand command in Enum.GetValues<UserCommand>())
             {
                 if (command is UserCommand.ControlTrainBrakeIncrease or UserCommand.ControlTrainBrakeDecrease or UserCommand.ControlTrainBrakeZero
+                    or UserCommand.ControlThrottleIncrease or UserCommand.ControlThrottleDecrease
                     or UserCommand.GamePauseMenu or UserCommand.GameQuit or UserCommand.GameSave)
                     continue;
                 foreach (KeyEventType edge in Enum.GetValues<KeyEventType>())
@@ -1424,7 +1419,7 @@ namespace Orts.ActivityRunner.Viewer3D
             }
             Trace.TraceInformation(FormattableString.Invariant($"Command journal recovery cutoff: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
             Simulator.Confirmer.Message(ConfirmLevel.Information,
-                Catalog.GetString("Recovery paused. Use the train brake keys to take control and start a new recording."));
+                Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording."));
         }
 
         internal void SetCommandJournalSession(CommandJournalSession session) => commandJournalSession = session;

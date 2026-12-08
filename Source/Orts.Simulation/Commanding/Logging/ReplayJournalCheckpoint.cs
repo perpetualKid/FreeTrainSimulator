@@ -4,7 +4,7 @@ using FreeTrainSimulator.Models.Imported.State;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>Identity and brake observation of the journal boundary in a native recovery snapshot.</summary>
     [MemoryPackable]

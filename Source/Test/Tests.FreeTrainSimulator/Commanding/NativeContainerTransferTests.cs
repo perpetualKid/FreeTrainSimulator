@@ -12,7 +12,7 @@ using Microsoft.Xna.Framework;
 
 using Orts.Formats.Msts.Models;
 using Orts.Formats.Msts.Parsers;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
 using Orts.Simulation.World;

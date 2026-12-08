@@ -11,7 +11,7 @@ using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     [MemoryPackable]
     internal sealed partial class CommandJournalStartupBaseline

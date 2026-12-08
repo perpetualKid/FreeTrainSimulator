@@ -8,7 +8,7 @@ using FreeTrainSimulator.Models.Content;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
@@ -37,7 +37,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandJournalRecording recording = null;
             try
             {
-                Simulation origin = await CreateDiscreteEngineBrakeExploreAsync(token).ConfigureAwait(false);
+                Simulation origin = await CreateBrakeJournalExploreAsync(false, token).ConfigureAwait(false);
                 ScriptedBrakeController brake = origin.PlayerLocomotive.EngineBrakeController;
                 brake.SetValue(1);
                 recording = await origin.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(origin), token).ConfigureAwait(false);
@@ -122,7 +122,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandJournalRecording recording = null;
             try
             {
-                Simulation live = discrete ? await CreateDiscreteEngineBrakeExploreAsync(token).ConfigureAwait(false) : await CreateExploreAsync(true).ConfigureAwait(false);
+                Simulation live = discrete ? await CreateBrakeJournalExploreAsync(false, token).ConfigureAwait(false) : await CreateExploreAsync(true).ConfigureAwait(false);
                 MSTSLocomotive locomotive = live.PlayerLocomotive;
                 ScriptedBrakeController brake = locomotive.EngineBrakeController;
                 float initial = discrete ? 0.5f : 0f;
@@ -154,7 +154,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        private async Task<Simulation> CreateDiscreteEngineBrakeExploreAsync(CancellationToken token)
+        private async Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, CancellationToken token)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string enginePath = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -181,7 +181,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                         Notch ( 1 0 TrainBrakesControllerEmergencyStart )
                     ) )
                 )
-                """, StringComparison.Ordinal), token).ConfigureAwait(false);
+                """, StringComparison.Ordinal).Replace("EngineControllers (", dynamicBrake
+                    ? "DynamicBrakesDelayTimeBeforeEngaging ( 0.25s ) EngineControllers ( Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )"
+                    : "EngineControllers (", StringComparison.Ordinal), token).ConfigureAwait(false);
             Simulation simulator = await fixture.CreateSimulator(false, token).ConfigureAwait(false);
             PathModel path = await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false);
             simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);

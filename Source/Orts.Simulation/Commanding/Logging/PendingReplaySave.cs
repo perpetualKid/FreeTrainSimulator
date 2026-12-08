@@ -1,7 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>A frozen replay prefix that can be published after its snapshot file succeeds.</summary>
     public sealed class PendingReplaySave

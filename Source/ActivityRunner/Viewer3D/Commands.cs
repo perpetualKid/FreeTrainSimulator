@@ -21,6 +21,7 @@ using System;
 using Orts.ActivityRunner.Viewer3D.PopupWindows;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using FreeTrainSimulator.Common;
 
 namespace Orts.ActivityRunner.Viewer3D
@@ -923,7 +924,7 @@ namespace Orts.ActivityRunner.Viewer3D
     [Serializable]
     public sealed class FieldOfViewCommand : UseCameraCommand
     {
-        private float FieldOfView;
+        private readonly float FieldOfView;
 
         public FieldOfViewCommand(CommandLog log, float fieldOfView)
             : base(log)

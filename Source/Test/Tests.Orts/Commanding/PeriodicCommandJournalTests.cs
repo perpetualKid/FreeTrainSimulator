@@ -9,10 +9,12 @@ using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 
 namespace Tests.Orts.Commanding
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public sealed class PeriodicCommandJournalTests
     {
         [TestMethod]
@@ -200,7 +202,7 @@ namespace Tests.Orts.Commanding
                         entered.SetResult();
                         resume.Task.GetAwaiter().GetResult();
                     };
-                    Task boundary = Task.Run(() => journal.CommitAtBoundary(101));
+                    Task boundary = Task.Run(() => journal.CommitAtBoundary(101), TestContext.CancellationToken);
                     try
                     {
                         await entered.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken).ConfigureAwait(false);
@@ -260,7 +262,7 @@ namespace Tests.Orts.Commanding
                             stopping = journal.StopAsync(102);
                         }
 
-                        await Task.Run(() => journal.Invalidate(CommandJournalStopReason.UnsupportedCommand)).WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken).ConfigureAwait(false);
+                        await Task.Run(() => journal.Invalidate(CommandJournalStopReason.UnsupportedCommand), TestContext.CancellationToken).WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken).ConfigureAwait(false);
                         Assert.IsFalse(stopping.IsCompleted);
                         stream.BlockFirstBatch.SetResult();
                         CommandJournalStopResult result = await stopping.ConfigureAwait(false);

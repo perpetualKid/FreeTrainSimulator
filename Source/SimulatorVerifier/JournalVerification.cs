@@ -12,7 +12,7 @@ using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 
 namespace FreeTrainSimulator.SimulatorVerifier
 {

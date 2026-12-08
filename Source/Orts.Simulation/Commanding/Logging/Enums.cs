@@ -1,4 +1,4 @@
-﻿namespace Orts.Simulation.Commanding
+﻿namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>How recorded wall-clock pauses are handled without advancing simulated time.</summary>
     public enum ReplayWaitMode
@@ -34,15 +34,6 @@
         RetentionLimitReached,
     }
 
-    internal enum JournalBrakeInputKind : byte
-    {
-        StartIncrease = 1,
-        StartDecrease = 2,
-        StopIncrease = 3,
-        StopDecrease = 4,
-        SetValue = 5,
-    }
-
     /// <summary>
     /// User may specify an automatic pause in the replay at a time measured from the end of the replay.
     /// </summary>
@@ -62,5 +53,6 @@
         ThrottleToZero = 4,
         ReverserStep = 5,
         EngineBrakeKey = 6,
+        DynamicBrakeKey = 7,
     }
 }

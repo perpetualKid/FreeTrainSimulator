@@ -12,7 +12,7 @@ using FreeTrainSimulator.Models.Settings;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 
 using Tests.FreeTrainSimulator.Simulator;
 

@@ -15,6 +15,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Scripting.Api;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
@@ -77,14 +78,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     locomotive.SetTrainBrakeValue(direct);
                     atSecondCommit = await CaptureBrakeAsync(locomotive).ConfigureAwait(false);
                     await Assert.ThrowsExactlyAsync<OperationCanceledException>(async () => await checkpoint(latestPath, new CancellationToken(true)).ConfigureAwait(false)).ConfigureAwait(false);
-                    Assert.AreSequenceEqual(await File.ReadAllBytesAsync(recoveryPath).ConfigureAwait(false), await File.ReadAllBytesAsync(latestPath).ConfigureAwait(false), "A canceled checkpoint leaves the prior artifact intact.");
+                    Assert.AreSequenceEqual(await File.ReadAllBytesAsync(recoveryPath, TestContext.CancellationToken).ConfigureAwait(false), await File.ReadAllBytesAsync(latestPath, TestContext.CancellationToken).ConfigureAwait(false), "A canceled checkpoint leaves the prior artifact intact.");
                     long acknowledgedLength;
                     using (FileStream previousRecovery = File.Open(latestPath, FileMode.Open, FileAccess.Read, FileShare.Read))
                     {
                         _ = await Assert.ThrowsExactlyAsync<UnauthorizedAccessException>(() => checkpoint(latestPath, TestContext.CancellationToken)).ConfigureAwait(false);
                         acknowledgedLength = stream.Length;
                     }
-                    Assert.AreSequenceEqual(await File.ReadAllBytesAsync(recoveryPath).ConfigureAwait(false), await File.ReadAllBytesAsync(latestPath).ConfigureAwait(false), "A failed replacement leaves the prior checkpoint intact.");
+                    Assert.AreSequenceEqual(await File.ReadAllBytesAsync(recoveryPath, TestContext.CancellationToken).ConfigureAwait(false), await File.ReadAllBytesAsync(latestPath, TestContext.CancellationToken).ConfigureAwait(false), "A failed replacement leaves the prior checkpoint intact.");
                     live.Update(0.125);
                     await checkpoint(latestPath, TestContext.CancellationToken).ConfigureAwait(false);
                     Assert.AreEqual(acknowledgedLength, stream.Length, "Retrying publication must not append the acknowledged batch again.");

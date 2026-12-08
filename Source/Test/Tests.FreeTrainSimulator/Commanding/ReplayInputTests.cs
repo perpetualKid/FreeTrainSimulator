@@ -7,6 +7,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 
 using Simulation = Orts.Simulation.Simulator;
 

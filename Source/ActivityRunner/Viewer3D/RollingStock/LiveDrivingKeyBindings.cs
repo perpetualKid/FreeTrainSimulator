@@ -22,6 +22,8 @@ using FreeTrainSimulator.Common.Input;
 
 using Microsoft.Xna.Framework;
 
+using Orts.Simulation.RollingStocks;
+
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
 {
     internal sealed class LiveDrivingKeyBindings
@@ -88,10 +90,26 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Add(command, KeyEventType.KeyReleased, release, true);
         }
 
+        internal void AddRecoveryThrottle(UserCommand command, MSTSLocomotive locomotive, bool increase)
+        {
+            Register(command, KeyEventType.KeyPressed, (_, _) =>
+            {
+                if (viewer.AwaitingCommandJournalTakeover)
+                    locomotive.HandleRecoveryThrottlePress(increase, viewer.TakeOverRecoveredCommandJournal);
+                else
+                    locomotive.HandleLiveThrottleKey(increase, true, viewer.TakeOverReplayForLiveInput);
+            });
+            Register(command, KeyEventType.KeyReleased, (_, _) =>
+            {
+                if (!viewer.AwaitingCommandJournalTakeover)
+                    locomotive.HandleLiveThrottleKey(increase, false, viewer.TakeOverReplayForLiveInput);
+            });
+        }
+
         internal void RemoveAll()
         {
-            foreach (var binding in bindings)
-                viewer.UserCommandController.RemoveEvent(binding.Command, binding.Edge, binding.Handler);
+            foreach ((UserCommand Command, KeyEventType Edge, Action<UserCommandArgs, GameTime> Handler) in bindings)
+                viewer.UserCommandController.RemoveEvent(Command, Edge, Handler);
             bindings.Clear();
         }
     }

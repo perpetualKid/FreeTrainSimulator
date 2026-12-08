@@ -3,7 +3,7 @@ using System.IO;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>Identifies a saved snapshot without executing or recording a simulation command.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]

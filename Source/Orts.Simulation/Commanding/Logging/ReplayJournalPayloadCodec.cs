@@ -3,7 +3,7 @@ using System.IO;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     internal static class ReplayJournalPayloadCodec
     {
@@ -16,6 +16,7 @@ namespace Orts.Simulation.Commanding
             ThrottleToZeroInput zero => (JournalInputKind.ThrottleToZero, MemoryPackSerializer.Serialize(zero)),
             ReverserStepInput reverser => (JournalInputKind.ReverserStep, MemoryPackSerializer.Serialize(reverser)),
             EngineBrakeKeyInput engineBrake => (JournalInputKind.EngineBrakeKey, MemoryPackSerializer.Serialize(engineBrake)),
+            DynamicBrakeKeyInput dynamicBrake => (JournalInputKind.DynamicBrakeKey, MemoryPackSerializer.Serialize(dynamicBrake)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -27,6 +28,7 @@ namespace Orts.Simulation.Commanding
             JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
             JournalInputKind.ReverserStep => Decode<ReverserStepInput>(payload),
             JournalInputKind.EngineBrakeKey => Decode<EngineBrakeKeyInput>(payload),
+            JournalInputKind.DynamicBrakeKey => Decode<DynamicBrakeKeyInput>(payload),
             _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
 

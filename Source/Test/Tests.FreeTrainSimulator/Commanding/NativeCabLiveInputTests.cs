@@ -17,6 +17,7 @@ using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 
 using Tests.FreeTrainSimulator.Simulator;

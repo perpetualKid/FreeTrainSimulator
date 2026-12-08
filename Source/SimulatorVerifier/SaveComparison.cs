@@ -18,7 +18,7 @@ using FreeTrainSimulator.Models.Shim;
 using MemoryPack;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 
 namespace FreeTrainSimulator.SimulatorVerifier
 {
@@ -129,10 +129,9 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 throw new InvalidDataException("The save file could not be decoded.", error);
             }
 
-            if (saveState == null || saveState.Valid != true || saveState.ProfileSelections == null || saveState.SimulatorSaveState == null)
-                throw new InvalidDataException("The save file is missing its end marker or required state.");
-
-            return saveState;
+            return saveState == null || saveState.Valid != true || saveState.ProfileSelections == null || saveState.SimulatorSaveState == null
+                ? throw new InvalidDataException("The save file is missing its end marker or required state.")
+                : saveState;
         }
 
         [SuppressMessage("Globalization", "CA1303:Do not pass literals as localized parameters", Justification = "Verbose output is an untranslated developer diagnostic.")]

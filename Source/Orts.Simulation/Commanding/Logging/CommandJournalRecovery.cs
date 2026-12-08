@@ -1,7 +1,7 @@
 using System;
 using System.Threading;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     public static class CommandJournalRecovery
     {

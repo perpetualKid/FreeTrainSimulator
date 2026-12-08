@@ -48,13 +48,13 @@ using Orts.ActivityRunner.Viewer3D.Primitives;
 using Orts.Formats.Msts;
 using Orts.Simulation;
 using Orts.Simulation.Activities;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 
 namespace Orts.ActivityRunner.Processes
 {
-    internal sealed class GameStateRunActivity : GameState
+    internal sealed partial class GameStateRunActivity : GameState
     {
         private static readonly char[] separatorChars = new char[] { '/', '\\' };
 
@@ -212,7 +212,7 @@ namespace Orts.ActivityRunner.Processes
                     else if (error is DirectoryNotFoundException directoryNotFoundException)
                     {
                         // This is a hack to try and extract the actual file name from the exception message. It isn't available anywhere else.
-                        Match match = new Regex("'([^']+)'").Match(directoryNotFoundException.Message);
+                        Match match = filenameRegex().Match(directoryNotFoundException.Message);
                         string fileName = match.Groups[1].Success ? match.Groups[1].Value : directoryNotFoundException.Message;
                         MessageBox.Show($"An essential folder is missing and {RuntimeInfo.ProductName} cannot continue.\n\n" +
                                 $"    {fileName}",
@@ -916,5 +916,8 @@ namespace Orts.ActivityRunner.Processes
                 ? (long)counters.ReadTransferCount
                 : 0;
         }
+
+        [GeneratedRegex("'([^']+)'")]
+        private static partial Regex filenameRegex();
     }
 }

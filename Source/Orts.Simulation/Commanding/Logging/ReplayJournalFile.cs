@@ -12,7 +12,7 @@ using MemoryPack;
 
 using NuGet.Versioning;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>Single writer for a new journal. The caller owns the exclusive asynchronous file stream.</summary>
     internal sealed class ReplayJournalFile

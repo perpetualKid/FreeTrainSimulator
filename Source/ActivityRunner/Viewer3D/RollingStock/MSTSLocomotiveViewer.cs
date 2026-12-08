@@ -80,7 +80,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                         Viewer.SoundProcess.AddSoundSources(script, new Collection<SoundSourceBase>() {
                             new SoundSource(locomotive, this, locomotive.TrainControlSystem.Sounds[script])});
                     }
-                    catch (Exception error) when (error is Exception)
+                    catch (Exception error) when (error is not null)
                     {
                         Trace.TraceInformation($"File {locomotive.TrainControlSystem.Sounds[script]} in script of locomotive of train {locomotive.Train.Name} : {error.Message}");
                     }
@@ -172,8 +172,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.Add(UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed, DebugToggleAdvancedAdhesionCommand);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserForward, KeyEventType.KeyPressed, ReverserControlForwards, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyPressed, ReverserControlBackwards, true);
-            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlThrottleIncrease, (pressed, beforeChange) => locomotive.HandleLiveThrottleKey(true, pressed, beforeChange));
-            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlThrottleDecrease, (pressed, beforeChange) => locomotive.HandleLiveThrottleKey(false, pressed, beforeChange));
+            DrivingKeys.AddRecoveryThrottle(UserCommand.ControlThrottleIncrease, locomotive, true);
+            DrivingKeys.AddRecoveryThrottle(UserCommand.ControlThrottleDecrease, locomotive, false);
             DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlThrottleZero, KeyEventType.KeyPressed, locomotive.ThrottleToZero);
             DrivingKeys.AddRecoveryBrake(UserCommand.ControlTrainBrakeIncrease, locomotive.StartTrainBrakeIncrease, locomotive.StopTrainBrakeIncrease);
             DrivingKeys.AddRecoveryBrake(UserCommand.ControlTrainBrakeDecrease, locomotive.StartTrainBrakeDecrease, locomotive.StopTrainBrakeDecrease);
@@ -182,8 +182,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlEngineBrakeDecrease, (pressed, beforeChange) => locomotive.HandleLiveEngineBrakeKey(false, pressed, beforeChange));
             DrivingKeys.Add(UserCommand.ControlBrakemanBrakeIncrease, locomotive.StartBrakemanBrakeIncrease, locomotive.StopBrakemanBrakeIncrease);
             DrivingKeys.Add(UserCommand.ControlBrakemanBrakeDecrease, locomotive.StartBrakemanBrakeDecrease, locomotive.StopBrakemanBrakeDecrease);
-            DrivingKeys.Add(UserCommand.ControlDynamicBrakeIncrease, locomotive.StartDynamicBrakeIncrease, locomotive.StopDynamicBrakeIncrease);
-            DrivingKeys.Add(UserCommand.ControlDynamicBrakeDecrease, locomotive.StartDynamicBrakeDecrease, locomotive.StopDynamicBrakeDecrease);
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlDynamicBrakeIncrease, (pressed, beforeChange) => locomotive.HandleLiveDynamicBrakeKey(true, pressed, beforeChange));
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlDynamicBrakeDecrease, (pressed, beforeChange) => locomotive.HandleLiveDynamicBrakeKey(false, pressed, beforeChange));
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearUp, KeyEventType.KeyPressed, StartGearBoxIncrease, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearDown, KeyEventType.KeyPressed, StartGearBoxDecrease, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearUp, KeyEventType.KeyReleased, StopGearBoxIncrease, true);
@@ -530,8 +530,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         {
             if (Viewer.Camera.AttachedCar == this.MSTSWagon && Viewer.Camera.Style == CameraStyle.Cab3D)
             {
-                if (CabViewer3D != null)
-                    CabViewer3D.PrepareFrame(frame, elapsedTime);
+                CabViewer3D?.PrepareFrame(frame, elapsedTime);
             }
 
             // Wipers and bell animation
@@ -544,8 +543,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (Viewer.Camera.AttachedCar == this.MSTSWagon &&
                 Viewer.Camera.Style == CameraStyle.Cab)
             {
-                if (CabRenderer != null)
-                    CabRenderer.PrepareFrame(frame, elapsedTime);
+                CabRenderer?.PrepareFrame(frame, elapsedTime);
             }
 
             base.PrepareFrame(frame, elapsedTime);
@@ -568,7 +566,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                         CabViewer3D = new CabViewer3D(Viewer, this.locomotive, this);
                         Has3DCabRenderer = true;
                     }
-                    catch (Exception error) when (error is Exception)
+                    catch (Exception error) when (error is not null)
                     {
                         Trace.TraceWarning("Could not load 3D cab. {0}", error);
                     }
@@ -695,9 +693,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                                     if (d2 < shortestD2)
                                     {
                                         shortestD2 = d2;
-                                        nearestPickup = new WagonAndMatchingPickup();
-                                        nearestPickup.Pickup = pickup;
-                                        nearestPickup.Wagon = wagon;
+                                        nearestPickup = new WagonAndMatchingPickup
+                                        {
+                                            Pickup = pickup,
+                                            Wagon = wagon
+                                        };
                                         if (wagon.WagonType == WagonType.Tender)
                                         {
                                             // Normal arrangement would be steam locomotive followed by the tender car.

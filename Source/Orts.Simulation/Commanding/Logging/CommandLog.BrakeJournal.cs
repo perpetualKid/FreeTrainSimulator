@@ -13,7 +13,7 @@ using Orts.Simulation.Multiplayer;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     public partial class CommandLog
     {
@@ -31,6 +31,7 @@ namespace Orts.Simulation.Commanding
             ScriptedBrakeController controller = locomotive.TrainBrakeController;
             MSTSNotchController throttleController = locomotive.ThrottleController;
             ScriptedBrakeController engineBrakeController = locomotive.EngineBrakeController;
+            MSTSNotchController dynamicBrakeController = locomotive.DynamicBrakeController;
             return (ConfirmBaseline, TargetsMatch);
 
             void ConfirmBaseline()
@@ -47,6 +48,7 @@ namespace Orts.Simulation.Commanding
                 && ReferenceEquals(controller, locomotive.TrainBrakeController)
                 && (!recoverable || ReferenceEquals(throttleController, locomotive.ThrottleController))
                 && (!recoverable || ReferenceEquals(engineBrakeController, locomotive.EngineBrakeController))
+                && (!recoverable || ReferenceEquals(dynamicBrakeController, locomotive.DynamicBrakeController))
                 && controller.TrainBrakeCaptureSupported;
         }
 
@@ -280,6 +282,7 @@ namespace Orts.Simulation.Commanding
             private readonly ScriptedBrakeController controller;
             private readonly MSTSNotchController throttleController;
             private readonly ScriptedBrakeController engineBrakeController;
+            private readonly MSTSNotchController dynamicBrakeController;
 
             internal Queue<ReplayJournalBatch> Batches { get; }
 
@@ -289,6 +292,7 @@ namespace Orts.Simulation.Commanding
                 controller = locomotive.TrainBrakeController;
                 throttleController = locomotive.ThrottleController;
                 engineBrakeController = locomotive.EngineBrakeController;
+                dynamicBrakeController = locomotive.DynamicBrakeController;
                 Batches = batches;
             }
 
@@ -297,6 +301,14 @@ namespace Orts.Simulation.Commanding
                 return MultiPlayerManager.IsMultiPlayer() || !ReferenceEquals(locomotive, simulator.PlayerLocomotive) || !ReferenceEquals(controller, locomotive.TrainBrakeController)
                     || !controller.TrainBrakeCaptureSupported
                     ? throw new InvalidDataException("The brake journal playback target changed.")
+                    : locomotive;
+            }
+
+            internal MSTSLocomotive ResolveDynamicBrakeTarget(Simulator simulator)
+            {
+                _ = ResolveController(simulator);
+                return !ReferenceEquals(dynamicBrakeController, locomotive.DynamicBrakeController)
+                    ? throw new InvalidDataException("The dynamic brake journal playback target changed.")
                     : locomotive;
             }
 

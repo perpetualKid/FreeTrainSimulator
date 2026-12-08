@@ -51,6 +51,7 @@ using Orts.Scripting.Api;
 using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Physics;
@@ -577,9 +578,7 @@ namespace Orts.Simulation
 
                 if (playerIndex > 0)
                 {
-                    Train playerTrain = Trains[playerIndex];
-                    Trains[playerIndex] = Trains[0];
-                    Trains[0] = playerTrain;
+                    (Trains[0], Trains[playerIndex]) = (Trains[playerIndex], Trains[0]);
                 }
 
                 PlayerLocomotive = Trains[0].LeadLocomotive;
@@ -985,9 +984,7 @@ namespace Orts.Simulation
                     // doubled check in case of double reverse point.
                     if (ppTCSectionIndex == drivenTrain.TCRoute.TCRouteSubpaths[drivenTrain.TCRoute.ActiveSubPath][^1].TrackCircuitSection.Index)
                         Train.IncrementSubpath(drivenTrain);
-                    Train tempTrain = drivenTrain;
-                    drivenTrain = train;
-                    train = tempTrain;
+                    (train, drivenTrain) = (drivenTrain, train);
                     AI.AITrains.Add(train as AITrain);
                 }
                 else
@@ -1018,8 +1015,7 @@ namespace Orts.Simulation
                 if (MultiPlayerManager.IsMultiPlayer())
                     MultiPlayerManager.Broadcast(new TrainCoupleMessage(drivenTrain, train));
             }
-            if (train.UncoupledFrom != null)
-                train.UncoupledFrom.UncoupledFrom = null;
+            train.UncoupledFrom?.UncoupledFrom = null;
 
             if (PlayerLocomotive?.Train == train)
             {
@@ -1620,7 +1616,7 @@ namespace Orts.Simulation
             Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             ++i;
 
-            TrainCar lead = train.LeadLocomotive;
+//            TrainCar lead = train.LeadLocomotive;
             Train train2;
             if (train.IncorporatedTrainNo == -1)
             {
@@ -1800,13 +1796,11 @@ namespace Orts.Simulation
             }
             if (Confirmer != null && IsReplaying)
                 Confirmer.Confirm(CabControl.Uncouple, train.LastCar.CarID);
-            if (AI != null)
-                AI.TrainListChanged = true;
+            AI?.TrainListChanged = true;
             if (train2.TrainType == TrainType.Static && (train.TrainType == TrainType.Player || train.TrainType == TrainType.AiPlayerDriven))
             {
                 // check if detached on turntable or transfertable
-                if (ActiveMovingTable != null)
-                    ActiveMovingTable.CheckTrainOnMovingTable(train2);
+                ActiveMovingTable?.CheckTrainOnMovingTable(train2);
             }
         }
 
@@ -1980,8 +1974,7 @@ namespace Orts.Simulation
                     Train pathlessPlayerTrain = selectedAsPlayer;
                     pathlessPlayerTrain.IsPathless = true;
                     PlayerLocomotive = SetPlayerLocomotive(pathlessPlayerTrain);
-                    if (oldPlayerTrain != null)
-                        oldPlayerTrain.LeadLocomotiveIndex = -1;
+                    oldPlayerTrain?.LeadLocomotiveIndex = -1;
                 }
                 playerSwitchOngoing = true;
                 if (MultiPlayerManager.IsMultiPlayer())

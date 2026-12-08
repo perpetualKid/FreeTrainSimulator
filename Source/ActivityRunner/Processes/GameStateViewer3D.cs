@@ -33,7 +33,7 @@ using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.Debugging;
 using Orts.Simulation;
 using Orts.Simulation.Activities;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.World;
 
@@ -42,7 +42,7 @@ namespace Orts.ActivityRunner.Processes
     internal sealed class GameStateViewer3D : GameState
     {
         internal readonly Viewer Viewer;
-        private readonly object saveRequestLock = new object();
+        private readonly Lock saveRequestLock = new Lock();
         private TaskCompletionSource<Task> pendingSave;
         private bool saveRequestsClosed;
         private Task activeSave = Task.CompletedTask;

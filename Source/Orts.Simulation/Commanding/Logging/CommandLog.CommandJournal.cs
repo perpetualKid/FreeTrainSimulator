@@ -13,7 +13,7 @@ using Orts.Simulation.Multiplayer;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     public partial class CommandLog
     {
@@ -231,6 +231,9 @@ namespace Orts.Simulation.Commanding
         internal bool SupportsRecordedEngineBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
             && locomotive.CruiseControl == null && locomotive.EngineBrakeController?.BuiltInEngineBrake == true;
 
+        internal bool SupportsRecordedDynamicBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
+            && locomotive.StandaloneJournalDynamicBrakeAvailable;
+
         private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;
 
         internal void RecordLiveThrottleKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
@@ -244,6 +247,9 @@ namespace Orts.Simulation.Commanding
 
         internal void RecordLiveEngineBrakeKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
             RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new EngineBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null);
+
+        internal void RecordLiveDynamicBrakeKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new DynamicBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null);
 
         private void RecordLiveDiscreteCabInput(MSTSLocomotive locomotive, IReplayJournalInput input)
         {
@@ -302,6 +308,8 @@ namespace Orts.Simulation.Commanding
             if (locomotive.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.BuiltInEngineBrake
                 && (engineBrake.UpdateValue != 0 || !float.IsFinite(engineBrake.CurrentValue) || !float.IsFinite(engineBrake.IntermediateValue)))
                 throw new InvalidOperationException("A journal baseline requires a settled independent brake controller.");
+            if (locomotive.StandaloneJournalDynamicBrakeAvailable && !locomotive.DynamicBrakeReadyForJournalBaseline)
+                throw new InvalidOperationException("A journal baseline requires the standalone dynamic brake to be fully off.");
         }
 
         private void AdvancePeriodicJournalStep(double elapsedClockSeconds, double expectedClock, Action<double> nativeStep)

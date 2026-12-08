@@ -16,6 +16,7 @@ using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Scripting.Api;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
@@ -305,7 +306,7 @@ namespace Tests.FreeTrainSimulator.Common.Input
             return percent =>
             {
                 UserCommandArgs<float> args = new UserCommandArgs<float>();
-                typeof(UserCommandArgs<float>).GetProperty(nameof(UserCommandArgs<float>.Value)).SetValue(args, percent);
+                typeof(UserCommandArgs<float>).GetProperty(nameof(UserCommandArgs<>.Value)).SetValue(args, percent);
                 object previousViewer = viewerField.GetValue(null);
                 try
                 {

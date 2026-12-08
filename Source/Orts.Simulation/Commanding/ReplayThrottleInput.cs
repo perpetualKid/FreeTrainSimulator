@@ -2,6 +2,8 @@ using System;
 
 using MemoryPack;
 
+using Orts.Simulation.Commanding.Logging;
+
 namespace Orts.Simulation.Commanding
 {
     /// <summary>Analog throttle input in a manual origin replay.</summary>

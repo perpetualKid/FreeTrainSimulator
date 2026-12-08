@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     internal sealed class ReplayJournalBatch
     {

@@ -9,7 +9,7 @@ using FreeTrainSimulator.Models.Settings;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 
 using Tests.FreeTrainSimulator.Simulator;
@@ -91,7 +91,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 earlier.Update(0.25);
                 Assert.AreEqual(0.3f, earlier.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
 
-                Type journalFile = typeof(CommandLog).Assembly.GetType("Orts.Simulation.Commanding.ReplayJournalFile", true);
+                Type journalFile = typeof(CommandLog).Assembly.GetType($"{typeof(CommandLog).Namespace}.ReplayJournalFile", true);
                 Task scan = (Task)journalFile.GetMethod("ScanAsync", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, [nextPath, (Action<object>)(_ => { }), token]);
                 await scan.ConfigureAwait(false);
                 object result = scan.GetType().GetProperty("Result").GetValue(scan);

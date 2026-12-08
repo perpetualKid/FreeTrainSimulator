@@ -72,6 +72,7 @@ using Orts.Formats.Msts.Models;
 using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.RollingStocks;
@@ -11533,7 +11534,7 @@ namespace Orts.Simulation.Physics
         private Tile expectedTile;
         private int expectedTracIndex;
         private Direction expectedTDir;
-        MidpointDirection expectedDir;
+        private MidpointDirection expectedDir;
         private float expectedX, expectedZ, expectedTravelled, expectedLength;
         internal bool UpdateMSGReceived { get; set; }
         public bool RequestJump { get; internal set; } // set when a train jump has been requested by the server (when player re-enters game in old position
@@ -11591,7 +11592,7 @@ namespace Orts.Simulation.Physics
 
         public void UpdateRemoteTrainPos(double elapsedClockSeconds)
         {
-            float newDistanceTravelledM = DistanceTravelledM;
+            float newDistanceTravelledM;// = DistanceTravelledM;
             //           float xx = 0;
 
             if (UpdateMSGReceived)
@@ -11778,11 +11779,8 @@ namespace Orts.Simulation.Physics
 
         public void ReinitializeEOT()
         {
-            if (EndOfTrainDevice != null)
-            {
-                EndOfTrainDevice.State = EndOfTrainState.Disarmed;
-                EndOfTrainDevice = null;
-            }
+            EndOfTrainDevice?.State = EndOfTrainState.Disarmed;
+            EndOfTrainDevice = null;
             if (simulator.PlayerLocomotive?.Train == this)
             {
                 if (Cars[0] == simulator.PlayerLocomotive && Cars[^1] is EndOfTrainDevice)

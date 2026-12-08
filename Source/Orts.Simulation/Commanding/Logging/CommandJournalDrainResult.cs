@@ -1,4 +1,4 @@
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>The outcome of stopping and draining a command journal recording.</summary>
     public readonly record struct CommandJournalDrainResult

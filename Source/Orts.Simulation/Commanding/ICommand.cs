@@ -1,4 +1,6 @@
-﻿namespace Orts.Simulation.Commanding
+﻿using Orts.Simulation.Commanding.Logging;
+
+namespace Orts.Simulation.Commanding
 {
     /// <summary>
      /// This Command Pattern allows requests to be encapsulated as objects (http://sourcemaking.com/design_patterns/command).

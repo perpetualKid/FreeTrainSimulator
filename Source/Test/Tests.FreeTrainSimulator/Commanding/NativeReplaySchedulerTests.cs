@@ -22,6 +22,7 @@ using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Simulation.Activities;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
@@ -868,7 +869,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
-            string engineText = await File.ReadAllTextAsync(engineFile).ConfigureAwait(false);
+            string engineText = await File.ReadAllTextAsync(engineFile, TestContext.CancellationToken).ConfigureAwait(false);
             string engineBrake = fitEngineBrake ? """
                 Brake_Engine ( 0 1 0.1 0 NumNotches ( 2
                     Notch ( 0 1 EngineBrakesControllerReleaseStart )

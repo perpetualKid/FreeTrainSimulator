@@ -1,4 +1,4 @@
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>Committed totals for an in-process handoff; segment numbering on disk remains local.</summary>
     internal readonly struct RetainedJournalUsage

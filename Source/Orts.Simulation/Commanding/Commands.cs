@@ -20,6 +20,7 @@
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using System;
 using System.Diagnostics;   // Used by Trace.Warnings
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;

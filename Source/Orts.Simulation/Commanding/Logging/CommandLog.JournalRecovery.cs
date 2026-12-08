@@ -10,7 +10,7 @@ using FreeTrainSimulator.Models.Settings;
 
 using Orts.Simulation.RollingStocks;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     public partial class CommandLog
     {

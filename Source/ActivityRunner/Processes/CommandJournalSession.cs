@@ -8,7 +8,7 @@ using FreeTrainSimulator.Common.Info;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 
 namespace Orts.ActivityRunner.Processes
 {

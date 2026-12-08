@@ -2,7 +2,7 @@ using System;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
 
     /// <summary>A scheduled payload. Construction and decoding do not record or apply it.</summary>

@@ -25,6 +25,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -180,12 +181,25 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(0.45f, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
                 Assert.IsEmpty(recovered.Log.CommandList);
 
-                continuation = await recovered.Log.BranchRecoveredCommandJournalAsync(branch.JournalPath, branch.BaselinePath, Guid.NewGuid(), token).ConfigureAwait(false);
-                Assert.AreEqual(0f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
-                Assert.IsEmpty(recovered.Log.CommandList, "Takeover must not synthesize a live release.");
+                byte[] originalJournal = await File.ReadAllBytesAsync(source.JournalPath, token).ConfigureAwait(false);
+                byte[] originalBaseline = await File.ReadAllBytesAsync(source.BaselinePath, token).ConfigureAwait(false);
+                int branches = 0;
+                recovered.PlayerLocomotive.HandleRecoveryThrottlePress(increase, () =>
+                {
+                    branches++;
+                    continuation = recovered.Log.BranchRecoveredCommandJournalAsync(branch.JournalPath, branch.BaselinePath, Guid.NewGuid(), token).GetAwaiter().GetResult();
+                    Assert.AreEqual(0f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
+                    Assert.IsEmpty(recovered.Log.CommandList, "The new baseline precedes the triggering key press.");
+                });
+                Assert.AreEqual(1, branches);
+                Assert.HasCount(1, recovered.Log.CommandList);
                 recovered.Update(0.25);
-                Assert.AreEqual(held, recovered.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
-                Assert.IsTrue((await continuation.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                Assert.IsTrue(increase ? recovered.PlayerLocomotive.ThrottleController.CurrentValue > held : recovered.PlayerLocomotive.ThrottleController.CurrentValue < held);
+                CommandJournalDrainResult branchDrain = await continuation.StopAsync().ConfigureAwait(false);
+                Assert.IsTrue(branchDrain.CompletedCleanly);
+                Assert.AreEqual(1, branchDrain.FinalBatchInputCount);
+                Assert.AreSequenceEqual(originalJournal, await File.ReadAllBytesAsync(source.JournalPath, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(originalBaseline, await File.ReadAllBytesAsync(source.BaselinePath, token).ConfigureAwait(false));
             }
             finally
             {
@@ -444,15 +458,17 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
+        [CICondition(ConditionMode.Exclude, IgnoreMessage = "The fresh-process verifier smoke test runs only in local development.")]
         [Timeout(120000, CooperativeCancellation = true)]
         public async Task SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync(bool includeThrottle)
         {
             string configuredExecutable = Environment.GetEnvironmentVariable("FTS_VERIFIER_EXECUTABLE");
-            if (string.IsNullOrWhiteSpace(configuredExecutable))
-                Assert.Inconclusive("Set FTS_VERIFIER_EXECUTABLE to opt in to the local verifier smoke test.");
-
-            string executable = Path.GetFullPath(configuredExecutable);
-            Assert.IsTrue(File.Exists(executable), $"Configured SimulatorVerifier executable was not found at '{executable}'.");
+            DirectoryInfo testOutput = new FileInfo(typeof(NativeReplaySchedulerTests).Assembly.Location).Directory;
+            // Both projects use bin\<configuration>\<target framework> under Source.
+            string executable = string.IsNullOrWhiteSpace(configuredExecutable)
+                ? Path.GetFullPath(Path.Combine(testOutput.FullName, @"..\..\..\..\..\SimulatorVerifier\bin", testOutput.Parent.Name, testOutput.Name, "SimulatorVerifier.exe"))
+                : Path.GetFullPath(configuredExecutable);
+            Assert.IsTrue(File.Exists(executable), $"SimulatorVerifier was not found at '{executable}'. Build FreeTrainSimulator.slnx in the test configuration or set FTS_VERIFIER_EXECUTABLE to a compatible build.");
 
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [includeThrottle], TestContext, true).ConfigureAwait(false))
                 return;

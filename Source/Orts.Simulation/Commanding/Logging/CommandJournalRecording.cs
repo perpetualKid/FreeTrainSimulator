@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>Observes and stops the command journal recording returned by <see cref="CommandLog.StartCommandJournalRecordingAsync"/>.</summary>
     public sealed class CommandJournalRecording

@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Models.Recovery;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Logging
 {
 
     internal readonly struct CommandJournalStopResult

@@ -1,0 +1,20 @@
+using MemoryPack;
+
+namespace Orts.Simulation.Commanding
+{
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    internal sealed partial class DynamicBrakeKeyInput : ReplayJournalInput
+    {
+        /// <summary>Gets whether the edge belongs to the increase key.</summary>
+        public bool Increase { get; }
+
+        /// <summary>Gets whether the key was pressed rather than released.</summary>
+        public bool Pressed { get; }
+
+        public DynamicBrakeKeyInput(double clockTime, bool increase, bool pressed) : base(clockTime)
+        {
+            Increase = increase;
+            Pressed = pressed;
+        }
+    }
+}

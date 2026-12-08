@@ -19,6 +19,7 @@ using Orts.Simulation.Activities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 
@@ -869,7 +870,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 _ = new TestPausedCommand(log, 0);
                 Assert.IsTrue(log.ReplayActive);
-                Assert.IsTrue(log.Simulator.ReplayCommandList.Count > 0);
+                Assert.IsNotEmpty(log.Simulator.ReplayCommandList);
             });
 
             Assert.AreEqual(ReplayPlaybackState.Complete, result.Status);

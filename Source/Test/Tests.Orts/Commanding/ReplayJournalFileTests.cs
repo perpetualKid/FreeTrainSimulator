@@ -10,6 +10,7 @@ using MemoryPack;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 
 namespace Tests.Orts.Commanding
 {

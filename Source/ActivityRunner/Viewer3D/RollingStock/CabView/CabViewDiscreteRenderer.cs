@@ -29,6 +29,7 @@ using Microsoft.Xna.Framework;
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
@@ -1001,7 +1002,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
         /// <returns>The calculated display index by the Control's Values</returns>
         protected int PercentToIndex(float percent)
         {
-            var index = 0;
+            int index = 0;
 
             if (percent > 1)
                 percent /= 100f;
@@ -1013,11 +1014,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
             {
                 try
                 {
-                    var val = ControlDiscrete.Values[0] <= ControlDiscrete.Values[ControlDiscrete.Values.Count - 1] ?
-                        ControlDiscrete.Values.Where(v => (float)v <= percent + 0.00001).Last() : ControlDiscrete.Values.Where(v => (float)v <= percent + 0.00001).First();
+                    float val = ControlDiscrete.Values[0] <= ControlDiscrete.Values[^1] ?
+                        ControlDiscrete.Values.Last(v => (float)v <= percent + 0.00001) : ControlDiscrete.Values.First(v => (float)v <= percent + 0.00001);
                     index = ControlDiscrete.Values.IndexOf(val);
                 }
-                catch (Exception ex) when (ex is Exception)
+                catch (Exception ex) when (ex is not null)
                 {
                     var val = ControlDiscrete.Values.Min();
                     index = ControlDiscrete.Values.IndexOf(val);
