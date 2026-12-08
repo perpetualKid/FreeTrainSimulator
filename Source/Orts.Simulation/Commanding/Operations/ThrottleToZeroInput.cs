@@ -1,6 +1,6 @@
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Operations
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     internal sealed partial class ThrottleToZeroInput : ReplayJournalInput

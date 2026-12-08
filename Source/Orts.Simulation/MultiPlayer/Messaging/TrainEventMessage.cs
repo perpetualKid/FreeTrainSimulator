@@ -5,7 +5,7 @@ using FreeTrainSimulator.Online.Operations;
 
 using MemoryPack;
 
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 
 namespace Orts.Simulation.Multiplayer.Messaging

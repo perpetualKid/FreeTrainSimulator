@@ -4,7 +4,7 @@ using MemoryPack;
 
 using Orts.Simulation.Commanding.Logging;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>Analog throttle input in a manual origin replay.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]

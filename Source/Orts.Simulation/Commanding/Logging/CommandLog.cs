@@ -28,6 +28,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Online.Operations;
 
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;

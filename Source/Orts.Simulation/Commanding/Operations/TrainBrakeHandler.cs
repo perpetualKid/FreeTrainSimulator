@@ -4,7 +4,7 @@ using FreeTrainSimulator.Online.Operations;
 
 using Orts.Simulation.RollingStocks;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>Applies concrete brake inputs to a resolved locomotive without recording another command.</summary>
     public static class TrainBrakeHandler

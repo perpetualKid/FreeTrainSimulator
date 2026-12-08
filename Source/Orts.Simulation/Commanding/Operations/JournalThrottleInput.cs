@@ -2,7 +2,7 @@ using System;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>Passive standalone throttle percentage input.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]

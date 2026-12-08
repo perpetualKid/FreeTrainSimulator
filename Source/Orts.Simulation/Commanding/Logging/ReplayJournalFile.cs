@@ -12,6 +12,8 @@ using MemoryPack;
 
 using NuGet.Versioning;
 
+using Orts.Simulation.Commanding.Operations;
+
 namespace Orts.Simulation.Commanding.Logging
 {
     /// <summary>Single writer for a new journal. The caller owns the exclusive asynchronous file stream.</summary>

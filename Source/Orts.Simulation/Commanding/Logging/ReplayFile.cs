@@ -15,6 +15,8 @@ using MemoryPack;
 
 using NuGet.Versioning;
 
+using Orts.Simulation.Commanding.Operations;
+
 namespace Orts.Simulation.Commanding.Logging
 {
     internal static class ReplayFile

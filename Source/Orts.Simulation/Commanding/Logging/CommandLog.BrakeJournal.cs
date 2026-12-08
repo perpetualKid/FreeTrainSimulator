@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;

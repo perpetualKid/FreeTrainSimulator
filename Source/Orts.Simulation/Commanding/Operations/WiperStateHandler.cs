@@ -6,7 +6,7 @@ using FreeTrainSimulator.Online.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>
     /// Applies shared wiper-state payloads through native simulation events without publishing messages.

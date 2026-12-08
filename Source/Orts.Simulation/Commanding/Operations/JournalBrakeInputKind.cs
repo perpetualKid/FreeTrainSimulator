@@ -1,4 +1,4 @@
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Operations
 {
     internal enum JournalBrakeInputKind : byte
     {

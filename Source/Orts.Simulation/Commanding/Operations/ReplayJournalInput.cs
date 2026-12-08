@@ -2,7 +2,7 @@ using System;
 
 using Orts.Simulation.Commanding.Logging;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Operations
 {
     internal abstract class ReplayJournalInput : IReplayJournalInput
     {

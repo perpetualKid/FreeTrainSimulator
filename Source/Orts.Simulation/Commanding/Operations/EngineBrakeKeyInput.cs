@@ -1,9 +1,9 @@
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding
+namespace Orts.Simulation.Commanding.Operations
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class DynamicBrakeKeyInput : ReplayJournalInput
+    internal sealed partial class EngineBrakeKeyInput : ReplayJournalInput
     {
         /// <summary>Gets whether the edge belongs to the increase key.</summary>
         public bool Increase { get; }
@@ -11,7 +11,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Gets whether the key was pressed rather than released.</summary>
         public bool Pressed { get; }
 
-        public DynamicBrakeKeyInput(double clockTime, bool increase, bool pressed) : base(clockTime)
+        public EngineBrakeKeyInput(double clockTime, bool increase, bool pressed) : base(clockTime)
         {
             Increase = increase;
             Pressed = pressed;
