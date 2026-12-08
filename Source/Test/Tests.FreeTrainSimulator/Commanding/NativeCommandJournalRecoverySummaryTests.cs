@@ -110,7 +110,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 using (CancellationTokenSource cancellation = new CancellationTokenSource())
                 {
-                    cancellation.Cancel();
+                    await cancellation.CancelAsync().ConfigureAwait(false);
                     await Assert.ThrowsAsync<OperationCanceledException>(() => RecoveryCatalog.ReadSummaryAsync(rootCandidate, cancellation.Token)).ConfigureAwait(false);
                 }
 

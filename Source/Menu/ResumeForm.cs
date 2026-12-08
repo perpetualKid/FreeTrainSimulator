@@ -138,7 +138,11 @@ namespace FreeTrainSimulator.Menu
 
         private void ResumeForm_FormClosing(object sender, FormClosingEventArgs e)
         {
-            recoveryLoader?.Cancel();
+            if (recoveryLoader != null && !recoveryLoader.IsCancellationRequested)
+            {
+                recoveryLoader.Cancel();
+                recoveryLoader.Dispose();
+            }
             if (null != ctsLoader && !ctsLoader.IsCancellationRequested)
             {
                 ctsLoader.Cancel();
@@ -157,7 +161,7 @@ namespace FreeTrainSimulator.Menu
                 semaphoreSlim?.Dispose();
                 components?.Dispose();
                 ctsLoader?.Dispose();
-                recoveryLoader?.Cancel();
+                recoveryLoader?.Dispose();
             }
             base.Dispose(disposing);
         }
