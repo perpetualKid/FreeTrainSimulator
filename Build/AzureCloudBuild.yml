@@ -10,10 +10,9 @@ trigger:
   paths:
     exclude: # file paths which will not trigger a build
     - Build/*
-    - README.md
-    - SUPPORT.md
-    - CONTRIBUTING.md
-    - Wiki # submodule updates change this exact gitlink path
+    - *.md
+    - Wiki
+    - .github
 
 pool:
   vmImage: 'windows-2025-vs2026' #'windows-latest'
