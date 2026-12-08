@@ -75,7 +75,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [TestMethod]
         public void PreservesGameplayTokensAndLegacyMultiplayerPresence()
         {
-            ActivityRunnerCommandLine commandLine = Parse("-MultiplayerClient=false", "--command-journal", "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear");
+            ActivityRunnerCommandLine commandLine = Parse("-MultiplayerClient=false", "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear", "--journal");
 
             Assert.IsEmpty(commandLine.Result.Errors);
             Assert.IsNull(commandLine.ValidationError);
@@ -110,7 +110,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [DataRow("--recover", "/Explorer")]
         [DataRow("--recover=session", "--recover=other")]
         [DataRow("--recover=session", "-SingleplayerResume")]
-        [DataRow("--recover=session", "--command-journal")]
+        [DataRow("--recover=session", "--journal")]
         [DataRow("--recover=session", "--multiplayer-client=false")]
         [DataRow("--recover=session", "--", "-SingleplayerResume")]
         [DataRow("--profile", "-SingleplayerResume")]
@@ -126,6 +126,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [DataRow("-RecoverCommandJournal=session")]
         [DataRow("/RecoverCommandJournal=session")]
         [DataRow("-rcj=session")]
+        [DataRow("--command-journal")]
         [DataRow("-CommandJournal")]
         [DataRow("/CommandJournal")]
         [DataRow("-cj")]
@@ -149,7 +150,8 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
                 Assert.AreEqual(0, commandLine.Result.Invoke(new InvocationConfiguration { Output = output }));
                 string help = output.ToString();
                 Assert.Contains("--recover <folder>", help);
-                Assert.Contains("--command-journal", help);
+                Assert.Contains("--journal", help);
+                Assert.DoesNotContain("--command-journal", help);
                 Assert.DoesNotContain("-cj", help);
             }
         }

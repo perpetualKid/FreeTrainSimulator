@@ -39,7 +39,7 @@ namespace Orts.ActivityRunner
                 HelpName = "folder",
                 Arity = ArgumentArity.ExactlyOne,
             };
-            journal = new Option<bool>("--command-journal")
+            journal = new Option<bool>("--journal")
             {
                 Description = catalog.GetString("Record a command journal for a new single-player Explore session."),
                 Arity = ArgumentArity.Zero,
