@@ -1018,7 +1018,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         ControlDiscrete.Values.Last(v => (float)v <= percent + 0.00001) : ControlDiscrete.Values.First(v => (float)v <= percent + 0.00001);
                     index = ControlDiscrete.Values.IndexOf(val);
                 }
-                catch (Exception ex) when (ex is not null)
+                catch (Exception ex) when (ex is Exception)
                 {
                     var val = ControlDiscrete.Values.Min();
                     index = ControlDiscrete.Values.IndexOf(val);

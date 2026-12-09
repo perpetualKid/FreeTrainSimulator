@@ -80,7 +80,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                         Viewer.SoundProcess.AddSoundSources(script, new Collection<SoundSourceBase>() {
                             new SoundSource(locomotive, this, locomotive.TrainControlSystem.Sounds[script])});
                     }
-                    catch (Exception error) when (error is not null)
+                    catch (Exception error) when (error is Exception)
                     {
                         Trace.TraceInformation($"File {locomotive.TrainControlSystem.Sounds[script]} in script of locomotive of train {locomotive.Train.Name} : {error.Message}");
                     }
@@ -566,7 +566,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                         CabViewer3D = new CabViewer3D(Viewer, this.locomotive, this);
                         Has3DCabRenderer = true;
                     }
-                    catch (Exception error) when (error is not null)
+                    catch (Exception error) when (error is Exception)
                     {
                         Trace.TraceWarning("Could not load 3D cab. {0}", error);
                     }

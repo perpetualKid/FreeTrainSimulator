@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 
 using MemoryPack;
@@ -71,7 +72,7 @@ namespace Orts.Simulation.Commanding.Logging
             encodedHeader.CopyTo(frame.AsSpan(FramePrefixBytes));
             SealFrame(frame);
             await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
-            await FlushToDiskAsync(stream, cancellationToken).ConfigureAwait(false);
+            await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(false);
             return new ReplayJournalFile(stream, header);
         }
 
@@ -138,7 +139,7 @@ namespace Orts.Simulation.Commanding.Logging
                 stream.SetLength(acknowledgedOffset);
             stream.Position = acknowledgedOffset;
             await stream.WriteAsync(pendingFrame, cancellationToken).ConfigureAwait(false);
-            await FlushToDiskAsync(stream, cancellationToken).ConfigureAwait(false);
+            await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(false);
             acknowledgedOffset = stream.Position;
             committedClock = pendingClock;
             nextSequence += pendingCount;
@@ -304,13 +305,6 @@ namespace Orts.Simulation.Commanding.Logging
             return !hash.SequenceEqual(body.AsSpan(length, SHA256.HashSizeInBytes))
                 ? throw new InvalidDataException("Journal frame checksum does not match.")
                 : length;
-        }
-
-        private static async Task FlushToDiskAsync(FileStream stream, CancellationToken cancellationToken)
-        {
-            await stream.FlushAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-            cancellationToken.ThrowIfCancellationRequested();
-            stream.Flush(flushToDisk: true);
         }
     }
 }

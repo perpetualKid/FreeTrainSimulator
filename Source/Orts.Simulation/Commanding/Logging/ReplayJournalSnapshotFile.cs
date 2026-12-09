@@ -4,7 +4,11 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
+
 using MemoryPack;
+
+using SharpDX.Win32;
 
 namespace Orts.Simulation.Commanding.Logging
 {
@@ -27,15 +31,14 @@ namespace Orts.Simulation.Commanding.Logging
             bool created = false;
             try
             {
-                await using (FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+                FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+                await using (stream.ConfigureAwait(false))
                 {
                     created = true;
                     await stream.WriteAsync(prefix, cancellationToken).ConfigureAwait(false);
                     await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
                     await stream.WriteAsync(SHA256.HashData(payload), cancellationToken).ConfigureAwait(false);
-                    await stream.FlushAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    stream.Flush(flushToDisk: true);
+                    await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(temporary, path, overwrite);
@@ -50,7 +53,8 @@ namespace Orts.Simulation.Commanding.Logging
 
         internal static async Task<T> ReadAsync<T>(string path, ReadOnlyMemory<byte> signature, CancellationToken cancellationToken) where T : class
         {
-            await using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous))
+            FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous);
+            await using (stream.ConfigureAwait(false))
             {
                 byte[] actualSignature = new byte[signature.Length];
                 await stream.ReadExactlyAsync(actualSignature, cancellationToken).ConfigureAwait(false);

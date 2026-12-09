@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Online.Operations;
 
@@ -87,10 +88,7 @@ namespace Orts.Simulation.Commanding.Logging
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
                     }
-                    // FlushAsync can complete inline and does not flush the OS buffers. Leave the caller's thread before the durable commit.
-                    await stream.FlushAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await stream.FlushAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+                    await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(temporary, destination, overwrite: true);
@@ -198,8 +196,7 @@ namespace Orts.Simulation.Commanding.Logging
 
         private static EntryKind GetKind(IReplayEntry entry) => entry switch
         {
-            ReplayEntry<TrainBrakeAdjustment> adjustment when adjustment.Payload != null
-                && (adjustment.Payload.Target is not float target || float.IsFinite(target)) => EntryKind.BrakeAdjustment,
+            ReplayEntry<TrainBrakeAdjustment> adjustment when adjustment.Payload != null && (adjustment.Payload.Target is not float target || float.IsFinite(target)) => EntryKind.BrakeAdjustment,
             ReplayEntry<TrainBrakeValue> value when value.Payload != null && float.IsFinite(value.Payload.Value) => EntryKind.BrakeValue,
             ReplaySaveMarker => EntryKind.SaveMarker,
             ReplayThrottleInput => EntryKind.ThrottlePercent,
@@ -213,8 +210,7 @@ namespace Orts.Simulation.Commanding.Logging
 
         private static void ValidateSession(string filePath, IReadOnlyList<IReplayEntry> entries)
         {
-            if (entries.Count is <= 0 or > MaxEntries || entries[^1] is not ReplaySaveMarker terminal
-                || !string.Equals(terminal.FileStem, Path.GetFileNameWithoutExtension(filePath), StringComparison.OrdinalIgnoreCase))
+            if (entries.Count is <= 0 or > MaxEntries || entries[^1] is not ReplaySaveMarker terminal || !string.Equals(terminal.FileStem, Path.GetFileNameWithoutExtension(filePath), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Replay must end with the save marker matching the destination filename.");
             foreach (IReplayEntry entry in entries)
             {
