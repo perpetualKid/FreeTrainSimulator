@@ -425,11 +425,7 @@ namespace Orts.ActivityRunner.Processes
             // Load command log to replay
             string replayFile = Path.ChangeExtension(profileSelections.GameSaveFile, "replay");
             await LoadReplayLogAsync(simulator.Log, replayFile, saveState.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-            foreach (IReplayEntry command in simulator.Log.CommandList.OrderBy(entry => entry.ClockTime))
-            {
-                simulator.ReplayCommandList.Add(command);
-            }
-            simulator.Log.CommandList.Clear();
+            simulator.Log.PrepareManualReplay(0);
             CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
             simulator.Log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
             Viewer.InitReplay();
@@ -444,47 +440,17 @@ namespace Orts.ActivityRunner.Processes
         /// </summary>
         private async ValueTask ReplayFromSave(ProfileSelectionsModel profileSelections)
         {
+            static string SnapshotPath(ReplaySaveMarker marker) => Path.Combine(RuntimeInfo.UserDataFolder, marker.FileStem + FileNameExtensions.SaveFile);
+
             GameSaveState targetSave = await GameSaveState.FromFile<GameSaveState>(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             // Find previous save file and then move commands to be replayed into replay list.
             CommandLog log = new CommandLog(null);
             string logFile = Path.ChangeExtension(profileSelections.GameSaveFile, "replay");
             await LoadReplayLogAsync(log, logFile, targetSave.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-            List<IReplayEntry> replayCommandList = new List<IReplayEntry>();
-
-            // Scan backwards to find previous saveFile (ignore any that user has deleted).
-            int count = log.CommandList.Count;
-            string previousSaveFile = string.Empty;
-            double previousSaveClock = 0;
-            double earliestSuffixTime = log.CommandList[^1].ClockTime;
-            for (int i = count - 2; // Skip the terminal marker for the selected save.
-                    i >= 0; i--)
-            {
-                IReplayEntry entry = log.CommandList[i];
-                // A hold recorded after this snapshot can have started at or before it.
-                if (entry is ReplaySaveMarker marker && marker.ClockTime < earliestSuffixTime)
-                {
-                    string file = Path.Combine(RuntimeInfo.UserDataFolder, marker.FileStem + FileNameExtensions.SaveFile);
-                    if (File.Exists(file))
-                    {
-                        previousSaveFile = file;
-                        previousSaveClock = marker.ClockTime;
-                        // Move commands after this to the replay command list.
-                        for (int j = i + 1; j < count; j++)
-                        {
-                            replayCommandList.Add(log.CommandList[i + 1]);
-                            log.CommandList.RemoveAt(i + 1);
-                        }
-                        break;
-                    }
-                }
-                earliestSuffixTime = Math.Min(earliestSuffixTime, entry.ClockTime);
-            }
-            if (string.IsNullOrEmpty(previousSaveFile))
+            int checkpoint = log.FindReplayCheckpoint(marker => File.Exists(SnapshotPath(marker)));
+            if (checkpoint < 0)
             {
                 // No save file found so just replay from start
-                replayCommandList.AddRange(log.CommandList);    // copy the commands before deleting them.
-                log.CommandList.Clear();
-
                 targetSave.ProfileSelections.Log();
                 await InitSimulator(Game.UserSettings, targetSave.ProfileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
 
@@ -494,8 +460,9 @@ namespace Orts.ActivityRunner.Processes
             }
             else
             {
-                GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(previousSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                if (saveState.SimulatorSaveState.ClockTime != previousSaveClock)
+                ReplaySaveMarker marker = (ReplaySaveMarker)log.CommandList[checkpoint];
+                GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(SnapshotPath(marker), Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                if (saveState.SimulatorSaveState.ClockTime != marker.ClockTime)
                     throw new FileLoadException("The previous snapshot clock does not match its replay marker.", logFile);
                 saveState.ProfileSelections.Log();
 
@@ -512,9 +479,7 @@ namespace Orts.ActivityRunner.Processes
             // Now Simulator exists, link the log to it in both directions
             simulator.Log = log;
             log.Simulator = simulator;
-            simulator.ReplayCommandList.Clear();
-            foreach (IReplayEntry item in replayCommandList.OrderBy(entry => entry.ClockTime))
-                simulator.ReplayCommandList.Add(item);
+            log.PrepareManualReplay(checkpoint + 1);
             CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
             log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
             Viewer.InitReplay();

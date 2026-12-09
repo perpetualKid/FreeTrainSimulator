@@ -48,7 +48,7 @@ namespace Orts.Simulation.Commanding.Logging
 
         private const int commandBudget = 256;
         private const int nativeStepBudget = 256;
-        private Collection<IReplayEntry> replayCommands;
+        private ReplayCommandBuffer replayCommands;
         private bool replayStarted;
         private bool manuallySuspended;
         private bool cutoffEnabled;
@@ -150,7 +150,7 @@ namespace Orts.Simulation.Commanding.Logging
             BeginReplay(Simulator.ReplayCommandList, pauseBeforeEnd, pauseDurationSeconds);
         }
 
-        private void BeginReplay(Collection<IReplayEntry> commands, bool pauseBeforeEnd, double pauseDurationSeconds)
+        private void BeginReplay(ReplayCommandBuffer commands, bool pauseBeforeEnd, double pauseDurationSeconds)
         {
             ArgumentNullException.ThrowIfNull(commands);
             if (!double.IsFinite(pauseDurationSeconds) || pauseDurationSeconds < 0)
@@ -411,7 +411,7 @@ namespace Orts.Simulation.Commanding.Logging
         /// Assumes replayCommandList is already sorted by time.
         /// </para>
         /// </summary>
-        public void Update(Collection<IReplayEntry> replayCommandList)
+        public void Update(ReplayCommandBuffer replayCommandList)
         {
             ArgumentNullException.ThrowIfNull(replayCommandList, nameof(replayCommandList));
             if (!replayStarted || !ReferenceEquals(replayCommands, replayCommandList))
@@ -490,7 +490,7 @@ namespace Orts.Simulation.Commanding.Logging
                 waitStarted = null;
                 if (skippedCamera)
                 {
-                    replayCommands.RemoveAt(0);
+                    replayCommands.Advance();
                     continue;
                 }
                 double beforeClock = Simulator.ClockTime;
@@ -572,7 +572,7 @@ namespace Orts.Simulation.Commanding.Logging
                 if (command is not IReplayJournalInput and not ReplayJournalBoundary
                     || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput or ReverserStepInput or EngineBrakeKeyInput or DynamicBrakeKeyInput))
                     CommandList.Add(command);
-                replayCommands.RemoveAt(0);
+                replayCommands.Advance();
                 failed = false;
                 Status = ReplayPlaybackState.Running;
                 if (Simulator.ClockTime != beforeClock)
@@ -640,7 +640,45 @@ namespace Orts.Simulation.Commanding.Logging
             InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
         }
 
-        public static void ReportReplayCommands(Collection<IReplayEntry> list)
+        /// <summary>Finds the latest available earlier snapshot that precedes every entry in its replay suffix.</summary>
+        public int FindReplayCheckpoint(Predicate<ReplaySaveMarker> snapshotExists)
+        {
+            ArgumentNullException.ThrowIfNull(snapshotExists);
+
+            double earliestSuffixTime = double.PositiveInfinity;
+            for (int index = CommandList.Count - 1; index >= 0; index--)
+            {
+                IReplayEntry entry = CommandList[index];
+                // The terminal marker describes the selected save, not an earlier replay starting point.
+                if (index < CommandList.Count - 1 && entry is ReplaySaveMarker marker
+                    && marker.ClockTime < earliestSuffixTime && snapshotExists(marker))
+                    return index;
+                earliestSuffixTime = Math.Min(earliestSuffixTime, entry.ClockTime);
+            }
+            return -1;
+        }
+
+        /// <summary>Moves the selected suffix into playback in stable clock order, retaining the recorded prefix.</summary>
+        public void PrepareManualReplay(int startIndex)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, CommandList.Count);
+
+            if (ReplayActive)
+                throw new InvalidOperationException("The current replay must end before preparing another replay.");
+
+            Simulator.ReplayCommandList.Clear();
+            foreach (IReplayEntry entry in CommandList.Skip(startIndex).OrderBy(entry => entry.ClockTime))
+                Simulator.ReplayCommandList.Add(entry);
+
+            if (startIndex == 0)
+                CommandList.Clear();
+            else
+                for (int index = CommandList.Count - 1; index >= startIndex; index--)
+                    CommandList.RemoveAt(index);
+        }
+
+        public static void ReportReplayCommands(ReplayCommandBuffer list)
         {
             ArgumentNullException.ThrowIfNull(list, nameof(list));
             Trace.WriteLine("\nList of commands to replay:");

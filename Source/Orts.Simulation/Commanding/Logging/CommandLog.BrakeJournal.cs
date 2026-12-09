@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -245,7 +244,7 @@ namespace Orts.Simulation.Commanding.Logging
             _ = playback.ResolveController(Simulator);
             if (!playback.Batches.TryDequeue(out ReplayJournalBatch batch))
                 return false;
-            Collection<IReplayEntry> entries = new Collection<IReplayEntry>();
+            ReplayCommandBuffer entries = new ReplayCommandBuffer();
             foreach (IReplayJournalInput input in batch.Inputs)
                 entries.Add(input);
             entries.Add(new ReplayJournalBoundary(batch.ClockTime));

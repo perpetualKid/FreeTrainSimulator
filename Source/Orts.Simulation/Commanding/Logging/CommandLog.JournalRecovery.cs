@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -98,7 +97,7 @@ namespace Orts.Simulation.Commanding.Logging
 
             Simulator simulator = await RestoreJournalStartupBaselineAsync(selected, initializeSimulator, cancellationToken).ConfigureAwait(false);
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
-            Collection<IReplayEntry> entries = new Collection<IReplayEntry>();
+            ReplayCommandBuffer entries = new ReplayCommandBuffer();
             for (int index = firstSelectedInput; index < inputs.Count && inputs[index].ClockTime < cutoff; index++)
                 entries.Add(inputs[index]);
 

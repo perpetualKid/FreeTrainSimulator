@@ -1,5 +1,4 @@
 using System;
-using System.Collections.ObjectModel;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
@@ -94,7 +93,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
             simulator.ClockTime = 100;
-            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { new TestControlCommand(commandTime) };
+            ReplayCommandBuffer replay = new ReplayCommandBuffer { new TestControlCommand(commandTime) };
             typeof(Simulation).GetField("<ReplayCommandList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, replay);
             simulator.Log = new CommandLog(simulator);
             simulator.Log.CommandList.Add(new TestControlCommand(99));

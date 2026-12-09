@@ -244,7 +244,7 @@ namespace Orts.Simulation
 
         // Replay functionality!
         public CommandLog Log { get; set; }
-        public Collection<IReplayEntry> ReplayCommandList { get; } = new Collection<IReplayEntry>();
+        public ReplayCommandBuffer ReplayCommandList { get; } = new ReplayCommandBuffer();
         private readonly Action<double> nativeUpdate;
 
         /// <summary>

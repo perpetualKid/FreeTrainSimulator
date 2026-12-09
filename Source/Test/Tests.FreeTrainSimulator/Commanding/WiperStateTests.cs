@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -99,7 +98,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     AssertWiperConfirmations(fixture, enabled, 1);
 
                     log.CommandList.Clear();
-                    Collection<IReplayEntry> replay = new Collection<IReplayEntry> { command };
+                    ReplayCommandBuffer replay = new ReplayCommandBuffer { command };
                     log.Update(replay);
 
                     Assert.IsEmpty(replay);

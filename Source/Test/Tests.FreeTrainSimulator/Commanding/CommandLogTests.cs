@@ -260,7 +260,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             log.CameraReplaySuspended = true;
-            Collection<IReplayEntry> replay = new Collection<IReplayEntry>();
+            ReplayCommandBuffer replay = new ReplayCommandBuffer();
             Collection<TestCameraCommand> cameras = new Collection<TestCameraCommand>();
             for (int index = 0; index < cameraCount; index++)
             {
@@ -301,7 +301,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double commandTime = log.Simulator.ClockTime + 1;
             TestCameraCommand camera = new TestCameraCommand(log, commandTime);
             TestControlCommand control = new TestControlCommand(commandTime);
-            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera, control };
+            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, control };
             log.CommandList.Clear();
 
             log.Update(replay);
@@ -330,7 +330,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double commandTime = log.Simulator.ClockTime + 1;
             TestCameraCommand camera = new TestCameraCommand(log, commandTime);
             TestControlCommand control = new TestControlCommand(commandTime);
-            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera, control };
+            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, control };
             log.CommandList.Clear();
             log.Update(replay);
 
@@ -351,7 +351,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandLog log = CreateLog();
             log.CameraReplaySuspended = true;
             TestCameraCommand camera = new TestCameraCommand(log, log.Simulator.ClockTime);
-            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera };
+            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera };
             log.CommandList.Clear();
 
             log.Update(replay);
@@ -375,7 +375,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             TestCameraCommand camera = new TestCameraCommand(log, log.Simulator.ClockTime);
             TestPausedCommand paused = new TestPausedCommand(log, 1);
             TestControlCommand control = new TestControlCommand(log.Simulator.ClockTime);
-            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera, paused, control };
+            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, paused, control };
             log.CommandList.Clear();
 
             log.Update(replay);
@@ -400,7 +400,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double commandTime = log.Simulator.ClockTime + 0.25;
             TestCameraCommand camera = new TestCameraCommand(log, commandTime);
             TestControlCommand control = new TestControlCommand(commandTime);
-            Collection<IReplayEntry> replay = new Collection<IReplayEntry>() { camera, control };
+            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, control };
             log.CommandList.Clear();
 
             log.Update(replay);
@@ -412,6 +412,32 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         private static readonly string[] expected = new[] { "step:1", "first", "second", "step:1", "endpoint" };
+
+        [TestMethod]
+        public void ManualReplayCheckpointSkipsMissingAndOverlappingSnapshotsAndSortsOnlyTheSuffix()
+        {
+            CommandLog log = CreateLog();
+            ReplaySaveMarker usable = new ReplaySaveMarker(101, "usable");
+            ReplaySaveMarker missing = new ReplaySaveMarker(102, "missing");
+            ReplaySaveMarker overlapping = new ReplaySaveMarker(104, "overlapping");
+            TestControlCommand later = new TestControlCommand(105);
+            TestControlCommand backdated = new TestControlCommand(104);
+            ReplaySaveMarker terminal = new ReplaySaveMarker(106, "terminal");
+            log.CommandList.Add(usable);
+            log.CommandList.Add(missing);
+            log.CommandList.Add(overlapping);
+            log.CommandList.Add(later);
+            log.CommandList.Add(backdated);
+            log.CommandList.Add(terminal);
+
+            Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => false));
+            int checkpoint = log.FindReplayCheckpoint(marker => marker != missing);
+            Assert.AreEqual(0, checkpoint);
+            log.PrepareManualReplay(checkpoint + 1);
+
+            Assert.AreSequenceEqual(new IReplayEntry[] { usable }, log.CommandList);
+            Assert.AreSequenceEqual(new IReplayEntry[] { missing, overlapping, backdated, later, terminal }, log.Simulator.ReplayCommandList);
+        }
 
         [TestMethod]
         public void EqualTimeCommandsDispatchFifoAtEndpointsBeforePositivePhysics()
@@ -453,8 +479,10 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(elapsed, first.PendingClockSeconds);
             Assert.IsTrue(first.WorkBudgetPending);
             Assert.IsTrue(log.PendingReplayWork);
+            Assert.HasCount(344, log.Simulator.ReplayCommandList);
             ReplayUpdateResult second = Schedule(log, 0, ReplayWaitMode.Accelerated);
             Assert.HasCount(512, executions);
+            Assert.HasCount(88, log.Simulator.ReplayCommandList);
             Assert.IsTrue(second.WorkBudgetPending);
             ReplayUpdateResult third = Schedule(log, 0, ReplayWaitMode.Accelerated);
             Assert.HasCount(600, executions);
@@ -464,6 +492,35 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(0d, third.PendingClockSeconds);
             Assert.IsFalse(third.WorkBudgetPending);
             Assert.AreEqual(ReplayPlaybackState.Complete, third.Status);
+            Assert.IsEmpty(log.Simulator.ReplayCommandList);
+        }
+
+        [TestMethod]
+        public void TakeoverAfterPartialBatchClearsCursorBeforeNextReplay()
+        {
+            CommandLog log = CreateLog();
+            for (int index = 0; index < 300; index++)
+                log.Simulator.ReplayCommandList.Add(new TestControlCommand(100));
+            log.BeginReplay(false, 0);
+            using (IEnumerator<IReplayEntry> pending = log.Simulator.ReplayCommandList.GetEnumerator())
+            {
+                Assert.IsTrue(pending.MoveNext());
+                Assert.IsTrue(Schedule(log, 0, ReplayWaitMode.Accelerated).WorkBudgetPending);
+                Assert.ThrowsExactly<InvalidOperationException>(() => pending.MoveNext());
+            }
+            Assert.ThrowsExactly<InvalidOperationException>(() => log.PrepareManualReplay(0));
+            Assert.HasCount(44, log.Simulator.ReplayCommandList);
+
+            log.TakeOverReplay();
+            Assert.IsEmpty(log.Simulator.ReplayCommandList);
+            TestControlCommand next = new TestControlCommand(100);
+            log.Simulator.ReplayCommandList.Add(next);
+            log.BeginReplay(false, 0);
+
+            Assert.AreEqual(ReplayPlaybackState.Complete, Schedule(log, 0, ReplayWaitMode.Accelerated).Status);
+            Assert.AreEqual(1, next.Executions);
+            Assert.HasCount(257, log.CommandList);
+            Assert.AreSame(next, log.CommandList[^1]);
         }
 
         [TestMethod]
@@ -913,7 +970,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
             simulator.ClockTime = 100;
-            typeof(Simulation).GetField("<ReplayCommandList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, new Collection<IReplayEntry>());
+            typeof(Simulation).GetField("<ReplayCommandList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, new ReplayCommandBuffer());
             CommandLog log = new CommandLog(simulator) { PauseState = ReplayPauseState.Done };
             simulator.Log = log;
             return log;

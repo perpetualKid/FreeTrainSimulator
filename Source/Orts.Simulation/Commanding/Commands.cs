@@ -17,18 +17,19 @@
 
 // This file is the responsibility of the 3D & Environment Team.
 
-using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using System;
 using System.Diagnostics;   // Used by Trace.Warnings
+using System.IO;
+
+using FreeTrainSimulator.Common;
+
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
-using Orts.Simulation.World;
-using System.IO;
 using Orts.Simulation.RollingStocks.SubSystems.ControlSystems;
-using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Online.Operations;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
+using Orts.Simulation.World;
 
 namespace Orts.Simulation.Commanding
 {
