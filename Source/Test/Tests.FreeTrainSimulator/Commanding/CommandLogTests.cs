@@ -10,6 +10,8 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Online.Operations;
 
 using MemoryPack;
@@ -79,6 +81,77 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(0.75f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(log.CommandList[^1]).Payload.Value);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => loaded.LoadLogAsync(path, 101, CancellationToken.None)).ConfigureAwait(false);
                 Assert.AreSame(hold, loaded.CommandList[2]);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ReexportedSavePackImportsMatchingReplayWithoutStaleCompanionsAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-pack-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string savePath = Path.Combine(directory.FullName, "snapshot.save");
+                string replayPath = Path.ChangeExtension(savePath, ".replay");
+                string reportPath = Path.ChangeExtension(savePath, ".txt");
+                string packPath = Path.ChangeExtension(savePath, ".ORSavePack");
+                GameSaveState snapshot = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 100 } };
+                await GameSaveState.ToFile(savePath, snapshot, token).ConfigureAwait(false);
+                CommandLog log = CreateLog();
+                log.RecordAppliedTrainBrakeValue(0.35f);
+                await log.CaptureReplaySave(replayPath, 100).PublishAsync(token).ConfigureAwait(false);
+                byte[] report = new byte[16_384];
+                new Random(0).NextBytes(report);
+                await File.WriteAllBytesAsync(reportPath, report, token).ConfigureAwait(false);
+                SavePackFile.Export(packPath, savePath);
+                long originalPackLength = new FileInfo(packPath).Length;
+                File.Delete(reportPath);
+
+                SavePackFile.Export(packPath, savePath);
+                Assert.IsLessThan(originalPackLength, new FileInfo(packPath).Length);
+                byte[] saveBytes = await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false);
+                byte[] replayBytes = await File.ReadAllBytesAsync(replayPath, token).ConfigureAwait(false);
+                File.Delete(savePath);
+                File.Delete(replayPath);
+                SavePackFile.Import(packPath, directory.FullName);
+
+                Assert.HasCount(3, directory.GetFiles());
+                Assert.AreSequenceEqual(saveBytes, await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(replayBytes, await File.ReadAllBytesAsync(replayPath, token).ConfigureAwait(false));
+                GameSaveState imported = await GameSaveState.FromFile<GameSaveState>(savePath, token).ConfigureAwait(false);
+                Assert.IsTrue(imported.Valid);
+                Assert.AreEqual(100d, imported.SimulatorSaveState.ClockTime);
+                CommandLog replay = new CommandLog(null);
+                await replay.LoadLogAsync(replayPath, imported.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+                Assert.AreEqual(0.35f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(replay.CommandList[0]).Payload.Value);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public void FailedSavePackExportKeepsExistingPackAndRemovesTemporaryFile()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-pack-");
+            try
+            {
+                string savePath = Path.Combine(directory.FullName, "snapshot.save");
+                string packPath = Path.ChangeExtension(savePath, ".ORSavePack");
+                File.WriteAllBytes(savePath, [1, 2, 3]);
+                SavePackFile.Export(packPath, savePath);
+                byte[] original = File.ReadAllBytes(packPath);
+                File.Delete(savePath);
+
+                Assert.ThrowsExactly<FileNotFoundException>(() => SavePackFile.Export(packPath, savePath));
+
+                Assert.AreSequenceEqual(original, File.ReadAllBytes(packPath));
+                Assert.HasCount(1, directory.GetFiles());
             }
             finally
             {

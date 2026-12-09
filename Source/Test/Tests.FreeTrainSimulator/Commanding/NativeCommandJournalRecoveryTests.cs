@@ -5,12 +5,15 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
@@ -22,9 +25,9 @@ using FreeTrainSimulator.Online.Operations;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Orts.ActivityRunner.Processes;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 
 using Tests.FreeTrainSimulator.Simulator;
@@ -126,10 +129,26 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(false)]
         public async Task KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync(bool increase)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync), [increase], TestContext, true).ConfigureAwait(false))
+            if (!NativeTestIsolation.IsNativeCaseContext)
+            {
+                DirectoryInfo dataRoot = Directory.CreateTempSubdirectory("fts-throttle-viewer-");
+                const string dataRootVariable = RuntimeInfo.UserDataFolderEnvironmentVariable;
+                string previousRoot = Environment.GetEnvironmentVariable(dataRootVariable);
+                try
+                {
+                    Environment.SetEnvironmentVariable(dataRootVariable, dataRoot.FullName);
+                    await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync), [increase], TestContext, true).ConfigureAwait(false);
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable(dataRootVariable, previousRoot);
+                    dataRoot.Delete(recursive: true);
+                }
                 return;
+            }
 
             CancellationToken token = TestContext.CancellationToken;
+            Assert.AreEqual(Environment.GetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable), RuntimeInfo.UserDataFolder);
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-throttle-hold-");
             (string JournalPath, string BaselinePath) source = RetainedPair(directory.FullName, "source");
             (string JournalPath, string BaselinePath) branch = RetainedPair(directory.FullName, "branch");
@@ -183,15 +202,30 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 byte[] originalJournal = await File.ReadAllBytesAsync(source.JournalPath, token).ConfigureAwait(false);
                 byte[] originalBaseline = await File.ReadAllBytesAsync(source.BaselinePath, token).ConfigureAwait(false);
-                int branches = 0;
-                recovered.PlayerLocomotive.HandleRecoveryThrottlePress(increase, () =>
-                {
-                    branches++;
-                    continuation = recovered.Log.BranchRecoveredCommandJournalAsync(branch.JournalPath, branch.BaselinePath, Guid.NewGuid(), token).GetAwaiter().GetResult();
-                    Assert.AreEqual(0f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
-                    Assert.IsEmpty(recovered.Log.CommandList, "The new baseline precedes the triggering key press.");
-                });
-                Assert.AreEqual(1, branches);
+                Viewer viewer = CreateDrivingViewer(recovered);
+                GameHost game = (GameHost)RuntimeHelpers.GetUninitializedObject(typeof(GameHost));
+                // The native fixture did not construct any resources for the framework finalizer to release.
+#pragma warning disable CA1816 // Dispose methods should call SuppressFinalize
+                GC.SuppressFinalize(game);
+#pragma warning restore CA1816 // Dispose methods should call SuppressFinalize
+                typeof(Viewer).GetProperty(nameof(Viewer.Game)).SetValue(viewer, game);
+                typeof(Viewer).GetMethod("PrepareCommandJournalTakeover", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(viewer, null);
+                PropertyInfo shutdown = typeof(GameHost).GetProperty("FinishSessionShutdown", BindingFlags.Instance | BindingFlags.NonPublic);
+                UserCommand key = increase ? UserCommand.ControlThrottleIncrease : UserCommand.ControlThrottleDecrease;
+
+                TriggerKey(viewer, key, KeyEventType.KeyReleased);
+                Assert.IsTrue(recovered.Log.ReplayCutoff);
+                Assert.IsNull(shutdown.GetValue(game));
+                Assert.AreEqual(increase ? 1f : -1f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
+
+                TriggerKey(viewer, key, KeyEventType.KeyPressed);
+                Action drain = Assert.IsInstanceOfType<Action>(shutdown.GetValue(game));
+                continuation = Assert.IsInstanceOfType<CommandJournalRecording>(drain.Target.GetType().GetField("recording", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(drain.Target));
+                Assert.IsFalse(recovered.Log.ReplayCutoff);
+                string sessionFolder = Directory.GetDirectories(RuntimeInfo.RecoveryFolder).Single();
+                string branchJournal = Path.Combine(sessionFolder, "0001.journal");
+                Assert.IsTrue(File.Exists(branchJournal));
+                Assert.IsTrue(File.Exists(Path.ChangeExtension(branchJournal, ".baseline")));
                 Assert.HasCount(1, recovered.Log.CommandList);
                 recovered.Update(0.25);
                 Assert.IsTrue(increase ? recovered.PlayerLocomotive.ThrottleController.CurrentValue > held : recovered.PlayerLocomotive.ThrottleController.CurrentValue < held);
