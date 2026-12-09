@@ -703,14 +703,12 @@ namespace Orts.Simulation
             AlerterCommand.Receiver = PlayerLocomotive;
             HornCommand.Receiver = PlayerLocomotive;
             BellCommand.Receiver = PlayerLocomotive;
-            ToggleCabLightCommand.Receiver = PlayerLocomotive;
-            WipersCommand.Receiver = PlayerLocomotive;
             HeadlightCommand.Receiver = PlayerLocomotive;
             ToggleDoorsLeftCommand.Receiver = PlayerLocomotive;
             ToggleDoorsRightCommand.Receiver = PlayerLocomotive;
             ToggleMirrorsCommand.Receiver = PlayerLocomotive;
-            CabRadioCommand.Receiver = PlayerLocomotive;
             ToggleHelpersEngineCommand.Receiver = PlayerLocomotive;
+            CabRadioCommand.Receiver = PlayerLocomotive;
             BatterySwitchCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             BatterySwitchCloseButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             BatterySwitchOpenButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;

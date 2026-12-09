@@ -642,7 +642,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     _ = new CabRadioCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.CabRadioOn ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Wipers:
-                    _ = new WipersCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Wiper ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetWiperState(UpdateCommandValue(locomotive.Wiper ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Player_Diesel_Engine:
                     MSTSDieselLocomotive dieselLoco = locomotive as MSTSDieselLocomotive;
@@ -690,7 +690,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Orts_CabLight:
                     if ((locomotive.CabLightOn ? 1 : 0) != UpdateCommandValue(locomotive.CabLightOn ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleCabLightCommand(BeginCabSimulationCommand());
+                        BeginCabSimulationCommand().ToggleCabLight();
                     break;
                 case CabViewControlType.Orts_LeftDoor:
                 case CabViewControlType.Orts_RightDoor:

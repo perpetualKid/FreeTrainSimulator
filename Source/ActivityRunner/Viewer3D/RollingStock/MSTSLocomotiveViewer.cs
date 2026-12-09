@@ -209,7 +209,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.Add(UserCommand.ControlAlerter, AlerterOnCommand, AlerterOffCommand);
             DrivingKeys.Add(UserCommand.ControlHeadlightIncrease, KeyEventType.KeyPressed, HeadlightIncreaseCommand);
             DrivingKeys.Add(UserCommand.ControlHeadlightDecrease, KeyEventType.KeyPressed, HeadlightDecreaseCommand);
-            DrivingKeys.Add(UserCommand.ControlLight, KeyEventType.KeyPressed, ToggleCabLightCommand);
+            DrivingKeys.Add(UserCommand.ControlLight, KeyEventType.KeyPressed, ToggleCabLight);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlRefill, KeyEventType.KeyPressed, AttemptToRefillOrUnload, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlRefill, KeyEventType.KeyReleased, StopRefillingOrUnloading, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlDiscreteUnload, KeyEventType.KeyPressed, AttemptToRefillOrUnloadContainer, true);
@@ -312,7 +312,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void SanderToogleCommand() => _ = new SanderCommand(Viewer.Log, !locomotive.Sander);
         private void WiperCommand()
         {
-            _ = new WipersCommand(Viewer.Log, !locomotive.Wiper);
+            Viewer.Log.SetWiperState(!locomotive.Wiper);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = locomotive.Wiper ? TrainEvent.WiperOn : TrainEvent.WiperOff });
         }
         private void HornOnCommand() => _ = new HornCommand(Viewer.Log, true);
@@ -348,12 +348,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 }
             });
         }
-        private void ToggleCabLightCommand() => _ = new ToggleCabLightCommand(Viewer.Log);
         private void ToggleWaterScoopCommand() => _ = new ToggleWaterScoopCommand(Viewer.Log);
         private void ResetOdometerOnCommand() => _ = new ResetOdometerCommand(Viewer.Log, true);
         private void ResetOdometerOffCommand() => _ = new ResetOdometerCommand(Viewer.Log, false);
         private void ToggleOdometerDirectionCommand() => _ = new ToggleOdometerDirectionCommand(Viewer.Log);
         private void CabRadioCommand() => _ = new CabRadioCommand(Viewer.Log, !locomotive.CabRadioOn);
+        private void ToggleCabLight() => Viewer.Log.ToggleCabLight();
         private void ToggleHelpersEngineCommand() => _ = new ToggleHelpersEngineCommand(Viewer.Log);
         private void ToggleGenericCommand1() => _ = new ToggleGenericItem1Command(Viewer.Log);
         private void ToggleGenericCommand2() => _ = new ToggleGenericItem2Command(Viewer.Log);
@@ -439,7 +439,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 if (locomotive.Wiper != enabled)
                 {
                     Viewer.TakeOverReplayForLiveInput();
-                    locomotive.SignalEvent(enabled ? TrainEvent.WiperOn : TrainEvent.WiperOff);
+                    Viewer.Log.SetWiperState(enabled);
                 }
             }
         }

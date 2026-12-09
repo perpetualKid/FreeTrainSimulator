@@ -1028,28 +1028,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class ToggleCabLightCommand : Command
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public ToggleCabLightCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ToggleCabLight();
-        }
-
-        public override string ToString()
-        {
-            return GetType().Name;
-        }
-    }
-
-    [Serializable()]
     public sealed class HeadlightCommand : BooleanCommand
     {
         public static MSTSLocomotive Receiver { get; set; }
@@ -1099,23 +1077,6 @@ namespace Orts.Simulation.Commanding
                 }
                 Receiver.SignalEvent(TrainEvent.LightSwitchToggle);
             }
-        }
-    }
-
-    [Serializable()]
-    public sealed class WipersCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public WipersCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ToggleWipers(targetState);
         }
     }
 

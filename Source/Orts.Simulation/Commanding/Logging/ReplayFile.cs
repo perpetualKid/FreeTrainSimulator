@@ -38,6 +38,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReverserStep = 7,
             EngineBrakeKey = 8,
             DynamicBrakeKey = 9,
+            WiperState = 10,
+            CabLightState = 11,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
@@ -84,6 +86,8 @@ namespace Orts.Simulation.Commanding.Logging
                             ReverserStepInput reverser => MemoryPackSerializer.Serialize(reverser),
                             EngineBrakeKeyInput engineBrake => MemoryPackSerializer.Serialize(engineBrake),
                             DynamicBrakeKeyInput dynamicBrake => MemoryPackSerializer.Serialize(dynamicBrake),
+                            ReplayEntry<WiperState> wiper => MemoryPackSerializer.Serialize(wiper),
+                            ReplayEntry<CabLightState> light => MemoryPackSerializer.Serialize(light),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -147,6 +151,8 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.ReverserStep => Decode<ReverserStepInput>(payload),
                         EntryKind.EngineBrakeKey => Decode<EngineBrakeKeyInput>(payload),
                         EntryKind.DynamicBrakeKey => Decode<DynamicBrakeKeyInput>(payload),
+                        EntryKind.WiperState => Decode<ReplayEntry<WiperState>>(payload),
+                        EntryKind.CabLightState => Decode<ReplayEntry<CabLightState>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -205,6 +211,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReverserStepInput => EntryKind.ReverserStep,
             EngineBrakeKeyInput => EntryKind.EngineBrakeKey,
             DynamicBrakeKeyInput => EntryKind.DynamicBrakeKey,
+            ReplayEntry<WiperState> => EntryKind.WiperState,
+            ReplayEntry<CabLightState> => EntryKind.CabLightState,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 

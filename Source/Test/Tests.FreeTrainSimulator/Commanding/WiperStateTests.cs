@@ -23,7 +23,6 @@ using MemoryPack;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Multiplayer;
@@ -73,46 +72,77 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public void LegacyWipersCommandUsesNativeApplicationDuringConstructionAndReplay(bool enabled)
+        public void CabSwitchesRoundTripWithoutApplyingUntilReplayDispatch(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(LegacyWipersCommandUsesNativeApplicationDuringConstructionAndReplay), new object[] { enabled }, false))
+            if (InvokeNativeCaseInIsolation(nameof(CabSwitchesRoundTripWithoutApplyingUntilReplayDispatch), new object[] { enabled }, false))
                 return;
 
             WithNativeFixture(fixture =>
             {
-                MSTSLocomotive previousReceiver = WipersCommand.Receiver;
+                MSTSLocomotive locomotive = fixture.Locomotives[0];
+                locomotive.Wiper = !enabled;
+                locomotive.CabLightOn = !enabled;
+                fixture.Simulator.ClockTime = 12;
+                CommandLog log = new CommandLog(fixture.Simulator) { PauseState = ReplayPauseState.Done };
+                TrainEvent[] expectedSounds = new[]
+                {
+                    enabled ? TrainEvent.WiperOn : TrainEvent.WiperOff,
+                    TrainEvent.CabLightSwitchToggle,
+                };
+
+                log.SetWiperState(enabled);
+                log.ToggleCabLight();
+
+                Assert.AreEqual(enabled, locomotive.Wiper);
+                Assert.AreEqual(enabled, locomotive.CabLightOn);
+                Assert.HasCount(2, log.CommandList);
+                Assert.AreSequenceEqual(expectedSounds, fixture.SoundEvents[0]);
+                AssertCabSwitchConfirmations(fixture, enabled);
+
+                DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-cab-switches-");
+                string path = Path.Combine(directory.FullName, "switches.replay");
                 try
                 {
-                    WipersCommand.Receiver = fixture.Locomotives[0];
-                    fixture.Locomotives[0].Wiper = !enabled;
-                    fixture.Simulator.ClockTime = 12;
-                    CommandLog log = new CommandLog(fixture.Simulator) { PauseState = ReplayPauseState.Done };
+                    log.CaptureReplaySave(path, 12).PublishAsync(TestContext.CancellationToken).GetAwaiter().GetResult();
+                    locomotive.Wiper = !enabled;
+                    locomotive.CabLightOn = !enabled;
+                    fixture.SoundEvents[0].Clear();
+                    fixture.Confirmations.Clear();
 
-                    WipersCommand command = new WipersCommand(log, enabled);
+                    log.LoadLog(path, 12);
 
-                    Assert.AreEqual(enabled, fixture.Locomotives[0].Wiper);
-                    Assert.HasCount(1, log.CommandList);
-                    Assert.AreSame(command, log.CommandList[0]);
-                    Assert.AreEqual(12d, command.ClockTime);
-                    AssertWiperSounds(fixture.SoundEvents[0], enabled, 1);
-                    AssertWiperConfirmations(fixture, enabled, 1);
+                    Assert.AreEqual(!enabled, locomotive.Wiper);
+                    Assert.AreEqual(!enabled, locomotive.CabLightOn);
+                    AssertNoDispatch(fixture);
+                    Assert.HasCount(3, log.CommandList);
+                    ReplayEntry<WiperState> wiper = Assert.IsInstanceOfType<ReplayEntry<WiperState>>(log.CommandList[0]);
+                    ReplayEntry<CabLightState> light = Assert.IsInstanceOfType<ReplayEntry<CabLightState>>(log.CommandList[1]);
+                    Assert.AreEqual(enabled, wiper.Payload.Enabled);
+                    Assert.AreEqual(enabled, light.Payload.Enabled);
+                    Assert.AreEqual(12d, wiper.ClockTime);
+                    Assert.AreEqual(12d, light.ClockTime);
 
+                    // Replay requests a state, not a second toggle of the current light.
+                    locomotive.CabLightOn = enabled;
+                    ReplayCommandBuffer replay = new ReplayCommandBuffer { wiper, light, log.CommandList[2] };
                     log.CommandList.Clear();
-                    ReplayCommandBuffer replay = new ReplayCommandBuffer { command };
                     log.Update(replay);
 
                     Assert.IsEmpty(replay);
-                    Assert.HasCount(1, log.CommandList);
-                    Assert.AreSame(command, log.CommandList[0]);
-                    Assert.AreEqual(enabled, fixture.Locomotives[0].Wiper);
-                    AssertWiperSounds(fixture.SoundEvents[0], enabled, 2);
-                    AssertWiperConfirmations(fixture, enabled, 2);
+                    Assert.HasCount(3, log.CommandList);
+                    Assert.AreSame(wiper, log.CommandList[0]);
+                    Assert.AreSame(light, log.CommandList[1]);
+                    Assert.AreEqual(enabled, locomotive.Wiper);
+                    Assert.AreEqual(enabled, locomotive.CabLightOn);
+                    Assert.AreSequenceEqual(expectedSounds, fixture.SoundEvents[0]);
+                    AssertCabSwitchConfirmations(fixture, enabled);
                     Assert.IsEmpty(fixture.SoundEvents[1]);
                     Assert.IsEmpty(fixture.SoundEvents[2]);
                 }
                 finally
                 {
-                    WipersCommand.Receiver = previousReceiver;
+                    File.Delete(path);
+                    directory.Delete();
                 }
             });
         }
@@ -391,7 +421,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             Assert.AreSame(AssemblyLoadContext.Default, AssemblyLoadContext.GetLoadContext(typeof(WiperStateTests).Assembly));
             ToggleWipersPreservesNativeStateSoundAndRepeatedPlayerConfirmation(true);
-            LegacyWipersCommandUsesNativeApplicationDuringConstructionAndReplay(false);
+            CabSwitchesRoundTripWithoutApplyingUntilReplayDispatch(false);
             IncomingWiperEventsPreserveCarTargetsWholeTrainAndRepeatedDispatch(true, -1);
 
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext);
@@ -441,6 +471,16 @@ namespace Tests.FreeTrainSimulator.Commanding
             foreach (List<TrainEvent> events in fixture.SoundEvents)
                 Assert.IsEmpty(events);
             Assert.IsEmpty(fixture.Confirmations);
+        }
+
+        private static void AssertCabSwitchConfirmations(NativeWiperFixture fixture, bool enabled)
+        {
+            Assert.HasCount(2, fixture.Confirmations);
+            string setting = Simulation.Catalog.GetString(enabled ? "on" : "off");
+            Assert.AreEqual($"{CabControl.Wipers}/{ConfirmLevel.None}", fixture.Confirmations[0].Key);
+            Assert.AreEqual($"{Simulation.Catalog.GetString("Wipers")}: {setting}", fixture.Confirmations[0].Text);
+            Assert.AreEqual($"{CabControl.CabLight}/{ConfirmLevel.None}", fixture.Confirmations[1].Key);
+            Assert.AreEqual($"{Simulation.Catalog.GetString("Cab Light")}: {setting}", fixture.Confirmations[1].Text);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

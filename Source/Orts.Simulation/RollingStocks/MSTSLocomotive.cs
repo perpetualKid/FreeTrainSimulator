@@ -5202,12 +5202,14 @@ namespace Orts.Simulation.RollingStocks
             }
         }
 
-        public void ToggleCabLight()
+        public void ToggleCabLight() => SetCabLightState(!CabLightOn);
+
+        internal void SetCabLightState(bool enabled)
         {
             if (this is MSTSSteamLocomotive)
                 return;
 
-            CabLightOn = !CabLightOn;
+            CabLightOn = enabled;
             SignalEvent(TrainEvent.CabLightSwitchToggle);
             simulator.Confirmer.Confirm(CabControl.CabLight, CabLightOn ? CabSetting.On : CabSetting.Off);
         }

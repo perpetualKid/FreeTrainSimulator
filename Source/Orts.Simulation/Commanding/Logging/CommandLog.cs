@@ -106,15 +106,46 @@ namespace Orts.Simulation.Commanding.Logging
         public void CommandAdd(ICommand command)
         {
             ArgumentNullException.ThrowIfNull(command, nameof(command));
-            if (!executingReplay && command is not IPresentationCommand)
-            {
-                brakeJournalRecording?.Invalidate("An unsupported command was applied.");
-                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
-            }
-            if (!executingReplay && command is not IPresentationCommand && ReplayOwnsInput)
-                TakeOverReplay();
+            if (command is not IPresentationCommand)
+                PrepareManualOnlyInput();
             command.ClockTime = Simulator.ClockTime;
             AppendManualHistory(command);
+        }
+
+        /// <summary>Applies a live wiper request and records it for manual replay.</summary>
+        public void SetWiperState(bool enabled)
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            PrepareManualOnlyInput();
+            ReplayEntry<WiperState> entry = new ReplayEntry<WiperState>(Simulator.ClockTime, new WiperState(enabled));
+            WiperStateHandler.ApplyWiperState(target, entry.Payload);
+            RecordAppliedReplayEntry(entry);
+        }
+
+        /// <summary>Toggles the live cab light and records the requested state for manual replay.</summary>
+        public void ToggleCabLight()
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            PrepareManualOnlyInput();
+            if (target is MSTSSteamLocomotive)
+                return;
+
+            ReplayEntry<CabLightState> entry = new ReplayEntry<CabLightState>(Simulator.ClockTime, new CabLightState { Enabled = !target.CabLightOn });
+            target.SetCabLightState(entry.Payload.Enabled);
+            RecordAppliedReplayEntry(entry);
+        }
+
+        private MSTSLocomotive ResolveCabSwitchTarget() => Simulator.PlayerLocomotive
+            ?? throw new InvalidDataException("Cab switch input requires a player locomotive.");
+
+        private void PrepareManualOnlyInput()
+        {
+            if (executingReplay)
+                return;
+            brakeJournalRecording?.Invalidate("An unsupported command was applied.");
+            InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            if (ReplayOwnsInput)
+                TakeOverReplay();
         }
 
         /// <summary>Records the outcome of a live hold without restarting the controller.</summary>
@@ -521,6 +552,12 @@ namespace Orts.Simulation.Commanding.Logging
                             break;
                         case ReplayEntry<TrainBrakeValue> value:
                             TrainBrakeHandler.ApplyValue(Simulator.PlayerLocomotive, value.Payload);
+                            break;
+                        case ReplayEntry<WiperState> wiper:
+                            WiperStateHandler.ApplyWiperState(ResolveCabSwitchTarget(), wiper.Payload);
+                            break;
+                        case ReplayEntry<CabLightState> light:
+                            ResolveCabSwitchTarget().SetCabLightState(light.Payload.Enabled);
                             break;
                         case ReplayThrottleInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))
