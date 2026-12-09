@@ -143,6 +143,51 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ManualHistoryOverflowDisablesNewCompanionsWithoutStoppingPlaybackAsync(bool overflowDuringReplay)
+        {
+            const int entryLimit = 1_000_000;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "current.replay");
+                CommandLog log = CreateLog();
+                await log.CaptureReplaySave(path, 100).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                byte[] original = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
+                IReplayEntry filler = new ReplayEntry<TrainBrakeValue>(100, new TrainBrakeValue(0.1f));
+                while (log.CommandList.Count < entryLimit - 1)
+                    log.CommandList.Add(filler);
+                log.RecordAppliedTrainBrakeValue(0.25f);
+                Assert.HasCount(entryLimit, log.CommandList);
+                Assert.ThrowsExactly<InvalidDataException>(() => log.CaptureReplaySave(path, 100));
+
+                if (!overflowDuringReplay)
+                    log.RecordAppliedTrainBrakeValue(0.5f);
+                TestControlCommand replayed = new TestControlCommand(100);
+                log.Simulator.ReplayCommandList.Add(replayed);
+                log.BeginReplay(false, 0);
+                Assert.AreEqual(ReplayPlaybackState.Complete, Schedule(log, 0, ReplayWaitMode.Accelerated).Status);
+                Assert.AreEqual(1, replayed.Executions);
+                Assert.IsEmpty(log.CommandList);
+
+                log.RecordAppliedTrainBrakeValue(0.75f);
+                Assert.IsEmpty(log.CommandList);
+                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
+                Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false));
+
+                await log.LoadLogAsync(path, 100, TestContext.CancellationToken).ConfigureAwait(false);
+                log.RecordAppliedTrainBrakeValue(0.9f);
+                Assert.HasCount(2, log.CommandList);
+                Assert.IsNotNull(log.CaptureReplaySave(path, 100));
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public void UnsupportedHistoryDoesNotReplaceAnExistingReplay()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");

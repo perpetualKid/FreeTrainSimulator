@@ -62,6 +62,7 @@ namespace Orts.Simulation.Commanding.Logging
         private bool workBudgetPending;
         private bool executingReplay;
         private bool replayHistoryUnavailable;
+        private bool manualHistoryOverflowed;
 
         internal bool ExecutingReplay => executingReplay;
 
@@ -113,7 +114,7 @@ namespace Orts.Simulation.Commanding.Logging
             if (!executingReplay && command is not IPresentationCommand && ReplayOwnsInput)
                 TakeOverReplay();
             command.ClockTime = Simulator.ClockTime;
-            CommandList.Add(command);
+            AppendManualHistory(command);
         }
 
         /// <summary>Records the outcome of a live hold without restarting the controller.</summary>
@@ -134,6 +135,20 @@ namespace Orts.Simulation.Commanding.Logging
                 return;
             if (ReplayOwnsInput)
                 TakeOverReplay();
+            AppendManualHistory(entry);
+        }
+
+        private void AppendManualHistory(IReplayEntry entry)
+        {
+            if (manualHistoryOverflowed)
+                return;
+            if (CommandList.Count >= ReplayFile.MaxEntries)
+            {
+                manualHistoryOverflowed = true;
+                CommandList = new Collection<IReplayEntry>();
+                Trace.TraceWarning($"Manual replay history exceeded {ReplayFile.MaxEntries} entries; subsequent saves will not have a replay companion.");
+                return;
+            }
             CommandList.Add(entry);
         }
 
@@ -571,7 +586,7 @@ namespace Orts.Simulation.Commanding.Logging
                 }
                 if (command is not IReplayJournalInput and not ReplayJournalBoundary
                     || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput or ReverserStepInput or EngineBrakeKeyInput or DynamicBrakeKeyInput))
-                    CommandList.Add(command);
+                    AppendManualHistory(command);
                 replayCommands.Advance();
                 failed = false;
                 Status = ReplayPlaybackState.Running;
@@ -597,6 +612,8 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Freezes the recorded prefix before asynchronous snapshot-file I/O starts.</summary>
         public PendingReplaySave CaptureReplaySave(string filePath, double snapshotClock)
         {
+            if (manualHistoryOverflowed)
+                throw new NotSupportedException("The session exceeded the manual replay history limit.");
             if (replayHistoryUnavailable)
                 throw new NotSupportedException("The session does not have a complete supported replay history.");
             if (ReplayOwnsInput || EnumerateTrainBrakeControllers().Any(controller => controller.TrainBrakeInteractionActive))
@@ -614,7 +631,7 @@ namespace Orts.Simulation.Commanding.Logging
             IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker);
             // Record the snapshot boundary here, not on the asynchronous file-write continuation.
             // Replay from a previous save ignores markers whose snapshot file does not exist.
-            CommandList.Add(marker);
+            AppendManualHistory(marker);
             return new PendingReplaySave(filePath, entries);
         }
 
@@ -630,6 +647,7 @@ namespace Orts.Simulation.Commanding.Logging
             cancellationToken.ThrowIfCancellationRequested();
             CommandList = entries;
             replayHistoryUnavailable = false;
+            manualHistoryOverflowed = false;
         }
 
         /// <summary>Prevents publishing an origin replay after resuming without history or accepting an unrecorded input.</summary>

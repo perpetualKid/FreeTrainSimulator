@@ -22,7 +22,7 @@ namespace Orts.Simulation.Commanding.Logging
 {
     internal static class ReplayFile
     {
-        private const int MaxEntries = 1_000_000;
+        internal const int MaxEntries = 1_000_000;
         private const int MaxPayloadBytes = 4096;
         private const long MaxFileBytes = 64 * 1024 * 1024;
         private const int FrameHeaderBytes = sizeof(byte) + sizeof(int);

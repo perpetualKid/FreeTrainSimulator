@@ -22,12 +22,13 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
-        [DataRow(false, false)]
-        [DataRow(true, false)]
-        [DataRow(true, true)]
-        public async Task StartupCommandJournalRestoresFreshExploreAndPlaysDurablePrefixAsync(bool recordInput, bool tornTail)
+        [DataRow(false, false, false)]
+        [DataRow(true, false, false)]
+        [DataRow(true, true, false)]
+        [DataRow(true, false, true)]
+        public async Task StartupCommandJournalRestoresFreshExploreAndPlaysDurablePrefixAsync(bool recordInput, bool tornTail, bool overflowManualHistory)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StartupCommandJournalRestoresFreshExploreAndPlaysDurablePrefixAsync), [recordInput, tornTail], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StartupCommandJournalRestoresFreshExploreAndPlaysDurablePrefixAsync), [recordInput, tornTail, overflowManualHistory], TestContext, true).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -46,10 +47,21 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Assert.IsTrue(File.Exists(baselinePath));
                     selections.PathId = "mutated after startup";
+                    if (overflowManualHistory)
+                    {
+                        IReplayEntry filler = new ReplaySaveMarker(baselineClock, "filler");
+                        while (live.Log.CommandList.Count < 1_000_000)
+                            live.Log.CommandList.Add(filler);
+                    }
                     if (recordInput)
                     {
                         live.PlayerLocomotive.SetTrainBrakeValue(0.65f);
                         live.Update(0.25);
+                    }
+                    if (overflowManualHistory)
+                    {
+                        Assert.IsEmpty(live.Log.CommandList);
+                        Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(Path.ChangeExtension(journalPath, ".replay"), live.ClockTime));
                     }
                 }
                 finally
