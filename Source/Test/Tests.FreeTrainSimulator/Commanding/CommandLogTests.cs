@@ -50,6 +50,45 @@ namespace Tests.FreeTrainSimulator.Commanding
     public class CommandLogTests
     {
         [TestMethod]
+        public async Task DiscardedManualHistoryCannotPublishSuffixButPreservesQueuedReplayAndFrozenSaveAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-reset-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string earlierPath = Path.Combine(directory.FullName, "earlier.replay");
+                string laterPath = Path.Combine(directory.FullName, "later.replay");
+                CommandLog log = CreateLog();
+                log.RecordAppliedTrainBrakeValue(0.25f);
+                PendingReplaySave frozen = log.CaptureReplaySave(earlierPath, 100);
+                ReplaySaveMarker queued = new ReplaySaveMarker(101, "queued");
+                log.Simulator.ReplayCommandList.Add(queued);
+                log.BeginReplay(false, 0);
+
+                log.DiscardManualReplayHistory();
+
+                Assert.IsEmpty(log.CommandList);
+                Assert.IsTrue(log.ReplayActive);
+                Assert.HasCount(1, log.Simulator.ReplayCommandList);
+                Assert.AreSame(queued, log.Simulator.ReplayCommandList[0]);
+                Assert.AreEqual(ReplayPlaybackState.Complete, Schedule(log, 1, ReplayWaitMode.Accelerated).Status);
+                log.RecordAppliedTrainBrakeValue(0.75f);
+                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(laterPath, 101));
+                Assert.IsFalse(File.Exists(laterPath));
+
+                await frozen.PublishAsync(token).ConfigureAwait(false);
+                CommandLog loaded = new CommandLog(null);
+                await loaded.LoadLogAsync(earlierPath, 100, token).ConfigureAwait(false);
+                Assert.HasCount(2, loaded.CommandList);
+                Assert.AreEqual(0.25f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(loaded.CommandList[0]).Payload.Value);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public async Task ReplayFilePreservesTheCapturedPrefixAndRecordingOrder()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");

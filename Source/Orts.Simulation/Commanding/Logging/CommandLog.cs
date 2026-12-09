@@ -650,6 +650,13 @@ namespace Orts.Simulation.Commanding.Logging
             manualHistoryOverflowed = false;
         }
 
+        /// <summary>Discards the recorded prefix at an unsupported reset without changing pending playback or recovery artifacts.</summary>
+        public void DiscardManualReplayHistory()
+        {
+            CommandList.Clear();
+            replayHistoryUnavailable = true;
+        }
+
         /// <summary>Prevents publishing an origin replay after resuming without history or accepting an unrecorded input.</summary>
         public void MarkReplayHistoryUnavailable()
         {
