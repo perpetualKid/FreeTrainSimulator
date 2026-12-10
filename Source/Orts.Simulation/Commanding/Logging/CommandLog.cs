@@ -135,6 +135,17 @@ namespace Orts.Simulation.Commanding.Logging
             RecordAppliedReplayEntry(entry);
         }
 
+        /// <summary>Toggles a generic cab switch and records its requested state for manual replay.</summary>
+        public void ToggleGenericCabItem(GenericCabItem item)
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            bool enabled = !target.GetGenericCabItemState(item);
+            PrepareManualOnlyInput();
+            ReplayEntry<GenericCabItemState> entry = new ReplayEntry<GenericCabItemState>(Simulator.ClockTime, new GenericCabItemState(item, enabled));
+            target.SetGenericCabItemState(entry.Payload.Item, entry.Payload.Enabled);
+            RecordAppliedReplayEntry(entry);
+        }
+
         private MSTSLocomotive ResolveCabSwitchTarget() => Simulator.PlayerLocomotive
             ?? throw new InvalidDataException("Cab switch input requires a player locomotive.");
 
@@ -558,6 +569,9 @@ namespace Orts.Simulation.Commanding.Logging
                             break;
                         case ReplayEntry<CabLightState> light:
                             ResolveCabSwitchTarget().SetCabLightState(light.Payload.Enabled);
+                            break;
+                        case ReplayEntry<GenericCabItemState> item:
+                            ResolveCabSwitchTarget().SetGenericCabItemState(item.Payload.Item, item.Payload.Enabled);
                             break;
                         case ReplayThrottleInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))

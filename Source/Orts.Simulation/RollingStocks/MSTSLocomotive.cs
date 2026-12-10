@@ -5291,16 +5291,32 @@ namespace Orts.Simulation.RollingStocks
             simulator.Confirmer.Confirm(CabControl.Odometer, odometerCountingUp ? CabSetting.Increase : CabSetting.Decrease);
         }
 
-        public void GenericItem1Toggle()
-        {
-            GenericItem1 = !GenericItem1;
-            SignalEvent(GenericItem1 ? TrainEvent.GenericItem1On : TrainEvent.GenericItem1Off); // hook for sound trigger
-        }
+        public void GenericItem1Toggle() => SetGenericCabItemState(GenericCabItem.Item1, !GenericItem1);
 
-        public void GenericItem2Toggle()
+        public void GenericItem2Toggle() => SetGenericCabItemState(GenericCabItem.Item2, !GenericItem2);
+
+        internal bool GetGenericCabItemState(GenericCabItem item) => item switch
         {
-            GenericItem2 = !GenericItem2;
-            SignalEvent(GenericItem2 ? TrainEvent.GenericItem2On : TrainEvent.GenericItem2Off); // hook for sound trigger
+            GenericCabItem.Item1 => GenericItem1,
+            GenericCabItem.Item2 => GenericItem2,
+            _ => throw new ArgumentOutOfRangeException(nameof(item)),
+        };
+
+        internal void SetGenericCabItemState(GenericCabItem item, bool enabled)
+        {
+            switch (item)
+            {
+                case GenericCabItem.Item1:
+                    GenericItem1 = enabled;
+                    SignalEvent(enabled ? TrainEvent.GenericItem1On : TrainEvent.GenericItem1Off);
+                    break;
+                case GenericCabItem.Item2:
+                    GenericItem2 = enabled;
+                    SignalEvent(enabled ? TrainEvent.GenericItem2On : TrainEvent.GenericItem2Off);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(item));
+            }
         }
 
         public override bool GetCabFlipped()

@@ -40,6 +40,7 @@ namespace Orts.Simulation.Commanding.Logging
             DynamicBrakeKey = 9,
             WiperState = 10,
             CabLightState = 11,
+            GenericCabItemState = 12,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
@@ -88,6 +89,7 @@ namespace Orts.Simulation.Commanding.Logging
                             DynamicBrakeKeyInput dynamicBrake => MemoryPackSerializer.Serialize(dynamicBrake),
                             ReplayEntry<WiperState> wiper => MemoryPackSerializer.Serialize(wiper),
                             ReplayEntry<CabLightState> light => MemoryPackSerializer.Serialize(light),
+                            ReplayEntry<GenericCabItemState> item => MemoryPackSerializer.Serialize(item),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -153,6 +155,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.DynamicBrakeKey => Decode<DynamicBrakeKeyInput>(payload),
                         EntryKind.WiperState => Decode<ReplayEntry<WiperState>>(payload),
                         EntryKind.CabLightState => Decode<ReplayEntry<CabLightState>>(payload),
+                        EntryKind.GenericCabItemState => Decode<ReplayEntry<GenericCabItemState>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -213,6 +216,7 @@ namespace Orts.Simulation.Commanding.Logging
             DynamicBrakeKeyInput => EntryKind.DynamicBrakeKey,
             ReplayEntry<WiperState> => EntryKind.WiperState,
             ReplayEntry<CabLightState> => EntryKind.CabLightState,
+            ReplayEntry<GenericCabItemState> => EntryKind.GenericCabItemState,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 

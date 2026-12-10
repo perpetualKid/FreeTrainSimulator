@@ -718,8 +718,6 @@ namespace Orts.Simulation
             ElectricTrainSupplyCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             TCSButtonCommand.Receiver = PlayerLocomotive.TrainControlSystem;
             TCSSwitchCommand.Receiver = PlayerLocomotive.TrainControlSystem;
-            ToggleGenericItem1Command.Receiver = PlayerLocomotive;
-            ToggleGenericItem2Command.Receiver = PlayerLocomotive;
 
             //Distributed power
             DistributedPowerMoveToFrontCommand.Receiver = PlayerLocomotive;

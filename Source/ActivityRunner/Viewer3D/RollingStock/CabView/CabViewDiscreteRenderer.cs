@@ -741,11 +741,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Orts_Generic_Item1:
                     if ((locomotive.GenericItem1 ? 1 : 0) != UpdateCommandValue(locomotive.GenericItem1 ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleGenericItem1Command(BeginCabSimulationCommand());
+                        BeginCabSimulationCommand().ToggleGenericCabItem(GenericCabItem.Item1);
                     break;
                 case CabViewControlType.Orts_Generic_Item2:
                     if ((locomotive.GenericItem2 ? 1 : 0) != UpdateCommandValue(locomotive.GenericItem2 ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleGenericItem2Command(BeginCabSimulationCommand());
+                        BeginCabSimulationCommand().ToggleGenericCabItem(GenericCabItem.Item2);
                     break;
                 case CabViewControlType.Orts_Screen_Select:
                     bool buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;

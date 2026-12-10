@@ -355,8 +355,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void CabRadioCommand() => _ = new CabRadioCommand(Viewer.Log, !locomotive.CabRadioOn);
         private void ToggleCabLight() => Viewer.Log.ToggleCabLight();
         private void ToggleHelpersEngineCommand() => _ = new ToggleHelpersEngineCommand(Viewer.Log);
-        private void ToggleGenericCommand1() => _ = new ToggleGenericItem1Command(Viewer.Log);
-        private void ToggleGenericCommand2() => _ = new ToggleGenericItem2Command(Viewer.Log);
+        private void ToggleGenericCommand1() => Viewer.Log.ToggleGenericCabItem(GenericCabItem.Item1);
+        private void ToggleGenericCommand2() => Viewer.Log.ToggleGenericCabItem(GenericCabItem.Item2);
         private void TCSGenericCommand1On()
         {
             _ = new TCSButtonCommand(Viewer.Log, true, 0);

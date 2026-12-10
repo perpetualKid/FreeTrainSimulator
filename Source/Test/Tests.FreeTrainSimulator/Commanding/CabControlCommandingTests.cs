@@ -38,7 +38,7 @@ namespace Tests.FreeTrainSimulator.Commanding
     [TestClass]
     [DoNotParallelize]
     [OSCondition(OperatingSystems.Windows)]
-    public sealed class WiperStateTests
+    public sealed class CabControlCommandingTests
     {
         public TestContext TestContext { get; set; }
 
@@ -81,20 +81,31 @@ namespace Tests.FreeTrainSimulator.Commanding
                 MSTSLocomotive locomotive = fixture.Locomotives[0];
                 locomotive.Wiper = !enabled;
                 locomotive.CabLightOn = !enabled;
+                if (enabled)
+                    locomotive.GenericItem2Toggle();
+                else
+                    locomotive.GenericItem1Toggle();
+                fixture.SoundEvents[0].Clear();
                 fixture.Simulator.ClockTime = 12;
                 CommandLog log = new CommandLog(fixture.Simulator) { PauseState = ReplayPauseState.Done };
                 TrainEvent[] expectedSounds = new[]
                 {
                     enabled ? TrainEvent.WiperOn : TrainEvent.WiperOff,
                     TrainEvent.CabLightSwitchToggle,
+                    enabled ? TrainEvent.GenericItem1On : TrainEvent.GenericItem1Off,
+                    enabled ? TrainEvent.GenericItem2Off : TrainEvent.GenericItem2On,
                 };
 
                 log.SetWiperState(enabled);
                 log.ToggleCabLight();
+                log.ToggleGenericCabItem(GenericCabItem.Item1);
+                log.ToggleGenericCabItem(GenericCabItem.Item2);
 
                 Assert.AreEqual(enabled, locomotive.Wiper);
                 Assert.AreEqual(enabled, locomotive.CabLightOn);
-                Assert.HasCount(2, log.CommandList);
+                Assert.AreEqual(enabled, locomotive.GenericItem1);
+                Assert.AreEqual(!enabled, locomotive.GenericItem2);
+                Assert.HasCount(4, log.CommandList);
                 Assert.AreSequenceEqual(expectedSounds, fixture.SoundEvents[0]);
                 AssertCabSwitchConfirmations(fixture, enabled);
 
@@ -105,6 +116,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     log.CaptureReplaySave(path, 12).PublishAsync(TestContext.CancellationToken).GetAwaiter().GetResult();
                     locomotive.Wiper = !enabled;
                     locomotive.CabLightOn = !enabled;
+                    locomotive.GenericItem1Toggle();
+                    locomotive.GenericItem2Toggle();
                     fixture.SoundEvents[0].Clear();
                     fixture.Confirmations.Clear();
 
@@ -112,27 +125,41 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     Assert.AreEqual(!enabled, locomotive.Wiper);
                     Assert.AreEqual(!enabled, locomotive.CabLightOn);
+                    Assert.AreEqual(!enabled, locomotive.GenericItem1);
+                    Assert.AreEqual(enabled, locomotive.GenericItem2);
                     AssertNoDispatch(fixture);
-                    Assert.HasCount(3, log.CommandList);
+                    Assert.HasCount(5, log.CommandList);
                     ReplayEntry<WiperState> wiper = Assert.IsInstanceOfType<ReplayEntry<WiperState>>(log.CommandList[0]);
                     ReplayEntry<CabLightState> light = Assert.IsInstanceOfType<ReplayEntry<CabLightState>>(log.CommandList[1]);
                     Assert.AreEqual(enabled, wiper.Payload.Enabled);
                     Assert.AreEqual(enabled, light.Payload.Enabled);
                     Assert.AreEqual(12d, wiper.ClockTime);
                     Assert.AreEqual(12d, light.ClockTime);
+                    ReplayEntry<GenericCabItemState> first = Assert.IsInstanceOfType<ReplayEntry<GenericCabItemState>>(log.CommandList[2]);
+                    ReplayEntry<GenericCabItemState> second = Assert.IsInstanceOfType<ReplayEntry<GenericCabItemState>>(log.CommandList[3]);
+                    Assert.AreEqual(GenericCabItem.Item1, first.Payload.Item);
+                    Assert.AreEqual(GenericCabItem.Item2, second.Payload.Item);
+                    Assert.AreEqual(enabled, first.Payload.Enabled);
+                    Assert.AreEqual(!enabled, second.Payload.Enabled);
+                    Assert.AreEqual(12d, first.ClockTime);
+                    Assert.AreEqual(12d, second.ClockTime);
 
-                    // Replay requests a state, not a second toggle of the current light.
+                    // Replay requests a state even when the light and first item already match it.
                     locomotive.CabLightOn = enabled;
-                    ReplayCommandBuffer replay = new ReplayCommandBuffer { wiper, light, log.CommandList[2] };
+                    locomotive.GenericItem1Toggle();
+                    fixture.SoundEvents[0].Clear();
+                    ReplayCommandBuffer replay = new ReplayCommandBuffer { wiper, light, first, second, log.CommandList[4] };
                     log.CommandList.Clear();
                     log.Update(replay);
 
                     Assert.IsEmpty(replay);
-                    Assert.HasCount(3, log.CommandList);
+                    Assert.HasCount(5, log.CommandList);
                     Assert.AreSame(wiper, log.CommandList[0]);
                     Assert.AreSame(light, log.CommandList[1]);
                     Assert.AreEqual(enabled, locomotive.Wiper);
                     Assert.AreEqual(enabled, locomotive.CabLightOn);
+                    Assert.AreEqual(enabled, locomotive.GenericItem1);
+                    Assert.AreEqual(!enabled, locomotive.GenericItem2);
                     Assert.AreSequenceEqual(expectedSounds, fixture.SoundEvents[0]);
                     AssertCabSwitchConfirmations(fixture, enabled);
                     Assert.IsEmpty(fixture.SoundEvents[1]);
@@ -320,7 +347,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Assert.IsNotNull(restored);
                 Assert.AreEqual(enabled, restored.Enabled);
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(new WiperStateLayoutV1(enabled)), payload);
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(new WiperStateBooleanOnlyFixture(enabled)), payload);
                 AssertNoDispatch(fixture);
                 foreach (MSTSLocomotive locomotive in fixture.Locomotives)
                     Assert.AreEqual(!enabled, locomotive.Wiper);
@@ -339,13 +366,13 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 foreach (MSTSLocomotive locomotive in fixture.Locomotives)
                     locomotive.Wiper = !enabled;
-                byte[] payload = MemoryPackSerializer.Serialize(new WiperStateLayoutV2(enabled, 173));
+                byte[] payload = MemoryPackSerializer.Serialize(new WiperStateWithAppendedFieldFixture(enabled, 173));
 
                 WiperState restored = MemoryPackSerializer.Deserialize<WiperState>(payload);
-                WiperStateLayoutV1 oldReader = MemoryPackSerializer.Deserialize<WiperStateLayoutV1>(payload);
+                WiperStateBooleanOnlyFixture baseline = MemoryPackSerializer.Deserialize<WiperStateBooleanOnlyFixture>(payload);
 
                 Assert.AreEqual(enabled, restored.Enabled);
-                Assert.AreEqual(enabled, oldReader.Enabled);
+                Assert.AreEqual(enabled, baseline.Enabled);
                 AssertNoDispatch(fixture);
                 foreach (MSTSLocomotive locomotive in fixture.Locomotives)
                     Assert.AreEqual(!enabled, locomotive.Wiper);
@@ -360,14 +387,14 @@ namespace Tests.FreeTrainSimulator.Commanding
             if (InvokeNativeCaseInIsolation(nameof(OlderWiperPayloadDefaultsOnlyTheAppendedFixtureMember), new object[] { enabled }))
                 return;
 
-            byte[] payload = MemoryPackSerializer.Serialize(new WiperStateLayoutV1(enabled));
+            byte[] payload = MemoryPackSerializer.Serialize(new WiperStateBooleanOnlyFixture(enabled));
 
             WiperState restored = MemoryPackSerializer.Deserialize<WiperState>(payload);
-            WiperStateLayoutV2 newerReader = MemoryPackSerializer.Deserialize<WiperStateLayoutV2>(payload);
+            WiperStateWithAppendedFieldFixture extended = MemoryPackSerializer.Deserialize<WiperStateWithAppendedFieldFixture>(payload);
 
             Assert.AreEqual(enabled, restored.Enabled);
-            Assert.AreEqual(enabled, newerReader.Enabled);
-            Assert.AreEqual(0, newerReader.Marker);
+            Assert.AreEqual(enabled, extended.Enabled);
+            Assert.AreEqual(0, extended.Marker);
         }
 
         [TestMethod]
@@ -383,7 +410,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 TrainEventMessage message = new TrainEventMessage { User = user, TrainEvent = trainEvent, CarIndex = carIndex };
                 byte[] payload = MemoryPackSerializer.Serialize(message);
-                byte[] originalLayout = MemoryPackSerializer.Serialize(new TrainEventMessageLayoutV24(user, trainEvent, carIndex));
+                byte[] originalLayout = MemoryPackSerializer.Serialize(new Protocol24TrainEventMessageFixture(user, trainEvent, carIndex));
 
                 TrainEventMessage restored = MemoryPackSerializer.Deserialize<TrainEventMessage>(payload);
 
@@ -439,7 +466,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private bool InvokeNativeCaseInIsolation(string methodName, object[] arguments)
         {
-            return NativeTestIsolation.InvokeAsync(typeof(WiperStateTests), methodName, arguments, TestContext).GetAwaiter().GetResult();
+            return NativeTestIsolation.InvokeAsync(typeof(CabControlCommandingTests), methodName, arguments, TestContext).GetAwaiter().GetResult();
         }
 
         private static void AssertWiperSounds(List<TrainEvent> events, bool enabled, int count)
@@ -479,7 +506,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private static void WithNativeFixture(Action<NativeWiperFixture> test)
         {
-            Assert.IsTrue(NativeTestIsolation.IsWorkerProcess, "Native wiper fixtures must run in a worker process.");
+            Assert.IsTrue(NativeTestIsolation.IsWorkerProcess, "Native cab control fixtures must run in a worker process.");
 
             Simulation previousInstance = Simulation.Instance;
             ICatalog previousCatalog = Simulation.Catalog;
@@ -503,7 +530,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private static void WithOnlineTrain(Train train, Action<string> test)
         {
-            const string user = nameof(WiperStateTests);
+            const string user = nameof(CabControlCommandingTests);
             Dictionary<string, OnlinePlayer> players = MultiPlayerManager.OnlineTrains.Players;
             bool hadPrevious = players.TryGetValue(user, out OnlinePlayer previousPlayer);
             try
@@ -575,54 +602,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                     };
                 }
             }
-        }
-    }
-
-    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class WiperStateLayoutV1
-    {
-        /// <summary>Gets the original first serialized boolean.</summary>
-        public bool Enabled { get; init; }
-
-        public WiperStateLayoutV1(bool enabled)
-        {
-            Enabled = enabled;
-        }
-    }
-
-    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class WiperStateLayoutV2
-    {
-        /// <summary>Gets the unchanged first serialized boolean.</summary>
-        public bool Enabled { get; init; }
-
-        /// <summary>Gets an appended member used to exercise both directions of version tolerance.</summary>
-        public int Marker { get; init; }
-
-        public WiperStateLayoutV2(bool enabled, int marker)
-        {
-            Enabled = enabled;
-            Marker = marker;
-        }
-    }
-
-    [MemoryPackable]
-    internal sealed partial class TrainEventMessageLayoutV24
-    {
-        /// <summary>Gets the existing base-message user member, serialized before derived members.</summary>
-        public string User { get; init; }
-
-        /// <summary>Gets the existing native event member.</summary>
-        public TrainEvent TrainEvent { get; init; }
-
-        /// <summary>Gets the existing car selector member.</summary>
-        public int CarIndex { get; init; }
-
-        public TrainEventMessageLayoutV24(string user, TrainEvent trainEvent, int carIndex)
-        {
-            User = user;
-            TrainEvent = trainEvent;
-            CarIndex = carIndex;
         }
     }
 }

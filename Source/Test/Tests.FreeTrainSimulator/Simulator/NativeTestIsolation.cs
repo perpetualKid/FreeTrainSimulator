@@ -53,7 +53,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                     Arguments = arguments.Select(value => JsonSerializer.SerializeToElement(value)).ToArray(),
                     Properties = testContext.Properties.Where(pair => pair.Value is string).ToDictionary(pair => pair.Key, pair => (string)pair.Value),
                 };
-                File.WriteAllText(Path.Combine(directory.FullName, requestFile), JsonSerializer.Serialize(request));
+                await File.WriteAllTextAsync(Path.Combine(directory.FullName, requestFile), JsonSerializer.Serialize(request), testContext.CancellationToken).ConfigureAwait(false);
                 ProcessStartInfo start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
                 {
                     WorkingDirectory = Environment.CurrentDirectory,
@@ -92,7 +92,7 @@ namespace Tests.FreeTrainSimulator.Simulator
 
                 // A zero exit without a result must not silently pass (e.g. launching the SDK's empty test entry point).
                 string path = Path.Combine(directory.FullName, resultFile);
-                Dictionary<string, double> metrics = JsonSerializer.Deserialize<Dictionary<string, double>>(File.ReadAllText(path))
+                Dictionary<string, double> metrics = JsonSerializer.Deserialize<Dictionary<string, double>>(await File.ReadAllTextAsync(path, testContext.CancellationToken).ConfigureAwait(false))
                     ?? throw new InvalidDataException($"No result from native case {methodName}.");
                 Dictionary<string, double> destination = arguments.OfType<Dictionary<string, double>>().SingleOrDefault();
                 if (destination != null)
@@ -132,10 +132,10 @@ namespace Tests.FreeTrainSimulator.Simulator
             IsWorkerProcess = true;
             try
             {
-                CaseRequest request = JsonSerializer.Deserialize<CaseRequest>(File.ReadAllText(Path.Combine(args[1], requestFile)));
+                CaseRequest request = JsonSerializer.Deserialize<CaseRequest>(await File.ReadAllTextAsync(Path.Combine(args[1], requestFile)).ConfigureAwait(false));
                 if (request.Architecture != RuntimeInformation.ProcessArchitecture)
                     throw new InvalidOperationException($"Native worker architecture {RuntimeInformation.ProcessArchitecture} does not match testhost {request.Architecture}.");
-                Type fixture = request.Fixture == typeof(WiperStateTests).FullName ? typeof(WiperStateTests)
+                Type fixture = request.Fixture == typeof(CabControlCommandingTests).FullName ? typeof(CabControlCommandingTests)
                     : request.Fixture == typeof(NativeReplaySchedulerTests).FullName ? typeof(NativeReplaySchedulerTests)
                     : throw new InvalidDataException($"Unknown native fixture: {request.Fixture}.");
                 MethodInfo method = fixture.GetMethod(request.Method, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
@@ -153,12 +153,12 @@ namespace Tests.FreeTrainSimulator.Simulator
                     if (method.Invoke(test, values) is Task work)
                         await work.ConfigureAwait(false);
                 }
-                File.WriteAllText(Path.Combine(args[1], resultFile), JsonSerializer.Serialize(values.OfType<Dictionary<string, double>>().SingleOrDefault() ?? new Dictionary<string, double>()));
+                await File.WriteAllTextAsync(Path.Combine(args[1], resultFile), JsonSerializer.Serialize(values.OfType<Dictionary<string, double>>().SingleOrDefault() ?? new Dictionary<string, double>())).ConfigureAwait(false);
                 return 0;
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                Console.Error.WriteLine(exception);
+                await Console.Error.WriteLineAsync(exception.ToString()).ConfigureAwait(false);
                 return 1;
             }
         }
