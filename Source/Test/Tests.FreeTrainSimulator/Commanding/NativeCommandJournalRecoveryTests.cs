@@ -48,8 +48,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(0.0, 0.25, 1.0, 0.85f, 0.80f, false)]
         public async Task RetainedCommandJournalRecoveryStopsAtAnExclusiveCutoffAsync(double margin, double restoredOffset, double cutoffOffset, float expectedBrake, float expectedThrottle, bool tornTail)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalRecoveryStopsAtAnExclusiveCutoffAsync),
-                [margin, restoredOffset, cutoffOffset, expectedBrake, expectedThrottle, tornTail], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalRecoveryStopsAtAnExclusiveCutoffAsync), [margin, restoredOffset, cutoffOffset, expectedBrake, expectedThrottle, tornTail], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -129,23 +128,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(false)]
         public async Task KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync(bool increase)
         {
-            if (!NativeTestIsolation.IsNativeCaseContext)
-            {
-                DirectoryInfo dataRoot = Directory.CreateTempSubdirectory("fts-throttle-viewer-");
-                const string dataRootVariable = RuntimeInfo.UserDataFolderEnvironmentVariable;
-                string previousRoot = Environment.GetEnvironmentVariable(dataRootVariable);
-                try
-                {
-                    Environment.SetEnvironmentVariable(dataRootVariable, dataRoot.FullName);
-                    await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync), [increase], TestContext, true).ConfigureAwait(false);
-                }
-                finally
-                {
-                    Environment.SetEnvironmentVariable(dataRootVariable, previousRoot);
-                    dataRoot.Delete(recursive: true);
-                }
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync), [increase], TestContext).ConfigureAwait(false))
                 return;
-            }
 
             CancellationToken token = TestContext.CancellationToken;
             Assert.AreEqual(Environment.GetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable), RuntimeInfo.UserDataFolder);
@@ -248,7 +232,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task ThrottleToZeroRecoveryPreservesTheNativeMovementUntilTakeoverAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ThrottleToZeroRecoveryPreservesTheNativeMovementUntilTakeoverAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ThrottleToZeroRecoveryPreservesTheNativeMovementUntilTakeoverAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -296,7 +280,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task EngineBrakeJournalRecoversBeforeAndAfterReleaseAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(EngineBrakeJournalRecoversBeforeAndAfterReleaseAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(EngineBrakeJournalRecoversBeforeAndAfterReleaseAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -365,7 +349,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task MixedReverserRecordingRecoversOnBothSidesOfTheSecondStepAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(MixedReverserRecordingRecoversOnBothSidesOfTheSecondStepAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(MixedReverserRecordingRecoversOnBothSidesOfTheSecondStepAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -418,7 +402,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task ManualReplayRoundTripsMixedAnalogThrottleAndBrakeAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManualReplayRoundTripsMixedAnalogThrottleAndBrakeAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManualReplayRoundTripsMixedAnalogThrottleAndBrakeAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -475,7 +459,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task ScenarioSimulatorFactoryPreparesUnstartedExploreAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ScenarioSimulatorFactoryPreparesUnstartedExploreAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ScenarioSimulatorFactoryPreparesUnstartedExploreAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             Simulation live = await CreateExploreAsync().ConfigureAwait(false);
@@ -498,13 +482,13 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             string configuredExecutable = Environment.GetEnvironmentVariable("FTS_VERIFIER_EXECUTABLE");
             DirectoryInfo testOutput = new FileInfo(typeof(NativeReplaySchedulerTests).Assembly.Location).Directory;
-            // Both projects use bin\<configuration>\<target framework> under Source.
+            // Locate the sibling build from the test assembly, not the worker's working directory.
             string executable = string.IsNullOrWhiteSpace(configuredExecutable)
                 ? Path.GetFullPath(Path.Combine(testOutput.FullName, @"..\..\..\..\..\SimulatorVerifier\bin", testOutput.Parent.Name, testOutput.Name, "SimulatorVerifier.exe"))
                 : Path.GetFullPath(configuredExecutable);
             Assert.IsTrue(File.Exists(executable), $"SimulatorVerifier was not found at '{executable}'. Build FreeTrainSimulator.slnx in the test configuration or set FTS_VERIFIER_EXECUTABLE to a compatible build.");
 
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [includeThrottle], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [includeThrottle], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -641,7 +625,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task RetainedCommandJournalRecoveryRejectsInvalidChainBeforeInitializationAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalRecoveryRejectsInvalidChainBeforeInitializationAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalRecoveryRejectsInvalidChainBeforeInitializationAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -694,7 +678,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task RetainedCommandJournalReadsLegacyInputsAndRejectsUnknownTagsAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalReadsLegacyInputsAndRejectsUnknownTagsAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalReadsLegacyInputsAndRejectsUnknownTagsAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;

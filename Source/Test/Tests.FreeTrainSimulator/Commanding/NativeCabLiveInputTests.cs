@@ -31,7 +31,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task CabBrakeDragStopsDeferredReplayBeforeSettingLiveValueAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabBrakeDragStopsDeferredReplayBeforeSettingLiveValueAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabBrakeDragStopsDeferredReplayBeforeSettingLiveValueAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -77,7 +77,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(-50, -5)]
         public async Task CabDisplayAndSubThresholdReverserDragPreserveQueuedReplayAsync(int initialPixels, int additionalPixels)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabDisplayAndSubThresholdReverserDragPreserveQueuedReplayAsync), new object[] { initialPixels, additionalPixels }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabDisplayAndSubThresholdReverserDragPreserveQueuedReplayAsync), new object[] { initialPixels, additionalPixels }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);

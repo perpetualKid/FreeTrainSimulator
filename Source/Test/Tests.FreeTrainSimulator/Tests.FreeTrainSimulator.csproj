@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- VSTest discovers this assembly as usual; its entry point runs one isolated native case. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
     <Description>Free Train Simulator Unit Tests</Description>
     <AssemblyTitle>Free Train Simulator Unit Tests</AssemblyTitle>
     <Configurations>Debug;Release;CodeAnalysis;UpdateContentVersion</Configurations>

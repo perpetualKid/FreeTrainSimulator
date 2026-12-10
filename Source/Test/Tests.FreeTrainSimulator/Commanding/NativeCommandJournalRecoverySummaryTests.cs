@@ -25,7 +25,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task RecoverySummaryReadsOnlyTheBaselineHeaderAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoverySummaryReadsOnlyTheBaselineHeaderAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoverySummaryReadsOnlyTheBaselineHeaderAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             const int signatureLength = 8;

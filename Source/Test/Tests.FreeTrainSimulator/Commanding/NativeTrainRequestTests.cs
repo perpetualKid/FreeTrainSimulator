@@ -24,7 +24,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task RejectedTrainRequestBindingsPreserveReplayAndNativeFeedbackAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RejectedTrainRequestBindingsPreserveReplayAndNativeFeedbackAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RejectedTrainRequestBindingsPreserveReplayAndNativeFeedbackAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -57,7 +57,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task AcceptedManualRequestNotifiesBeforeChangingModeAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AcceptedManualRequestNotifiesBeforeChangingModeAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AcceptedManualRequestNotifiesBeforeChangingModeAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -81,7 +81,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task AcceptedManualKeyTakesOverButNativeRequestDoesNotAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AcceptedManualKeyTakesOverButNativeRequestDoesNotAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AcceptedManualKeyTakesOverButNativeRequestDoesNotAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -104,7 +104,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task AcceptedSignalResetNotifiesBeforeRouteAndPermissionAreResetAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AcceptedSignalResetNotifiesBeforeRouteAndPermissionAreResetAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AcceptedSignalResetNotifiesBeforeRouteAndPermissionAreResetAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);

@@ -144,7 +144,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 log.RecordAppliedTrainBrakeValue(0.35f);
                 await log.CaptureReplaySave(replayPath, 100).PublishAsync(token).ConfigureAwait(false);
                 byte[] report = new byte[16_384];
+#pragma warning disable CA5394 // Do not use insecure randomness
                 new Random(0).NextBytes(report);
+#pragma warning restore CA5394 // Do not use insecure randomness
                 await File.WriteAllBytesAsync(reportPath, report, token).ConfigureAwait(false);
                 SavePackFile.Export(packPath, savePath);
                 long originalPackLength = new FileInfo(packPath).Length;

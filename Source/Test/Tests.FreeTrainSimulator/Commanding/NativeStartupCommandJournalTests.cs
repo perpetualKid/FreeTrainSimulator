@@ -28,7 +28,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true, false, true)]
         public async Task StartupCommandJournalRestoresFreshExploreAndPlaysDurablePrefixAsync(bool recordInput, bool tornTail, bool overflowManualHistory)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StartupCommandJournalRestoresFreshExploreAndPlaysDurablePrefixAsync), [recordInput, tornTail, overflowManualHistory], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StartupCommandJournalRestoresFreshExploreAndPlaysDurablePrefixAsync), [recordInput, tornTail, overflowManualHistory], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -131,7 +131,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task StartupCommandJournalRejectsUnpairedOrTornArtifactsBeforeInitializationAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StartupCommandJournalRejectsUnpairedOrTornArtifactsBeforeInitializationAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StartupCommandJournalRejectsUnpairedOrTornArtifactsBeforeInitializationAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -172,7 +172,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task StartupCommandJournalCancelsAndDoesNotReplaceExistingArtifactsAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StartupCommandJournalCancelsAndDoesNotReplaceExistingArtifactsAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StartupCommandJournalCancelsAndDoesNotReplaceExistingArtifactsAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;

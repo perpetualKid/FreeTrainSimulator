@@ -6,7 +6,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Runtime.Loader;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -50,7 +49,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public void ToggleWipersPreservesNativeStateSoundAndRepeatedPlayerConfirmation(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(ToggleWipersPreservesNativeStateSoundAndRepeatedPlayerConfirmation), new object[] { enabled }, enabled))
+            if (InvokeNativeCaseInIsolation(nameof(ToggleWipersPreservesNativeStateSoundAndRepeatedPlayerConfirmation), new object[] { enabled }))
                 return;
 
             WithNativeFixture(fixture =>
@@ -74,7 +73,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public void CabSwitchesRoundTripWithoutApplyingUntilReplayDispatch(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(CabSwitchesRoundTripWithoutApplyingUntilReplayDispatch), new object[] { enabled }, false))
+            if (InvokeNativeCaseInIsolation(nameof(CabSwitchesRoundTripWithoutApplyingUntilReplayDispatch), new object[] { enabled }))
                 return;
 
             WithNativeFixture(fixture =>
@@ -152,7 +151,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public void SharedHandlerDispatchesRepeatedWiperEventsToNonLocomotiveCars(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(SharedHandlerDispatchesRepeatedWiperEventsToNonLocomotiveCars), new object[] { enabled }, false))
+            if (InvokeNativeCaseInIsolation(nameof(SharedHandlerDispatchesRepeatedWiperEventsToNonLocomotiveCars), new object[] { enabled }))
                 return;
 
             WithNativeFixture(fixture =>
@@ -182,7 +181,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true, int.MinValue)]
         public void IncomingWiperEventsPreserveCarTargetsWholeTrainAndRepeatedDispatch(bool enabled, int carIndex)
         {
-            if (InvokeNativeCaseInIsolation(nameof(IncomingWiperEventsPreserveCarTargetsWholeTrainAndRepeatedDispatch), new object[] { enabled, carIndex }, false))
+            if (InvokeNativeCaseInIsolation(nameof(IncomingWiperEventsPreserveCarTargetsWholeTrainAndRepeatedDispatch), new object[] { enabled, carIndex }))
                 return;
 
             WithNativeFixture(fixture => WithOnlineTrain(fixture.Train, user =>
@@ -218,7 +217,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(TrainEvent.HeadlightOff, HeadLightState.HeadlightOff, int.MinValue)]
         public void IncomingNonWiperEventsKeepNativeDispatch(TrainEvent trainEvent, HeadLightState expectedHeadlight, int carIndex)
         {
-            if (InvokeNativeCaseInIsolation(nameof(IncomingNonWiperEventsKeepNativeDispatch), new object[] { trainEvent, expectedHeadlight, carIndex }, false))
+            if (InvokeNativeCaseInIsolation(nameof(IncomingNonWiperEventsKeepNativeDispatch), new object[] { trainEvent, expectedHeadlight, carIndex }))
                 return;
 
             WithNativeFixture(fixture => WithOnlineTrain(fixture.Train, user =>
@@ -251,7 +250,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(TrainEvent.HeadlightOn, 3)]
         public void IncomingInvalidCarIndexKeepsTraceErrorWithoutDispatch(TrainEvent trainEvent, int carIndex)
         {
-            if (InvokeNativeCaseInIsolation(nameof(IncomingInvalidCarIndexKeepsTraceErrorWithoutDispatch), new object[] { trainEvent, carIndex }, false))
+            if (InvokeNativeCaseInIsolation(nameof(IncomingInvalidCarIndexKeepsTraceErrorWithoutDispatch), new object[] { trainEvent, carIndex }))
                 return;
 
             WithNativeFixture(fixture => WithOnlineTrain(fixture.Train, user =>
@@ -289,7 +288,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(TrainEvent.HeadlightOn)]
         public void IncomingUnknownPlayerDoesNotDispatch(TrainEvent trainEvent)
         {
-            if (InvokeNativeCaseInIsolation(nameof(IncomingUnknownPlayerDoesNotDispatch), new object[] { trainEvent }, false))
+            if (InvokeNativeCaseInIsolation(nameof(IncomingUnknownPlayerDoesNotDispatch), new object[] { trainEvent }))
                 return;
 
             WithNativeFixture(fixture => WithOnlineTrain(null, user =>
@@ -307,7 +306,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public void WiperPayloadRoundTripIsInertAndKeepsTheFirstBooleanLayout(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(WiperPayloadRoundTripIsInertAndKeepsTheFirstBooleanLayout), new object[] { enabled }, false))
+            if (InvokeNativeCaseInIsolation(nameof(WiperPayloadRoundTripIsInertAndKeepsTheFirstBooleanLayout), new object[] { enabled }))
                 return;
 
             WithNativeFixture(fixture =>
@@ -333,7 +332,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public void NewerSerializedWiperFixtureCanBeReadWithoutApplyingItsState(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(NewerSerializedWiperFixtureCanBeReadWithoutApplyingItsState), new object[] { enabled }, false))
+            if (InvokeNativeCaseInIsolation(nameof(NewerSerializedWiperFixtureCanBeReadWithoutApplyingItsState), new object[] { enabled }))
                 return;
 
             WithNativeFixture(fixture =>
@@ -358,7 +357,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public void OlderWiperPayloadDefaultsOnlyTheAppendedFixtureMember(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(OlderWiperPayloadDefaultsOnlyTheAppendedFixtureMember), new object[] { enabled }, false))
+            if (InvokeNativeCaseInIsolation(nameof(OlderWiperPayloadDefaultsOnlyTheAppendedFixtureMember), new object[] { enabled }))
                 return;
 
             byte[] payload = MemoryPackSerializer.Serialize(new WiperStateLayoutV1(enabled));
@@ -377,7 +376,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(TrainEvent.HeadlightOn, int.MaxValue)]
         public void CurrentTrainEventMessageKeepsItsProtocolAndSerializedLayout(TrainEvent trainEvent, int carIndex)
         {
-            if (InvokeNativeCaseInIsolation(nameof(CurrentTrainEventMessageKeepsItsProtocolAndSerializedLayout), new object[] { trainEvent, carIndex }, false))
+            if (InvokeNativeCaseInIsolation(nameof(CurrentTrainEventMessageKeepsItsProtocolAndSerializedLayout), new object[] { trainEvent, carIndex }))
                 return;
 
             WithNativeFixture(fixture => WithOnlineTrain(fixture.Train, user =>
@@ -401,7 +400,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public void SharedHandlerRequiresResolvedTargetsAndPayloads()
         {
-            if (InvokeNativeCaseInIsolation(nameof(SharedHandlerRequiresResolvedTargetsAndPayloads), Array.Empty<object>(), false))
+            if (InvokeNativeCaseInIsolation(nameof(SharedHandlerRequiresResolvedTargetsAndPayloads), Array.Empty<object>()))
                 return;
 
             WithNativeFixture(fixture =>
@@ -417,9 +416,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task IsolatedNativeWiperChecksAllowSubsequentDefaultContextExploreStartupAsync()
+        public async Task IsolatedNativeWiperChecksAllowSubsequentTestHostExploreStartupAsync()
         {
-            Assert.AreSame(AssemblyLoadContext.Default, AssemblyLoadContext.GetLoadContext(typeof(WiperStateTests).Assembly));
+            Assert.IsFalse(NativeTestIsolation.IsWorkerProcess);
             ToggleWipersPreservesNativeStateSoundAndRepeatedPlayerConfirmation(true);
             CabSwitchesRoundTripWithoutApplyingUntilReplayDispatch(false);
             IncomingWiperEventsPreserveCarTargetsWholeTrainAndRepeatedDispatch(true, -1);
@@ -438,14 +437,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreSequenceEqual(expected, snapshot.RoutePathSaveState.RoutePaths[0].RouteElements.Select(element => element.TrackCircuitSectionIndex).ToArray());
         }
 
-        private static bool IsNativeCaseContext()
+        private bool InvokeNativeCaseInIsolation(string methodName, object[] arguments)
         {
-            return NativeTestIsolation.IsNativeCaseContext;
-        }
-
-        private bool InvokeNativeCaseInIsolation(string methodName, object[] arguments, bool verifyCollection)
-        {
-            return NativeTestIsolation.InvokeAsync(typeof(WiperStateTests), methodName, arguments, TestContext, verifyCollection).GetAwaiter().GetResult();
+            return NativeTestIsolation.InvokeAsync(typeof(WiperStateTests), methodName, arguments, TestContext).GetAwaiter().GetResult();
         }
 
         private static void AssertWiperSounds(List<TrainEvent> events, bool enabled, int count)
@@ -483,13 +477,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual($"{Simulation.Catalog.GetString("Cab Light")}: {setting}", fixture.Confirmations[1].Text);
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
         private static void WithNativeFixture(Action<NativeWiperFixture> test)
         {
-            Assert.IsTrue(IsNativeCaseContext(), "Native wiper fixtures must not initialize default-context simulation caches.");
-            AssemblyLoadContext context = AssemblyLoadContext.GetLoadContext(typeof(WiperStateTests).Assembly);
-            foreach (Assembly assembly in new[] { typeof(Simulation).Assembly, typeof(TrainEvent).Assembly, typeof(ProfileUserSettingsModel).Assembly, typeof(WiperState).Assembly, typeof(MemoryPackSerializer).Assembly, typeof(ICatalog).Assembly, typeof(Assert).Assembly })
-                Assert.AreSame(context, AssemblyLoadContext.GetLoadContext(assembly), $"Dependency escaped native case isolation: {assembly.FullName}");
+            Assert.IsTrue(NativeTestIsolation.IsWorkerProcess, "Native wiper fixtures must run in a worker process.");
 
             Simulation previousInstance = Simulation.Instance;
             ICatalog previousCatalog = Simulation.Catalog;

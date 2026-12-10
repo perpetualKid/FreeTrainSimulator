@@ -46,7 +46,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public async Task SyntheticFixtureAdvancesTractionMotionBrakesAndDieselIntegratorAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SyntheticFixtureAdvancesTractionMotionBrakesAndDieselIntegratorAsync),
-                Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+                Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -82,7 +82,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(false, true)]
         public async Task NativeAcknowledgmentValidatesIdentityAndPreservesIndependentPauseOwnersAsync(bool manual, bool cutoff)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(NativeAcknowledgmentValidatesIdentityAndPreservesIndependentPauseOwnersAsync), new object[] { manual, cutoff }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(NativeAcknowledgmentValidatesIdentityAndPreservesIndependentPauseOwnersAsync), new object[] { manual, cutoff }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -125,10 +125,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(3.1)]
         public async Task ReplayPhysicsMatchesItsOwnEventAlignedNativeReferenceAsync(double updateRate)
         {
+            // InvokeAsync copies each worker's measurements back into its empty dictionary.
             Dictionary<string, double> reference = new Dictionary<string, double>();
             Dictionary<string, double> replay = new Dictionary<string, double>();
-            await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RunPhysicsScenarioAsync), new object[] { updateRate, false, reference }, TestContext, true).ConfigureAwait(false);
-            await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RunPhysicsScenarioAsync), new object[] { updateRate, true, replay }, TestContext, true).ConfigureAwait(false);
+            await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RunPhysicsScenarioAsync), new object[] { updateRate, false, reference }, TestContext).ConfigureAwait(false);
+            await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RunPhysicsScenarioAsync), new object[] { updateRate, true, replay }, TestContext).ConfigureAwait(false);
 
             foreach (KeyValuePair<string, double> value in reference)
                 Assert.AreEqual(value.Value, replay[value.Key], 1e-5, $"Native replay diverged from its own {updateRate}s event-aligned reference for {value.Key}.");
@@ -141,7 +142,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public async Task RunPhysicsScenarioAsync(double updateRate, bool scheduled, Dictionary<string, double> result)
         {
             ArgumentNullException.ThrowIfNull(result, nameof(result));
-            Assert.IsTrue(NativeTestIsolation.IsNativeCaseContext);
+            Assert.IsTrue(NativeTestIsolation.IsWorkerProcess);
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
             BindControls(simulator);
@@ -232,7 +233,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public async Task ActualHeadlessAcknowledgmentHonorsToleranceSuspensionAndCutoffAsync(bool manual, bool cutoff)
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ActualHeadlessAcknowledgmentHonorsToleranceSuspensionAndCutoffAsync),
-                new object[] { manual, cutoff }, TestContext, true).ConfigureAwait(false))
+                new object[] { manual, cutoff }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -277,7 +278,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task DesktopAcknowledgmentRejectsMissingOrMismatchedNativeEventsAsync(bool pendingEvent)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DesktopAcknowledgmentRejectsMissingOrMismatchedNativeEventsAsync), new object[] { pendingEvent }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DesktopAcknowledgmentRejectsMissingOrMismatchedNativeEventsAsync), new object[] { pendingEvent }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -308,7 +309,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true, true)]
         public async Task RegisteredContinuousNativeInputsTakeOverBeforeThrottleOrBrakeMutationAsync(bool brake, bool analog)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RegisteredContinuousNativeInputsTakeOverBeforeThrottleOrBrakeMutationAsync), new object[] { brake, analog }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RegisteredContinuousNativeInputsTakeOverBeforeThrottleOrBrakeMutationAsync), new object[] { brake, analog }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -343,7 +344,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(false)]
         public async Task RejectedThrottleKeyAndIdleReleasePreserveQueuedReplayAsync(bool increase)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RejectedThrottleKeyAndIdleReleasePreserveQueuedReplayAsync), [increase], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RejectedThrottleKeyAndIdleReleasePreserveQueuedReplayAsync), [increase], TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -368,7 +369,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task ThrottleZeroKeyTakesOverOnlyWhenItCanStartMovementAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ThrottleZeroKeyTakesOverOnlyWhenItCanStartMovementAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ThrottleZeroKeyTakesOverOnlyWhenItCanStartMovementAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -393,7 +394,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task OnlyAcceptedReverserStepsTakeOverQueuedReplayAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(OnlyAcceptedReverserStepsTakeOverQueuedReplayAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(OnlyAcceptedReverserStepsTakeOverQueuedReplayAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -422,7 +423,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeKeyReleaseTakesOverQueuedReplayAndStopsTheLiveHandleAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -449,7 +450,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task CabDisplayAndWrongAnalogPayloadPreserveTheQueuedSuffixAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabDisplayAndWrongAnalogPayloadPreserveTheQueuedSuffixAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabDisplayAndWrongAnalogPayloadPreserveTheQueuedSuffixAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -474,7 +475,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task HigherInputLayerBlocksRegisteredDrivingCommandsAsync(bool markHandled)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(HigherInputLayerBlocksRegisteredDrivingCommandsAsync), new object[] { markHandled }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(HigherInputLayerBlocksRegisteredDrivingCommandsAsync), new object[] { markHandled }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -499,7 +500,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task LocomotiveSwapMovesDrivingInputAndDeselectingRemovesItAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(LocomotiveSwapMovesDrivingInputAndDeselectingRemovesItAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(LocomotiveSwapMovesDrivingInputAndDeselectingRemovesItAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -535,7 +536,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(false)]
         public async Task CompletedBrakeRecordIsInertAndReplayStartsTheNativeTargetRampAsync(bool increase)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CompletedBrakeRecordIsInertAndReplayStartsTheNativeTargetRampAsync), new object[] { increase }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CompletedBrakeRecordIsInertAndReplayStartsTheNativeTargetRampAsync), new object[] { increase }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -573,7 +574,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(false)]
         public async Task SameFrameBrakeTapCapturesTheEffectiveStoppedNotchAsync(bool increase)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SameFrameBrakeTapCapturesTheEffectiveStoppedNotchAsync), new object[] { increase }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SameFrameBrakeTapCapturesTheEffectiveStoppedNotchAsync), new object[] { increase }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -608,7 +609,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(-0.1f)]
         public async Task DirectBrakeInputRecordsRawValueAndReplaysImmediatelyWithoutARampAsync(float value)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DirectBrakeInputRecordsRawValueAndReplaysImmediatelyWithoutARampAsync), new object[] { value }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DirectBrakeInputRecordsRawValueAndReplaysImmediatelyWithoutARampAsync), new object[] { value }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -660,7 +661,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task CompletedLongBrakeHoldRetainsItsBackdatedStartAndDoesNotRestartAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CompletedLongBrakeHoldRetainsItsBackdatedStartAndDoesNotRestartAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CompletedLongBrakeHoldRetainsItsBackdatedStartAndDoesNotRestartAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -684,7 +685,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task ImmediateRefillPressAppliesOnceAndReleaseAndRedoDoNotRecordAgainAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImmediateRefillPressAppliesOnceAndReleaseAndRedoDoNotRecordAgainAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImmediateRefillPressAppliesOnceAndReleaseAndRedoDoNotRecordAgainAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -718,7 +719,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task ContinuousRefillStopsBeforeRecordingAndRepeatedReleaseIsInertAsync(bool container)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ContinuousRefillStopsBeforeRecordingAndRepeatedReleaseIsInertAsync), new object[] { container }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ContinuousRefillStopsBeforeRecordingAndRepeatedReleaseIsInertAsync), new object[] { container }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -747,7 +748,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task RefillRejectsAnIncompatibleControllerAndCancelsDelayedFreightUnloadAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RefillRejectsAnIncompatibleControllerAndCancelsDelayedFreightUnloadAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RefillRejectsAnIncompatibleControllerAndCancelsDelayedFreightUnloadAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -777,7 +778,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task UnsupportedRefillReplayLatchesFailureInsteadOfCompletingSilentlyAsync(bool immediate)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(UnsupportedRefillReplayLatchesFailureInsteadOfCompletingSilentlyAsync), new object[] { immediate }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(UnsupportedRefillReplayLatchesFailureInsteadOfCompletingSilentlyAsync), new object[] { immediate }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);

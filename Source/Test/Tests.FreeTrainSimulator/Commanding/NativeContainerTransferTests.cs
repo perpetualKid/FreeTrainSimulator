@@ -30,7 +30,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task ContainerTransferTakesOverOnlyAfterFindingCompatibleStackAsync(bool unload)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ContainerTransferTakesOverOnlyAfterFindingCompatibleStackAsync), new object[] { unload }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ContainerTransferTakesOverOnlyAfterFindingCompatibleStackAsync), new object[] { unload }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);

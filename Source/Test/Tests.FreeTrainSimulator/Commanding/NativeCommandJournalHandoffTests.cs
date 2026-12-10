@@ -23,7 +23,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task CommandJournalHandoffSeparatesEqualClockInputsAndRetainsEarlierBoundaryAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffSeparatesEqualClockInputsAndRetainsEarlierBoundaryAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffSeparatesEqualClockInputsAndRetainsEarlierBoundaryAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -116,7 +116,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task CommandJournalHandoffPublicationCollisionLeavesTheDrainedPairRecoverableAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffPublicationCollisionLeavesTheDrainedPairRecoverableAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffPublicationCollisionLeavesTheDrainedPairRecoverableAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -166,7 +166,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task CommandJournalHandoffRejectsAnActiveBrakeHoldWithoutEndingItAsync(bool checkThrottlePreflight)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffRejectsAnActiveBrakeHoldWithoutEndingItAsync), [checkThrottlePreflight], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffRejectsAnActiveBrakeHoldWithoutEndingItAsync), [checkThrottlePreflight], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;

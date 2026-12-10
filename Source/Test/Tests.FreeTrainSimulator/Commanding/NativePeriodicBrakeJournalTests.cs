@@ -28,7 +28,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("EngineBrake")]
         public async Task ManagedCommandJournalStartsPausedAndPreservesOnlyValidBoundariesAsync(string control)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManagedCommandJournalStartsPausedAndPreservesOnlyValidBoundariesAsync), [control], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManagedCommandJournalStartsPausedAndPreservesOnlyValidBoundariesAsync), [control], TestContext).ConfigureAwait(false))
                 return;
 
             bool unsupportedInput = control != "TrainBrake";
@@ -122,7 +122,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task ManagedCommandJournalInvalidatesOnlyAcceptedSignalRequestsAsync(bool reset)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManagedCommandJournalInvalidatesOnlyAcceptedSignalRequestsAsync), [reset], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManagedCommandJournalInvalidatesOnlyAcceptedSignalRequestsAsync), [reset], TestContext).ConfigureAwait(false))
                 return;
 
             string path = $"managed-brake-{Guid.NewGuid():N}.bin";

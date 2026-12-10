@@ -21,8 +21,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task RecoveredCommandJournalBranchesWithoutChangingSourceAsync(bool publicationCollision)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoveredCommandJournalBranchesWithoutChangingSourceAsync),
-                [publicationCollision], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoveredCommandJournalBranchesWithoutChangingSourceAsync), [publicationCollision], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;

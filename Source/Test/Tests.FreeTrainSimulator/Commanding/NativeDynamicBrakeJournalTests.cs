@@ -19,7 +19,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task DynamicBrakeKeyboardRoundTripsThroughReplayAndRecoveryAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DynamicBrakeKeyboardRoundTripsThroughReplayAndRecoveryAsync), [], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DynamicBrakeKeyboardRoundTripsThroughReplayAndRecoveryAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;

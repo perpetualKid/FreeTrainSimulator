@@ -33,7 +33,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(false)]
         public async Task JournalReplaysAndResumesNativeBrakeHoldAcrossCommitsAsync(bool increase)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(JournalReplaysAndResumesNativeBrakeHoldAcrossCommitsAsync), new object[] { increase }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(JournalReplaysAndResumesNativeBrakeHoldAcrossCommitsAsync), new object[] { increase }, TestContext).ConfigureAwait(false))
                 return;
 
             string path = $"brake-journal-{Guid.NewGuid():N}.bin";
@@ -235,7 +235,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task HeldBrakeCaptureSamplesOnlyAtCheckpointsAndKeepsBoundedSlotsAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(HeldBrakeCaptureSamplesOnlyAtCheckpointsAndKeepsBoundedSlotsAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(HeldBrakeCaptureSamplesOnlyAtCheckpointsAndKeepsBoundedSlotsAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -271,7 +271,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task RepeatedEffectiveStartsKeepIdentityButReplacementClosesTheOriginalAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RepeatedEffectiveStartsKeepIdentityButReplacementClosesTheOriginalAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RepeatedEffectiveStartsKeepIdentityButReplacementClosesTheOriginalAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -307,7 +307,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task AutomaticAndExplicitBrakeCompletionAreCapturedOnceAsync(bool automatic)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AutomaticAndExplicitBrakeCompletionAreCapturedOnceAsync), new object[] { automatic }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AutomaticAndExplicitBrakeCompletionAreCapturedOnceAsync), new object[] { automatic }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -335,7 +335,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task DirectInputWithinALocalHoldPreservesNativeMovementAndIdentityAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DirectInputWithinALocalHoldPreservesNativeMovementAndIdentityAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DirectInputWithinALocalHoldPreservesNativeMovementAndIdentityAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -362,7 +362,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true, 2f, false)]
         public async Task SerializedNativeTrainRestoreResumesBrakeHandleWithoutRepeatingStartAsync(bool increase, float target, bool toZero)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SerializedNativeTrainRestoreResumesBrakeHandleWithoutRepeatingStartAsync), new object[] { increase, target, toZero }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SerializedNativeTrainRestoreResumesBrakeHandleWithoutRepeatingStartAsync), new object[] { increase, target, toZero }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -430,7 +430,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task ReplayBrakeOriginSurvivesCutoffAndContinuationButTakeoverStopsOnlyThatMotionAsync(bool continueReplay)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ReplayBrakeOriginSurvivesCutoffAndContinuationButTakeoverStopsOnlyThatMotionAsync), new object[] { continueReplay }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ReplayBrakeOriginSurvivesCutoffAndContinuationButTakeoverStopsOnlyThatMotionAsync), new object[] { continueReplay }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -466,7 +466,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task OldControllerSnapshotsClearPreviouslyActiveMovementAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(OldControllerSnapshotsClearPreviouslyActiveMovementAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(OldControllerSnapshotsClearPreviouslyActiveMovementAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -489,7 +489,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task IncompatibleCaptureFailsBeforeMutatingTheControllerAsync(bool unsupportedScript)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(IncompatibleCaptureFailsBeforeMutatingTheControllerAsync), new object[] { unsupportedScript }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(IncompatibleCaptureFailsBeforeMutatingTheControllerAsync), new object[] { unsupportedScript }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -519,7 +519,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task BrakeTargetCompletionAfterReplayEndsRetainsItsOriginalReplayOwnershipAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeTargetCompletionAfterReplayEndsRetainsItsOriginalReplayOwnershipAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeTargetCompletionAfterReplayEndsRetainsItsOriginalReplayOwnershipAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -545,7 +545,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task CancelledRestoredBrakeCannotBeResurrectedByLaterInitializationAsync(bool takeover)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CancelledRestoredBrakeCannotBeResurrectedByLaterInitializationAsync), new object[] { takeover }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CancelledRestoredBrakeCannotBeResurrectedByLaterInitializationAsync), new object[] { takeover }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -573,7 +573,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         public async Task EquivalentLocalStartReplacesReplayOwnershipWithoutSuppressingNativeStartAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(EquivalentLocalStartReplacesReplayOwnershipWithoutSuppressingNativeStartAsync), Array.Empty<object>(), TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(EquivalentLocalStartReplacesReplayOwnershipWithoutSuppressingNativeStartAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
@@ -603,7 +603,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true, true)]
         public async Task RegisteredLiveInputStopsDeferredReplayBrakeBeforeMutationAsync(bool restoredLog, bool analog)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RegisteredLiveInputStopsDeferredReplayBrakeBeforeMutationAsync), new object[] { restoredLog, analog }, TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RegisteredLiveInputStopsDeferredReplayBrakeBeforeMutationAsync), new object[] { restoredLog, analog }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);

@@ -1,205 +1,166 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using System.Runtime.Loader;
+using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Info;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+using Tests.FreeTrainSimulator.Commanding;
 
 namespace Tests.FreeTrainSimulator.Simulator
 {
-    /// <summary>Runs native simulation cases with private caches and a redirected private model store.</summary>
+    /// <summary>Runs each native case in a fresh process. Never unload native simulation dependencies in the test host.</summary>
     internal static class NativeTestIsolation
     {
-        private const string contextName = "Tests.FreeTrainSimulator.NativeCase";
+        private const string workerSwitch = "--native-case";
+        private const string requestFile = "request.json";
+        private const string resultFile = "result.json";
 
-        public static bool IsNativeCaseContext => AssemblyLoadContext.GetLoadContext(typeof(NativeTestIsolation).Assembly)?.Name == contextName;
-
-        public static Task<bool> InvokeAsync(Type testType, string methodName, object[] arguments, TestContext testContext, bool verifyCollection)
+        private sealed class CaseRequest
         {
-            if (IsNativeCaseContext)
-                return Task.FromResult(false);
-
-            (WeakReference contextReference, string failure) = ExecuteAndUnload(testType, methodName, arguments, testContext);
-            if (failure != null)
-                Assert.Fail(failure);
-            if (verifyCollection)
-            {
-                for (int attempt = 0; contextReference.IsAlive && attempt < 10; attempt++)
-                {
-                    GC.Collect();
-                    GC.WaitForPendingFinalizers();
-                }
-                Assert.IsFalse(contextReference.IsAlive, $"The isolated native case {methodName} retained its load context.");
-            }
-            return Task.FromResult(true);
+            public required string Fixture { get; init; }
+            public required Architecture Architecture { get; init; }
+            public required string Method { get; init; }
+            public required JsonElement[] Arguments { get; init; }
+            public required Dictionary<string, string> Properties { get; init; }
         }
 
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        private static (WeakReference ContextReference, string Failure) ExecuteAndUnload(Type testType, string methodName, object[] arguments, TestContext testContext)
+        public static bool IsWorkerProcess { get; private set; }
+
+        public static async Task<bool> InvokeAsync(Type testType, string methodName, object[] arguments, TestContext testContext)
         {
-            NativeLoadContext context = new NativeLoadContext(testType.Assembly.Location);
-            WeakReference reference = new WeakReference(context, trackResurrection: true);
-            string failure = null;
-            string contentRoot = Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeIsolation", Guid.NewGuid().ToString("N"));
-            List<TraceListener> listeners = new List<TraceListener>();
-            foreach (TraceListener listener in Trace.Listeners)
-                listeners.Add(listener);
-            Assembly assembly = null;
-            Assembly models = null;
-            Type isolatedType = null;
-            Type parameterType = null;
-            MethodInfo method = null;
-            PropertyInfo contextProperty = null;
-            ParameterInfo[] parameters = null;
-            object test = null;
-            object isolatedContext = null;
-            object[] isolatedArguments = null;
-            Task work = null;
+            if (IsWorkerProcess)
+                return false;
+
+            CancellationToken token = testContext.CancellationToken;
+            token.ThrowIfCancellationRequested();
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-native-");
             try
             {
-                assembly = context.LoadFromAssemblyPath(testType.Assembly.Location);
-                models = context.LoadFromAssemblyName(new AssemblyName("FreeTrainSimulator.Models"));
-                models.GetType("FreeTrainSimulator.Models.Handler.ModelStore", throwOnError: true).GetMethod("RedirectContentRoot", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { contentRoot });
-                Directory.CreateDirectory(contentRoot);
-                isolatedType = assembly.GetType(testType.FullName, throwOnError: true);
-                method = isolatedType.GetMethod(methodName, BindingFlags.Public | BindingFlags.Instance)
-                    ?? throw new MissingMethodException(isolatedType.FullName, methodName);
-                parameters = method.GetParameters();
-                if (parameters.Length != arguments.Length || (method.ReturnType != typeof(void) && !typeof(Task).IsAssignableFrom(method.ReturnType)))
-                    throw new InvalidOperationException($"Unexpected isolated native case signature: {methodName}.");
-                isolatedArguments = new object[arguments.Length];
-                for (int index = 0; index < arguments.Length; index++)
+                CaseRequest request = new CaseRequest
                 {
-                    parameterType = parameters[index].ParameterType;
-                    isolatedArguments[index] = parameterType.IsEnum
-                        ? Enum.ToObject(parameterType, Convert.ToInt32(arguments[index], CultureInfo.InvariantCulture))
-                        : arguments[index];
-                }
-                test = Activator.CreateInstance(isolatedType);
-                contextProperty = isolatedType.GetProperty(nameof(TestContext));
-                if (contextProperty != null && testContext != null)
+                    Fixture = testType.FullName,
+                    Architecture = RuntimeInformation.ProcessArchitecture,
+                    Method = methodName,
+                    Arguments = arguments.Select(value => JsonSerializer.SerializeToElement(value)).ToArray(),
+                    Properties = testContext.Properties.Where(pair => pair.Value is string).ToDictionary(pair => pair.Key, pair => (string)pair.Value),
+                };
+                File.WriteAllText(Path.Combine(directory.FullName, requestFile), JsonSerializer.Serialize(request));
+                ProcessStartInfo start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
                 {
-                    Dictionary<string, object> properties = new Dictionary<string, object>();
-                    foreach (KeyValuePair<string, object> property in testContext.Properties)
+                    WorkingDirectory = Environment.CurrentDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                start.ArgumentList.Add("exec");
+                start.ArgumentList.Add(typeof(NativeTestIsolation).Assembly.Location);
+                start.ArgumentList.Add(workerSwitch);
+                start.ArgumentList.Add(directory.FullName);
+                start.Environment[RuntimeInfo.UserDataFolderEnvironmentVariable] = Path.Combine(directory.FullName, "UserData");
+
+                using (Process worker = Process.Start(start))
+                using (CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    deadline.CancelAfter(TimeSpan.FromMinutes(3));
+                    Task stdout = ForwardOutputAsync(worker.StandardOutput, testContext, deadline.Token);
+                    Task stderr = ForwardOutputAsync(worker.StandardError, testContext, deadline.Token);
+                    try
                     {
-                        if (property.Value is string)
-                            properties.Add(property.Key, property.Value);
+                        await worker.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+                        await Task.WhenAll(stdout, stderr).WaitAsync(deadline.Token).ConfigureAwait(false);
                     }
-                    Action<string> writeLine = message => testContext.WriteLine(message);
-                    isolatedContext = Activator.CreateInstance(assembly.GetType(typeof(IsolatedTestContext).FullName, throwOnError: true),
-                        new object[] { properties, writeLine, testContext.CancellationToken });
-                    contextProperty.SetValue(test, isolatedContext);
+                    catch (OperationCanceledException)
+                    {
+                        if (!worker.HasExited)
+                            worker.Kill(entireProcessTree: true);
+                        await worker.WaitForExitAsync().ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
+                        throw new TimeoutException($"Native case {methodName} exceeded its three-minute deadline.");
+                    }
+                    Assert.AreEqual(0, worker.ExitCode, $"Native case {methodName} exited with 0x{worker.ExitCode:X8}. See test output for worker diagnostics.");
                 }
-                work = method.Invoke(test, isolatedArguments) as Task;
-                // Leave all collectible call frames before returning to the GC verification caller.
-                work?.GetAwaiter().GetResult();
-            }
-            catch (TargetInvocationException exception)
-            {
-                failure = (exception.InnerException ?? exception).ToString();
-            }
-            catch (Exception exception) when (exception is FileNotFoundException or FileLoadException or BadImageFormatException
-                or TypeLoadException or MissingMethodException or InvalidOperationException or AssertFailedException
-                || AssemblyLoadContext.GetLoadContext(exception.GetType().Assembly) == context)
-            {
-                failure = exception.ToString();
+
+                // A zero exit without a result must not silently pass (e.g. launching the SDK's empty test entry point).
+                string path = Path.Combine(directory.FullName, resultFile);
+                Dictionary<string, double> metrics = JsonSerializer.Deserialize<Dictionary<string, double>>(File.ReadAllText(path))
+                    ?? throw new InvalidDataException($"No result from native case {methodName}.");
+                Dictionary<string, double> destination = arguments.OfType<Dictionary<string, double>>().SingleOrDefault();
+                if (destination != null)
+                {
+                    foreach (KeyValuePair<string, double> metric in metrics)
+                        destination.Add(metric.Key, metric.Value);
+                }
+                return true;
             }
             finally
             {
-                (isolatedContext as IDisposable)?.Dispose();
-                for (int index = Trace.Listeners.Count - 1; index >= 0; index--)
+                try
                 {
-                    TraceListener listener = Trace.Listeners[index];
-                    if (!listeners.Contains(listener))
-                    {
-                        Trace.Listeners.RemoveAt(index);
-                        listener.Dispose();
-                    }
+                    directory.Delete(recursive: true);
                 }
-                context.Unload();
-                context = null;
-                assembly = null;
-                models = null;
-                isolatedType = null;
-                parameterType = null;
-                method = null;
-                contextProperty = null;
-                parameters = null;
-                test = null;
-                isolatedContext = null;
-                isolatedArguments = null;
-                work = null;
-                if (Directory.Exists(contentRoot))
-                    Directory.Delete(contentRoot, true);
-            }
-            return (reference, failure);
-        }
-
-        private sealed class NativeLoadContext : AssemblyLoadContext
-        {
-            private readonly AssemblyDependencyResolver resolver;
-            private readonly HashSet<string> runtimeAssemblies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            public NativeLoadContext(string assemblyPath) : base(contextName, isCollectible: true)
-            {
-                resolver = new AssemblyDependencyResolver(assemblyPath);
-                string runtimeDirectory = Path.GetDirectoryName(typeof(object).Assembly.Location);
-                string sharedDirectory = Directory.GetParent(runtimeDirectory).Parent.FullName;
-                string corePrefix = Path.Combine(sharedDirectory, "Microsoft.NETCore.App") + Path.DirectorySeparatorChar;
-                string desktopPrefix = Path.Combine(sharedDirectory, "Microsoft.WindowsDesktop.App") + Path.DirectorySeparatorChar;
-                string trustedPaths = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string
-                    ?? throw new InvalidOperationException("Trusted runtime assembly paths are required for native case isolation.");
-                foreach (string path in trustedPaths.Split(Path.PathSeparator))
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    if (path.StartsWith(corePrefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(desktopPrefix, StringComparison.OrdinalIgnoreCase))
-                        runtimeAssemblies.Add(Path.GetFileNameWithoutExtension(path));
+                    testContext.WriteLine($"Could not remove native case directory {directory.FullName}: {exception.Message}");
                 }
             }
-
-            protected override Assembly Load(AssemblyName assemblyName)
-            {
-                if (runtimeAssemblies.Contains(assemblyName.Name))
-                    return null;
-
-                string assemblyPath = resolver.ResolveAssemblyToPath(assemblyName)
-                    ?? throw new FileNotFoundException($"Private native-case dependency could not be resolved: {assemblyName.FullName}.");
-                return LoadFromAssemblyPath(assemblyPath);
-            }
-
-            protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
-            {
-                string libraryPath = resolver.ResolveUnmanagedDllToPath(unmanagedDllName)
-                    ?? throw new DllNotFoundException($"Private native-case library could not be resolved: {unmanagedDllName}.");
-                return LoadUnmanagedDllFromPath(libraryPath);
-            }
         }
-    }
 
-    internal sealed class IsolatedTestContext : TestContext, IDisposable
-    {
-        private readonly Action<string> writeLine;
-        public override IDictionary<string, object> Properties { get; }
-
-        public IsolatedTestContext(Dictionary<string, object> properties, Action<string> writeLine, CancellationToken cancellationToken)
+        private static async Task ForwardOutputAsync(StreamReader stream, TestContext context, CancellationToken token)
         {
-            Properties = properties;
-            this.writeLine = writeLine;
-            CancellationTokenSource.Dispose();
-            CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            while (await stream.ReadLineAsync(token).ConfigureAwait(false) is string line)
+            {
+                lock (context)
+                    context.WriteLine(line);
+            }
         }
 
-        public override void AddResultFile(string fileName) => WriteLine(fileName);
-        public override void Write(string message) => writeLine(message);
-        public override void Write(string format, params object[] args) => writeLine(string.Format(CultureInfo.InvariantCulture, format, args));
-        public override void WriteLine(string message) => writeLine(message);
-        public override void WriteLine(string format, params object[] args) => Write(format, args);
-        public override void DisplayMessage(MessageLevel messageLevel, string message) => writeLine(message);
-        public void Dispose() => CancellationTokenSource.Dispose();
+        private static async Task<int> Main(string[] args)
+        {
+            if (args.Length != 2 || args[0] != workerSwitch)
+                return 2;
+
+            IsWorkerProcess = true;
+            try
+            {
+                CaseRequest request = JsonSerializer.Deserialize<CaseRequest>(File.ReadAllText(Path.Combine(args[1], requestFile)));
+                if (request.Architecture != RuntimeInformation.ProcessArchitecture)
+                    throw new InvalidOperationException($"Native worker architecture {RuntimeInformation.ProcessArchitecture} does not match testhost {request.Architecture}.");
+                Type fixture = request.Fixture == typeof(WiperStateTests).FullName ? typeof(WiperStateTests)
+                    : request.Fixture == typeof(NativeReplaySchedulerTests).FullName ? typeof(NativeReplaySchedulerTests)
+                    : throw new InvalidDataException($"Unknown native fixture: {request.Fixture}.");
+                MethodInfo method = fixture.GetMethod(request.Method, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+                if (method == null || (!method.IsDefined(typeof(TestMethodAttribute)) && method.Name != nameof(NativeReplaySchedulerTests.RunPhysicsScenarioAsync)))
+                    throw new MissingMethodException(fixture.FullName, request.Method);
+                ParameterInfo[] parameters = method.GetParameters();
+                if (parameters.Length != request.Arguments.Length || (method.ReturnType != typeof(void) && method.ReturnType != typeof(Task)))
+                    throw new InvalidDataException($"Unexpected native case signature: {request.Method}.");
+                object[] values = parameters.Select((parameter, index) => request.Arguments[index].Deserialize(parameter.ParameterType)).ToArray();
+                using (IsolatedTestContext context = new IsolatedTestContext(request.Properties))
+                {
+                    TestEnvironment.InitializeContentRoot(Path.Combine(args[1], "Models"));
+                    object test = Activator.CreateInstance(fixture);
+                    fixture.GetProperty(nameof(TestContext)).SetValue(test, context);
+                    if (method.Invoke(test, values) is Task work)
+                        await work.ConfigureAwait(false);
+                }
+                File.WriteAllText(Path.Combine(args[1], resultFile), JsonSerializer.Serialize(values.OfType<Dictionary<string, double>>().SingleOrDefault() ?? new Dictionary<string, double>()));
+                return 0;
+            }
+            catch (Exception exception)
+            {
+                Console.Error.WriteLine(exception);
+                return 1;
+            }
+        }
     }
 }

@@ -26,7 +26,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public async Task IdleDiscreteEngineBrakeRecoveryPreservesNextDecreaseAsync(bool branchAtHeldCutoff)
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(IdleDiscreteEngineBrakeRecoveryPreservesNextDecreaseAsync),
-                [branchAtHeldCutoff], TestContext, true).ConfigureAwait(false))
+                [branchAtHeldCutoff], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -111,8 +111,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true)]
         public async Task SubThresholdEngineBrakeCabInputInvalidatesButClampedNoOpDoesNotAsync(bool discrete)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SubThresholdEngineBrakeCabInputInvalidatesButClampedNoOpDoesNotAsync),
-                [discrete], TestContext, true).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SubThresholdEngineBrakeCabInputInvalidatesButClampedNoOpDoesNotAsync), [discrete], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
