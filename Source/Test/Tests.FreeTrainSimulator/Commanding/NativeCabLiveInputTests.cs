@@ -12,6 +12,8 @@ using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Online.Operations;
 
+using MemoryPack;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
 
@@ -22,7 +24,9 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -32,6 +36,99 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task PantographReplayPreservesInFlightCheckpointAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(PantographReplayPreservesInFlightCheckpointAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
+            MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+            Pantograph pantograph = locomotive.Pantographs[1];
+            PantographSaveState initial = new PantographSaveState { PantographState = PantographState.Down, Delay = 2 };
+            await pantograph.Restore(initial).ConfigureAwait(false);
+            double origin = simulator.ClockTime;
+            CommandLog log = simulator.Log;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-pantograph-replay-");
+            string pathA = Path.Combine(directory.FullName, "panto-A.replay");
+            string pathB = Path.Combine(directory.FullName, "panto-B.replay");
+            locomotiveViewer.RegisterUserCommandHandling();
+            try
+            {
+                TriggerKey(viewer, UserCommand.ControlPantograph1, KeyEventType.KeyPressed);
+                Assert.AreEqual(PantographState.Raising, pantograph.State);
+                simulator.Update(0.5);
+                double clockA = simulator.ClockTime;
+                TrainCarSaveState snapshot = await locomotive.Snapshot().ConfigureAwait(false);
+                TrainCarSaveState restored = MemoryPackSerializer.Deserialize<TrainCarSaveState>(MemoryPackSerializer.Serialize(snapshot));
+                PantographSaveState checkpoint = restored.WagonSaveState.PantographSaveStates[0];
+                Assert.AreEqual(PantographState.Raising, checkpoint.PantographState);
+                Assert.AreEqual(0.5, checkpoint.Time, 1e-8);
+                Assert.AreEqual(2.0, checkpoint.Delay, 1e-8);
+                await log.CaptureReplaySave(pathA, clockA).PublishAsync(token).ConfigureAwait(false);
+
+                simulator.Update(0.5);
+                CabViewDiscreteRenderer selector = CreateCabPointerControl(viewer, CabViewControlType.Pantograph, CabViewControlStyle.OnOff, out _);
+                selector.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                Assert.AreEqual(PantographState.Lowering, pantograph.State);
+                simulator.Update(0.25);
+                double clockB = simulator.ClockTime;
+                await AssertLoweringAsync().ConfigureAwait(false);
+                await log.CaptureReplaySave(pathB, clockB).PublishAsync(token).ConfigureAwait(false);
+
+                simulator.ClockTime = origin;
+                await pantograph.Restore(initial).ConfigureAwait(false);
+                await log.LoadLogAsync(pathB, clockB, token).ConfigureAwait(false);
+                log.PrepareManualReplay(0);
+                ReplayEntry<PantographRequest> raise = Assert.IsInstanceOfType<ReplayEntry<PantographRequest>>(simulator.ReplayCommandList[0]);
+                Assert.AreEqual(1, raise.Payload.Number);
+                Assert.IsTrue(raise.Payload.Raised);
+                log.BeginReplay(false, 0);
+                simulator.Update(clockA - origin);
+                Assert.AreEqual(PantographState.Raising, pantograph.State);
+                Assert.AreEqual(0.5, (await pantograph.Snapshot().ConfigureAwait(false)).Time, 1e-8);
+                simulator.Update(clockB - clockA);
+                Assert.AreEqual(ReplayPlaybackState.Complete, log.Status);
+                await AssertLoweringAsync().ConfigureAwait(false);
+
+                simulator.ClockTime = clockA;
+                await locomotive.Restore(restored).ConfigureAwait(false);
+                Assert.HasCount(restored.WagonSaveState.PantographSaveStates.Count, locomotive.Pantographs);
+                pantograph = locomotive.Pantographs[1];
+                Assert.AreEqual(PantographState.Raising, pantograph.State);
+                Assert.AreEqual(0.5, (await pantograph.Snapshot().ConfigureAwait(false)).Time, 1e-8);
+                await log.LoadLogAsync(pathB, clockB, token).ConfigureAwait(false);
+                int index = log.FindReplayCheckpoint(marker => marker.FileStem == "panto-A");
+                Assert.IsGreaterThanOrEqualTo(0, index);
+                log.PrepareManualReplay(index + 1);
+                Assert.HasCount(2, simulator.ReplayCommandList);
+                ReplayEntry<PantographRequest> lower = Assert.IsInstanceOfType<ReplayEntry<PantographRequest>>(simulator.ReplayCommandList[0]);
+                Assert.AreEqual(1, lower.Payload.Number);
+                Assert.IsFalse(lower.Payload.Raised);
+                log.BeginReplay(false, 0);
+                simulator.Update(clockB - clockA);
+                Assert.AreEqual(ReplayPlaybackState.Complete, log.Status);
+                await AssertLoweringAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                locomotiveViewer.UnregisterUserCommandHandling();
+                File.Delete(pathA);
+                File.Delete(pathB);
+                directory.Delete();
+            }
+
+            async Task AssertLoweringAsync()
+            {
+                PantographSaveState state = await pantograph.Snapshot().ConfigureAwait(false);
+                Assert.AreEqual(PantographState.Lowering, state.PantographState);
+                Assert.AreEqual(0.75, state.Time, 1e-8);
+                Assert.AreEqual(PantographState.Down, locomotive.Pantographs[2].State);
+            }
+        }
+
         [TestMethod]
         public async Task MirrorsAndCabRadioStayLiveWithoutChangingReplayOrJournalAsync()
         {

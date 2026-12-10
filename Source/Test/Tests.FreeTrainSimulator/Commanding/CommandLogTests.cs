@@ -406,6 +406,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("missing scoop value")]
         [DataRow("missing sander value")]
         [DataRow("missing exhauster value")]
+        [DataRow("missing pantograph position")]
+        [DataRow("invalid pantograph number")]
+        [DataRow("pantograph number above maximum")]
+        [DataRow("default brake equipment action")]
+        [DataRow("unknown brake equipment action")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -439,6 +444,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "missing scoop value":
                     case "missing sander value":
                     case "missing exhauster value":
+                    case "missing pantograph position":
+                    case "invalid pantograph number":
+                    case "pantograph number above maximum":
+                    case "default brake equipment action":
+                    case "unknown brake equipment action":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
@@ -446,7 +456,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "missing bell value" => ((byte)17, MemoryPackSerializer.Serialize(new ReplayEntry<ManualBellRequest>(100, new ManualBellRequest { Enabled = null }))),
                             "missing scoop value" => ((byte)18, MemoryPackSerializer.Serialize(new ReplayEntry<WaterScoopRequest>(100, new WaterScoopRequest { Lowered = null }))),
                             "missing sander value" => ((byte)19, MemoryPackSerializer.Serialize(new ReplayEntry<SanderRequest>(100, new SanderRequest { Enabled = null }))),
-                            _ => ((byte)20, MemoryPackSerializer.Serialize(new ReplayEntry<VacuumExhausterRequest>(100, new VacuumExhausterRequest { Enabled = null }))),
+                            "missing exhauster value" => ((byte)20, MemoryPackSerializer.Serialize(new ReplayEntry<VacuumExhausterRequest>(100, new VacuumExhausterRequest { Enabled = null }))),
+                            "missing pantograph position" => ((byte)21, MemoryPackSerializer.Serialize(new ReplayEntry<PantographRequest>(100, new PantographRequest { Number = 1, Raised = null }))),
+                            "invalid pantograph number" => ((byte)21, MemoryPackSerializer.Serialize(new ReplayEntry<PantographRequest>(100, new PantographRequest { Number = 0, Raised = false }))),
+                            "pantograph number above maximum" => ((byte)21, MemoryPackSerializer.Serialize(new ReplayEntry<PantographRequest>(100, new PantographRequest { Number = 5, Raised = false }))),
+                            "default brake equipment action" => ((byte)22, MemoryPackSerializer.Serialize(new ReplayEntry<TrainBrakeEquipmentRequest>(100, new TrainBrakeEquipmentRequest { Action = TrainBrakeEquipmentAction.None }))),
+                            _ => ((byte)22, MemoryPackSerializer.Serialize(new ReplayEntry<TrainBrakeEquipmentRequest>(100, new TrainBrakeEquipmentRequest { Action = (TrainBrakeEquipmentAction)99 }))),
                         };
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);
@@ -477,6 +492,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid sander request", failure.Message);
                 if (corruption == "missing exhauster value")
                     Assert.Contains("invalid vacuum exhauster request", failure.Message);
+                if (corruption is "missing pantograph position" or "invalid pantograph number" or "pantograph number above maximum")
+                    Assert.Contains("invalid pantograph request", failure.Message);
+                if (corruption is "default brake equipment action" or "unknown brake equipment action")
+                    Assert.Contains("invalid train brake equipment request", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }

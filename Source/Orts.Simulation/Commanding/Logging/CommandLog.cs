@@ -236,6 +236,54 @@ namespace Orts.Simulation.Commanding.Logging
             return target.Train != null ? target : throw new InvalidDataException("Train switch input requires a player train.");
         }
 
+        /// <summary>Applies a train-wide pantograph request and records it for manual replay.</summary>
+        public void SetPantograph(int number, bool raised)
+        {
+            if (number < 1 || number > Pantographs.MaxPantoID)
+                throw new ArgumentOutOfRangeException(nameof(number));
+
+            MSTSLocomotive target = ResolveTrainSwitchTarget();
+            PrepareManualOnlyInput();
+            ApplyPantograph(target, number, raised);
+            RecordAppliedReplayEntry(new ReplayEntry<PantographRequest>(Simulator.ClockTime, new PantographRequest { Number = number, Raised = raised }));
+        }
+
+        private static void ApplyPantograph(MSTSLocomotive target, int number, bool raised)
+            => target.Train.SignalEvent(raised ? PowerSupplyEvent.RaisePantograph : PowerSupplyEvent.LowerPantograph, number);
+
+        /// <summary>Applies a train-wide brake equipment request and records it for manual replay.</summary>
+        public void RequestTrainBrakeEquipment(TrainBrakeEquipmentAction action)
+        {
+            if (action == TrainBrakeEquipmentAction.None || !Enum.IsDefined(action))
+                throw new ArgumentOutOfRangeException(nameof(action));
+
+            MSTSLocomotive target = ResolveTrainSwitchTarget();
+            PrepareManualOnlyInput();
+            ApplyTrainBrakeEquipment(target, action);
+            RecordAppliedReplayEntry(new ReplayEntry<TrainBrakeEquipmentRequest>(Simulator.ClockTime, new TrainBrakeEquipmentRequest { Action = action }));
+        }
+
+        private static void ApplyTrainBrakeEquipment(MSTSLocomotive target, TrainBrakeEquipmentAction action)
+        {
+            switch (action)
+            {
+                case TrainBrakeEquipmentAction.ApplyHandbrakes:
+                case TrainBrakeEquipmentAction.ReleaseHandbrakes:
+                    target.SetTrainHandbrake(action == TrainBrakeEquipmentAction.ApplyHandbrakes);
+                    break;
+                case TrainBrakeEquipmentAction.AdvanceRetainers:
+                case TrainBrakeEquipmentAction.ResetRetainers:
+                    target.SetTrainRetainers(action == TrainBrakeEquipmentAction.AdvanceRetainers);
+                    break;
+                case TrainBrakeEquipmentAction.ConnectHoses:
+                case TrainBrakeEquipmentAction.DisconnectHoses:
+                    target.BrakeHoseConnect(action == TrainBrakeEquipmentAction.ConnectHoses);
+                    break;
+                default:
+                    throw new InvalidDataException("Replay contains an invalid train brake equipment request.");
+            }
+        }
+
         private static void ApplySander(MSTSLocomotive target, bool enabled)
         {
             if (!enabled || !target.Sander)
@@ -765,6 +813,12 @@ namespace Orts.Simulation.Commanding.Logging
                             break;
                         case ReplayEntry<VacuumExhausterRequest> exhauster:
                             ApplyVacuumExhauster(ResolveTrainSwitchTarget(), exhauster.Payload.Enabled ?? throw new InvalidDataException("Vacuum exhauster replay requires a requested state."));
+                            break;
+                        case ReplayEntry<PantographRequest> pantograph:
+                            ApplyPantograph(ResolveTrainSwitchTarget(), pantograph.Payload.Number, pantograph.Payload.Raised ?? throw new InvalidDataException("Pantograph replay requires a requested position."));
+                            break;
+                        case ReplayEntry<TrainBrakeEquipmentRequest> equipment:
+                            ApplyTrainBrakeEquipment(ResolveTrainSwitchTarget(), equipment.Payload.Action);
                             break;
                         case ReplayThrottleInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))

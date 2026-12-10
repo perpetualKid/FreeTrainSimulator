@@ -475,16 +475,16 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     BeginCabSimulationCommand().SetSander(UpdateCommandValue(locomotive.Sander ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Pantograph:
-                    _ = new PantographCommand(BeginCabSimulationCommand(), 1, UpdateCommandValue(locomotive.Pantographs[1].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetPantograph(1, UpdateCommandValue(locomotive.Pantographs[1].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Pantograph2:
-                    _ = new PantographCommand(BeginCabSimulationCommand(), 2, UpdateCommandValue(locomotive.Pantographs[2].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetPantograph(2, UpdateCommandValue(locomotive.Pantographs[2].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Pantograph3:
-                    _ = new PantographCommand(BeginCabSimulationCommand(), 3, UpdateCommandValue(locomotive.Pantographs[3].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetPantograph(3, UpdateCommandValue(locomotive.Pantographs[3].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Pantograph4:
-                    _ = new PantographCommand(BeginCabSimulationCommand(), 4, UpdateCommandValue(locomotive.Pantographs[4].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetPantograph(4, UpdateCommandValue(locomotive.Pantographs[4].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Pantographs_4C:
                 case CabViewControlType.Pantographs_4:
@@ -495,30 +495,30 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         if (locomotive.Pantographs[1].State == PantographState.Down && locomotive.Pantographs[2].State == PantographState.Down)
                         {
                             if (pantos > 0)
-                                _ = new PantographCommand(BeginCabSimulationCommand(), 1, true);
+                                BeginCabSimulationCommand().SetPantograph(1, true);
                             else if (control.ControlType.CabViewControlType == CabViewControlType.Pantographs_4C)
-                                _ = new PantographCommand(BeginCabSimulationCommand(), 2, true);
+                                BeginCabSimulationCommand().SetPantograph(2, true);
                         }
                         else if (locomotive.Pantographs[1].State == PantographState.Up && locomotive.Pantographs[2].State == PantographState.Down)
                         {
                             if (pantos > 0)
-                                _ = new PantographCommand(BeginCabSimulationCommand(), 2, true);
+                                BeginCabSimulationCommand().SetPantograph(2, true);
                             else
-                                _ = new PantographCommand(BeginCabSimulationCommand(), 1, false);
+                                BeginCabSimulationCommand().SetPantograph(1, false);
                         }
                         else if (locomotive.Pantographs[1].State == PantographState.Up && locomotive.Pantographs[2].State == PantographState.Up)
                         {
                             if (pantos > 0)
-                                _ = new PantographCommand(BeginCabSimulationCommand(), 1, false);
+                                BeginCabSimulationCommand().SetPantograph(1, false);
                             else
-                                _ = new PantographCommand(BeginCabSimulationCommand(), 2, false);
+                                BeginCabSimulationCommand().SetPantograph(2, false);
                         }
                         else if (locomotive.Pantographs[1].State == PantographState.Down && locomotive.Pantographs[2].State == PantographState.Up)
                         {
                             if (pantos < 0)
-                                _ = new PantographCommand(BeginCabSimulationCommand(), 1, true);
+                                BeginCabSimulationCommand().SetPantograph(1, true);
                             else if (control.ControlType.CabViewControlType == CabViewControlType.Pantographs_4C)
-                                _ = new PantographCommand(BeginCabSimulationCommand(), 2, false);
+                                BeginCabSimulationCommand().SetPantograph(2, false);
                         }
 #pragma warning restore CA1508 // Avoid dead conditional code
                     }

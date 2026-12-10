@@ -17,6 +17,7 @@ using MemoryPack;
 using NuGet.Versioning;
 
 using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.Simulation.Commanding.Logging
 {
@@ -49,6 +50,8 @@ namespace Orts.Simulation.Commanding.Logging
             WaterScoopRequest = 18,
             SanderRequest = 19,
             VacuumExhausterRequest = 20,
+            PantographRequest = 21,
+            TrainBrakeEquipmentRequest = 22,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -105,6 +108,8 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<WaterScoopRequest> scoop => MemoryPackSerializer.Serialize(scoop),
                             ReplayEntry<SanderRequest> sander => MemoryPackSerializer.Serialize(sander),
                             ReplayEntry<VacuumExhausterRequest> exhauster => MemoryPackSerializer.Serialize(exhauster),
+                            ReplayEntry<PantographRequest> pantograph => MemoryPackSerializer.Serialize(pantograph),
+                            ReplayEntry<TrainBrakeEquipmentRequest> equipment => MemoryPackSerializer.Serialize(equipment),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -181,6 +186,8 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.WaterScoopRequest => Decode<ReplayEntry<WaterScoopRequest>>(payload),
                         EntryKind.SanderRequest => Decode<ReplayEntry<SanderRequest>>(payload),
                         EntryKind.VacuumExhausterRequest => Decode<ReplayEntry<VacuumExhausterRequest>>(payload),
+                        EntryKind.PantographRequest => Decode<ReplayEntry<PantographRequest>>(payload),
+                        EntryKind.TrainBrakeEquipmentRequest => Decode<ReplayEntry<TrainBrakeEquipmentRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -250,6 +257,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<WaterScoopRequest> => EntryKind.WaterScoopRequest,
             ReplayEntry<SanderRequest> => EntryKind.SanderRequest,
             ReplayEntry<VacuumExhausterRequest> => EntryKind.VacuumExhausterRequest,
+            ReplayEntry<PantographRequest> => EntryKind.PantographRequest,
+            ReplayEntry<TrainBrakeEquipmentRequest> => EntryKind.TrainBrakeEquipmentRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -275,6 +284,12 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid sander request.");
                 if (entry is ReplayEntry<VacuumExhausterRequest> exhauster && (exhauster.Payload == null || !exhauster.Payload.Enabled.HasValue))
                     throw new InvalidDataException("Replay contains an invalid vacuum exhauster request.");
+                if (entry is ReplayEntry<PantographRequest> pantograph && (pantograph.Payload == null || !pantograph.Payload.Raised.HasValue
+                    || pantograph.Payload.Number < 1 || pantograph.Payload.Number > Pantographs.MaxPantoID))
+                    throw new InvalidDataException("Replay contains an invalid pantograph request.");
+                if (entry is ReplayEntry<TrainBrakeEquipmentRequest> equipment
+                    && (equipment.Payload == null || equipment.Payload.Action == TrainBrakeEquipmentAction.None || !Enum.IsDefined(equipment.Payload.Action)))
+                    throw new InvalidDataException("Replay contains an invalid train brake equipment request.");
             }
         }
     }

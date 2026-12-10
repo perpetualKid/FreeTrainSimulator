@@ -205,6 +205,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
                 BrakeLine3Pressure = BrakeLine3PressurePSI,
                 CylinderPressure = CylPressurePSIA,
                 VacuumReservoirPressure = VacResPressurePSIA,
+                HandBrake = handbrakePercent,
                 FrontBrakeHoseConnected = FrontBrakeHoseConnected,
                 AngleCockAOpen = AngleCockAOpen,
                 AngleCockBOpen = AngleCockBOpen,
@@ -221,6 +222,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
             BrakeLine3PressurePSI = saveState.BrakeLine3Pressure;
             CylPressurePSIA = saveState.CylinderPressure;
             VacResPressurePSIA = saveState.VacuumReservoirPressure;
+            handbrakePercent = saveState.HandBrake;
             FrontBrakeHoseConnected = saveState.FrontBrakeHoseConnected;
             AngleCockAOpen = saveState.AngleCockAOpen;
             AngleCockBOpen = saveState.AngleCockBOpen;

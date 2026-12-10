@@ -614,25 +614,25 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void Pantograph1Command()
         {
-            _ = new PantographCommand(Viewer.Log, 1, !MSTSWagon.Pantographs[1].CommandUp);
+            Viewer.Log.SetPantograph(1, !MSTSWagon.Pantographs[1].CommandUp);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[1].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph1Up : TrainEvent.Pantograph1Down });
         }
 
         private void Pantograph2Command()
         {
-            _ = new PantographCommand(Viewer.Log, 2, !MSTSWagon.Pantographs[2].CommandUp);
+            Viewer.Log.SetPantograph(2, !MSTSWagon.Pantographs[2].CommandUp);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[2].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph2Up : TrainEvent.Pantograph2Down });
         }
 
         private void Pantograph3Command()
         {
-            _ = new PantographCommand(Viewer.Log, 3, !MSTSWagon.Pantographs[3].CommandUp);
+            Viewer.Log.SetPantograph(3, !MSTSWagon.Pantographs[3].CommandUp);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[3].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph3Up : TrainEvent.Pantograph3Down });
         }
 
         private void Pantograph4Command()
         {
-            _ = new PantographCommand(Viewer.Log, 4, !MSTSWagon.Pantographs[4].CommandUp);
+            Viewer.Log.SetPantograph(4, !MSTSWagon.Pantographs[4].CommandUp);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[4].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph4Up : TrainEvent.Pantograph4Down });
         }
 

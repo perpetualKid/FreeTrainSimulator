@@ -909,7 +909,7 @@ namespace Orts.ActivityRunner.Viewer3D
             UserCommandController.AddEvent(UserCommand.GameScreenshot, KeyEventType.KeyPressed, () =>
             {
                 if (Visibility == VisibilityState.Visible) // Ensure we only get one screenshot.
-                    _ = new SaveScreenshotCommand(Log);
+                    SaveScreenshot = true;
             });
             #endregion
 
@@ -1020,7 +1020,6 @@ namespace Orts.ActivityRunner.Viewer3D
             ToggleSwitchBehindCommand.Receiver = this;
             ToggleAnySwitchCommand.Receiver = this;
             UncoupleCommand.Receiver = this;
-            SaveScreenshotCommand.Receiver = this;
             ActivityCommand.Receiver = windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow;
             UseCameraCommand.Receiver = this;
             MoveCameraCommand.Receiver = this;
@@ -1787,11 +1786,6 @@ namespace Orts.ActivityRunner.Viewer3D
                 // Audible confirmation that screenshot taken
                 ViewerSounds.HandleEvent(TrainEvent.TakeScreenshot);
             }
-
-            //// Use IsDown() not IsPressed() so users can take multiple screenshots as fast as possible by holding down the key.
-            //if (UserInput.IsDown(UserCommand.GameScreenshot)
-            //    && Visibility == VisibilityState.Visible) // Ensure we only get one screenshot.
-            //    new SaveScreenshotCommand(Log);
 
             // SaveActivityThumbnail and FileStem set by Viewer3D
             // <CJComment> Intended to save a thumbnail-sized image but can't find a way to do this.

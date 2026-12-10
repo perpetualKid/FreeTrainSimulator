@@ -651,12 +651,9 @@ namespace Orts.Simulation
             InitializeBrakesCommand.Receiver = PlayerLocomotive.Train;
             ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
             EmergencyPushButtonCommand.Receiver = PlayerLocomotive;
-            HandbrakeCommand.Receiver = PlayerLocomotive;
             BailOffCommand.Receiver = PlayerLocomotive;
             QuickReleaseCommand.Receiver = PlayerLocomotive;
             BrakeOverchargeCommand.Receiver = PlayerLocomotive;
-            RetainersCommand.Receiver = PlayerLocomotive;
-            BrakeHoseConnectCommand.Receiver = PlayerLocomotive;
             if (PlayerLocomotive is MSTSSteamLocomotive steamLocomotive)
             {
                 ContinuousReverserCommand.Receiver = steamLocomotive;
@@ -677,7 +674,6 @@ namespace Orts.Simulation
                 AIFireResetCommand.Receiver = steamLocomotive;
             }
 
-            PantographCommand.Receiver = PlayerLocomotive;
             if (PlayerLocomotive is MSTSElectricLocomotive electricLocomotive)
             {
                 CircuitBreakerClosingOrderCommand.Receiver = electricLocomotive.LocomotivePowerSupply;

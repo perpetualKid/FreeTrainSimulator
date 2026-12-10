@@ -1769,6 +1769,7 @@ namespace Orts.Simulation.RollingStocks
             DerailExpected = wagonSaveState.DerailExpected;
             derailElapsedTime = wagonSaveState.DerailElapsedTime;
 
+            Pantographs.Clear();
             await Pantographs.RestoreCollectionCreateNewItems(wagonSaveState.PantographSaveStates, Pantographs).ConfigureAwait(false);
             await Doors.RestoreCollectionOnExistingInstances(wagonSaveState.DoorSaveStates).ConfigureAwait(false);
 

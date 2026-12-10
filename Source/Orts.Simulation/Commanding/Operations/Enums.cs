@@ -1,5 +1,16 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum TrainBrakeEquipmentAction
+    {
+        None = 0,
+        ApplyHandbrakes = 1,
+        ReleaseHandbrakes = 2,
+        AdvanceRetainers = 3,
+        ResetRetainers = 4,
+        ConnectHoses = 5,
+        DisconnectHoses = 6,
+    }
+
     public enum HeadlightAction
     {
         None = 0,

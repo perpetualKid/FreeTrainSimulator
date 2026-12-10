@@ -295,12 +295,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void BailOffOnCommand() => _ = new BailOffCommand(Viewer.Log, true);
         private void BailOffOffCommand() => _ = new BailOffCommand(Viewer.Log, false);
         private void InitializeBrakesCommand() => _ = new InitializeBrakesCommand(Viewer.Log);
-        private void HandbrakeNoneCommand() => _ = new HandbrakeCommand(Viewer.Log, false);
-        private void HandbrakeFullCommand() => _ = new HandbrakeCommand(Viewer.Log, true);
-        private void RetainersOffCommand() => _ = new RetainersCommand(Viewer.Log, false);
-        private void RetainersOnCommand() => _ = new RetainersCommand(Viewer.Log, true);
-        private void BrakeHoseConnectCommand() => _ = new BrakeHoseConnectCommand(Viewer.Log, true);
-        private void BrakeHoseDisconnectCommand() => _ = new BrakeHoseConnectCommand(Viewer.Log, false);
+        private void HandbrakeNoneCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ReleaseHandbrakes);
+        private void HandbrakeFullCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ApplyHandbrakes);
+        private void RetainersOffCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ResetRetainers);
+        private void RetainersOnCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.AdvanceRetainers);
+        private void BrakeHoseConnectCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ConnectHoses);
+        private void BrakeHoseDisconnectCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.DisconnectHoses);
         private void EmergencyPushButtonCommand() => _ = new EmergencyPushButtonCommand(Viewer.Log, !locomotive.EmergencyButtonPressed);
         private void EOTEmergencyBrakeCommand()
         {

@@ -207,24 +207,6 @@ namespace Orts.ActivityRunner.Viewer3D
     }
 
     [Serializable()]
-    public sealed class SaveScreenshotCommand : Command
-    {
-        public static Viewer Receiver { get; set; }
-
-        public SaveScreenshotCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.SaveScreenshot = true;
-            // Report();
-        }
-    }
-
-    [Serializable()]
     public sealed class CloseAndResumeActivityCommand : ActivityCommand
     {
         public CloseAndResumeActivityCommand(CommandLog log, string eventNameLabel, double pauseDurationS)

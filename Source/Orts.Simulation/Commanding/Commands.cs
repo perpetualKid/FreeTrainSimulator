@@ -203,32 +203,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-    // Power : Raise/lower pantograph
-    [Serializable()]
-    public sealed class PantographCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        private int item;
-
-        public PantographCommand(CommandLog log, int item, bool targetState)
-            : base(log, targetState)
-        {
-            this.item = item;
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.Train?.SignalEvent((targetState ? PowerSupplyEvent.RaisePantograph : PowerSupplyEvent.LowerPantograph), item);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "raise" : "lower") + $", item = {item}";
-        }
-    }
-
     // Power : Close/open circuit breaker switch
     [Serializable()]
     public sealed class CircuitBreakerClosingOrderCommand : BooleanCommand
@@ -718,28 +692,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class HandbrakeCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public HandbrakeCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.SetTrainHandbrake(targetState);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "apply" : "release");
-        }
-    }
-
-    [Serializable()]
     public sealed class WagonHandbrakeCommand : BooleanCommand
     {
         public static MSTSWagon Receiver { get; set; }
@@ -759,50 +711,6 @@ namespace Orts.Simulation.Commanding
         public override string ToString()
         {
             return ToString(targetState ? "apply" : "release");
-        }
-    }
-
-    [Serializable()]
-    public sealed class RetainersCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public RetainersCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.SetTrainRetainers(targetState);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "apply" : "release");
-        }
-    }
-
-    [Serializable()]
-    public sealed class BrakeHoseConnectCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public BrakeHoseConnectCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.BrakeHoseConnect(targetState);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "connect" : "disconnect");
         }
     }
 
