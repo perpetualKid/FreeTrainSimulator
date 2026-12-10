@@ -81,7 +81,7 @@ using Microsoft.Xna.Framework;
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Formats.Msts.Parsers;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
@@ -1063,6 +1063,7 @@ namespace Orts.Simulation.RollingStocks
             HasSuperheater = steamLocomotive.HasSuperheater;
             fixGeared = steamLocomotive.fixGeared;
             selectGeared = steamLocomotive.selectGeared;
+            SmallEjectorControllerFitted = steamLocomotive.SmallEjectorControllerFitted;
             LargeEjectorControllerFitted = steamLocomotive.LargeEjectorControllerFitted;
             CylinderExhausttoCutoff = steamLocomotive.CylinderExhausttoCutoff;
             CylinderCompressiontoCutoff = steamLocomotive.CylinderCompressiontoCutoff;
@@ -6603,6 +6604,139 @@ namespace Orts.Simulation.RollingStocks
                 SteamStartGearBoxDecrease();
         }
 
+        internal override MSTSNotchController ResolveSteamHandle(SteamHandleControl control)
+            => control switch
+            {
+                SteamHandleControl.Cutoff => CutoffController,
+                SteamHandleControl.Injector1 => Injector1Controller,
+                SteamHandleControl.Injector2 => Injector2Controller,
+                SteamHandleControl.Blower => BlowerController,
+                SteamHandleControl.Damper => DamperController,
+                SteamHandleControl.FireboxDoor => FireboxDoorController,
+                SteamHandleControl.FiringRate => FiringRateController,
+                SteamHandleControl.SmallEjector => SmallEjectorControllerFitted ? SmallEjectorController : null,
+                SteamHandleControl.LargeEjector => LargeEjectorControllerFitted ? LargeEjectorController : null,
+                _ => base.ResolveSteamHandle(control),
+            };
+
+        internal override void ApplySteamHandle(SteamHandleControl control, SteamHandleAction action, float? value)
+        {
+            switch (control, action)
+            {
+                case (SteamHandleControl.Cutoff, SteamHandleAction.Increase):
+                    StartReverseIncrease(value);
+                    break;
+                case (SteamHandleControl.Cutoff, SteamHandleAction.Decrease):
+                    StartReverseDecrease(value);
+                    break;
+                case (SteamHandleControl.Cutoff, SteamHandleAction.Stop):
+                    StopReverseIncrease();
+                    break;
+                case (SteamHandleControl.Cutoff, SteamHandleAction.SetValue) when value.HasValue:
+                    SetCutoffValue(value.Value);
+                    break;
+                case (SteamHandleControl.Cutoff, SteamHandleAction.SetPercent) when value.HasValue:
+                    SetCutoffPercent(value.Value);
+                    break;
+                case (SteamHandleControl.Injector1, SteamHandleAction.Increase):
+                    StartInjector1Increase(value);
+                    break;
+                case (SteamHandleControl.Injector1, SteamHandleAction.Decrease):
+                    StartInjector1Decrease(value);
+                    break;
+                case (SteamHandleControl.Injector1, SteamHandleAction.Stop):
+                    StopInjector1Increase();
+                    break;
+                case (SteamHandleControl.Injector1, SteamHandleAction.SetValue) when value.HasValue:
+                    SetInjector1Value(value.Value);
+                    break;
+                case (SteamHandleControl.Injector2, SteamHandleAction.Increase):
+                    StartInjector2Increase(value);
+                    break;
+                case (SteamHandleControl.Injector2, SteamHandleAction.Decrease):
+                    StartInjector2Decrease(value);
+                    break;
+                case (SteamHandleControl.Injector2, SteamHandleAction.Stop):
+                    StopInjector2Increase();
+                    break;
+                case (SteamHandleControl.Injector2, SteamHandleAction.SetValue) when value.HasValue:
+                    SetInjector2Value(value.Value);
+                    break;
+                case (SteamHandleControl.Blower, SteamHandleAction.Increase):
+                    StartBlowerIncrease(value);
+                    break;
+                case (SteamHandleControl.Blower, SteamHandleAction.Decrease):
+                    StartBlowerDecrease(value);
+                    break;
+                case (SteamHandleControl.Blower, SteamHandleAction.Stop):
+                    StopBlowerIncrease();
+                    break;
+                case (SteamHandleControl.Blower, SteamHandleAction.SetValue) when value.HasValue:
+                    SetBlowerValue(value.Value);
+                    break;
+                case (SteamHandleControl.Damper, SteamHandleAction.Increase):
+                    StartDamperIncrease(value);
+                    break;
+                case (SteamHandleControl.Damper, SteamHandleAction.Decrease):
+                    StartDamperDecrease(value);
+                    break;
+                case (SteamHandleControl.Damper, SteamHandleAction.Stop):
+                    StopDamperIncrease();
+                    break;
+                case (SteamHandleControl.Damper, SteamHandleAction.SetValue) when value.HasValue:
+                    SetDamperValue(value.Value);
+                    break;
+                case (SteamHandleControl.FireboxDoor, SteamHandleAction.Increase):
+                    StartFireboxDoorIncrease(value);
+                    break;
+                case (SteamHandleControl.FireboxDoor, SteamHandleAction.Decrease):
+                    StartFireboxDoorDecrease(value);
+                    break;
+                case (SteamHandleControl.FireboxDoor, SteamHandleAction.Stop):
+                    StopFireboxDoorIncrease();
+                    break;
+                case (SteamHandleControl.FireboxDoor, SteamHandleAction.SetValue) when value.HasValue:
+                    SetFireboxDoorValue(value.Value);
+                    break;
+                case (SteamHandleControl.FiringRate, SteamHandleAction.Increase):
+                    StartFiringRateIncrease(value);
+                    break;
+                case (SteamHandleControl.FiringRate, SteamHandleAction.Decrease):
+                    StartFiringRateDecrease(value);
+                    break;
+                case (SteamHandleControl.FiringRate, SteamHandleAction.Stop):
+                    StopFiringRateIncrease();
+                    break;
+                case (SteamHandleControl.SmallEjector, SteamHandleAction.Increase):
+                    StartSmallEjectorIncrease(value);
+                    break;
+                case (SteamHandleControl.SmallEjector, SteamHandleAction.Decrease):
+                    StartSmallEjectorDecrease(value);
+                    break;
+                case (SteamHandleControl.SmallEjector, SteamHandleAction.Stop):
+                    StopSmallEjectorIncrease();
+                    break;
+                case (SteamHandleControl.SmallEjector, SteamHandleAction.SetValue) when value.HasValue:
+                    SetSmallEjectorValue(value.Value);
+                    break;
+                case (SteamHandleControl.LargeEjector, SteamHandleAction.Increase):
+                    StartLargeEjectorIncrease(value);
+                    break;
+                case (SteamHandleControl.LargeEjector, SteamHandleAction.Decrease):
+                    StartLargeEjectorDecrease(value);
+                    break;
+                case (SteamHandleControl.LargeEjector, SteamHandleAction.Stop):
+                    StopLargeEjectorIncrease();
+                    break;
+                case (SteamHandleControl.LargeEjector, SteamHandleAction.SetValue) when value.HasValue:
+                    SetLargeEjectorValue(value.Value);
+                    break;
+                default:
+                    base.ApplySteamHandle(control, action, value);
+                    break;
+            }
+        }
+
         //Small Ejector Controller
 
         #region Small Ejector controller
@@ -6614,6 +6748,9 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartSmallEjectorIncrease(float? target)
         {
+            if (!SmallEjectorControllerFitted)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SmallEjector, SteamHandleAction.Increase, target);
             SmallEjectorController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.SmallEjector, CabSetting.Increase, SmallEjectorController.CurrentValue * 100);
@@ -6623,8 +6760,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopSmallEjectorIncrease()
         {
+            if (SmallEjectorController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SmallEjector, SteamHandleAction.Stop, null);
             SmallEjectorController.StopIncrease();
-            new ContinuousSmallEjectorCommand(simulator.Log, 1, true, SmallEjectorController.CurrentValue, SmallEjectorController.CommandStartTime);
         }
 
         public void StartSmallEjectorDecrease()
@@ -6634,6 +6773,9 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartSmallEjectorDecrease(float? target)
         {
+            if (!SmallEjectorControllerFitted)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SmallEjector, SteamHandleAction.Decrease, target);
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.SmallEjector, CabSetting.Decrease, SmallEjectorController.CurrentValue * 100);
             SmallEjectorController.StartDecrease(target);
@@ -6642,38 +6784,17 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopSmallEjectorDecrease()
         {
-            SmallEjectorController.StopDecrease();
-            if (IsPlayerTrain)
-                new ContinuousSmallEjectorCommand(simulator.Log, 1, false, SmallEjectorController.CurrentValue, SmallEjectorController.CommandStartTime);
-        }
-
-        public void SmallEjectorChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > SmallEjectorController.CurrentValue)
-                {
-                    StartSmallEjectorIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < SmallEjectorController.CurrentValue)
-                {
-                    StartSmallEjectorDecrease(target);
-                }
-            }
+            StopSmallEjectorIncrease();
         }
 
         public void SetSmallEjectorValue(float value)
         {
-            var controller = SmallEjectorController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                new ContinuousSmallEjectorCommand(simulator.Log, 1, change > 0, controller.CurrentValue, simulator.GameTime);
-            }
+            if (!SmallEjectorControllerFitted)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SmallEjector, SteamHandleAction.SetValue, value);
+            MSTSNotchController controller = SmallEjectorController;
+            float oldValue = controller.IntermediateValue;
+            controller.SetValue(value);
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.SmallEjector, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
@@ -6691,6 +6812,9 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartLargeEjectorIncrease(float? target)
         {
+            if (!LargeEjectorControllerFitted)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.LargeEjector, SteamHandleAction.Increase, target);
             LargeEjectorController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.LargeEjector, CabSetting.Increase, LargeEjectorController.CurrentValue * 100);
@@ -6700,8 +6824,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopLargeEjectorIncrease()
         {
+            if (LargeEjectorController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.LargeEjector, SteamHandleAction.Stop, null);
             LargeEjectorController.StopIncrease();
-            new ContinuousLargeEjectorCommand(simulator.Log, 1, true, LargeEjectorController.CurrentValue, LargeEjectorController.CommandStartTime);
         }
 
         public void StartLargeEjectorDecrease()
@@ -6711,6 +6837,9 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartLargeEjectorDecrease(float? target)
         {
+            if (!LargeEjectorControllerFitted)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.LargeEjector, SteamHandleAction.Decrease, target);
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.LargeEjector, CabSetting.Decrease, LargeEjectorController.CurrentValue * 100);
             LargeEjectorController.StartDecrease(target);
@@ -6719,38 +6848,17 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopLargeEjectorDecrease()
         {
-            LargeEjectorController.StopDecrease();
-            if (IsPlayerTrain)
-                new ContinuousLargeEjectorCommand(simulator.Log, 1, false, LargeEjectorController.CurrentValue, LargeEjectorController.CommandStartTime);
-        }
-
-        public void LargeEjectorChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > SmallEjectorController.CurrentValue)
-                {
-                    StartLargeEjectorIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < LargeEjectorController.CurrentValue)
-                {
-                    StartLargeEjectorDecrease(target);
-                }
-            }
+            StopLargeEjectorIncrease();
         }
 
         public void SetLargeEjectorValue(float value)
         {
-            var controller = LargeEjectorController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                new ContinuousLargeEjectorCommand(simulator.Log, 1, change > 0, controller.CurrentValue, simulator.GameTime);
-            }
+            if (!LargeEjectorControllerFitted)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.LargeEjector, SteamHandleAction.SetValue, value);
+            MSTSNotchController controller = LargeEjectorController;
+            float oldValue = controller.IntermediateValue;
+            controller.SetValue(value);
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.LargeEjector, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
@@ -6759,6 +6867,7 @@ namespace Orts.Simulation.RollingStocks
 
         public override void StartReverseIncrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Increase, target);
             CutoffController.StartIncrease(target);
             CutoffController.CommandStartTime = simulator.ClockTime;
             switch (Direction)
@@ -6778,12 +6887,15 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopReverseIncrease()
         {
+            if (CutoffController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Stop, null);
             CutoffController.StopIncrease();
-            new ContinuousReverserCommand(simulator.Log, true, CutoffController.CurrentValue, CutoffController.CommandStartTime);
         }
 
         public override void StartReverseDecrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Decrease, target);
             CutoffController.StartDecrease(target);
             CutoffController.CommandStartTime = simulator.ClockTime;
             switch (Direction)
@@ -6803,46 +6915,30 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopReverseDecrease()
         {
-            CutoffController.StopDecrease();
-            new ContinuousReverserCommand(simulator.Log, false, CutoffController.CurrentValue, CutoffController.CommandStartTime);
-        }
-
-        public void ReverserChangeTo(bool isForward, float? target)
-        {
-            if (isForward)
-            {
-                if (target > CutoffController.CurrentValue)
-                {
-                    StartReverseIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < CutoffController.CurrentValue)
-                {
-                    StartReverseDecrease(target);
-                }
-            }
+            StopReverseIncrease();
         }
 
         public void SetCutoffValue(float value)
         {
-            var controller = CutoffController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                new ContinuousReverserCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.GameTime);
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.SetValue, value);
+            MSTSNotchController controller = CutoffController;
+            float oldValue = controller.IntermediateValue;
+            if (controller.SetValue(value) != 0)
                 SignalEvent(TrainEvent.ReverserChange);
-            }
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.SteamLocomotiveReverser, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
         public void SetCutoffPercent(float percent)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.SetPercent, percent);
             Train.MUReverserPercent = CutoffController.SetPercent(percent);
             Direction = Train.MUReverserPercent >= 0 ? MidpointDirection.Forward : MidpointDirection.Reverse;
+
+            // Preserve RailDriver's discrete direction behavior as part of the recorded input.
+            MidpointDirection direction = percent > 50 ? MidpointDirection.Forward : percent < -50 ? MidpointDirection.Reverse : MidpointDirection.N;
+            if (Direction != direction && ThrottlePercent < 1)
+                ApplyDirection(direction);
         }
 
         public void StartInjector1Increase()
@@ -6852,6 +6948,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartInjector1Increase(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Increase, target);
             Injector1Controller.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.Injector1, CabSetting.Increase, Injector1Controller.CurrentValue * 100);
@@ -6860,8 +6957,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopInjector1Increase()
         {
+            if (Injector1Controller.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Stop, null);
             Injector1Controller.StopIncrease();
-            new ContinuousInjectorCommand(simulator.Log, 1, true, Injector1Controller.CurrentValue, Injector1Controller.CommandStartTime);
         }
 
         public void StartInjector1Decrease()
@@ -6871,6 +6970,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartInjector1Decrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Decrease, target);
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.Injector1, CabSetting.Decrease, Injector1Controller.CurrentValue * 100);
             Injector1Controller.StartDecrease(target);
@@ -6879,37 +6979,15 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopInjector1Decrease()
         {
-            Injector1Controller.StopDecrease();
-            new ContinuousInjectorCommand(simulator.Log, 1, false, Injector1Controller.CurrentValue, Injector1Controller.CommandStartTime);
-        }
-
-        public void Injector1ChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > Injector1Controller.CurrentValue)
-                {
-                    StartInjector1Increase(target);
-                }
-            }
-            else
-            {
-                if (target < Injector1Controller.CurrentValue)
-                {
-                    StartInjector1Decrease(target);
-                }
-            }
+            StopInjector1Increase();
         }
 
         public void SetInjector1Value(float value)
         {
-            var controller = Injector1Controller;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                new ContinuousInjectorCommand(simulator.Log, 1, change > 0, controller.CurrentValue, simulator.GameTime);
-            }
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.SetValue, value);
+            MSTSNotchController controller = Injector1Controller;
+            float oldValue = controller.IntermediateValue;
+            controller.SetValue(value);
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.Injector1, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
@@ -6921,6 +6999,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartInjector2Increase(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Increase, target);
             Injector2Controller.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.Injector2, CabSetting.Increase, Injector2Controller.CurrentValue * 100);
@@ -6929,8 +7008,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopInjector2Increase()
         {
+            if (Injector2Controller.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Stop, null);
             Injector2Controller.StopIncrease();
-            new ContinuousInjectorCommand(simulator.Log, 2, true, Injector2Controller.CurrentValue, Injector2Controller.CommandStartTime);
         }
 
         public void StartInjector2Decrease()
@@ -6940,6 +7021,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartInjector2Decrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Decrease, target);
             Injector2Controller.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.Injector2, CabSetting.Decrease, Injector2Controller.CurrentValue * 100);
@@ -6948,37 +7030,15 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopInjector2Decrease()
         {
-            Injector2Controller.StopDecrease();
-            new ContinuousInjectorCommand(simulator.Log, 2, false, Injector2Controller.CurrentValue, Injector2Controller.CommandStartTime);
-        }
-
-        public void Injector2ChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > Injector2Controller.CurrentValue)
-                {
-                    StartInjector2Increase(target);
-                }
-            }
-            else
-            {
-                if (target < Injector2Controller.CurrentValue)
-                {
-                    StartInjector2Decrease(target);
-                }
-            }
+            StopInjector2Increase();
         }
 
         public void SetInjector2Value(float value)
         {
-            var controller = Injector2Controller;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                new ContinuousInjectorCommand(simulator.Log, 2, change > 0, controller.CurrentValue, simulator.GameTime);
-            }
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.SetValue, value);
+            MSTSNotchController controller = Injector2Controller;
+            float oldValue = controller.IntermediateValue;
+            controller.SetValue(value);
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.Injector2, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
@@ -6990,6 +7050,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBlowerIncrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Increase, target);
             BlowerController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.Blower, CabSetting.Increase, BlowerController.CurrentValue * 100);
@@ -6999,9 +7060,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopBlowerIncrease()
         {
+            if (BlowerController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Stop, null);
             BlowerController.StopIncrease();
-            if (IsPlayerTrain)
-                new ContinuousBlowerCommand(simulator.Log, true, BlowerController.CurrentValue, BlowerController.CommandStartTime);
         }
 
         public void StartBlowerDecrease()
@@ -7011,6 +7073,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBlowerDecrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Decrease, target);
             BlowerController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.Blower, CabSetting.Decrease, BlowerController.CurrentValue * 100);
@@ -7020,39 +7083,16 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopBlowerDecrease()
         {
-            BlowerController.StopDecrease();
-            if (IsPlayerTrain)
-                new ContinuousBlowerCommand(simulator.Log, false, BlowerController.CurrentValue, BlowerController.CommandStartTime);
-        }
-
-        public void BlowerChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > BlowerController.CurrentValue)
-                {
-                    StartBlowerIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < BlowerController.CurrentValue)
-                {
-                    StartBlowerDecrease(target);
-                }
-            }
+            StopBlowerIncrease();
         }
 
         public void SetBlowerValue(float value)
         {
-            var controller = BlowerController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                new ContinuousBlowerCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.GameTime);
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.SetValue, value);
+            MSTSNotchController controller = BlowerController;
+            float oldValue = controller.IntermediateValue;
+            if (controller.SetValue(value) != 0)
                 SignalEvent(TrainEvent.BlowerChange);
-            }
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.Blower, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
@@ -7064,6 +7104,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartDamperIncrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Increase, target);
             DamperController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.Damper, CabSetting.Increase, DamperController.CurrentValue * 100);
@@ -7073,9 +7114,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopDamperIncrease()
         {
+            if (DamperController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Stop, null);
             DamperController.StopIncrease();
-            if (IsPlayerTrain)
-                new ContinuousDamperCommand(simulator.Log, true, DamperController.CurrentValue, DamperController.CommandStartTime);
         }
 
         public void StartDamperDecrease()
@@ -7085,6 +7127,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartDamperDecrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Decrease, target);
             DamperController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.Damper, CabSetting.Decrease, DamperController.CurrentValue * 100);
@@ -7094,39 +7137,16 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopDamperDecrease()
         {
-            DamperController.StopDecrease();
-            if (IsPlayerTrain)
-                new ContinuousDamperCommand(simulator.Log, false, DamperController.CurrentValue, DamperController.CommandStartTime);
-        }
-
-        public void DamperChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > DamperController.CurrentValue)
-                {
-                    StartDamperIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < DamperController.CurrentValue)
-                {
-                    StartDamperDecrease(target);
-                }
-            }
+            StopDamperIncrease();
         }
 
         public void SetDamperValue(float value)
         {
-            var controller = DamperController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                new ContinuousDamperCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.GameTime);
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.SetValue, value);
+            MSTSNotchController controller = DamperController;
+            float oldValue = controller.IntermediateValue;
+            if (controller.SetValue(value) != 0)
                 SignalEvent(TrainEvent.DamperChange);
-            }
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.Damper, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
@@ -7138,6 +7158,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartFireboxDoorIncrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Increase, target);
             FireboxDoorController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.FireboxDoor, CabSetting.Increase, FireboxDoorController.CurrentValue * 100);
@@ -7147,9 +7168,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopFireboxDoorIncrease()
         {
+            if (FireboxDoorController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Stop, null);
             FireboxDoorController.StopIncrease();
-            if (IsPlayerTrain)
-                new ContinuousFireboxDoorCommand(simulator.Log, true, FireboxDoorController.CurrentValue, FireboxDoorController.CommandStartTime);
         }
 
         public void StartFireboxDoorDecrease()
@@ -7159,47 +7181,26 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartFireboxDoorDecrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Decrease, target);
             FireboxDoorController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.FireboxDoor, CabSetting.Decrease, FireboxDoorController.CurrentValue * 100);
             FireboxDoorController.StartDecrease(target);
             SignalEvent(TrainEvent.FireboxDoorChange);
         }
+
         public void StopFireboxDoorDecrease()
         {
-            FireboxDoorController.StopDecrease();
-            if (IsPlayerTrain)
-                new ContinuousFireboxDoorCommand(simulator.Log, false, FireboxDoorController.CurrentValue, FireboxDoorController.CommandStartTime);
-        }
-
-        public void FireboxDoorChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > FireboxDoorController.CurrentValue)
-                {
-                    StartFireboxDoorIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < FireboxDoorController.CurrentValue)
-                {
-                    StartFireboxDoorDecrease(target);
-                }
-            }
+            StopFireboxDoorIncrease();
         }
 
         public void SetFireboxDoorValue(float value)
         {
-            var controller = FireboxDoorController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                new ContinuousFireboxDoorCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.GameTime);
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.SetValue, value);
+            MSTSNotchController controller = FireboxDoorController;
+            float oldValue = controller.IntermediateValue;
+            if (controller.SetValue(value) != 0)
                 SignalEvent(TrainEvent.FireboxDoorChange);
-            }
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
@@ -7211,6 +7212,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartFiringRateIncrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Increase, target);
             FiringRateController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.FiringRate, FiringRateController.CurrentValue * 100);
@@ -7219,9 +7221,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopFiringRateIncrease()
         {
+            if (FiringRateController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Stop, null);
             FiringRateController.StopIncrease();
-            if (IsPlayerTrain)
-                new ContinuousFiringRateCommand(simulator.Log, true, FiringRateController.CurrentValue, FiringRateController.CommandStartTime);
         }
 
         public void StartFiringRateDecrease()
@@ -7231,6 +7234,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartFiringRateDecrease(float? target)
         {
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Decrease, target);
             FiringRateController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.FiringRate, FiringRateController.CurrentValue * 100);
@@ -7239,27 +7243,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopFiringRateDecrease()
         {
-            FiringRateController.StopDecrease();
-            if (IsPlayerTrain)
-                new ContinuousFiringRateCommand(simulator.Log, false, FiringRateController.CurrentValue, FiringRateController.CommandStartTime);
-        }
-
-        public void FiringRateChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > FiringRateController.CurrentValue)
-                {
-                    StartFiringRateIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < FiringRateController.CurrentValue)
-                {
-                    StartFiringRateDecrease(target);
-                }
-            }
+            StopFiringRateIncrease();
         }
 
         public void FireShovelfull()

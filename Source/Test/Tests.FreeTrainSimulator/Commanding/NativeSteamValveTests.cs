@@ -19,6 +19,7 @@ using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.Formats.Msts;
 using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 
 using Tests.FreeTrainSimulator.Simulator;
@@ -462,6 +463,154 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 steamViewer.UnregisterUserCommandHandling();
             }
+        }
+
+        [TestMethod]
+        public async Task SteamHandlesReplayFromOriginAndFreshCheckpointAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamHandlesReplayFromOriginAndFreshCheckpointAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            Simulation live = await CreateSteamExploreAsync(SteamEngineType.Compound, token).ConfigureAwait(false);
+            MSTSSteamLocomotive steam = Assert.IsInstanceOfType<MSTSSteamLocomotive>(live.PlayerLocomotive);
+            MSTSSteamLocomotiveViewer steamViewer = CreateSteamViewer(live, out Viewer viewer);
+            byte[] baseline = MemoryPackSerializer.Serialize(await live.Snapshot().ConfigureAwait(false));
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-steam-handles-");
+            steamViewer.RegisterUserCommandHandling();
+            try
+            {
+                double origin = live.ClockTime;
+                TriggerAnalog(viewer, AnalogUserCommand.Direction, Percentage(100f));
+                Assert.AreEqual(steam.CutoffController.MaximumValue, steam.CutoffController.CurrentValue);
+                TriggerAnalog(viewer, AnalogUserCommand.Direction, Percentage(-100f));
+                Assert.AreEqual(steam.CutoffController.MinimumValue, steam.CutoffController.CurrentValue);
+                Assert.HasCount(2, live.Log.CommandList);
+                steam.SetCutoffValue(-0.375f);
+                steam.SetFireboxDoorValue(0.75f);
+                Assert.AreEqual(-0.375f, steam.CutoffController.CurrentValue);
+                byte[] checkpoint = MemoryPackSerializer.Serialize(await live.Snapshot().ConfigureAwait(false));
+                string path = Path.Combine(directory.FullName, "handles-A.replay");
+                await live.Log.CaptureReplaySave(path, origin).PublishAsync(token).ConfigureAwait(false);
+
+                live.Update(1);
+                double start = live.ClockTime;
+                TriggerKey(viewer, UserCommand.ControlFireboxClose, KeyEventType.KeyPressed);
+                TriggerKey(viewer, UserCommand.ControlDamperIncrease, KeyEventType.KeyPressed);
+                Assert.AreEqual(-1f, steam.FireboxDoorController.UpdateValue);
+                Assert.AreEqual(0f, steam.BlowerController.UpdateValue);
+                Assert.AreEqual(1f, steam.DamperController.UpdateValue);
+                Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(path, start));
+
+                live.Update(1);
+                double end = live.ClockTime;
+                TriggerKey(viewer, UserCommand.ControlFireboxClose, KeyEventType.KeyReleased);
+                TriggerKey(viewer, UserCommand.ControlDamperIncrease, KeyEventType.KeyReleased);
+                Assert.AreEqual(0f, steam.FireboxDoorController.UpdateValue);
+                Assert.AreEqual(0f, steam.DamperController.UpdateValue);
+                Assert.IsLessThan(0.75f, steam.FireboxDoorController.CurrentValue);
+                path = Path.Combine(directory.FullName, "handles-B.replay");
+                await live.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
+
+                foreach (bool fromSave in new[] { false, true })
+                {
+                    Simulation replay = await RestoreSteamAsync(live, fromSave ? checkpoint : baseline, token).ConfigureAwait(false);
+                    MSTSSteamLocomotive replaySteam = Assert.IsInstanceOfType<MSTSSteamLocomotive>(replay.PlayerLocomotive);
+                    await replay.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                    int index = fromSave ? replay.Log.FindReplayCheckpoint(marker => marker.FileStem == "handles-A") + 1 : 0;
+                    if (fromSave)
+                        Assert.IsGreaterThan(0, index);
+                    replay.Log.PrepareManualReplay(index);
+                    replay.Log.BeginReplay(false, 0);
+                    replay.Update(0);
+                    Assert.AreEqual(-0.375f, replaySteam.CutoffController.CurrentValue);
+                    replay.Update(start - origin);
+                    Assert.AreEqual(-1f, replaySteam.FireboxDoorController.UpdateValue);
+                    Assert.AreEqual(1f, replaySteam.DamperController.UpdateValue);
+                    replay.Update(end - start);
+                    Assert.AreEqual(ReplayPlaybackState.Complete, replay.Log.Status);
+                    Assert.AreEqual(0f, replaySteam.FireboxDoorController.UpdateValue);
+                    Assert.AreEqual(0f, replaySteam.DamperController.UpdateValue);
+                    Assert.AreEqual(steam.FireboxDoorController.CurrentValue, replaySteam.FireboxDoorController.CurrentValue);
+                    Assert.AreEqual(steam.DamperController.CurrentValue, replaySteam.DamperController.CurrentValue);
+                }
+            }
+            finally
+            {
+                steamViewer.UnregisterUserCommandHandling();
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
+        public async Task SteamHandleTakeoverReleasesOverlappingReplayMotionAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamHandleTakeoverReleasesOverlappingReplayMotionAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateSteamExploreAsync(SteamEngineType.Compound, TestContext.CancellationToken).ConfigureAwait(false);
+            MSTSSteamLocomotive steam = Assert.IsInstanceOfType<MSTSSteamLocomotive>(simulator.PlayerLocomotive);
+            foreach (SteamHandleControl control in new[] { SteamHandleControl.Blower, SteamHandleControl.Damper })
+            {
+                simulator.ReplayCommandList.Add(new ReplayEntry<SteamHandleRequest>(simulator.ClockTime,
+                    new SteamHandleRequest { Control = control, Action = SteamHandleAction.Increase, Value = null }));
+            }
+            simulator.Log.BeginReplay(false, 0);
+            simulator.Update(0);
+            Assert.AreEqual(ReplayPlaybackState.Complete, simulator.Log.Status);
+            Assert.IsTrue(simulator.Log.ReplayOwnsInput);
+            Assert.AreEqual(1f, steam.BlowerController.UpdateValue);
+            Assert.AreEqual(1f, steam.DamperController.UpdateValue);
+
+            MSTSSteamLocomotiveViewer steamViewer = CreateSteamViewer(simulator, out Viewer viewer);
+            steamViewer.RegisterUserCommandHandling();
+            try
+            {
+                Assert.IsFalse(steam.SmallEjectorControllerFitted);
+                TriggerKey(viewer, UserCommand.ControlSmallEjectorIncrease, KeyEventType.KeyPressed);
+                TriggerKey(viewer, UserCommand.ControlFireboxClose, KeyEventType.KeyReleased);
+                TriggerKey(viewer, UserCommand.ControlDamperIncrease, KeyEventType.KeyReleased);
+                Assert.IsTrue(simulator.Log.ReplayOwnsInput);
+                Assert.AreEqual(1f, steam.BlowerController.UpdateValue);
+                Assert.AreEqual(1f, steam.DamperController.UpdateValue);
+                Assert.AreEqual(0f, steam.SmallEjectorController.UpdateValue);
+            }
+            finally
+            {
+                steamViewer.UnregisterUserCommandHandling();
+            }
+
+            steam.SetCutoffValue(-0.25f);
+
+            Assert.IsFalse(simulator.Log.ReplayOwnsInput);
+            Assert.AreEqual(0f, steam.BlowerController.UpdateValue);
+            Assert.AreEqual(0f, steam.DamperController.UpdateValue);
+            Assert.AreEqual(-0.25f, steam.CutoffController.CurrentValue);
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("unused.replay", simulator.ClockTime));
+        }
+
+        [TestMethod]
+        public async Task SteamHandleNaturalCompletionDoesNotOwnNextLiveHoldAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamHandleNaturalCompletionDoesNotOwnNextLiveHoldAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateSteamExploreAsync(SteamEngineType.Compound, TestContext.CancellationToken).ConfigureAwait(false);
+            MSTSSteamLocomotive steam = Assert.IsInstanceOfType<MSTSSteamLocomotive>(simulator.PlayerLocomotive);
+            simulator.ReplayCommandList.Add(new ReplayEntry<SteamHandleRequest>(simulator.ClockTime,
+                new SteamHandleRequest { Control = SteamHandleControl.Damper, Action = SteamHandleAction.Increase, Value = 0f }));
+            simulator.Log.BeginReplay(false, 0);
+            simulator.Update(0);
+            Assert.IsTrue(simulator.Log.ReplayOwnsInput);
+            simulator.Update(1);
+            Assert.IsFalse(simulator.Log.ReplayOwnsInput);
+
+            steam.StartDamperIncrease();
+            Assert.AreEqual(1f, steam.DamperController.UpdateValue);
+            Assert.IsFalse(simulator.Log.ReplayOwnsInput);
+            steam.StopDamperIncrease();
+            Assert.AreEqual(0f, steam.DamperController.UpdateValue);
+            Assert.IsNotNull(simulator.Log.CaptureReplaySave("unused.replay", simulator.ClockTime));
         }
 
         private static MSTSSteamLocomotiveViewer CreateSteamViewer(Simulation simulator, out Viewer viewer)

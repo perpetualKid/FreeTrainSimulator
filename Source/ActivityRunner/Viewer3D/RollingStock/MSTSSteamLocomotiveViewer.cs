@@ -183,34 +183,40 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         public override void RegisterUserCommandHandling()
         {
             // The base registers the virtual press handlers; steam also has release edges.
-            DrivingKeys.Add(UserCommand.ControlReverserForward, KeyEventType.KeyReleased, SteamLocomotive.StopReverseIncrease);
-            DrivingKeys.Add(UserCommand.ControlReverserBackward, KeyEventType.KeyReleased, SteamLocomotive.StopReverseDecrease);
+            DrivingKeys.AddSteamHandleRelease(UserCommand.ControlReverserForward, SteamHandleControl.Cutoff, SteamLocomotive.StopReverseIncrease);
+            DrivingKeys.AddSteamHandleRelease(UserCommand.ControlReverserBackward, SteamHandleControl.Cutoff, SteamLocomotive.StopReverseDecrease);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlFiring, KeyEventType.KeyPressed, ToggleManualFiringCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlAIFireOn, KeyEventType.KeyPressed, AIFireOnCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlAIFireOff, KeyEventType.KeyPressed, AIFireOffCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlAIFireReset, KeyEventType.KeyPressed, AIFireResetCommand, true);
-            DrivingKeys.Add(UserCommand.ControlInjector1Increase, SteamLocomotive.StartInjector1Increase, SteamLocomotive.StopInjector1Increase);
-            DrivingKeys.Add(UserCommand.ControlInjector1Decrease, SteamLocomotive.StartInjector1Decrease, SteamLocomotive.StopInjector1Decrease);
-            DrivingKeys.Add(UserCommand.ControlInjector2Increase, SteamLocomotive.StartInjector2Increase, SteamLocomotive.StopInjector2Increase);
-            DrivingKeys.Add(UserCommand.ControlInjector2Decrease, SteamLocomotive.StartInjector2Decrease, SteamLocomotive.StopInjector2Decrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlInjector1Increase, SteamHandleControl.Injector1, SteamLocomotive.StartInjector1Increase, SteamLocomotive.StopInjector1Increase);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlInjector1Decrease, SteamHandleControl.Injector1, SteamLocomotive.StartInjector1Decrease, SteamLocomotive.StopInjector1Decrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlInjector2Increase, SteamHandleControl.Injector2, SteamLocomotive.StartInjector2Increase, SteamLocomotive.StopInjector2Increase);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlInjector2Decrease, SteamHandleControl.Injector2, SteamLocomotive.StartInjector2Decrease, SteamLocomotive.StopInjector2Decrease);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector1, KeyEventType.KeyPressed, ToggleInjector1Command, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector2, KeyEventType.KeyPressed, ToggleInjector2Command, true);
-            DrivingKeys.Add(UserCommand.ControlBlowerIncrease, SteamLocomotive.StartBlowerIncrease, SteamLocomotive.StopBlowerIncrease);
-            DrivingKeys.Add(UserCommand.ControlBlowerDecrease, SteamLocomotive.StartBlowerDecrease, SteamLocomotive.StopBlowerDecrease);
-            DrivingKeys.Add(UserCommand.ControlDamperIncrease, SteamLocomotive.StartDamperIncrease, SteamLocomotive.StopDamperIncrease);
-            DrivingKeys.Add(UserCommand.ControlDamperDecrease, SteamLocomotive.StartDamperDecrease, SteamLocomotive.StopDamperDecrease);
-            DrivingKeys.Add(UserCommand.ControlFireboxOpen, SteamLocomotive.StartFireboxDoorIncrease, SteamLocomotive.StopFireboxDoorIncrease);
-            DrivingKeys.Add(UserCommand.ControlFireboxClose, SteamLocomotive.StartBlowerDecrease, SteamLocomotive.StartFireboxDoorDecrease);
-            DrivingKeys.Add(UserCommand.ControlFiringRateIncrease, SteamLocomotive.StartFiringRateIncrease, SteamLocomotive.StopFiringRateIncrease);
-            DrivingKeys.Add(UserCommand.ControlFiringRateDecrease, SteamLocomotive.StartFiringRateDecrease, SteamLocomotive.StopFiringRateDecrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlBlowerIncrease, SteamHandleControl.Blower, SteamLocomotive.StartBlowerIncrease, SteamLocomotive.StopBlowerIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlBlowerDecrease, SteamHandleControl.Blower, SteamLocomotive.StartBlowerDecrease, SteamLocomotive.StopBlowerDecrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlDamperIncrease, SteamHandleControl.Damper, SteamLocomotive.StartDamperIncrease, SteamLocomotive.StopDamperIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlDamperDecrease, SteamHandleControl.Damper, SteamLocomotive.StartDamperDecrease, SteamLocomotive.StopDamperDecrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlFireboxOpen, SteamHandleControl.FireboxDoor, SteamLocomotive.StartFireboxDoorIncrease, SteamLocomotive.StopFireboxDoorIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlFireboxClose, SteamHandleControl.FireboxDoor, SteamLocomotive.StartFireboxDoorDecrease, SteamLocomotive.StopFireboxDoorDecrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlFiringRateIncrease, SteamHandleControl.FiringRate, SteamLocomotive.StartFiringRateIncrease, SteamLocomotive.StopFiringRateIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlFiringRateDecrease, SteamHandleControl.FiringRate, SteamLocomotive.StartFiringRateDecrease, SteamLocomotive.StopFiringRateDecrease);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlFireShovelFull, KeyEventType.KeyPressed, FireShovelfullCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlBlowdownValve, KeyEventType.KeyPressed, ToggleBlowdownValveCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlCylinderCocks, KeyEventType.KeyPressed, ToggleCylinderCocksCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlCylinderCompound, KeyEventType.KeyPressed, ToggleCylinderCompoundCommand, true);
-            DrivingKeys.Add(UserCommand.ControlSmallEjectorIncrease, SteamLocomotive.StartSmallEjectorIncrease, SteamLocomotive.StopSmallEjectorIncrease);
-            DrivingKeys.Add(UserCommand.ControlSmallEjectorDecrease, SteamLocomotive.StartSmallEjectorDecrease, SteamLocomotive.StopSmallEjectorDecrease);
-            DrivingKeys.Add(UserCommand.ControlLargeEjectorIncrease, SteamLocomotive.StartLargeEjectorIncrease, SteamLocomotive.StopLargeEjectorIncrease);
-            DrivingKeys.Add(UserCommand.ControlLargeEjectorDecrease, SteamLocomotive.StartLargeEjectorDecrease, SteamLocomotive.StopLargeEjectorDecrease);
+            if (SteamLocomotive.SmallEjectorControllerFitted)
+            {
+                DrivingKeys.AddSteamHandle(UserCommand.ControlSmallEjectorIncrease, SteamHandleControl.SmallEjector, SteamLocomotive.StartSmallEjectorIncrease, SteamLocomotive.StopSmallEjectorIncrease);
+                DrivingKeys.AddSteamHandle(UserCommand.ControlSmallEjectorDecrease, SteamHandleControl.SmallEjector, SteamLocomotive.StartSmallEjectorDecrease, SteamLocomotive.StopSmallEjectorDecrease);
+            }
+            if (SteamLocomotive.LargeEjectorControllerFitted)
+            {
+                DrivingKeys.AddSteamHandle(UserCommand.ControlLargeEjectorIncrease, SteamHandleControl.LargeEjector, SteamLocomotive.StartLargeEjectorIncrease, SteamLocomotive.StopLargeEjectorIncrease);
+                DrivingKeys.AddSteamHandle(UserCommand.ControlLargeEjectorDecrease, SteamHandleControl.LargeEjector, SteamLocomotive.StartLargeEjectorDecrease, SteamLocomotive.StopLargeEjectorDecrease);
+            }
 
             base.RegisterUserCommandHandling();
         }
@@ -294,7 +300,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         {
             Viewer.TakeOverReplayForLiveInput();
             SteamLocomotive.SetCutoffPercent(value);
-            base.ApplyLiveDirectionHandle(value);
         }
         /// <summary>
         /// We are about to display a video frame.  Calculate positions for 

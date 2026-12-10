@@ -428,7 +428,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             float v = (MinimumValue < 0 && percent < 0 ? -MinimumValue : MaximumValue) * percent / 100;
             CurrentValue = MathHelper.Clamp(v, MinimumValue, MaximumValue);
 
-            if (NotchIndex >= 0)
+            if (Notches.Count > 0 && NotchIndex >= 0)
             {
                 if (Notches[^1].NotchStateType == ControllerState.Emergency)
                 {

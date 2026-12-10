@@ -653,17 +653,6 @@ namespace Orts.Simulation
             BailOffCommand.Receiver = PlayerLocomotive;
             QuickReleaseCommand.Receiver = PlayerLocomotive;
             BrakeOverchargeCommand.Receiver = PlayerLocomotive;
-            if (PlayerLocomotive is MSTSSteamLocomotive steamLocomotive)
-            {
-                ContinuousReverserCommand.Receiver = steamLocomotive;
-                ContinuousInjectorCommand.Receiver = steamLocomotive;
-                ContinuousSmallEjectorCommand.Receiver = steamLocomotive;
-                ContinuousLargeEjectorCommand.Receiver = steamLocomotive;
-                ContinuousBlowerCommand.Receiver = steamLocomotive;
-                ContinuousDamperCommand.Receiver = steamLocomotive;
-                ContinuousFiringRateCommand.Receiver = steamLocomotive;
-            }
-
             if (PlayerLocomotive is MSTSElectricLocomotive electricLocomotive)
             {
                 CircuitBreakerClosingOrderCommand.Receiver = electricLocomotive.LocomotivePowerSupply;

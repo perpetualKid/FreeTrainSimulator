@@ -58,16 +58,17 @@ namespace Orts.Simulation.Commanding.Logging
             SteamFiringRequest = 26,
             SteamFiremanRequest = 27,
             SteamGearRequest = 28,
+            SteamHandleRequest = 29,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
         {
             IReplayEntry[] entries = history.Where(entry => entry is not IPresentationCommand || (cameraAffectsAlerter && entry is CameraCommand)).Append(marker).ToArray();
             ValidateSession(filePath, entries);
-            
+
             foreach (IReplayEntry entry in entries)
                 _ = GetKind(entry);
-            
+
             return entries;
         }
 
@@ -122,6 +123,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<SteamFiringRequest> firing => MemoryPackSerializer.Serialize(firing),
                             ReplayEntry<SteamFiremanRequest> fireman => MemoryPackSerializer.Serialize(fireman),
                             ReplayEntry<SteamGearRequest> gear => MemoryPackSerializer.Serialize(gear),
+                            ReplayEntry<SteamHandleRequest> handle => MemoryPackSerializer.Serialize(handle),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -200,12 +202,13 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.VacuumExhausterRequest => Decode<ReplayEntry<VacuumExhausterRequest>>(payload),
                         EntryKind.PantographRequest => Decode<ReplayEntry<PantographRequest>>(payload),
                         EntryKind.TrainBrakeEquipmentRequest => Decode<ReplayEntry<TrainBrakeEquipmentRequest>>(payload),
-                         EntryKind.TrainDoorRequest => Decode<ReplayEntry<TrainDoorRequest>>(payload),
-                         EntryKind.BrakeInitializationRequest => Decode<ReplayEntry<BrakeInitializationRequest>>(payload),
-                         EntryKind.SteamValveRequest => Decode<ReplayEntry<SteamValveRequest>>(payload),
-                          EntryKind.SteamFiringRequest => Decode<ReplayEntry<SteamFiringRequest>>(payload),
-                          EntryKind.SteamFiremanRequest => Decode<ReplayEntry<SteamFiremanRequest>>(payload),
-                          EntryKind.SteamGearRequest => Decode<ReplayEntry<SteamGearRequest>>(payload),
+                        EntryKind.TrainDoorRequest => Decode<ReplayEntry<TrainDoorRequest>>(payload),
+                        EntryKind.BrakeInitializationRequest => Decode<ReplayEntry<BrakeInitializationRequest>>(payload),
+                        EntryKind.SteamValveRequest => Decode<ReplayEntry<SteamValveRequest>>(payload),
+                        EntryKind.SteamFiringRequest => Decode<ReplayEntry<SteamFiringRequest>>(payload),
+                        EntryKind.SteamFiremanRequest => Decode<ReplayEntry<SteamFiremanRequest>>(payload),
+                        EntryKind.SteamGearRequest => Decode<ReplayEntry<SteamGearRequest>>(payload),
+                        EntryKind.SteamHandleRequest => Decode<ReplayEntry<SteamHandleRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -283,6 +286,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<SteamFiringRequest> => EntryKind.SteamFiringRequest,
             ReplayEntry<SteamFiremanRequest> => EntryKind.SteamFiremanRequest,
             ReplayEntry<SteamGearRequest> => EntryKind.SteamGearRequest,
+            ReplayEntry<SteamHandleRequest> => EntryKind.SteamHandleRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -331,6 +335,8 @@ namespace Orts.Simulation.Commanding.Logging
                 if (entry is ReplayEntry<SteamGearRequest> gear && (gear.Payload == null
                     || !gear.Payload.Position.HasValue || !Enum.IsDefined(gear.Payload.Position.Value)))
                     throw new InvalidDataException("Replay contains an invalid steam gear request.");
+                if (entry is ReplayEntry<SteamHandleRequest> handle && (handle.Payload == null || !handle.Payload.IsValid()))
+                    throw new InvalidDataException("Replay contains an invalid steam handle request.");
             }
         }
     }

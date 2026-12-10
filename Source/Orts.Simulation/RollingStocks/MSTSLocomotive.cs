@@ -3322,7 +3322,7 @@ namespace Orts.Simulation.RollingStocks
             }
         }
 
-        private void ApplyDirection(MidpointDirection direction)
+        private protected void ApplyDirection(MidpointDirection direction)
         {
             Direction = direction;
             if (direction is MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward)
@@ -3817,6 +3817,33 @@ namespace Orts.Simulation.RollingStocks
         //Steam Heat Controller
 
         #region Steam heating controller
+        internal virtual MSTSNotchController ResolveSteamHandle(SteamHandleControl control)
+            => control == SteamHandleControl.SteamHeat ? SteamHeatController : null;
+
+        internal virtual void ApplySteamHandle(SteamHandleControl control, SteamHandleAction action, float? value)
+        {
+            if (control != SteamHandleControl.SteamHeat || SteamHeatController == null)
+                throw new ArgumentOutOfRangeException(nameof(control));
+
+            switch (action)
+            {
+                case SteamHandleAction.Increase:
+                    StartSteamHeatIncrease(value);
+                    break;
+                case SteamHandleAction.Decrease:
+                    StartSteamHeatDecrease(value);
+                    break;
+                case SteamHandleAction.Stop:
+                    StopSteamHeatIncrease();
+                    break;
+                case SteamHandleAction.SetValue when value.HasValue:
+                    SetSteamHeatValue(value.Value);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(action));
+            }
+        }
+
         public void StartSteamHeatIncrease()
         {
             StartSteamHeatIncrease(null);
@@ -3824,6 +3851,9 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartSteamHeatIncrease(float? target)
         {
+            if (SteamHeatController == null)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SteamHeat, SteamHandleAction.Increase, target);
             SteamHeatController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamHeat, CabSetting.Increase, SteamHeatController.CurrentValue * 100);
@@ -3833,8 +3863,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopSteamHeatIncrease()
         {
+            if (SteamHeatController == null || SteamHeatController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SteamHeat, SteamHandleAction.Stop, null);
             SteamHeatController.StopIncrease();
-            _ = new ContinuousSteamHeatCommand(simulator.Log, 1, true, SteamHeatController.CurrentValue, SteamHeatController.CommandStartTime);
         }
 
         public void StartSteamHeatDecrease()
@@ -3844,6 +3876,9 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartSteamHeatDecrease(float? target)
         {
+            if (SteamHeatController == null)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SteamHeat, SteamHandleAction.Decrease, target);
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamHeat, CabSetting.Decrease, SteamHeatController.CurrentValue * 100);
             SteamHeatController.StartDecrease(target);
@@ -3852,38 +3887,17 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopSteamHeatDecrease()
         {
-            SteamHeatController.StopDecrease();
-            if (IsPlayerTrain)
-                _ = new ContinuousSteamHeatCommand(simulator.Log, 1, false, SteamHeatController.CurrentValue, SteamHeatController.CommandStartTime);
-        }
-
-        public void SteamHeatChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > SteamHeatController.CurrentValue)
-                {
-                    StartSteamHeatIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < SteamHeatController.CurrentValue)
-                {
-                    StartSteamHeatDecrease(target);
-                }
-            }
+            StopSteamHeatIncrease();
         }
 
         public void SetSteamHeatValue(float value)
         {
-            var controller = SteamHeatController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                _ = new ContinuousSteamHeatCommand(simulator.Log, 1, change > 0, controller.CurrentValue, simulator.GameTime);
-            }
+            MSTSNotchController controller = SteamHeatController;
+            if (controller == null)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SteamHeat, SteamHandleAction.SetValue, value);
+            float oldValue = controller.IntermediateValue;
+            controller.SetValue(value);
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.SteamHeat, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }

@@ -23,6 +23,7 @@ using FreeTrainSimulator.Common.Input;
 using Microsoft.Xna.Framework;
 
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.Commanding.Operations;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
 {
@@ -34,6 +35,23 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         internal LiveDrivingKeyBindings(Viewer viewer)
         {
             this.viewer = viewer;
+        }
+
+        internal void AddSteamHandle(UserCommand command, SteamHandleControl control, Action press, Action release)
+        {
+            Add(command, KeyEventType.KeyPressed, press);
+            AddSteamHandleRelease(command, control, release);
+        }
+
+        internal void AddSteamHandleRelease(UserCommand command, SteamHandleControl control, Action release)
+        {
+            AddWithDeferredTakeover(command, KeyEventType.KeyReleased, beforeChange =>
+            {
+                if (!viewer.Log.CanReleaseLiveSteamHandle(control))
+                    return;
+                beforeChange();
+                release();
+            });
         }
 
         internal void Add(UserCommand command, KeyEventType edge, Action action)

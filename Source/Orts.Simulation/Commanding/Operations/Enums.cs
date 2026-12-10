@@ -1,5 +1,30 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum SteamHandleControl
+    {
+        None,
+        Cutoff,
+        Injector1,
+        Injector2,
+        Blower,
+        Damper,
+        FireboxDoor,
+        FiringRate,
+        SmallEjector,
+        LargeEjector,
+        SteamHeat,
+    }
+
+    public enum SteamHandleAction
+    {
+        None,
+        Increase,
+        Decrease,
+        Stop,
+        SetValue,
+        SetPercent,
+    }
+
     public enum SteamFiremanAction
     {
         None,

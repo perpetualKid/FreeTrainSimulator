@@ -430,6 +430,13 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("unknown steam fireman action")]
         [DataRow("missing steam gear position")]
         [DataRow("unknown steam gear position")]
+        [DataRow("unknown steam handle")]
+        [DataRow("unknown steam handle action")]
+        [DataRow("missing steam handle value")]
+        [DataRow("nonfinite steam handle value")]
+        [DataRow("unexpected steam handle percent")]
+        [DataRow("steam handle percent below minimum")]
+        [DataRow("steam handle percent above maximum")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -480,6 +487,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "unknown steam fireman action":
                     case "missing steam gear position":
                     case "unknown steam gear position":
+                    case "unknown steam handle":
+                    case "unknown steam handle action":
+                    case "missing steam handle value":
+                    case "nonfinite steam handle value":
+                    case "unexpected steam handle percent":
+                    case "steam handle percent below minimum":
+                    case "steam handle percent above maximum":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
@@ -504,7 +518,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "default steam fireman action" => ((byte)27, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiremanRequest>(100, new SteamFiremanRequest { Action = SteamFiremanAction.None }))),
                             "unknown steam fireman action" => ((byte)27, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiremanRequest>(100, new SteamFiremanRequest { Action = (SteamFiremanAction)99 }))),
                             "missing steam gear position" => ((byte)28, MemoryPackSerializer.Serialize(new ReplayEntry<SteamGearRequest>(100, new SteamGearRequest { Position = null }))),
-                            _ => ((byte)28, MemoryPackSerializer.Serialize(new ReplayEntry<SteamGearRequest>(100, new SteamGearRequest { Position = (SteamGearPosition)99 }))),
+                            "unknown steam gear position" => ((byte)28, MemoryPackSerializer.Serialize(new ReplayEntry<SteamGearRequest>(100, new SteamGearRequest { Position = (SteamGearPosition)99 }))),
+                            "unknown steam handle" => ((byte)29, MemoryPackSerializer.Serialize(new ReplayEntry<SteamHandleRequest>(100, new SteamHandleRequest { Control = (SteamHandleControl)99, Action = SteamHandleAction.Stop, Value = null }))),
+                            "unknown steam handle action" => ((byte)29, MemoryPackSerializer.Serialize(new ReplayEntry<SteamHandleRequest>(100, new SteamHandleRequest { Control = SteamHandleControl.Cutoff, Action = (SteamHandleAction)99, Value = null }))),
+                            "missing steam handle value" => ((byte)29, MemoryPackSerializer.Serialize(new ReplayEntry<SteamHandleRequest>(100, new SteamHandleRequest { Control = SteamHandleControl.Cutoff, Action = SteamHandleAction.SetValue, Value = null }))),
+                            "nonfinite steam handle value" => ((byte)29, MemoryPackSerializer.Serialize(new ReplayEntry<SteamHandleRequest>(100, new SteamHandleRequest { Control = SteamHandleControl.Cutoff, Action = SteamHandleAction.SetValue, Value = float.NaN }))),
+                            "unexpected steam handle percent" => ((byte)29, MemoryPackSerializer.Serialize(new ReplayEntry<SteamHandleRequest>(100, new SteamHandleRequest { Control = SteamHandleControl.FireboxDoor, Action = SteamHandleAction.SetPercent, Value = 50 }))),
+                            "steam handle percent below minimum" => ((byte)29, MemoryPackSerializer.Serialize(new ReplayEntry<SteamHandleRequest>(100, new SteamHandleRequest { Control = SteamHandleControl.Cutoff, Action = SteamHandleAction.SetPercent, Value = -101 }))),
+                            "steam handle percent above maximum" => ((byte)29, MemoryPackSerializer.Serialize(new ReplayEntry<SteamHandleRequest>(100, new SteamHandleRequest { Control = SteamHandleControl.Cutoff, Action = SteamHandleAction.SetPercent, Value = 101 }))),
+                            _ => throw new InvalidOperationException(corruption),
                         };
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);

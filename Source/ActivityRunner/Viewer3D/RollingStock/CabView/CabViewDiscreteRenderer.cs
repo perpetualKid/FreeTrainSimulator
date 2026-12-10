@@ -632,11 +632,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Small_Ejector:
                     steam = (MSTSSteamLocomotive)locomotive;
-                    SetCabControlValue(steam.SmallEjectorController.IntermediateValue, steam.SetSmallEjectorValue);
+                    if (steam.SmallEjectorControllerFitted)
+                        SetCabControlValue(steam.SmallEjectorController.IntermediateValue, steam.SetSmallEjectorValue);
                     break;
                 case CabViewControlType.Orts_Large_Ejector:
                     steam = (MSTSSteamLocomotive)locomotive;
-                    SetCabControlValue(steam.LargeEjectorController.IntermediateValue, steam.SetLargeEjectorValue);
+                    if (steam.LargeEjectorControllerFitted)
+                        SetCabControlValue(steam.LargeEjectorController.IntermediateValue, steam.SetLargeEjectorValue);
                     break;
                 //
                 case CabViewControlType.Cab_Radio:

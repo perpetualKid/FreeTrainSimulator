@@ -86,7 +86,7 @@ namespace Orts.Simulation.Commanding.Logging
             || (replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
             || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
             || replayOdometerResetTarget != null
-            || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
+            || ReplaySteamHandleActive || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
 
         private MSTSNotchController replayThrottleMotion;
         private ScriptedBrakeController replayEngineBrakeMotion;
@@ -547,6 +547,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
+            InterruptReplaySteamHandles();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
@@ -590,6 +591,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
+            InterruptReplaySteamHandles();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalPlayback = null;
@@ -1001,6 +1003,9 @@ namespace Orts.Simulation.Commanding.Logging
                                 throw new InvalidDataException("Steam gear replay requires a steam locomotive and a requested position.");
                             steam.ApplySteamGear(gear.Payload.Position.Value);
                             break;
+                        case ReplayEntry<SteamHandleRequest> handle:
+                            ApplySteamHandle(handle.Payload);
+                            break;
                         case ReplayEntry<TrainDoorRequest> doors:
                             ResolveTrainSwitchTarget().Train.SetDoors(
                                 doors.Payload.Side ?? throw new InvalidDataException("Door replay requires a train side."),
@@ -1102,6 +1107,8 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("The session does not have a complete supported replay history.");
             if (ReplayOwnsInput || EnumerateTrainBrakeControllers().Any(controller => controller.TrainBrakeInteractionActive))
                 throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
+            if (SteamHandleCheckpointIncomplete())
+                throw new NotSupportedException("This replay format cannot publish an unfinished steam handle interaction.");
             if (Simulator.PlayerLocomotive?.ThrottleController is MSTSNotchController throttle && throttle.UpdateValue != 0)
                 throw new NotSupportedException("This replay format cannot publish an unfinished throttle interaction.");
             if (Simulator.PlayerLocomotive?.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.UpdateValue != 0)

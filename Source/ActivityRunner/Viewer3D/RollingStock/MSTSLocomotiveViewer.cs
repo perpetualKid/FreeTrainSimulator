@@ -189,8 +189,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearDown, KeyEventType.KeyPressed, StartGearBoxDecrease, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearUp, KeyEventType.KeyReleased, StopGearBoxIncrease, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearDown, KeyEventType.KeyReleased, StopGearBoxDecrease, true);
-            DrivingKeys.Add(UserCommand.ControlSteamHeatIncrease, locomotive.StartSteamHeatIncrease, locomotive.StopSteamHeatIncrease);
-            DrivingKeys.Add(UserCommand.ControlSteamHeatDecrease, locomotive.StartSteamHeatDecrease, locomotive.StopSteamHeatDecrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlSteamHeatIncrease, SteamHandleControl.SteamHeat, locomotive.StartSteamHeatIncrease, locomotive.StopSteamHeatIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlSteamHeatDecrease, SteamHandleControl.SteamHeat, locomotive.StartSteamHeatDecrease, locomotive.StopSteamHeatDecrease);
             DrivingKeys.Add(UserCommand.ControlBailOff, BailOffOnCommand, BailOffOffCommand);
             DrivingKeys.Add(UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed, InitializeBrakes);
             DrivingKeys.Add(UserCommand.ControlHandbrakeNone, KeyEventType.KeyPressed, HandbrakeNoneCommand);
