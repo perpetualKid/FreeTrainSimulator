@@ -12,6 +12,13 @@ namespace FreeTrainSimulator.Common
         Msts = Simple,
         Orts = Enhanced,
     }
+
+    public enum SteamGearPosition
+    {
+        Neutral = 0,
+        Low = 1,
+        High = 2,
+    }
     #endregion
 
     [Description("Reverser")]

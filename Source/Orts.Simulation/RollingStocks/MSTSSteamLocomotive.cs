@@ -623,7 +623,9 @@ namespace Orts.Simulation.RollingStocks
         private float LowMaxGearedSpeedMpS;  // Max speed of the geared locomotive - Low Gear
         private float HighMaxGearedSpeedMpS; // Max speed of the geared locomotive - High Gear
         private float MotiveForceGearRatio; // mulitplication factor to be used in calculating motive force etc, when a geared locomotive.
-        private float SteamGearPosition; // Position of Gears if set
+        private SteamGearPosition steamGearPosition;
+        private SteamGearingSaveState restoredGearing;
+        private SteamGearPosition restoredGearPosition;
 
         // Rotative Force and adhesion
 
@@ -1125,7 +1127,22 @@ namespace Orts.Simulation.RollingStocks
                 Evaporation = EvaporationLBpS,
                 FireMass = FireMassKG,
                 FlueTemp = FlueTempK,
-                SteamGearPosition = SteamGearPosition,
+                SteamGearPosition = (float)steamGearPosition,
+                Gearing = selectGeared ? new SteamGearingSaveState
+                {
+                    GearRatio = SteamGearRatio,
+                    MotiveForceGearRatio = MotiveForceGearRatio,
+                    MaxSpeedMpH = MaxLocoSpeedMpH,
+                    DisplayMaxSpeedMpH = DisplayMaxLocoSpeedMpH,
+                    MaxTractiveEffortLbf = MaxTractiveEffortLbf,
+                    MaxIndicatedHorsePower = MaxIndicatedHorsePowerHP,
+                    BoilerLimited = ISBoilerLimited,
+                    DavisA = DavisAN,
+                    EngagedDavisA = GearedRetainedDavisAN,
+                    NeutralDavisA = NeutralGearedDavisAN,
+                    MaxBoilerOutputHorsePower = MaxBoilerOutputHP,
+                    ConfiguredMaxIndicatedHorsePower = RetainedGearedMaxMaxIndicatedHorsePowerHP,
+                } : null,
                 FuelBurnRateSmoothed = FuelBurnRateSmoothedKGpS,
                 BoilerHeatSmoothed = BoilerHeatSmoothedBTU,
                 FuelRateSmoothed = FuelRateSmoothed,
@@ -1220,7 +1237,17 @@ namespace Orts.Simulation.RollingStocks
             EvaporationLBpS = (float)steamLocomotiveSaveState.Evaporation;
             FireMassKG = (float)steamLocomotiveSaveState.FireMass;
             FlueTempK = (float)steamLocomotiveSaveState.FlueTemp;
-            SteamGearPosition = steamLocomotiveSaveState.SteamGearPosition;
+            restoredGearing = steamLocomotiveSaveState.Gearing;
+            if (restoredGearing != null)
+            {
+                restoredGearPosition = steamLocomotiveSaveState.SteamGearPosition switch
+                {
+                    0f => SteamGearPosition.Neutral,
+                    1f => SteamGearPosition.Low,
+                    2f => SteamGearPosition.High,
+                    _ => throw new InvalidDataException("Invalid selectable steam gear position in the save state."),
+                };
+            }
             FuelBurnRateSmoothedKGpS = (float)steamLocomotiveSaveState.FuelBurnRateSmoothed;
             BurnRateSmoothKGpS.Preset(FuelBurnRateSmoothedKGpS);
             BoilerHeatSmoothedBTU = (float)steamLocomotiveSaveState.BoilerHeatSmoothed;
@@ -1482,7 +1509,7 @@ namespace Orts.Simulation.RollingStocks
                     }
                     MotiveForceGearRatio = SteamGearRatioLow;
                     SteamGearRatio = SteamGearRatioLow;
-                    SteamGearPosition = 1.0f; // set starting gear position 
+                    steamGearPosition = SteamGearPosition.Low;
                     // Calculate maximum locomotive speed - based upon the number of revs for the drive shaft, geared to wheel shaft, and then circumference of drive wheel
                     // Max Geared speed = ((MaxPistonSpeedFt/m / Gear Ratio) x DrvWheelCircumference) / Feet in mile - miles per min
                     LowMaxGearedSpeedMpS = (float)(Size.Length.FromFt(Frequency.Periodic.FromMinutes(MaxSteamGearPistonRateFtpM / SteamGearRatioLow))) * 2.0f * MathHelper.Pi * DriverWheelRadiusM / (2.0f * CylinderStrokeM);
@@ -1530,7 +1557,7 @@ namespace Orts.Simulation.RollingStocks
 
                     MotiveForceGearRatio = SteamGearRatioLow; // assume in low gear as starting position (for purposes of initialising locomotive and HUD correctly
                     SteamGearRatio = SteamGearRatioLow;   // assume in low gear as starting position
-                    SteamGearPosition = 1.0f; // assume in low gear as starting position 
+                    steamGearPosition = SteamGearPosition.Low;
                     // Calculate maximum locomotive speed - based upon the number of revs for the drive shaft, geared to wheel shaft, and then circumference of drive wheel
                     // Max Geared speed = ((MaxPistonSpeed / Gear Ratio) x DrvWheelCircumference) / Feet in mile - miles per min
                     LowMaxGearedSpeedMpS = (float)((Size.Length.FromFt(Frequency.Periodic.FromMinutes(MaxSteamGearPistonRateFtpM / SteamGearRatioLow))) * 2.0f * Math.PI * DriverWheelRadiusM / (2.0f * CylinderStrokeM));
@@ -2107,6 +2134,23 @@ namespace Orts.Simulation.RollingStocks
             // The baseline adhesion and power calculations use compound mode, as they do before a live bypass change.
             if (CylinderCompoundOn)
                 MaxTractiveEffortLbf = CalculateCompoundTractiveEffort(bypassOpen: true);
+            if (restoredGearing != null)
+            {
+                steamGearPosition = restoredGearPosition;
+                SteamGearRatio = restoredGearing.GearRatio;
+                MotiveForceGearRatio = restoredGearing.MotiveForceGearRatio;
+                MaxLocoSpeedMpH = restoredGearing.MaxSpeedMpH;
+                DisplayMaxLocoSpeedMpH = restoredGearing.DisplayMaxSpeedMpH;
+                MaxTractiveEffortLbf = restoredGearing.MaxTractiveEffortLbf;
+                MaxIndicatedHorsePowerHP = restoredGearing.MaxIndicatedHorsePower;
+                ISBoilerLimited = restoredGearing.BoilerLimited;
+                DavisAN = restoredGearing.DavisA;
+                GearedRetainedDavisAN = restoredGearing.EngagedDavisA;
+                NeutralGearedDavisAN = restoredGearing.NeutralDavisA;
+                MaxBoilerOutputHP = restoredGearing.MaxBoilerOutputHorsePower;
+                RetainedGearedMaxMaxIndicatedHorsePowerHP = restoredGearing.ConfiguredMaxIndicatedHorsePower;
+                restoredGearing = null;
+            }
             RestoredGame = true; // Set flag for restored game indication
             #endregion
         }
@@ -4967,7 +5011,7 @@ namespace Orts.Simulation.RollingStocks
                 TractiveEffortLbsF = (float)((NumCylinders / 2.0f) * (Size.Length.ToIn(CylinderDiameterM) * Size.Length.ToIn(CylinderDiameterM) * Size.Length.ToIn(CylinderStrokeM) / (2.0f * Size.Length.ToIn(DriverWheelRadiusM))) * (MeanEffectivePressurePSI * CylinderEfficiencyRate) * MotiveForceGearRatio);
 
                 // Force tractive effort to zero if throttle is closed, or if a geared steam locomotive in neutral gear. MEP calculation is not allowing it to go to zero
-                if (throttle < 0.001 || (SteamEngineType == SteamEngineType.Geared && SteamGearPosition == 0))
+                if (throttle < 0.001 || (SteamEngineType == SteamEngineType.Geared && steamGearPosition == SteamGearPosition.Neutral))
                 {
                     TractiveEffortLbsF = 0.0f;
                 }
@@ -6365,17 +6409,19 @@ namespace Orts.Simulation.RollingStocks
         }
 
         // Gear Box
-        public void SteamStartGearBoxIncrease()
+        private bool SteamGearRegulatorClosed => ThrottlePercent == 0 && ThrottleController.CurrentValue == 0;
+
+        private void SteamStartGearBoxIncrease()
         {
             if (selectGeared)
             {
-                if (throttle == 0)   // only change gears if throttle is at zero
+                if (SteamGearRegulatorClosed)
                 {
-                    if (SteamGearPosition < 2.0f) // Maximum number of gears is two
+                    if (steamGearPosition < SteamGearPosition.High)
                     {
-                        SteamGearPosition += 1.0f;
-                        simulator.Confirmer.ConfirmWithPerCent(CabControl.GearBox, CabSetting.Increase, SteamGearPosition);
-                        if (SteamGearPosition == 0.0)
+                        steamGearPosition++;
+                        simulator.Confirmer.ConfirmWithPerCent(CabControl.GearBox, CabSetting.Increase, (float)steamGearPosition);
+                        if (steamGearPosition == SteamGearPosition.Neutral)
                         {
                             // Re-initialise the following for the new gear setting - set to zero as in neutral speed
                             DavisAN = NeutralGearedDavisAN; // Reduces locomotive resistance when in neutral gear, as mechanical resistance decreases
@@ -6387,7 +6433,7 @@ namespace Orts.Simulation.RollingStocks
                             SignalEvent(TrainEvent.SteamGearLeverToggle);
                             SignalEvent(TrainEvent.GearPosition0);
                         }
-                        else if (SteamGearPosition == 1.0)
+                        else if (steamGearPosition == SteamGearPosition.Low)
                         {
                             // Re -initialise the following for the new gear setting
                             DavisAN = GearedRetainedDavisAN; // reset resistance to geared value
@@ -6422,7 +6468,7 @@ namespace Orts.Simulation.RollingStocks
                                 ISBoilerLimited = false;
                             }
                         }
-                        else if (SteamGearPosition == 2.0)
+                        else if (steamGearPosition == SteamGearPosition.High)
                         {
                             // Re -initialise the following for the new gear setting
                             MotiveForceGearRatio = SteamGearRatioHigh;
@@ -6466,22 +6512,17 @@ namespace Orts.Simulation.RollingStocks
             }
         }
 
-        public void SteamStopGearBoxIncrease()
-        {
-
-        }
-
-        public void SteamStartGearBoxDecrease()
+        private void SteamStartGearBoxDecrease()
         {
             if (selectGeared)
             {
-                if (throttle == 0)  // only change gears if throttle is at zero
+                if (SteamGearRegulatorClosed)
                 {
-                    if (SteamGearPosition > 0.0f) // Gear number can't go below zero
+                    if (steamGearPosition > SteamGearPosition.Neutral)
                     {
-                        SteamGearPosition -= 1.0f;
-                        simulator.Confirmer.ConfirmWithPerCent(CabControl.GearBox, CabSetting.Decrease, SteamGearPosition);
-                        if (SteamGearPosition == 1.0)
+                        steamGearPosition--;
+                        simulator.Confirmer.ConfirmWithPerCent(CabControl.GearBox, CabSetting.Decrease, (float)steamGearPosition);
+                        if (steamGearPosition == SteamGearPosition.Low)
                         {
 
                             // Re -initialise the following for the new gear setting
@@ -6516,7 +6557,7 @@ namespace Orts.Simulation.RollingStocks
                                 ISBoilerLimited = false;
                             }
                         }
-                        else if (SteamGearPosition == 0.0)
+                        else if (steamGearPosition == SteamGearPosition.Neutral)
                         {
                             // Re -initialise the following for the new gear setting - set to zero as in neutral speed
                             DavisAN = NeutralGearedDavisAN; // Reduces locomotive resistance when in neutral gear, as mechanical resistance decreases
@@ -6538,9 +6579,32 @@ namespace Orts.Simulation.RollingStocks
             }
         }
 
-        public void SteamStopGearBoxDecrease()
+        internal SteamGearPosition? GetRequestedGear(bool increase, bool warn)
         {
+            if (!selectGeared)
+                return null;
+            if (!SteamGearRegulatorClosed)
+            {
+                if (warn)
+                    simulator.Confirmer.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("Gears can't be changed unless throttle is at zero."));
+                return null;
+            }
+            if (increase && steamGearPosition < SteamGearPosition.High)
+                return steamGearPosition + 1;
+            if (!increase && steamGearPosition > SteamGearPosition.Neutral)
+                return steamGearPosition - 1;
+            return null;
+        }
 
+        internal void ApplySteamGear(SteamGearPosition position)
+        {
+            bool increase = position > steamGearPosition;
+            if (GetRequestedGear(increase, warn: false) != position)
+                throw new InvalidDataException("Steam gear replay requires an available adjacent gear.");
+            if (increase)
+                SteamStartGearBoxIncrease();
+            else
+                SteamStartGearBoxDecrease();
         }
 
         //Small Ejector Controller
@@ -7442,7 +7506,7 @@ namespace Orts.Simulation.RollingStocks
             if (fixGeared)
                 carInfo["FixedGear"] = $"= 1 ({SteamGearRatio:F2})";
             else if (selectGeared)
-                carInfo["Gear"] = $"= {(SteamGearPosition == 0 ? Simulator.Catalog.GetParticularString("Gear", "N") : SteamGearPosition)} ({SteamGearRatio:F2})";
+                carInfo["Gear"] = $"= {(steamGearPosition == SteamGearPosition.Neutral ? Simulator.Catalog.GetParticularString("Gear", "N") : (int)steamGearPosition)} ({SteamGearRatio:F2})";
             carInfo["SteamUsage"] = $"{FormatStrings.FormatMass(Frequency.Periodic.ToHours(Mass.Kilogram.FromLb(PreviousTotalSteamUsageLBpS)), MainPressureUnit != Pressure.Unit.PSI)}/{FormatStrings.h}";
             carInfo["BoilerPressure"] = $"{FormatStrings.FormatPressure(BoilerPressurePSI, Pressure.Unit.PSI, MainPressureUnit, true)}";
             carInfo["BoilerWaterGlass"] = $"{100 * waterGlassPercent:F0}%{(FiringIsManual ? " " + Simulator.Catalog.GetString("(safe range)") : "")}";

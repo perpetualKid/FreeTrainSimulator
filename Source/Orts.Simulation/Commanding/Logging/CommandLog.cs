@@ -374,6 +374,21 @@ namespace Orts.Simulation.Commanding.Logging
             }
         }
 
+        public void RequestSteamGear(bool increase, Action takeOver)
+        {
+            ArgumentNullException.ThrowIfNull(takeOver);
+            if (ResolveCabSwitchTarget() is not MSTSSteamLocomotive steam)
+                return;
+            SteamGearPosition? position = steam.GetRequestedGear(increase, warn: true);
+            if (!position.HasValue)
+                return;
+
+            takeOver();
+            PrepareManualOnlyInput();
+            steam.ApplySteamGear(position.Value);
+            RecordAppliedReplayEntry(new ReplayEntry<SteamGearRequest>(Simulator.ClockTime, new SteamGearRequest { Position = position.Value }));
+        }
+
         public void RequestSteamFiremanAction(SteamFiremanAction action)
         {
             if (action == SteamFiremanAction.None || !Enum.IsDefined(action))
@@ -980,6 +995,11 @@ namespace Orts.Simulation.Commanding.Logging
                             break;
                         case ReplayEntry<SteamFiremanRequest> fireman:
                             ApplySteamFiremanAction(ResolveCabSwitchTarget(), fireman.Payload.Action);
+                            break;
+                        case ReplayEntry<SteamGearRequest> gear:
+                            if (ResolveCabSwitchTarget() is not MSTSSteamLocomotive steam || !gear.Payload.Position.HasValue)
+                                throw new InvalidDataException("Steam gear replay requires a steam locomotive and a requested position.");
+                            steam.ApplySteamGear(gear.Payload.Position.Value);
                             break;
                         case ReplayEntry<TrainDoorRequest> doors:
                             ResolveTrainSwitchTarget().Train.SetDoors(

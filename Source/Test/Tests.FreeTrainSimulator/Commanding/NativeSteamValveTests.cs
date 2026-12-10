@@ -36,15 +36,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
-            Simulation simulator = await CreateSteamExploreAsync(token).ConfigureAwait(false);
+            Simulation simulator = await CreateSteamExploreAsync(SteamEngineType.Compound, token).ConfigureAwait(false);
             await VerifyValvesAndSwitchesAsync(simulator, token).ConfigureAwait(false);
         }
 
-        private async Task<Simulation> CreateSteamExploreAsync(CancellationToken token)
+        private async Task<Simulation> CreateSteamExploreAsync(SteamEngineType engineType, CancellationToken token)
         {
+            string gearing = engineType == SteamEngineType.Geared ? "ORTSSteamGearType ( Select ) ORTSSteamGearRatio ( 9 4.5 )" : string.Empty;
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string engine = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
-            await File.WriteAllTextAsync(engine, """
+            await File.WriteAllTextAsync(engine, $"""
                 SIMISA@@@@@@@@@@JINX0D0t______
                 Wagon ( BridgeEngine
                     Type ( Engine )
@@ -59,7 +60,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Engine ( BridgeEngine
                     Type ( Steam )
                     MaxVelocity ( 30m/s )
-                    ORTSSteamLocomotiveType ( Compound )
+                    ORTSSteamLocomotiveType ( {engineType} )
+                    {gearing}
                     WheelRadius ( 30in )
                     NumCylinders ( 2 )
                     CylinderDiameter ( 18in )
@@ -237,7 +239,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
-            Simulation simulator = await CreateSteamExploreAsync(token).ConfigureAwait(false);
+            Simulation simulator = await CreateSteamExploreAsync(SteamEngineType.Compound, token).ConfigureAwait(false);
             MSTSSteamLocomotiveViewer steamViewer = CreateSteamViewer(simulator, out Viewer viewer);
             byte[] baseline = MemoryPackSerializer.Serialize(await simulator.Snapshot().ConfigureAwait(false));
             double origin = simulator.ClockTime;
@@ -330,6 +332,135 @@ namespace Tests.FreeTrainSimulator.Commanding
                 SteamLocomotiveSaveState actual = await ReadSteamAsync(target).ConfigureAwait(false);
                 Assert.AreEqual(expected.AiFiringOrder, actual.AiFiringOrder);
                 Assert.AreEqual(expected.AiFiringOverride, actual.AiFiringOverride);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task SteamGearReplaysFromOriginAndFreshCheckpointAsync(bool high)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamGearReplaysFromOriginAndFreshCheckpointAsync), [high], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            Simulation live = await CreateSteamExploreAsync(SteamEngineType.Geared, token).ConfigureAwait(false);
+            MSTSSteamLocomotiveViewer steamViewer = CreateSteamViewer(live, out Viewer viewer);
+            UserCommand shift = high ? UserCommand.ControlGearUp : UserCommand.ControlGearDown;
+            UserCommand reverse = high ? UserCommand.ControlGearDown : UserCommand.ControlGearUp;
+            double origin = live.ClockTime;
+            byte[] baseline = MemoryPackSerializer.Serialize(await live.Snapshot().ConfigureAwait(false));
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-steam-gear-");
+            steamViewer.RegisterUserCommandHandling();
+            try
+            {
+                TriggerKey(viewer, shift, KeyEventType.KeyPressed);
+                TriggerKey(viewer, shift, KeyEventType.KeyReleased);
+                TriggerKey(viewer, shift, KeyEventType.KeyPressed);
+                Assert.HasCount(1, live.Log.CommandList);
+                SteamLocomotiveSaveState first = await ReadGearingAsync(live).ConfigureAwait(false);
+                Assert.AreEqual(high ? 2f : 0f, first.SteamGearPosition);
+                Assert.AreEqual(high ? 4.5f : 0f, first.Gearing.GearRatio);
+                byte[] checkpoint = MemoryPackSerializer.Serialize(await live.Snapshot().ConfigureAwait(false));
+                await live.Log.CaptureReplaySave(Path.Combine(directory.FullName, "gear-A.replay"), origin).PublishAsync(token).ConfigureAwait(false);
+
+                live.Update(1);
+                double end = live.ClockTime;
+                TriggerKey(viewer, reverse, KeyEventType.KeyPressed);
+                SteamLocomotiveSaveState last = await ReadGearingAsync(live).ConfigureAwait(false);
+                Assert.AreEqual(1f, last.SteamGearPosition);
+                Assert.AreEqual(9f, last.Gearing.GearRatio);
+                string path = Path.Combine(directory.FullName, "gear-B.replay");
+                await live.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
+
+                Simulation fromOrigin = await RestoreSteamAsync(live, baseline, token).ConfigureAwait(false);
+                await fromOrigin.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                fromOrigin.Log.PrepareManualReplay(0);
+                fromOrigin.Log.BeginReplay(false, 0);
+                fromOrigin.Update(0);
+                await AssertGearingAsync(first, fromOrigin).ConfigureAwait(false);
+                fromOrigin.Update(end - origin);
+                Assert.AreEqual(ReplayPlaybackState.Complete, fromOrigin.Log.Status);
+                await AssertGearingAsync(last, fromOrigin).ConfigureAwait(false);
+
+                Simulation fromSave = await RestoreSteamAsync(live, checkpoint, token).ConfigureAwait(false);
+                await AssertGearingAsync(first, fromSave).ConfigureAwait(false);
+                await fromSave.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                int start = fromSave.Log.FindReplayCheckpoint(marker => marker.FileStem == "gear-A");
+                Assert.IsGreaterThanOrEqualTo(0, start);
+                fromSave.Log.PrepareManualReplay(start + 1);
+                Assert.HasCount(2, fromSave.ReplayCommandList);
+                fromSave.Log.BeginReplay(false, 0);
+                fromSave.Update(end - origin);
+                Assert.AreEqual(ReplayPlaybackState.Complete, fromSave.Log.Status);
+                await AssertGearingAsync(last, fromSave).ConfigureAwait(false);
+            }
+            finally
+            {
+                steamViewer.UnregisterUserCommandHandling();
+                directory.Delete(recursive: true);
+            }
+
+            static async Task<SteamLocomotiveSaveState> ReadGearingAsync(Simulation simulator) =>
+                (await simulator.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState.SteamLocomotiveSaveState;
+
+            static async Task AssertGearingAsync(SteamLocomotiveSaveState expected, Simulation simulator)
+            {
+                SteamLocomotiveSaveState actual = await ReadGearingAsync(simulator).ConfigureAwait(false);
+                Assert.AreEqual(expected.SteamGearPosition, actual.SteamGearPosition);
+                Assert.AreEqual(expected.Gearing.GearRatio, actual.Gearing.GearRatio);
+                Assert.AreEqual(expected.Gearing.MotiveForceGearRatio, actual.Gearing.MotiveForceGearRatio);
+                Assert.AreEqual(expected.Gearing.MaxSpeedMpH, actual.Gearing.MaxSpeedMpH);
+                Assert.AreEqual(expected.Gearing.DisplayMaxSpeedMpH, actual.Gearing.DisplayMaxSpeedMpH);
+                Assert.AreEqual(expected.Gearing.MaxTractiveEffortLbf, actual.Gearing.MaxTractiveEffortLbf);
+                Assert.AreEqual(expected.Gearing.MaxIndicatedHorsePower, actual.Gearing.MaxIndicatedHorsePower);
+                Assert.AreEqual(expected.Gearing.BoilerLimited, actual.Gearing.BoilerLimited);
+                Assert.AreEqual(expected.Gearing.DavisA, actual.Gearing.DavisA);
+                Assert.AreEqual(expected.Gearing.EngagedDavisA, actual.Gearing.EngagedDavisA);
+                Assert.AreEqual(expected.Gearing.NeutralDavisA, actual.Gearing.NeutralDavisA);
+                Assert.AreEqual(expected.Gearing.MaxBoilerOutputHorsePower, actual.Gearing.MaxBoilerOutputHorsePower);
+                Assert.AreEqual(expected.Gearing.ConfiguredMaxIndicatedHorsePower, actual.Gearing.ConfiguredMaxIndicatedHorsePower);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task SteamGearClaimsReplayOnlyWithClosedRestoredRegulatorAsync(bool regulatorOpen)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamGearClaimsReplayOnlyWithClosedRestoredRegulatorAsync), [regulatorOpen], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            Simulation live = await CreateSteamExploreAsync(SteamEngineType.Geared, token).ConfigureAwait(false);
+            if (regulatorOpen)
+                live.PlayerLocomotive.ThrottleController.SetValue(0.5f);
+            byte[] snapshot = MemoryPackSerializer.Serialize(await live.Snapshot().ConfigureAwait(false));
+            Simulation restored = await RestoreSteamAsync(live, snapshot, token).ConfigureAwait(false);
+            MSTSSteamLocomotiveViewer steamViewer = CreateSteamViewer(restored, out Viewer viewer);
+            steamViewer.RegisterUserCommandHandling();
+            try
+            {
+                Assert.AreEqual(regulatorOpen ? 0.5f : 0f, restored.PlayerLocomotive.ThrottleController.CurrentValue);
+                IReplayEntry suffix = BeginQueuedReplay(restored);
+                TriggerKey(viewer, UserCommand.ControlGearUp, KeyEventType.KeyPressed);
+                SteamLocomotiveSaveState steam = (await restored.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState.SteamLocomotiveSaveState;
+                Assert.AreEqual(regulatorOpen ? 1f : 2f, steam.SteamGearPosition);
+                Assert.AreEqual(regulatorOpen, restored.Log.ReplayOwnsInput);
+                if (regulatorOpen)
+                {
+                    Assert.AreSame(suffix, restored.ReplayCommandList[0]);
+                    Assert.IsEmpty(restored.Log.CommandList);
+                }
+                else
+                {
+                    Assert.IsEmpty(restored.ReplayCommandList);
+                    Assert.HasCount(1, restored.Log.CommandList);
+                }
+            }
+            finally
+            {
+                steamViewer.UnregisterUserCommandHandling();
             }
         }
 

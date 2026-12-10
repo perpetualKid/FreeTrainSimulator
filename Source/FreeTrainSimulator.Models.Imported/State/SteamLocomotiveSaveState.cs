@@ -69,5 +69,6 @@ namespace FreeTrainSimulator.Models.Imported.State
         public bool ManualFiring { get; set; }
         public AiFiringOrder AiFiringOrder { get; set; }
         public bool AiFiringOverride { get; set; }
+        public SteamGearingSaveState Gearing { get; set; }
     }
 }

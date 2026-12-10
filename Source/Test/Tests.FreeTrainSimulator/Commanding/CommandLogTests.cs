@@ -428,6 +428,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("unknown steam firing control")]
         [DataRow("default steam fireman action")]
         [DataRow("unknown steam fireman action")]
+        [DataRow("missing steam gear position")]
+        [DataRow("unknown steam gear position")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -476,6 +478,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "unknown steam firing control":
                     case "default steam fireman action":
                     case "unknown steam fireman action":
+                    case "missing steam gear position":
+                    case "unknown steam gear position":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
@@ -498,7 +502,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "default steam firing control" => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = SteamFiringControl.None, Enabled = false }))),
                             "unknown steam firing control" => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = (SteamFiringControl)99, Enabled = false }))),
                             "default steam fireman action" => ((byte)27, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiremanRequest>(100, new SteamFiremanRequest { Action = SteamFiremanAction.None }))),
-                            _ => ((byte)27, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiremanRequest>(100, new SteamFiremanRequest { Action = (SteamFiremanAction)99 }))),
+                            "unknown steam fireman action" => ((byte)27, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiremanRequest>(100, new SteamFiremanRequest { Action = (SteamFiremanAction)99 }))),
+                            "missing steam gear position" => ((byte)28, MemoryPackSerializer.Serialize(new ReplayEntry<SteamGearRequest>(100, new SteamGearRequest { Position = null }))),
+                            _ => ((byte)28, MemoryPackSerializer.Serialize(new ReplayEntry<SteamGearRequest>(100, new SteamGearRequest { Position = (SteamGearPosition)99 }))),
                         };
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);

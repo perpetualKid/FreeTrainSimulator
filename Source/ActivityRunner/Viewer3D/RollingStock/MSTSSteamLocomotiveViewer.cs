@@ -164,43 +164,20 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         protected override void StartGearBoxIncrease()
         {
-            ChangeSteamGear(SteamLocomotive.SteamStartGearBoxIncrease);
+            Viewer.Log.RequestSteamGear(true, Viewer.TakeOverReplayForLiveInput);
         }
 
         protected override void StopGearBoxIncrease()
         {
-            SteamLocomotive.SteamStopGearBoxIncrease();
         }
 
         protected override void StartGearBoxDecrease()
         {
-            ChangeSteamGear(SteamLocomotive.SteamStartGearBoxDecrease);
+            Viewer.Log.RequestSteamGear(false, Viewer.TakeOverReplayForLiveInput);
         }
 
         protected override void StopGearBoxDecrease()
         {
-            SteamLocomotive.SteamStopGearBoxDecrease();
-        }
-
-        private void ChangeSteamGear(Action changeGear)
-        {
-            // The gear action returns void and keeps its interlocks private. Only an accepted
-            // shift emits the lever event synchronously; do not claim a rejected press or release.
-            void GearChanged(object sender, SoundSourceEventArgs args)
-            {
-                if (args.SoundEvent == TrainEvent.SteamGearLeverToggle)
-                    Viewer.TakeOverReplayForLiveInput();
-            }
-
-            SteamLocomotive.OnCarSound += GearChanged;
-            try
-            {
-                changeGear();
-            }
-            finally
-            {
-                SteamLocomotive.OnCarSound -= GearChanged;
-            }
         }
 
         public override void RegisterUserCommandHandling()
