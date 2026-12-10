@@ -693,8 +693,6 @@ namespace Orts.Simulation
 
             AlerterCommand.Receiver = PlayerLocomotive;
             HornCommand.Receiver = PlayerLocomotive;
-            ToggleDoorsLeftCommand.Receiver = PlayerLocomotive;
-            ToggleDoorsRightCommand.Receiver = PlayerLocomotive;
             ToggleHelpersEngineCommand.Receiver = PlayerLocomotive;
             BatterySwitchCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             BatterySwitchCloseButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;

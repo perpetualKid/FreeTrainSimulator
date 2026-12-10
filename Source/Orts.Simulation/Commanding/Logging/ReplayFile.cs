@@ -52,6 +52,7 @@ namespace Orts.Simulation.Commanding.Logging
             VacuumExhausterRequest = 20,
             PantographRequest = 21,
             TrainBrakeEquipmentRequest = 22,
+            TrainDoorRequest = 23,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -110,6 +111,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<VacuumExhausterRequest> exhauster => MemoryPackSerializer.Serialize(exhauster),
                             ReplayEntry<PantographRequest> pantograph => MemoryPackSerializer.Serialize(pantograph),
                             ReplayEntry<TrainBrakeEquipmentRequest> equipment => MemoryPackSerializer.Serialize(equipment),
+                            ReplayEntry<TrainDoorRequest> doors => MemoryPackSerializer.Serialize(doors),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -188,6 +190,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.VacuumExhausterRequest => Decode<ReplayEntry<VacuumExhausterRequest>>(payload),
                         EntryKind.PantographRequest => Decode<ReplayEntry<PantographRequest>>(payload),
                         EntryKind.TrainBrakeEquipmentRequest => Decode<ReplayEntry<TrainBrakeEquipmentRequest>>(payload),
+                         EntryKind.TrainDoorRequest => Decode<ReplayEntry<TrainDoorRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -259,6 +262,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<VacuumExhausterRequest> => EntryKind.VacuumExhausterRequest,
             ReplayEntry<PantographRequest> => EntryKind.PantographRequest,
             ReplayEntry<TrainBrakeEquipmentRequest> => EntryKind.TrainBrakeEquipmentRequest,
+            ReplayEntry<TrainDoorRequest> => EntryKind.TrainDoorRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -290,6 +294,9 @@ namespace Orts.Simulation.Commanding.Logging
                 if (entry is ReplayEntry<TrainBrakeEquipmentRequest> equipment
                     && (equipment.Payload == null || equipment.Payload.Action == TrainBrakeEquipmentAction.None || !Enum.IsDefined(equipment.Payload.Action)))
                     throw new InvalidDataException("Replay contains an invalid train brake equipment request.");
+                if (entry is ReplayEntry<TrainDoorRequest> doors
+                    && (doors.Payload == null || doors.Payload.Side is not (DoorSide.Left or DoorSide.Right) || !doors.Payload.Open.HasValue))
+                    throw new InvalidDataException("Replay contains an invalid train door request.");
             }
         }
     }

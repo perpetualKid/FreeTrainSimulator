@@ -9,6 +9,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
 using FreeTrainSimulator.Models.Imported.State;
@@ -411,6 +412,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("pantograph number above maximum")]
         [DataRow("default brake equipment action")]
         [DataRow("unknown brake equipment action")]
+        [DataRow("missing door side")]
+        [DataRow("invalid door side")]
+        [DataRow("missing door position")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -449,6 +453,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "pantograph number above maximum":
                     case "default brake equipment action":
                     case "unknown brake equipment action":
+                    case "missing door side":
+                    case "invalid door side":
+                    case "missing door position":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
@@ -461,7 +468,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "invalid pantograph number" => ((byte)21, MemoryPackSerializer.Serialize(new ReplayEntry<PantographRequest>(100, new PantographRequest { Number = 0, Raised = false }))),
                             "pantograph number above maximum" => ((byte)21, MemoryPackSerializer.Serialize(new ReplayEntry<PantographRequest>(100, new PantographRequest { Number = 5, Raised = false }))),
                             "default brake equipment action" => ((byte)22, MemoryPackSerializer.Serialize(new ReplayEntry<TrainBrakeEquipmentRequest>(100, new TrainBrakeEquipmentRequest { Action = TrainBrakeEquipmentAction.None }))),
-                            _ => ((byte)22, MemoryPackSerializer.Serialize(new ReplayEntry<TrainBrakeEquipmentRequest>(100, new TrainBrakeEquipmentRequest { Action = (TrainBrakeEquipmentAction)99 }))),
+                            "unknown brake equipment action" => ((byte)22, MemoryPackSerializer.Serialize(new ReplayEntry<TrainBrakeEquipmentRequest>(100, new TrainBrakeEquipmentRequest { Action = (TrainBrakeEquipmentAction)99 }))),
+                            "missing door side" => ((byte)23, MemoryPackSerializer.Serialize(new ReplayEntry<TrainDoorRequest>(100, new TrainDoorRequest { Side = null, Open = true }))),
+                            "invalid door side" => ((byte)23, MemoryPackSerializer.Serialize(new ReplayEntry<TrainDoorRequest>(100, new TrainDoorRequest { Side = DoorSide.Both, Open = false }))),
+                            _ => ((byte)23, MemoryPackSerializer.Serialize(new ReplayEntry<TrainDoorRequest>(100, new TrainDoorRequest { Side = DoorSide.Left, Open = null }))),
                         };
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);
@@ -496,6 +506,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid pantograph request", failure.Message);
                 if (corruption is "default brake equipment action" or "unknown brake equipment action")
                     Assert.Contains("invalid train brake equipment request", failure.Message);
+                if (corruption is "missing door side" or "invalid door side" or "missing door position")
+                    Assert.Contains("invalid train door request", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }

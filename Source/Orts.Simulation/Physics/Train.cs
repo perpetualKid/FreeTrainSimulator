@@ -11254,7 +11254,9 @@ namespace Orts.Simulation.Physics
         /// SetDoors
         /// Sets status of doors of a train
         /// </summary>
-        public void SetDoors(DoorSide side, bool open)
+        public void SetDoors(DoorSide side, bool open) => SetDoors(side, open, broadcast: true);
+
+        internal void SetDoors(DoorSide side, bool open, bool broadcast)
         {
             foreach (TrainCar car in Cars)
             {
@@ -11262,7 +11264,7 @@ namespace Orts.Simulation.Physics
                 DoorSide carSide = car.Flipped ? Doors.FlippedDoorSide(side) : side;
                 mstsWagon.Doors[carSide].SetDoor(open);
             }
-            if (simulator.PlayerLocomotive?.Train == this)
+            if (broadcast && simulator.PlayerLocomotive?.Train == this)
             {
                 MultiPlayerManager.Broadcast(new TrainEventMessage()
                 {

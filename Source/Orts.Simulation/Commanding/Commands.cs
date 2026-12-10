@@ -854,44 +854,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class ToggleDoorsLeftCommand : Command
-    {
-        public static MSTSWagon Receiver { get; set; }
-
-        public ToggleDoorsLeftCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            var side = Receiver.GetCabFlipped() ^ Receiver.Flipped ? DoorSide.Right : DoorSide.Left;
-            var state = Receiver.Train.DoorState(side);
-            Receiver.Train.SetDoors(side, state <= DoorState.Closing);
-        }
-    }
-
-    [Serializable()]
-    public sealed class ToggleDoorsRightCommand : Command
-    {
-        public static MSTSWagon Receiver { get; set; }
-
-        public ToggleDoorsRightCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            var side = Receiver.GetCabFlipped() ^ Receiver.Flipped ? DoorSide.Left : DoorSide.Right;
-            var state = Receiver.Train.DoorState(side);
-            Receiver.Train.SetDoors(side, state <= DoorState.Closing);
-        }
-    }
-
-    [Serializable()]
     public sealed class ToggleBatterySwitchCommand : BooleanCommand
     {
         public static BatterySwitch Receiver { get; set; }

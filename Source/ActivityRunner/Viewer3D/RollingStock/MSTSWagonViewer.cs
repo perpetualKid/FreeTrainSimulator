@@ -37,7 +37,6 @@ using Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems;
 using Orts.ActivityRunner.Viewer3D.Shapes;
 using Orts.ActivityRunner.Viewer3D.Sound;
 using Orts.Formats.Msts;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.RollingStocks;
@@ -602,8 +601,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 DrivingKeys.Add(UserCommand.ControlPantograph3, KeyEventType.KeyPressed, Pantograph3Command);
             if (MSTSWagon.Pantographs.Count > 3)
                 DrivingKeys.Add(UserCommand.ControlPantograph4, KeyEventType.KeyPressed, Pantograph4Command);
-            DrivingKeys.Add(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleDoorsLeftCommand);
-            DrivingKeys.Add(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleDoorsRightCommand);
+            DrivingKeys.Add(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleLeftDoors);
+            DrivingKeys.Add(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleRightDoors);
             DrivingKeys.AddPresentation(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrors);
         }
 
@@ -636,15 +635,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[4].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph4Up : TrainEvent.Pantograph4Down });
         }
 
-        private void ToggleDoorsLeftCommand()
-        {
-            _ = new ToggleDoorsLeftCommand(Viewer.Log);
-        }
+        private void ToggleLeftDoors() => Viewer.Log.ToggleTrainDoors(DoorSide.Left);
 
-        private void ToggleDoorsRightCommand()
-        {
-            _ = new ToggleDoorsRightCommand(Viewer.Log);
-        }
+        private void ToggleRightDoors() => Viewer.Log.ToggleTrainDoors(DoorSide.Right);
 
         private void ToggleMirrors()
         {

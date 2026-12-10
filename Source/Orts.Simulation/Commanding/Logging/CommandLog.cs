@@ -32,6 +32,7 @@ using FreeTrainSimulator.Online.Operations;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
@@ -250,6 +251,20 @@ namespace Orts.Simulation.Commanding.Logging
 
         private static void ApplyPantograph(MSTSLocomotive target, int number, bool raised)
             => target.Train.SignalEvent(raised ? PowerSupplyEvent.RaisePantograph : PowerSupplyEvent.LowerPantograph, number);
+
+        /// <summary>Resolves a cab-relative door toggle and records the resulting train-side request.</summary>
+        public void ToggleTrainDoors(DoorSide cabSide)
+        {
+            if (cabSide is not (DoorSide.Left or DoorSide.Right))
+                throw new ArgumentOutOfRangeException(nameof(cabSide));
+
+            MSTSLocomotive target = ResolveTrainSwitchTarget();
+            PrepareManualOnlyInput();
+            DoorSide side = target.GetCabFlipped() ^ target.Flipped ? Doors.FlippedDoorSide(cabSide) : cabSide;
+            bool open = target.Train.DoorState(side) <= DoorState.Closing;
+            target.Train.SetDoors(side, open);
+            RecordAppliedReplayEntry(new ReplayEntry<TrainDoorRequest>(Simulator.ClockTime, new TrainDoorRequest { Side = side, Open = open }));
+        }
 
         /// <summary>Applies a train-wide brake equipment request and records it for manual replay.</summary>
         public void RequestTrainBrakeEquipment(TrainBrakeEquipmentAction action)
@@ -820,6 +835,11 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<TrainBrakeEquipmentRequest> equipment:
                             ApplyTrainBrakeEquipment(ResolveTrainSwitchTarget(), equipment.Payload.Action);
                             break;
+                        case ReplayEntry<TrainDoorRequest> doors:
+                            ResolveTrainSwitchTarget().Train.SetDoors(
+                                doors.Payload.Side ?? throw new InvalidDataException("Door replay requires a train side."),
+                                doors.Payload.Open ?? throw new InvalidDataException("Door replay requires a requested position."), broadcast: false);
+                            break;
                         case ReplayThrottleInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))
                                 throw new InvalidDataException("Manual replay requires the original idle standalone throttle.");
@@ -926,6 +946,8 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("This replay format cannot publish while the master-key shutoff timer is running.");
             if (Simulator.PlayerLocomotive?.OdometerResetButtonPressed == true)
                 throw new NotSupportedException("This replay format cannot publish while the odometer reset button is held.");
+            if (PlayerTrainDoorsMoving())
+                throw new NotSupportedException("This replay format cannot publish while player train doors are moving.");
 
             if (Simulator.ClockTime != snapshotClock)
                 throw new InvalidDataException("The simulator clock moved after the snapshot was captured.");
@@ -939,6 +961,10 @@ namespace Orts.Simulation.Commanding.Logging
             AppendManualHistory(marker);
             return new PendingReplaySave(filePath, entries, cameraOmitted);
         }
+
+        private bool PlayerTrainDoorsMoving() => Simulator.PlayerLocomotive?.Train?.Cars.OfType<MSTSWagon>().Any(wagon =>
+            wagon.Doors?[DoorSide.Left].State is DoorState.Opening or DoorState.Closing
+            || wagon.Doors?[DoorSide.Right].State is DoorState.Opening or DoorState.Closing) == true;
 
         private void ValidateCameraReplayCompatibility()
         {
@@ -1004,6 +1030,8 @@ namespace Orts.Simulation.Commanding.Logging
             if (ReplayActive)
                 throw new InvalidOperationException("The current replay must end before preparing another replay.");
 
+            if (startIndex > 0 && PlayerTrainDoorsMoving())
+                throw new InvalidDataException("Replay cannot start from a checkpoint with moving player train doors.");
             ValidateCameraReplayCompatibility();
             Simulator.ReplayCommandList.Clear();
             foreach (IReplayEntry entry in CommandList.Skip(startIndex).OrderBy(entry => entry.ClockTime))

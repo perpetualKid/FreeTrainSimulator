@@ -699,13 +699,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         bool right = control.ControlType.CabViewControlType == CabViewControlType.Orts_RightDoor ^ locomotive.Flipped ^ locomotive.GetCabFlipped();
                         var state = locomotive.Train.DoorState(right ? DoorSide.Right : DoorSide.Left);
                         int open = state >= DoorState.Opening ? 1 : 0;
+                        // Preserve the cab selector's orientation mapping before the train-side toggle.
                         if (open != UpdateCommandValue(open, buttonEventType, delta))
-                        {
-                            if (right)
-                                _ = new ToggleDoorsRightCommand(BeginCabSimulationCommand());
-                            else
-                                _ = new ToggleDoorsLeftCommand(BeginCabSimulationCommand());
-                        }
+                            BeginCabSimulationCommand().ToggleTrainDoors(right ? DoorSide.Right : DoorSide.Left);
                     }
                     break;
                 case CabViewControlType.Orts_Mirros:
