@@ -43,6 +43,8 @@ namespace Orts.Simulation.Commanding.Logging
             GenericCabItemState = 12,
             MasterKeyRequest = 13,
             OdometerDirection = 14,
+            HeadlightRequest = 15,
+            OdometerResetRequest = 16,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -93,6 +95,8 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<GenericCabItemState> item => MemoryPackSerializer.Serialize(item),
                             ReplayEntry<MasterKeyRequest> masterKey => MemoryPackSerializer.Serialize(masterKey),
                             ReplayEntry<OdometerDirection> odometer => MemoryPackSerializer.Serialize(odometer),
+                            ReplayEntry<HeadlightRequest> headlight => MemoryPackSerializer.Serialize(headlight),
+                            ReplayEntry<OdometerResetRequest> reset => MemoryPackSerializer.Serialize(reset),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -163,6 +167,8 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.GenericCabItemState => Decode<ReplayEntry<GenericCabItemState>>(payload),
                         EntryKind.MasterKeyRequest => Decode<ReplayEntry<MasterKeyRequest>>(payload),
                         EntryKind.OdometerDirection => Decode<ReplayEntry<OdometerDirection>>(payload),
+                        EntryKind.HeadlightRequest => Decode<ReplayEntry<HeadlightRequest>>(payload),
+                        EntryKind.OdometerResetRequest => Decode<ReplayEntry<OdometerResetRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -226,6 +232,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<GenericCabItemState> => EntryKind.GenericCabItemState,
             ReplayEntry<MasterKeyRequest> => EntryKind.MasterKeyRequest,
             ReplayEntry<OdometerDirection> => EntryKind.OdometerDirection,
+            ReplayEntry<HeadlightRequest> => EntryKind.HeadlightRequest,
+            ReplayEntry<OdometerResetRequest> => EntryKind.OdometerResetRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -237,6 +245,10 @@ namespace Orts.Simulation.Commanding.Logging
             {
                 if (entry == null || !double.IsFinite(entry.ClockTime) || entry.ClockTime > terminal.ClockTime)
                     throw new InvalidDataException("Replay entry has an invalid clock or occurs after the terminal save marker.");
+                if (entry is ReplayEntry<HeadlightRequest> headlight && (headlight.Payload == null || !Enum.IsDefined(headlight.Payload.Action)))
+                    throw new InvalidDataException("Replay contains an invalid headlight request.");
+                if (entry is ReplayEntry<OdometerResetRequest> reset && (reset.Payload == null || !Enum.IsDefined(reset.Payload.Edge)))
+                    throw new InvalidDataException("Replay contains an invalid odometer reset request.");
             }
         }
     }

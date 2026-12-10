@@ -867,9 +867,12 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private Task<Simulation> CreateExploreAsync() => CreateExploreAsync(false);
 
-        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake)
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake) =>
+            CreateExploreAsync(fitEngineBrake, false, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
+
+        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, string contentBaseRoot)
         {
-            SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
+            SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, contentBaseRoot);
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
             string engineText = await File.ReadAllTextAsync(engineFile, TestContext.CancellationToken).ConfigureAwait(false);
             string engineBrake = fitEngineBrake ? """
@@ -878,8 +881,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Notch ( 1 0 EngineBrakesControllerApplyStart )
                 ) )
                 """ : string.Empty;
+            string masterKey = manualMasterKey ? "ORTSMasterKey ( Mode ( Manual ) )" : string.Empty;
             await File.WriteAllTextAsync(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", $$"""
                 MaxDieselLevel ( 100l )
+                {{masterKey}}
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )
                 DieselEngineMaxRPMChangeRate ( 100 )

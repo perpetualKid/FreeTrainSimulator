@@ -78,11 +78,13 @@ namespace Orts.Simulation.Commanding.Logging
         public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
             || (replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
             || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
+            || replayOdometerResetTarget != null
             || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
 
         private MSTSNotchController replayThrottleMotion;
         private ScriptedBrakeController replayEngineBrakeMotion;
         private MSTSNotchController replayDynamicBrakeMotion;
+        private MSTSLocomotive replayOdometerResetTarget;
 
         /// <summary>Whether the exclusive frozen replay boundary has been reached.</summary>
         public bool ReplayCutoff { get; private set; }
@@ -173,6 +175,52 @@ namespace Orts.Simulation.Commanding.Logging
             RecordAppliedReplayEntry(entry);
         }
 
+        /// <summary>Applies a live headlight input and records it for manual replay.</summary>
+        public void ChangeHeadlight(HeadlightAction action)
+        {
+            if (!Enum.IsDefined(action))
+                throw new ArgumentOutOfRangeException(nameof(action));
+
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            PrepareManualOnlyInput();
+            ReplayEntry<HeadlightRequest> entry = new ReplayEntry<HeadlightRequest>(Simulator.ClockTime, new HeadlightRequest { Action = action });
+            ApplyHeadlightRequest(target, action);
+            RecordAppliedReplayEntry(entry);
+        }
+
+        /// <summary>Applies a live odometer reset press or release and records it for manual replay.</summary>
+        public void SetOdometerResetButton(bool pressed)
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            if (target.Train == null)
+                return;
+            PrepareManualOnlyInput();
+            ReplayEntry<OdometerResetRequest> entry = CreateOdometerResetEntry(pressed ? OdometerResetEdge.Press : OdometerResetEdge.Release);
+            target.OdometerReset(pressed);
+            RecordAppliedReplayEntry(entry);
+        }
+
+        private ReplayEntry<OdometerResetRequest> CreateOdometerResetEntry(OdometerResetEdge edge)
+            => new ReplayEntry<OdometerResetRequest>(Simulator.ClockTime, new OdometerResetRequest { Edge = edge });
+
+        private static void ApplyHeadlightRequest(MSTSLocomotive target, HeadlightAction action)
+        {
+            switch (action)
+            {
+                case HeadlightAction.Increase:
+                    target.StepHeadlight(true);
+                    break;
+                case HeadlightAction.Decrease:
+                    target.StepHeadlight(false);
+                    break;
+                case HeadlightAction.RailDriverSwitch:
+                    target.ApplyRailDriverHeadlightSwitch();
+                    break;
+                default:
+                    throw new InvalidDataException("Unknown headlight replay action.");
+            }
+        }
+
         private ILocomotivePowerSupply ResolveMasterKeyTarget() => ResolveCabSwitchTarget().LocomotivePowerSupply
             ?? throw new InvalidDataException("Master-key input requires a locomotive power supply.");
 
@@ -234,6 +282,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
+            ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
             InvalidatePeriodicCommandJournal(CommandJournalStopReason.ReplayStarted);
@@ -276,6 +325,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
+            ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalPlayback = null;
             foreach (ScriptedBrakeController controller in EnumerateTrainBrakeControllers())
@@ -297,6 +347,18 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayComplete = false;
             PauseState = ReplayPauseState.Done;
             Status = ReplayPlaybackState.Inactive;
+        }
+
+        private void ReleaseReplayOdometerReset()
+        {
+            if (replayOdometerResetTarget == null)
+                return;
+            replayOdometerResetTarget.OdometerReset(false);
+            if (replayOdometerResetTarget == Simulator.PlayerLocomotive && replayOdometerResetTarget.Train != null)
+                AppendManualHistory(CreateOdometerResetEntry(OdometerResetEdge.Release));
+            else
+                replayHistoryUnavailable = true;
+            replayOdometerResetTarget = null;
         }
 
         private void InterruptReplayThrottle()
@@ -619,6 +681,24 @@ namespace Orts.Simulation.Commanding.Logging
                                 throw new InvalidDataException("Odometer playback requires a player train.");
                             odometerTarget.SetOdometerDirection(odometer.Payload.CountingUp);
                             break;
+                        case ReplayEntry<HeadlightRequest> headlight:
+                            ApplyHeadlightRequest(ResolveCabSwitchTarget(), headlight.Payload.Action);
+                            break;
+                        case ReplayEntry<OdometerResetRequest> odometerReset:
+                            MSTSLocomotive resetTarget = ResolveCabSwitchTarget();
+                            if (resetTarget.Train == null)
+                                throw new InvalidDataException("Odometer reset playback requires a player train.");
+                            if (replayOdometerResetTarget != null && replayOdometerResetTarget != resetTarget)
+                                throw new InvalidDataException("Odometer reset playback cannot change player locomotive while pressed.");
+                            bool pressed = odometerReset.Payload.Edge switch
+                            {
+                                OdometerResetEdge.Press => true,
+                                OdometerResetEdge.Release => false,
+                                _ => throw new InvalidDataException("Unknown odometer reset replay edge."),
+                            };
+                            resetTarget.OdometerReset(pressed);
+                            replayOdometerResetTarget = pressed ? resetTarget : null;
+                            break;
                         case ReplayThrottleInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))
                                 throw new InvalidDataException("Manual replay requires the original idle standalone throttle.");
@@ -723,6 +803,8 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("This replay format cannot publish an unfinished dynamic brake interaction.");
             if (Simulator.PlayerLocomotive?.LocomotivePowerSupply?.MasterKey?.ShutoffTimerRunning == true)
                 throw new NotSupportedException("This replay format cannot publish while the master-key shutoff timer is running.");
+            if (Simulator.PlayerLocomotive?.OdometerResetButtonPressed == true)
+                throw new NotSupportedException("This replay format cannot publish while the odometer reset button is held.");
 
             if (Simulator.ClockTime != snapshotClock)
                 throw new InvalidDataException("The simulator clock moved after the snapshot was captured.");

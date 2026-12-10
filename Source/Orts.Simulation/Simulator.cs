@@ -697,12 +697,10 @@ namespace Orts.Simulation
                 VacuumExhausterCommand.Receiver = dieselLocomotive;
             }
 
-            ResetOdometerCommand.Receiver = PlayerLocomotive;
             SanderCommand.Receiver = PlayerLocomotive;
             AlerterCommand.Receiver = PlayerLocomotive;
             HornCommand.Receiver = PlayerLocomotive;
             BellCommand.Receiver = PlayerLocomotive;
-            HeadlightCommand.Receiver = PlayerLocomotive;
             ToggleDoorsLeftCommand.Receiver = PlayerLocomotive;
             ToggleDoorsRightCommand.Receiver = PlayerLocomotive;
             ToggleMirrorsCommand.Receiver = PlayerLocomotive;

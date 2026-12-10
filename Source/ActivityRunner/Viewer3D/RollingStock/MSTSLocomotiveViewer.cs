@@ -42,6 +42,7 @@ using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Physics;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
@@ -324,7 +325,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void AlerterOffCommand() => _ = new AlerterCommand(Viewer.Log, false);
         private void HeadlightIncreaseCommand()
         {
-            _ = new HeadlightCommand(Viewer.Log, true);
+            Viewer.Log.ChangeHeadlight(HeadlightAction.Increase);
             MultiPlayerManager.Broadcast(new TrainEventMessage()
             {
                 TrainEvent = MSTSWagon.Headlight switch
@@ -337,7 +338,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         }
         private void HeadlightDecreaseCommand()
         {
-            _ = new HeadlightCommand(Viewer.Log, false);
+            Viewer.Log.ChangeHeadlight(HeadlightAction.Decrease);
             MultiPlayerManager.Broadcast(new TrainEventMessage()
             {
                 TrainEvent = MSTSWagon.Headlight switch
@@ -349,8 +350,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             });
         }
         private void ToggleWaterScoopCommand() => _ = new ToggleWaterScoopCommand(Viewer.Log);
-        private void ResetOdometerOnCommand() => _ = new ResetOdometerCommand(Viewer.Log, true);
-        private void ResetOdometerOffCommand() => _ = new ResetOdometerCommand(Viewer.Log, false);
+        private void ResetOdometerOnCommand() => Viewer.Log.SetOdometerResetButton(true);
+        private void ResetOdometerOffCommand() => Viewer.Log.SetOdometerResetButton(false);
         private void ToggleOdometerDirectionCommand() => Viewer.Log.ToggleOdometerDirection();
         private void CabRadioCommand() => _ = new CabRadioCommand(Viewer.Log, !locomotive.CabRadioOn);
         private void ToggleCabLight() => Viewer.Log.ToggleCabLight();
@@ -411,23 +412,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (commandArgs is UserCommandArgs<int>)
             {
                 Viewer.TakeOverReplayForLiveInput();
-                // changing Headlight more than one step at a time doesn't work for some reason
-                if (locomotive.Headlight < HeadLightState.HeadlightOn)
-                {
-                    locomotive.Headlight = locomotive.Headlight.Next();
-                }
-                if (locomotive.Headlight > HeadLightState.HeadlightOff)
-                {
-                    locomotive.Headlight = locomotive.Headlight.Previous();
-                }
-                locomotive.SignalEvent(locomotive.Headlight switch
-                {
-                    HeadLightState.HeadlightOff => TrainEvent.HeadlightOff,
-                    HeadLightState.HeadlightDimmed => TrainEvent.HeadlightDim,
-                    HeadLightState.HeadlightOn => TrainEvent.HeadlightOn,
-                    _ => throw new NotImplementedException()
-                });
-                locomotive.SignalEvent(TrainEvent.LightSwitchToggle);
+                Viewer.Log.ChangeHeadlight(HeadlightAction.RailDriverSwitch);
             }
         }
 

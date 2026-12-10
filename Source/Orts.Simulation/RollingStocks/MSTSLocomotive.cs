@@ -5257,16 +5257,57 @@ namespace Orts.Simulation.RollingStocks
             OdometerVisible = !OdometerVisible;
         }
 
+        internal void StepHeadlight(bool increase)
+        {
+            bool masterKeyControlsOff = LocomotivePowerSupply.MasterKey.HeadlightControl;
+            HeadLightState next = (Headlight, increase) switch
+            {
+                (HeadLightState.HeadlightOff, true) when !masterKeyControlsOff => HeadLightState.HeadlightDimmed,
+                (HeadLightState.HeadlightDimmed, true) => HeadLightState.HeadlightOn,
+                (HeadLightState.HeadlightOn, false) => HeadLightState.HeadlightDimmed,
+                (HeadLightState.HeadlightDimmed, false) when !masterKeyControlsOff => HeadLightState.HeadlightOff,
+                _ => Headlight,
+            };
+            if (Headlight != next)
+            {
+                Headlight = next;
+                simulator.Confirmer.Confirm(CabControl.Headlight, next switch
+                {
+                    HeadLightState.HeadlightOff => CabSetting.Off,
+                    HeadLightState.HeadlightDimmed => CabSetting.Neutral,
+                    _ => CabSetting.On,
+                });
+            }
+            SignalEvent(TrainEvent.LightSwitchToggle);
+        }
+
+        internal void ApplyRailDriverHeadlightSwitch()
+        {
+            // Preserve the existing switch behavior: Off and Dim stay put; Bright steps down to Dim.
+            if (Headlight < HeadLightState.HeadlightOn)
+                Headlight = Headlight.Next();
+            if (Headlight > HeadLightState.HeadlightOff)
+                Headlight = Headlight.Previous();
+            SignalEvent(Headlight switch
+            {
+                HeadLightState.HeadlightOff => TrainEvent.HeadlightOff,
+                HeadLightState.HeadlightDimmed => TrainEvent.HeadlightDim,
+                HeadLightState.HeadlightOn => TrainEvent.HeadlightOn,
+                _ => throw new NotImplementedException(),
+            });
+            SignalEvent(TrainEvent.LightSwitchToggle);
+        }
+
         /// <summary>
         /// Set odometer reference distance to actual travelled distance,
         /// and set measuring direction to the actual direction
         /// </summary>
         public void OdometerReset(bool targetState)
         {
-            if (Train == null)
-                return;
             if (targetState)
             {
+                if (Train == null)
+                    return;
                 if (odometerCountingForwards != odometerCountingUp ^ (Direction == MidpointDirection.Reverse))
                 {
                     odometerCountingForwards = !odometerCountingForwards;

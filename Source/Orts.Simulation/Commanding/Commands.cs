@@ -1028,59 +1028,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class HeadlightCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-        public static bool MasterKeyHeadlightControl => Receiver.LocomotivePowerSupply.MasterKey.HeadlightControl;
-
-        public HeadlightCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (targetState)
-            {
-                switch (Receiver.Headlight)
-                {
-                    case HeadLightState.HeadlightOff:
-                        if (!MasterKeyHeadlightControl)
-                        {
-                            Receiver.Headlight = HeadLightState.HeadlightDimmed;
-                            Simulator.Instance.Confirmer.Confirm(CabControl.Headlight, CabSetting.Neutral);
-                        }
-                        break;
-                    case HeadLightState.HeadlightDimmed:
-                        Receiver.Headlight = HeadLightState.HeadlightOn;
-                        Simulator.Instance.Confirmer.Confirm(CabControl.Headlight, CabSetting.On);
-                        break;
-                }
-                Receiver.SignalEvent(TrainEvent.LightSwitchToggle);
-            }
-            else
-            {
-                switch (Receiver.Headlight)
-                {
-                    case HeadLightState.HeadlightDimmed:
-                        if (!MasterKeyHeadlightControl)
-                        {
-                            Receiver.Headlight = HeadLightState.HeadlightOff;
-                            Simulator.Instance.Confirmer.Confirm(CabControl.Headlight, CabSetting.Off);
-                        }
-                        break;
-                    case HeadLightState.HeadlightOn:
-                        Receiver.Headlight = HeadLightState.HeadlightDimmed;
-                        Simulator.Instance.Confirmer.Confirm(CabControl.Headlight, CabSetting.Neutral);
-                        break;
-                }
-                Receiver.SignalEvent(TrainEvent.LightSwitchToggle);
-            }
-        }
-    }
-
-    [Serializable()]
     public sealed class ToggleDoorsLeftCommand : Command
     {
         public static MSTSWagon Receiver { get; set; }
@@ -1703,27 +1650,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-    [Serializable()]
-    public sealed class ResetOdometerCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public ResetOdometerCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.OdometerReset(targetState);
-        }
-
-        public override string ToString()
-        {
-            return base.ToString();
-        }
-    }
 
     // Cylinder Cocks command
     [Serializable()]

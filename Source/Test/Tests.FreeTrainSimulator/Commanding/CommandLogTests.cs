@@ -23,6 +23,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 
@@ -399,6 +400,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("count")]
         [DataRow("negative count overflow")]
         [DataRow("kind")]
+        [DataRow("default odometer edge")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -426,6 +428,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "count": bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, int.MaxValue); break;
                     case "negative count overflow": bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, int.MinValue); break;
                     case "kind": bytes[firstFrame] = 255; break;
+                    case "default odometer edge":
+                        byte[] payload = MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }));
+                        const int prefixSize = sizeof(byte) + sizeof(int);
+                        Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);
+                        Array.Copy(bytes, firstFrame, bytes, firstFrame + prefixSize + payload.Length, bytes.Length - firstFrame - prefixSize - payload.Length);
+                        bytes[firstFrame] = 16; // Odometer reset entry kind.
+                        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(firstFrame + sizeof(byte)), payload.Length);
+                        payload.CopyTo(bytes.AsSpan(firstFrame + prefixSize));
+                        bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, 2);
+                        break;
                     case "length": bytes.AsSpan(firstFrame + sizeof(byte), sizeof(int)).Clear(); break;
                     case "truncated": Array.Resize(ref bytes, bytes.Length - 1); break;
                     case "trailing": Array.Resize(ref bytes, bytes.Length + 1); break;
@@ -435,6 +447,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 InvalidDataException failure = Assert.ThrowsExactly<InvalidDataException>(() => log.LoadLog(path, 100));
                 if (corruption == "future version")
                     Assert.Contains("requires FreeTrainSimulator 999999.0.0 or newer", failure.Message);
+                if (corruption == "default odometer edge")
+                    Assert.Contains("invalid odometer reset request", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }

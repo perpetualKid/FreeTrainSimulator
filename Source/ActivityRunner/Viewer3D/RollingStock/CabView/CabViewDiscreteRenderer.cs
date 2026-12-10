@@ -30,6 +30,7 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
@@ -457,7 +458,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 case CabViewControlType.Front_HLight:
                     float hl = UpdateCommandValue(0, buttonEventType, delta);
                     if (hl != 0)
-                        _ = new HeadlightCommand(BeginCabSimulationCommand(), hl > 0);
+                        BeginCabSimulationCommand().ChangeHeadlight(hl > 0 ? HeadlightAction.Increase : HeadlightAction.Decrease);
                     break;
                 case CabViewControlType.Whistle:
                 case CabViewControlType.Horn:
@@ -737,7 +738,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         BeginCabSimulationCommand().ToggleOdometerDirection();
                     break;
                 case CabViewControlType.Orts_Odometer_Reset:
-                    _ = new ResetOdometerCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.OdometerResetButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetOdometerResetButton(UpdateCommandValue(locomotive.OdometerResetButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Generic_Item1:
                     if ((locomotive.GenericItem1 ? 1 : 0) != UpdateCommandValue(locomotive.GenericItem1 ? 1 : 0, buttonEventType, delta))
