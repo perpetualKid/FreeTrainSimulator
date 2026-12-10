@@ -1,5 +1,13 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum SteamValve
+    {
+        None,
+        CylinderCocks,
+        CompoundBypass,
+        Blowdown,
+    }
+
     public enum TrainBrakeEquipmentAction
     {
         None = 0,

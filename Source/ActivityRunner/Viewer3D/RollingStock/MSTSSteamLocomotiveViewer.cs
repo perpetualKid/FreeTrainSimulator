@@ -26,6 +26,7 @@ using FreeTrainSimulator.Common.Input;
 using Microsoft.Xna.Framework;
 
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
@@ -262,19 +263,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void ToggleBlowdownValveCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleBlowdownValveCommand(Viewer.Log);
+            Viewer.Log.ToggleSteamValve(SteamValve.Blowdown);
         }
 
         private void ToggleCylinderCocksCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleCylinderCocksCommand(Viewer.Log);
+            Viewer.Log.ToggleSteamValve(SteamValve.CylinderCocks);
         }
 
         private void ToggleCylinderCompoundCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleCylinderCompoundCommand(Viewer.Log);
+            Viewer.Log.ToggleSteamValve(SteamValve.CompoundBypass);
         }
         private void ToggleInjector1Command()
         {

@@ -192,7 +192,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.Add(UserCommand.ControlSteamHeatIncrease, locomotive.StartSteamHeatIncrease, locomotive.StopSteamHeatIncrease);
             DrivingKeys.Add(UserCommand.ControlSteamHeatDecrease, locomotive.StartSteamHeatDecrease, locomotive.StopSteamHeatDecrease);
             DrivingKeys.Add(UserCommand.ControlBailOff, BailOffOnCommand, BailOffOffCommand);
-            DrivingKeys.Add(UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed, InitializeBrakesCommand);
+            DrivingKeys.Add(UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed, InitializeBrakes);
             DrivingKeys.Add(UserCommand.ControlHandbrakeNone, KeyEventType.KeyPressed, HandbrakeNoneCommand);
             DrivingKeys.Add(UserCommand.ControlHandbrakeFull, KeyEventType.KeyPressed, HandbrakeFullCommand);
             DrivingKeys.Add(UserCommand.ControlRetainersOff, KeyEventType.KeyPressed, RetainersOffCommand);
@@ -294,7 +294,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         }
         private void BailOffOnCommand() => _ = new BailOffCommand(Viewer.Log, true);
         private void BailOffOffCommand() => _ = new BailOffCommand(Viewer.Log, false);
-        private void InitializeBrakesCommand() => _ = new InitializeBrakesCommand(Viewer.Log);
+        private void InitializeBrakes() => Viewer.Log.RequestBrakeInitialization();
         private void HandbrakeNoneCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ReleaseHandbrakes);
         private void HandbrakeFullCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ApplyHandbrakes);
         private void RetainersOffCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ResetRetainers);

@@ -1133,6 +1133,9 @@ namespace Orts.Simulation.RollingStocks
                 FuelBurnRateSmoothed = FuelBurnRateSmoothedKGpS,
                 BoilerHeatSmoothed = BoilerHeatSmoothedBTU,
                 FuelRateSmoothed = FuelRateSmoothed,
+                CylinderCocksOpen = CylinderCocksAreOpen,
+                CompoundBypassOpen = CylinderCompoundOn,
+                BlowdownValveOpen = BlowdownValveOpen,
             };
 
             return saveState;
@@ -1146,6 +1149,9 @@ namespace Orts.Simulation.RollingStocks
             SteamLocomotiveSaveState steamLocomotiveSaveState = saveState.LocomotiveSaveState.SteamLocomotiveSaveState;
 
             RestoredGame = steamLocomotiveSaveState.RestoreGame;
+            CylinderCocksAreOpen = steamLocomotiveSaveState.CylinderCocksOpen;
+            CylinderCompoundOn = SteamEngineType == SteamEngineType.Compound && steamLocomotiveSaveState.CompoundBypassOpen;
+            BlowdownValveOpen = steamLocomotiveSaveState.BlowdownValveOpen;
             CutoffController ??= new MSTSNotchController();
             await CutoffController.Restore(steamLocomotiveSaveState.CutoffController).ConfigureAwait(false);
             Injector1Controller ??= new MSTSNotchController();
@@ -1437,7 +1443,7 @@ namespace Orts.Simulation.RollingStocks
                 CompoundCylinderRatio = (LPCylinderDiameterM * LPCylinderDiameterM) / (CylinderDiameterM * CylinderDiameterM);
                 MotiveForceGearRatio = 1.0f;  // set gear ratio to default, as not a geared locomotive
                 SteamGearRatio = 1.0f;     // set gear ratio to default, as not a geared locomotive
-                MaxTractiveEffortLbf = (float)(CylinderEfficiencyRate * (1.6f * MaxBoilerPressurePSI * Size.Length.ToIn(LPCylinderDiameterM) * Size.Length.ToIn(LPCylinderDiameterM) * Size.Length.ToIn(LPCylinderStrokeM)) / ((CompoundCylinderRatio + 1.0f) * (Size.Length.ToIn(DriverWheelRadiusM * 2.0f))));
+                MaxTractiveEffortLbf = CalculateCompoundTractiveEffort(bypassOpen: false);
                 LogIsCompoundLoco = true;  // Set logging to true for compound locomotive
 
             }
@@ -2090,6 +2096,9 @@ namespace Orts.Simulation.RollingStocks
                 Trace.TraceInformation("========================================================================================================================================================");
 
             }
+            // The baseline adhesion and power calculations use compound mode, as they do before a live bypass change.
+            if (CylinderCompoundOn)
+                MaxTractiveEffortLbf = CalculateCompoundTractiveEffort(bypassOpen: true);
             RestoredGame = true; // Set flag for restored game indication
             #endregion
         }
@@ -7193,9 +7202,11 @@ namespace Orts.Simulation.RollingStocks
             SmokeColor.Update(1, 0);
         }
 
-        public void ToggleCylinderCocks()
+        internal void SetCylinderCocks(bool open)
         {
-            CylinderCocksAreOpen = !CylinderCocksAreOpen;
+            if (CylinderCocksAreOpen == open)
+                return;
+            CylinderCocksAreOpen = open;
             SignalEvent(TrainEvent.CylinderCocksToggle);
             if (CylinderCocksAreOpen)
                 SignalEvent(TrainEvent.CylinderCocksOpen);
@@ -7206,29 +7217,24 @@ namespace Orts.Simulation.RollingStocks
                 simulator.Confirmer.Confirm(CabControl.CylinderCocks, CylinderCocksAreOpen ? CabSetting.On : CabSetting.Off);
         }
 
-        public void ToggleCylinderCompound()
+        internal void SetCompoundBypass(bool open)
         {
-
-            if (SteamEngineType == SteamEngineType.Compound)  // only use this control if a compound locomotive
+            if (SteamEngineType == SteamEngineType.Compound && CylinderCompoundOn != open)
             {
-                CylinderCompoundOn = !CylinderCompoundOn;
+                CylinderCompoundOn = open;
                 SignalEvent(TrainEvent.CylinderCompoundToggle);
                 if (IsPlayerTrain)
                 {
                     simulator.Confirmer.Confirm(CabControl.CylinderCompound, CylinderCompoundOn ? CabSetting.On : CabSetting.Off);
                 }
-                if (!CylinderCompoundOn) // Compound bypass valve closed - operating in compound mode
-                {
-                    // Calculate maximum tractive effort if set for compounding
-                    MaxTractiveEffortLbf = (float)(CylinderEfficiencyRate * (1.6f * MaxBoilerPressurePSI * Size.Length.ToIn(LPCylinderDiameterM) * Size.Length.ToIn(LPCylinderDiameterM) * Size.Length.ToIn(LPCylinderStrokeM)) / ((CompoundCylinderRatio + 1.0f) * (Size.Length.ToIn(DriverWheelRadiusM * 2.0f))));
-                }
-                else // Compound bypass valve opened - operating in simple mode
-                {
-                    // Calculate maximum tractive effort if set to simple operation
-                    MaxTractiveEffortLbf = (float)(CylinderEfficiencyRate * (1.6f * MaxBoilerPressurePSI * Size.Length.ToIn(CylinderDiameterM) * Size.Length.ToIn(CylinderDiameterM) * Size.Length.ToIn(CylinderStrokeM)) / (Size.Length.ToIn(DriverWheelRadiusM * 2.0f)));
-                }
+                MaxTractiveEffortLbf = CalculateCompoundTractiveEffort(open);
             }
         }
+
+        private float CalculateCompoundTractiveEffort(bool bypassOpen)
+            => bypassOpen
+                ? (float)(CylinderEfficiencyRate * (1.6f * MaxBoilerPressurePSI * Size.Length.ToIn(CylinderDiameterM) * Size.Length.ToIn(CylinderDiameterM) * Size.Length.ToIn(CylinderStrokeM)) / Size.Length.ToIn(DriverWheelRadiusM * 2.0f))
+                : (float)(CylinderEfficiencyRate * (1.6f * MaxBoilerPressurePSI * Size.Length.ToIn(LPCylinderDiameterM) * Size.Length.ToIn(LPCylinderDiameterM) * Size.Length.ToIn(LPCylinderStrokeM)) / ((CompoundCylinderRatio + 1.0f) * Size.Length.ToIn(DriverWheelRadiusM * 2.0f)));
 
         public void ToggleInjector1()
         {
@@ -7250,9 +7256,11 @@ namespace Orts.Simulation.RollingStocks
                 simulator.Confirmer.Confirm(CabControl.Injector2, Injector2IsOn ? CabSetting.On : CabSetting.Off);
         }
 
-        public void ToggleBlowdownValve()
+        internal void SetBlowdownValve(bool open)
         {
-            BlowdownValveOpen = !BlowdownValveOpen;
+            if (BlowdownValveOpen == open)
+                return;
+            BlowdownValveOpen = open;
             SignalEvent(TrainEvent.BlowdownValveToggle);
             if (BlowdownValveOpen)
                 SignalEvent(TrainEvent.BoilerBlowdownOn);

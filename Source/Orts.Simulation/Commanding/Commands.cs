@@ -573,23 +573,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class InitializeBrakesCommand : Command
-    {
-        public static Train Receiver { get; set; }
-
-        public InitializeBrakesCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.UnconditionalInitializeBrakes();
-        }
-    }
-
-    [Serializable()]
     public sealed class ResetOutOfControlModeCommand : Command
     {
         public static Train Receiver { get; set; }
@@ -1421,65 +1404,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-
-    [Serializable()]
-    public sealed class ToggleCylinderCocksCommand : Command
-    {
-        public static MSTSSteamLocomotive Receiver { get; set; }
-
-        public ToggleCylinderCocksCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver == null)
-                return;
-            Receiver.ToggleCylinderCocks();
-        }
-    }
-
-    // Compound Valve command
-    [Serializable()]
-    public sealed class ToggleCylinderCompoundCommand : Command
-    {
-        public static MSTSSteamLocomotive Receiver { get; set; }
-
-        public ToggleCylinderCompoundCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver == null)
-                return;
-            Receiver.ToggleCylinderCompound();
-        }
-    }
-
-    [Serializable()]
-    public sealed class ToggleBlowdownValveCommand : Command
-    {
-        public static MSTSSteamLocomotive Receiver { get; set; }
-
-        public ToggleBlowdownValveCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver == null)
-                return;
-            Receiver.ToggleBlowdownValve();
-            // Report();
-        }
-    }
 
     // Diesel player engine on / off command
     [Serializable()]

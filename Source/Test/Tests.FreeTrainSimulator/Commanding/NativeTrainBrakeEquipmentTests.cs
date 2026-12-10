@@ -17,6 +17,7 @@ using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
+using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Brakes;
 using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 
@@ -28,6 +29,78 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task TrainListTransferPreventsPublishingBrakeReplayForWrongTrainAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(TrainListTransferPreventsPublishingBrakeReplayForWrongTrainAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            MSTSLocomotive original = simulator.PlayerLocomotive;
+            Train selected = new Train();
+            typeof(Train).GetProperty(nameof(Train.TrainType)).SetValue(selected, TrainType.Static);
+            TrainCar next = RollingStock.Load(selected, original.WagFilePath);
+            simulator.Log.RequestBrakeInitialization();
+            Assert.HasCount(1, simulator.Log.CommandList);
+
+            simulator.TrainSwitcher.SelectedAsPlayer = selected;
+            simulator.TrainSwitcher.ClickedSelectedAsPlayer = true;
+            simulator.Update(0);
+            // The simulation already switched targets, even though no viewer reports readiness in this fixture.
+            Assert.AreSame(next, simulator.PlayerLocomotive);
+            Assert.IsEmpty(simulator.Log.CommandList);
+
+            simulator.Log.RequestBrakeInitialization();
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("after-switch.replay", simulator.ClockTime));
+        }
+
+        [TestMethod]
+        public async Task KeyboardBrakeInitializationReplaysWhileMovingAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardBrakeInitializationReplaysWhileMovingAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
+            Train train = simulator.PlayerLocomotive.Train;
+            BrakeSystem brake = simulator.PlayerLocomotive.BrakeSystem;
+            typeof(Train).GetProperty(nameof(Train.SpeedMpS)).SetValue(train, 5f);
+            double clock = simulator.ClockTime;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-brake-initialize-");
+            string path = Path.Combine(directory.FullName, "initialize-brakes.replay");
+            locomotiveViewer.RegisterUserCommandHandling();
+            try
+            {
+                brake.AngleCockAOpen = true;
+                brake.BrakeLine1PressurePSI = 0;
+                TriggerKey(viewer, UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed);
+                Assert.IsFalse(brake.AngleCockAOpen);
+                float initializedPressure = brake.BrakeLine1PressurePSI;
+                Assert.IsGreaterThan(0f, initializedPressure);
+                await simulator.Log.CaptureReplaySave(path, clock).PublishAsync(token).ConfigureAwait(false);
+
+                brake.AngleCockAOpen = true;
+                brake.BrakeLine1PressurePSI = 0;
+                await simulator.Log.LoadLogAsync(path, clock, token).ConfigureAwait(false);
+                Assert.IsTrue(brake.AngleCockAOpen);
+                Assert.AreEqual(0f, brake.BrakeLine1PressurePSI);
+                simulator.Log.PrepareManualReplay(0);
+                Assert.IsInstanceOfType<ReplayEntry<BrakeInitializationRequest>>(simulator.ReplayCommandList[0]);
+                simulator.Log.BeginReplay(false, 0);
+                simulator.Update(0);
+                Assert.AreEqual(ReplayPlaybackState.Complete, simulator.Log.Status);
+                Assert.AreEqual(5f, train.SpeedMpS);
+                Assert.IsFalse(brake.AngleCockAOpen);
+                Assert.AreEqual(initializedPressure, brake.BrakeLine1PressurePSI);
+            }
+            finally
+            {
+                locomotiveViewer.UnregisterUserCommandHandling();
+                directory.Delete(recursive: true);
+            }
+        }
+
         [TestMethod]
         [DataRow("Air_single_pipe")]
         [DataRow("Vacuum_single_pipe")]

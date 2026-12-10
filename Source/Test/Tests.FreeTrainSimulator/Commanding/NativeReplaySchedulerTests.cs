@@ -163,7 +163,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             locomotive.SetThrottlePercent(0);
             locomotive.SetTrainBrakePercent(0);
             locomotive.SetDirection(MidpointDirection.Forward);
-            _ = new InitializeBrakesCommand(simulator.Log);
+            simulator.Log.RequestBrakeInitialization();
             simulator.Log.CommandList.Clear();
             if (scheduled)
             {
@@ -920,7 +920,6 @@ namespace Tests.FreeTrainSimulator.Commanding
             ReverserCommand.Receiver = simulator.PlayerLocomotive;
             NotchedThrottleCommand.Receiver = simulator.PlayerLocomotive;
             ContinuousThrottleCommand.Receiver = simulator.PlayerLocomotive;
-            InitializeBrakesCommand.Receiver = simulator.OriginalPlayerTrain;
         }
 
         private static Activity AttachNativeEvent(Simulation simulator, string name)

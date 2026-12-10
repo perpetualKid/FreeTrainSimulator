@@ -612,15 +612,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Cyl_Cocks:
                     if (((locomotive as MSTSSteamLocomotive).CylinderCocksAreOpen ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).CylinderCocksAreOpen ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleCylinderCocksCommand(BeginCabSimulationCommand());
+                        BeginCabSimulationCommand().ToggleSteamValve(SteamValve.CylinderCocks);
                     break;
                 case CabViewControlType.Orts_BlowDown_Valve:
                     if (((locomotive as MSTSSteamLocomotive).BlowdownValveOpen ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).BlowdownValveOpen ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleBlowdownValveCommand(BeginCabSimulationCommand());
+                        BeginCabSimulationCommand().ToggleSteamValve(SteamValve.Blowdown);
                     break;
                 case CabViewControlType.Orts_Cyl_Comp:
                     if (((locomotive as MSTSSteamLocomotive).CylinderCompoundOn ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).CylinderCompoundOn ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleCylinderCompoundCommand(BeginCabSimulationCommand());
+                        BeginCabSimulationCommand().ToggleSteamValve(SteamValve.CompoundBypass);
                     break;
                 case CabViewControlType.Steam_Inj1:
                     if (((locomotive as MSTSSteamLocomotive).Injector1IsOn ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).Injector1IsOn ? 1 : 0, buttonEventType, delta))

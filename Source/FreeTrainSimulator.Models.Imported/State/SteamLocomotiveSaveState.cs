@@ -62,5 +62,8 @@ namespace FreeTrainSimulator.Models.Imported.State
         public double FuelBurnRateSmoothed { get; set; }
         public double BoilerHeatSmoothed { get; set; }
         public double FuelRateSmoothed { get; set; }
+        public bool CylinderCocksOpen { get; set; }
+        public bool CompoundBypassOpen { get; set; }
+        public bool BlowdownValveOpen { get; set; }
     }
 }

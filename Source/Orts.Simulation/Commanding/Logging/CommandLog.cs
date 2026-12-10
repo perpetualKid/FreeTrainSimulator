@@ -29,6 +29,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Online.Operations;
 
+using Orts.Formats.Msts;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
@@ -276,6 +277,54 @@ namespace Orts.Simulation.Commanding.Logging
             PrepareManualOnlyInput();
             ApplyTrainBrakeEquipment(target, action);
             RecordAppliedReplayEntry(new ReplayEntry<TrainBrakeEquipmentRequest>(Simulator.ClockTime, new TrainBrakeEquipmentRequest { Action = action }));
+        }
+
+        public void RequestBrakeInitialization()
+        {
+            Train train = ResolveTrainSwitchTarget().Train;
+            PrepareManualOnlyInput();
+            train.UnconditionalInitializeBrakes();
+            RecordAppliedReplayEntry(new ReplayEntry<BrakeInitializationRequest>(Simulator.ClockTime, new BrakeInitializationRequest()));
+        }
+
+        public void ToggleSteamValve(SteamValve valve)
+        {
+            if (valve == SteamValve.None || !Enum.IsDefined(valve))
+                throw new ArgumentOutOfRangeException(nameof(valve));
+            if (ResolveCabSwitchTarget() is not MSTSSteamLocomotive target
+                || (valve == SteamValve.CompoundBypass && target.SteamEngineType != SteamEngineType.Compound))
+                return;
+
+            PrepareManualOnlyInput();
+            bool open = valve switch
+            {
+                SteamValve.CylinderCocks => !target.CylinderCocksAreOpen,
+                SteamValve.CompoundBypass => !target.CylinderCompoundOn,
+                _ => !target.BlowdownValveOpen,
+            };
+            ApplySteamValve(target, valve, open);
+            RecordAppliedReplayEntry(new ReplayEntry<SteamValveRequest>(Simulator.ClockTime, new SteamValveRequest { Valve = valve, Open = open }));
+        }
+
+        private static void ApplySteamValve(MSTSLocomotive locomotive, SteamValve valve, bool open)
+        {
+            if (locomotive is not MSTSSteamLocomotive target
+                || (valve == SteamValve.CompoundBypass && target.SteamEngineType != SteamEngineType.Compound))
+                throw new InvalidDataException("Steam valve replay requires a compatible steam locomotive.");
+            switch (valve)
+            {
+                case SteamValve.CylinderCocks:
+                    target.SetCylinderCocks(open);
+                    break;
+                case SteamValve.CompoundBypass:
+                    target.SetCompoundBypass(open);
+                    break;
+                case SteamValve.Blowdown:
+                    target.SetBlowdownValve(open);
+                    break;
+                default:
+                    throw new InvalidDataException("Unsupported steam valve.");
+            }
         }
 
         private static void ApplyTrainBrakeEquipment(MSTSLocomotive target, TrainBrakeEquipmentAction action)
@@ -834,6 +883,13 @@ namespace Orts.Simulation.Commanding.Logging
                             break;
                         case ReplayEntry<TrainBrakeEquipmentRequest> equipment:
                             ApplyTrainBrakeEquipment(ResolveTrainSwitchTarget(), equipment.Payload.Action);
+                            break;
+                        case ReplayEntry<BrakeInitializationRequest>:
+                            ResolveTrainSwitchTarget().Train.UnconditionalInitializeBrakes();
+                            break;
+                        case ReplayEntry<SteamValveRequest> valve:
+                            ApplySteamValve(ResolveCabSwitchTarget(), valve.Payload.Valve,
+                                valve.Payload.Open ?? throw new InvalidDataException("Steam valve replay requires a requested position."));
                             break;
                         case ReplayEntry<TrainDoorRequest> doors:
                             ResolveTrainSwitchTarget().Train.SetDoors(

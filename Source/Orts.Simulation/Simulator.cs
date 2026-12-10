@@ -648,7 +648,6 @@ namespace Orts.Simulation
             EngineBrakeCommand.Receiver = PlayerLocomotive;
             BrakemanBrakeCommand.Receiver = PlayerLocomotive;
             DynamicBrakeCommand.Receiver = PlayerLocomotive;
-            InitializeBrakesCommand.Receiver = PlayerLocomotive.Train;
             ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
             EmergencyPushButtonCommand.Receiver = PlayerLocomotive;
             BailOffCommand.Receiver = PlayerLocomotive;
@@ -661,13 +660,10 @@ namespace Orts.Simulation
                 ContinuousSmallEjectorCommand.Receiver = steamLocomotive;
                 ContinuousLargeEjectorCommand.Receiver = steamLocomotive;
                 ToggleInjectorCommand.Receiver = steamLocomotive;
-                ToggleBlowdownValveCommand.Receiver = steamLocomotive;
                 ContinuousBlowerCommand.Receiver = steamLocomotive;
                 ContinuousDamperCommand.Receiver = steamLocomotive;
                 ContinuousFiringRateCommand.Receiver = steamLocomotive;
                 ToggleManualFiringCommand.Receiver = steamLocomotive;
-                ToggleCylinderCocksCommand.Receiver = steamLocomotive;
-                ToggleCylinderCompoundCommand.Receiver = steamLocomotive;
                 FireShovelfullCommand.Receiver = steamLocomotive;
                 AIFireOnCommand.Receiver = steamLocomotive;
                 AIFireOffCommand.Receiver = steamLocomotive;
@@ -1956,6 +1952,8 @@ namespace Orts.Simulation
                     PlayerLocomotive = SetPlayerLocomotive(pathlessPlayerTrain);
                     oldPlayerTrain?.LeadLocomotiveIndex = -1;
                 }
+                // This transfer is not in the replay history; subsequent inputs may target a different train.
+                Log?.DiscardManualReplayHistory();
                 playerSwitchOngoing = true;
                 if (MultiPlayerManager.IsMultiPlayer())
                 {
