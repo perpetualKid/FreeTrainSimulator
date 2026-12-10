@@ -657,7 +657,6 @@ namespace Orts.Simulation
             BrakeOverchargeCommand.Receiver = PlayerLocomotive;
             RetainersCommand.Receiver = PlayerLocomotive;
             BrakeHoseConnectCommand.Receiver = PlayerLocomotive;
-            ToggleWaterScoopCommand.Receiver = PlayerLocomotive;
             if (PlayerLocomotive is MSTSSteamLocomotive steamLocomotive)
             {
                 ContinuousReverserCommand.Receiver = steamLocomotive;
@@ -700,7 +699,6 @@ namespace Orts.Simulation
             SanderCommand.Receiver = PlayerLocomotive;
             AlerterCommand.Receiver = PlayerLocomotive;
             HornCommand.Receiver = PlayerLocomotive;
-            BellCommand.Receiver = PlayerLocomotive;
             ToggleDoorsLeftCommand.Receiver = PlayerLocomotive;
             ToggleDoorsRightCommand.Receiver = PlayerLocomotive;
             ToggleMirrorsCommand.Receiver = PlayerLocomotive;

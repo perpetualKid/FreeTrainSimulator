@@ -402,6 +402,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("kind")]
         [DataRow("default headlight action")]
         [DataRow("default odometer edge")]
+        [DataRow("missing bell value")]
+        [DataRow("missing scoop value")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -431,14 +433,19 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "kind": bytes[firstFrame] = 255; break;
                     case "default headlight action":
                     case "default odometer edge":
-                        bool headlight = corruption == "default headlight action";
-                        byte[] payload = headlight
-                            ? MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))
-                            : MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }));
+                    case "missing bell value":
+                    case "missing scoop value":
+                        (byte kind, byte[] payload) = corruption switch
+                        {
+                            "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
+                            "default odometer edge" => ((byte)16, MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }))),
+                            "missing bell value" => ((byte)17, MemoryPackSerializer.Serialize(new ReplayEntry<ManualBellRequest>(100, new ManualBellRequest { Enabled = null }))),
+                            _ => ((byte)18, MemoryPackSerializer.Serialize(new ReplayEntry<WaterScoopRequest>(100, new WaterScoopRequest { Lowered = null }))),
+                        };
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);
                         Array.Copy(bytes, firstFrame, bytes, firstFrame + prefixSize + payload.Length, bytes.Length - firstFrame - prefixSize - payload.Length);
-                        bytes[firstFrame] = headlight ? (byte)15 : (byte)16;
+                        bytes[firstFrame] = kind;
                         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(firstFrame + sizeof(byte)), payload.Length);
                         payload.CopyTo(bytes.AsSpan(firstFrame + prefixSize));
                         bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, 2);
@@ -456,6 +463,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid headlight request", failure.Message);
                 if (corruption == "default odometer edge")
                     Assert.Contains("invalid odometer reset request", failure.Message);
+                if (corruption == "missing bell value")
+                    Assert.Contains("invalid manual bell request", failure.Message);
+                if (corruption == "missing scoop value")
+                    Assert.Contains("invalid water scoop request", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }

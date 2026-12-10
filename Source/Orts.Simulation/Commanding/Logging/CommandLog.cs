@@ -203,6 +203,25 @@ namespace Orts.Simulation.Commanding.Logging
         private ReplayEntry<OdometerResetRequest> CreateOdometerResetEntry(OdometerResetEdge edge)
             => new ReplayEntry<OdometerResetRequest>(Simulator.ClockTime, new OdometerResetRequest { Edge = edge });
 
+        /// <summary>Sets the live manual bell request and records it for manual replay.</summary>
+        public void SetManualBell(bool enabled)
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            PrepareManualOnlyInput();
+            target.ManualBell = enabled;
+            RecordAppliedReplayEntry(new ReplayEntry<ManualBellRequest>(Simulator.ClockTime, new ManualBellRequest { Enabled = enabled }));
+        }
+
+        /// <summary>Toggles the live water scoop and records the requested position for manual replay.</summary>
+        public void ToggleWaterScoop()
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            PrepareManualOnlyInput();
+            bool lowered = !target.WaterScoopDown;
+            target.SetWaterScoop(lowered, Simulator.Confirmer);
+            RecordAppliedReplayEntry(new ReplayEntry<WaterScoopRequest>(Simulator.ClockTime, new WaterScoopRequest { Lowered = lowered }));
+        }
+
         private static void ApplyHeadlightRequest(MSTSLocomotive target, HeadlightAction action)
         {
             switch (action)
@@ -698,6 +717,12 @@ namespace Orts.Simulation.Commanding.Logging
                             };
                             resetTarget.OdometerReset(pressed);
                             replayOdometerResetTarget = pressed ? resetTarget : null;
+                            break;
+                        case ReplayEntry<ManualBellRequest> bell:
+                            ResolveCabSwitchTarget().ManualBell = bell.Payload.Enabled ?? throw new InvalidDataException("Manual bell replay requires a requested state.");
+                            break;
+                        case ReplayEntry<WaterScoopRequest> scoop:
+                            ResolveCabSwitchTarget().SetWaterScoop(scoop.Payload.Lowered ?? throw new InvalidDataException("Water scoop replay requires a requested position."), Simulator.Confirmer);
                             break;
                         case ReplayThrottleInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))

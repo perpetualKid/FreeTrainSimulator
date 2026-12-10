@@ -81,6 +81,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(live.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
             Assert.IsFalse(live.PlayerLocomotive.LocomotivePowerSupply.MasterKey.On);
             live.Log.SetMasterKey(true);
+            live.Log.SetManualBell(true);
+            live.Log.ToggleWaterScoop();
             SelectHeadlessOutsideFront(live);
             live.PlayerLocomotive.SetTrainBrakeValue(CheckpointBrake);
             AdvanceExploreTo(live, clockA);
@@ -90,6 +92,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             AdvanceExploreTo(live, suffixClock);
             live.Log.ToggleOdometerDirection();
             live.PlayerLocomotive.SetTrainBrakeValue(TargetBrake);
+            live.Log.SetManualBell(false);
+            live.Log.ToggleWaterScoop();
             AdvanceExploreTo(live, clockB);
             AssertExploreControls(live, clockB, false, TargetBrake, "Live B");
             await PublishExploreSaveAsync(live, selections, saveBPath, token).ConfigureAwait(false);
@@ -105,6 +109,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             await historyA.LoadLogAsync(replayAPath, saveA.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
             AssertExploreMarker(historyA.CommandList[^1], "explore-A", clockA);
             Assert.DoesNotContain(entry => entry is CameraCommand, historyA.CommandList);
+            Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(historyA.CommandList[1]).Payload.Enabled);
+            Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<WaterScoopRequest>>(historyA.CommandList[2]).Payload.Lowered);
 
             Simulation resumed = await RestoreExploreSaveAsync(settings, saveB, token).ConfigureAwait(false);
             await resumed.Log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
@@ -118,6 +124,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             fromOrigin.Log.PrepareManualReplay(0);
             Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, fromOrigin.ReplayCommandList);
             Assert.DoesNotContain(entry => entry is CameraCommand, fromOrigin.ReplayCommandList);
+            fromOrigin.Log.BeginReplay(false, 0);
+            AdvanceExploreTo(fromOrigin, clockA);
+            AssertExploreControls(fromOrigin, clockA, true, CheckpointBrake, "Origin replay at A");
             AssertExplorePlayback(fromOrigin, clockB, "Replay from origin");
 
             await ReplayExploreFromCheckpointAsync(settings, false).ConfigureAwait(false);
@@ -134,6 +143,16 @@ namespace Tests.FreeTrainSimulator.Commanding
             await restrictedOrigin.Log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
             AssertExternalAlerterRejectsReplay(restrictedOrigin, 0);
             await ReplayExploreFromCheckpointAsync(restrictedSettings, true).ConfigureAwait(false);
+
+            Simulation automaticBell = await StartExploreReplayScenarioAsync(settings, selections, token).ConfigureAwait(false);
+            MSTSLocomotive automaticBellTarget = automaticBell.PlayerLocomotive;
+            typeof(MSTSLocomotive).GetProperty(nameof(MSTSLocomotive.DoesHornTriggerBell)).SetValue(automaticBellTarget, true);
+            automaticBellTarget.ManualHorn = true;
+            AdvanceExploreTo(automaticBell, origin + ExploreReplayStep);
+            Assert.IsTrue(automaticBellTarget.Bell);
+            Assert.AreEqual(SoundState.ContinuousSound, automaticBellTarget.BellState);
+            Assert.IsFalse(automaticBellTarget.ManualBell);
+            Assert.DoesNotContain(entry => entry is ReplayEntry<ManualBellRequest>, automaticBell.Log.CommandList);
 
             async Task ReplayExploreFromCheckpointAsync(ProfileUserSettingsModel replaySettings, bool expectRejection)
             {
@@ -157,13 +176,28 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 log.PrepareManualReplay(checkpoint + 1);
                 Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, log.CommandList, "The key request belongs to the retained prefix.");
-                Assert.HasCount(3, fromSave.ReplayCommandList, "Only the odometer, brake, and terminal marker may be replayed after A.");
+                Assert.HasCount(5, fromSave.ReplayCommandList, "Only the odometer, brake, bell, scoop, and terminal marker may be replayed after A.");
                 ReplayEntry<OdometerDirection> direction = Assert.IsInstanceOfType<ReplayEntry<OdometerDirection>>(fromSave.ReplayCommandList[0]);
                 ReplayEntry<TrainBrakeValue> brake = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(fromSave.ReplayCommandList[1]);
                 Assert.AreEqual(suffixClock, direction.ClockTime, "Odometer command clock");
                 Assert.AreEqual(suffixClock, brake.ClockTime, "Train-brake command clock");
                 Assert.IsFalse(direction.Payload.CountingUp);
                 Assert.AreEqual(TargetBrake, brake.Payload.Value, ExploreBrakeTolerance);
+                ReplayEntry<ManualBellRequest> bell = Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(fromSave.ReplayCommandList[2]);
+                ReplayEntry<WaterScoopRequest> scoop = Assert.IsInstanceOfType<ReplayEntry<WaterScoopRequest>>(fromSave.ReplayCommandList[3]);
+                Assert.AreEqual(suffixClock, bell.ClockTime, "Bell command clock");
+                Assert.AreEqual(suffixClock, scoop.ClockTime, "Scoop command clock");
+                Assert.IsFalse(bell.Payload.Enabled);
+                Assert.IsFalse(scoop.Payload.Lowered);
+                int bellOnEvents = 0;
+                fromSave.PlayerLocomotive.OnCarSound += (_, args) =>
+                {
+                    if (args.SoundEvent == TrainEvent.BellOn)
+                        bellOnEvents++;
+                };
+                log.BeginReplay(false, 0);
+                AdvanceExploreTo(fromSave, suffixClock);
+                Assert.AreEqual(1, bellOnEvents, "The restored bell must signal once after sound listeners attach, before the off request.");
                 AssertExplorePlayback(fromSave, clockB, "Replay From Save");
             }
         }
@@ -219,6 +253,11 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(key.On, $"{phase}: energized master key");
             bool countingUp = (bool)typeof(MSTSLocomotive).GetProperty("OdometerCountingUp", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(locomotive);
             Assert.AreEqual(odometerUp, countingUp, $"{phase}: odometer direction");
+            Assert.AreEqual(odometerUp, locomotive.ManualBell, $"{phase}: manual bell request");
+            Assert.AreEqual(odometerUp, locomotive.Bell, $"{phase}: sounding bell");
+            Assert.AreEqual(odometerUp ? SoundState.Sound : SoundState.Stopped, locomotive.BellState, $"{phase}: native bell state");
+            Assert.AreEqual(odometerUp, locomotive.WaterScoopDown, $"{phase}: water-scoop switch");
+            Assert.AreEqual(odometerUp, locomotive.IsWaterScoopDown, $"{phase}: water-scoop refill flag");
             Assert.AreEqual(brake, locomotive.TrainBrakeController.CurrentValue, ExploreBrakeTolerance, $"{phase}: raw train brake");
             Assert.AreEqual(0f, locomotive.TrainBrakeController.UpdateValue, $"{phase}: settled train brake");
         }
@@ -234,7 +273,6 @@ namespace Tests.FreeTrainSimulator.Commanding
         private static void AssertExplorePlayback(Simulation simulator, double clock, string phase)
         {
             AssertExploreMarker(simulator.ReplayCommandList[^1], "explore-B", clock);
-            simulator.Log.BeginReplay(false, 0);
             AdvanceExploreTo(simulator, clock);
             Assert.AreEqual(ReplayPlaybackState.Complete, simulator.Log.Status, phase);
             Assert.IsEmpty(simulator.ReplayCommandList, phase);

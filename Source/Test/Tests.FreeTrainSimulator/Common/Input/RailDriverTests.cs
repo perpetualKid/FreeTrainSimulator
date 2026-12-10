@@ -15,8 +15,8 @@ using Microsoft.Xna.Framework;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Scripting.Api;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
@@ -249,16 +249,15 @@ namespace Tests.FreeTrainSimulator.Common.Input
             MSTSLocomotiveViewer locomotiveViewer = (MSTSLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(typeof(MSTSLocomotiveViewer));
             SetField(locomotiveViewer, "locomotive", locomotive);
             Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
+            simulator.PlayerLocomotive = locomotive;
             simulator.Log = new CommandLog(simulator);
             Viewer viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
             SetField(viewer, "<Simulator>k__BackingField", simulator);
             FieldInfo viewerField = typeof(TrainCarViewer).GetField("Viewer", BindingFlags.Static | BindingFlags.NonPublic);
             object previousViewer = viewerField.GetValue(null);
-            MSTSLocomotive previousReceiver = BellCommand.Receiver;
             try
             {
                 viewerField.SetValue(null, viewer);
-                BellCommand.Receiver = locomotive;
 
                 _ = typeof(MSTSLocomotiveViewer).GetMethod("BellToggleCommand", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(locomotiveViewer, null);
                 Assert.IsTrue(locomotive.ManualBell);
@@ -266,11 +265,12 @@ namespace Tests.FreeTrainSimulator.Common.Input
                 typeof(MSTSLocomotiveViewer).GetMethod("BellToggleCommand", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(locomotiveViewer, null);
                 Assert.IsFalse(locomotive.ManualBell);
                 Assert.HasCount(2, simulator.Log.CommandList);
+                Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(simulator.Log.CommandList[0]).Payload.Enabled);
+                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(simulator.Log.CommandList[1]).Payload.Enabled);
             }
             finally
             {
                 viewerField.SetValue(null, previousViewer);
-                BellCommand.Receiver = previousReceiver;
             }
         }
 

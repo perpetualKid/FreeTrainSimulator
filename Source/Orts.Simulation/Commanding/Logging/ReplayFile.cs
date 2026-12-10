@@ -45,6 +45,8 @@ namespace Orts.Simulation.Commanding.Logging
             OdometerDirection = 14,
             HeadlightRequest = 15,
             OdometerResetRequest = 16,
+            ManualBellRequest = 17,
+            WaterScoopRequest = 18,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -97,6 +99,8 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<OdometerDirection> odometer => MemoryPackSerializer.Serialize(odometer),
                             ReplayEntry<HeadlightRequest> headlight => MemoryPackSerializer.Serialize(headlight),
                             ReplayEntry<OdometerResetRequest> reset => MemoryPackSerializer.Serialize(reset),
+                            ReplayEntry<ManualBellRequest> bell => MemoryPackSerializer.Serialize(bell),
+                            ReplayEntry<WaterScoopRequest> scoop => MemoryPackSerializer.Serialize(scoop),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -169,6 +173,8 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.OdometerDirection => Decode<ReplayEntry<OdometerDirection>>(payload),
                         EntryKind.HeadlightRequest => Decode<ReplayEntry<HeadlightRequest>>(payload),
                         EntryKind.OdometerResetRequest => Decode<ReplayEntry<OdometerResetRequest>>(payload),
+                        EntryKind.ManualBellRequest => Decode<ReplayEntry<ManualBellRequest>>(payload),
+                        EntryKind.WaterScoopRequest => Decode<ReplayEntry<WaterScoopRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -234,6 +240,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<OdometerDirection> => EntryKind.OdometerDirection,
             ReplayEntry<HeadlightRequest> => EntryKind.HeadlightRequest,
             ReplayEntry<OdometerResetRequest> => EntryKind.OdometerResetRequest,
+            ReplayEntry<ManualBellRequest> => EntryKind.ManualBellRequest,
+            ReplayEntry<WaterScoopRequest> => EntryKind.WaterScoopRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -251,6 +259,10 @@ namespace Orts.Simulation.Commanding.Logging
                 if (entry is ReplayEntry<OdometerResetRequest> reset
                     && (reset.Payload == null || reset.Payload.Edge == OdometerResetEdge.None || !Enum.IsDefined(reset.Payload.Edge)))
                     throw new InvalidDataException("Replay contains an invalid odometer reset request.");
+                if (entry is ReplayEntry<ManualBellRequest> bell && (bell.Payload == null || !bell.Payload.Enabled.HasValue))
+                    throw new InvalidDataException("Replay contains an invalid manual bell request.");
+                if (entry is ReplayEntry<WaterScoopRequest> scoop && (scoop.Payload == null || !scoop.Payload.Lowered.HasValue))
+                    throw new InvalidDataException("Replay contains an invalid water scoop request.");
             }
         }
     }

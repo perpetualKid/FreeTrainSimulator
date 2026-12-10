@@ -1342,6 +1342,8 @@ namespace Orts.Simulation.RollingStocks
             saveState.LocomotiveSaveState = new LocomotiveSaveState()
             {
                 Bell = Bell,
+                ManualBell = ManualBell,
+                BellState = BellState,
                 Sander = Sander,
                 Wiper = Wiper,
                 VacuumExhauster = VacuumExhausterPressed,
@@ -1395,7 +1397,15 @@ namespace Orts.Simulation.RollingStocks
 
             LocomotiveSaveState locomotiveSaveState = saveState.LocomotiveSaveState;
 
-            if (locomotiveSaveState.Bell)
+            ManualBell = locomotiveSaveState.ManualBell;
+            if (locomotiveSaveState.BellState.HasValue)
+            {
+                BellState = locomotiveSaveState.BellState.Value;
+                Bell = locomotiveSaveState.Bell;
+                // Let the first update emit BellOn after the viewer has attached its sound triggers.
+                previousBell = false;
+            }
+            else if (locomotiveSaveState.Bell)
                 SignalEvent(TrainEvent.BellOn);
             if (locomotiveSaveState.Sander)
                 SignalEvent(TrainEvent.SanderOn);
@@ -1432,7 +1442,7 @@ namespace Orts.Simulation.RollingStocks
                 await SteamHeatController.Restore(locomotiveSaveState.SteamHeatController).ConfigureAwait(false);
             PowerReduction = locomotiveSaveState.PowerReduction;
             ScoopIsBroken = locomotiveSaveState.ScoopBroken;
-            IsWaterScoopDown = locomotiveSaveState.WaterScoopDown;
+            WaterScoopDown = IsWaterScoopDown = locomotiveSaveState.WaterScoopDown;
             CurrentTrackSandBoxCapacityM3 = locomotiveSaveState.CurrentTrackSandBoxCapacity;
 
             saveAdhesionFilter = locomotiveSaveState.AdhesionFilter;
@@ -3878,26 +3888,19 @@ namespace Orts.Simulation.RollingStocks
                 simulator.Confirmer.UpdateWithPerCent(CabControl.SteamHeat, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
-        public void ToggleWaterScoop()
+        internal void SetWaterScoop(bool lowered, Confirmer confirmer)
         {
-            if (simulator.PlayerLocomotive == this)
+            WaterScoopDown = lowered;
+            SignalEvent(TrainEvent.WaterScoopRaiseLower);
+            IsWaterScoopDown = lowered;
+            if (!lowered)
             {
-                WaterScoopDown = !WaterScoopDown;
-                SignalEvent(TrainEvent.WaterScoopRaiseLower);
-                if (WaterScoopDown)
-                {
-                    IsWaterScoopDown = true; // Set flag to potentially fill from water trough
-                }
-                else
-                {
-                    IsWaterScoopDown = false;
-                    WaterScoopOverTroughFlag = false; // Reset flags so that message will come up again
-                    WaterScoopNotFittedFlag = false;
-                    WaterScoopSlowSpeedFlag = false;
-                    WaterScoopDirectionFlag = false;
-                }
-                simulator.Confirmer.Confirm(CabControl.WaterScoop, WaterScoopDown ? CabSetting.On : CabSetting.Off);
+                WaterScoopOverTroughFlag = false;
+                WaterScoopNotFittedFlag = false;
+                WaterScoopSlowSpeedFlag = false;
+                WaterScoopDirectionFlag = false;
             }
+            confirmer.Confirm(CabControl.WaterScoop, lowered ? CabSetting.On : CabSetting.Off);
         }
 
 

@@ -1006,28 +1006,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class BellCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public BellCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ManualBell = targetState;
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "ring" : "off");
-        }
-    }
-
-    [Serializable()]
     public sealed class ToggleDoorsLeftCommand : Command
     {
         public static MSTSWagon Receiver { get; set; }
@@ -1647,27 +1625,6 @@ namespace Orts.Simulation.Commanding
             if (Receiver == null)
                 return;
             Receiver.FireShovelfull();
-        }
-    }
-
-
-    // Cylinder Cocks command
-    [Serializable()]
-    public sealed class ToggleWaterScoopCommand : Command
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public ToggleWaterScoopCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver == null)
-                return;
-            Receiver.ToggleWaterScoop();
         }
     }
 

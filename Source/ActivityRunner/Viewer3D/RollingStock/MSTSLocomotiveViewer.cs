@@ -318,9 +318,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         }
         private void HornOnCommand() => _ = new HornCommand(Viewer.Log, true);
         private void HornOffCommand() => _ = new HornCommand(Viewer.Log, false);
-        private void BellOnCommand() => _ = new BellCommand(Viewer.Log, true);
-        private void BellOffCommand() => _ = new BellCommand(Viewer.Log, false);
-        private void BellToggleCommand() => _ = new BellCommand(Viewer.Log, !locomotive.ManualBell);
+        private void BellOnCommand() => Viewer.Log.SetManualBell(true);
+        private void BellOffCommand() => Viewer.Log.SetManualBell(false);
+        private void BellToggleCommand() => Viewer.Log.SetManualBell(!locomotive.ManualBell);
         private void AlerterOnCommand() => _ = new AlerterCommand(Viewer.Log, true);
         private void AlerterOffCommand() => _ = new AlerterCommand(Viewer.Log, false);
         private void HeadlightIncreaseCommand()
@@ -349,7 +349,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 }
             });
         }
-        private void ToggleWaterScoopCommand() => _ = new ToggleWaterScoopCommand(Viewer.Log);
+        private void ToggleWaterScoopCommand() => Viewer.Log.ToggleWaterScoop();
         private void ResetOdometerOnCommand() => Viewer.Log.SetOdometerResetButton(true);
         private void ResetOdometerOffCommand() => Viewer.Log.SetOdometerResetButton(false);
         private void ToggleOdometerDirectionCommand() => Viewer.Log.ToggleOdometerDirection();

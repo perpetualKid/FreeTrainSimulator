@@ -52,5 +52,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public ControlTrailerSaveState ControlTrailerSaveState { get; set; }
         public DieselLocomotiveSaveState DieselLocomotiveSaveState { get; set; }
         public SteamLocomotiveSaveState SteamLocomotiveSaveState { get; set; }
+        public bool ManualBell { get; set; }
+        public SoundState? BellState { get; set; }
     }
 }

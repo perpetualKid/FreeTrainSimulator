@@ -28,7 +28,9 @@ using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
+using Orts.Simulation.Track;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -44,6 +46,34 @@ namespace Tests.FreeTrainSimulator.Commanding
         public TestContext TestContext { get; set; }
 
         private static readonly int[] expected = new[] { 1, 3, 4, 6, 2, 8 };
+
+        [TestMethod]
+        public void BrokenWaterScoopStillMovesButCannotRefill()
+        {
+            if (InvokeNativeCaseInIsolation(nameof(BrokenWaterScoopStillMovesButCannotRefill), []))
+                return;
+
+            WithNativeFixture(fixture =>
+            {
+                MSTSLocomotive locomotive = fixture.Locomotives[0];
+                locomotive.HasWaterScoop = true;
+                locomotive.ScoopIsBroken = true;
+                SetField(locomotive, typeof(MSTSLocomotive), "<WaterController>k__BackingField", new MSTSNotchController(0, 1, 0.01f));
+                SetField(fixture.Train, typeof(Train), "<PresentPosition>k__BackingField", new EnumArray<TrackCircuitPosition, Direction>(() => new TrackCircuitPosition()));
+                CommandLog log = new CommandLog(fixture.Simulator);
+                log.ToggleWaterScoop();
+                Assert.IsTrue(locomotive.WaterScoopDown);
+                Assert.IsTrue(locomotive.IsWaterScoopDown);
+                locomotive.RefillingFromTrough = true;
+                locomotive.UpdateWaterTroughRefill(0.125, 10);
+                Assert.IsFalse(locomotive.RefillingFromTrough);
+                log.ToggleWaterScoop();
+                Assert.IsFalse(locomotive.WaterScoopDown);
+                Assert.IsFalse(locomotive.IsWaterScoopDown);
+                Assert.IsTrue(locomotive.ScoopIsBroken);
+                Assert.AreSequenceEqual(new[] { TrainEvent.WaterScoopRaiseLower, TrainEvent.WaterScoopRaiseLower }, fixture.SoundEvents[0]);
+            });
+        }
 
         [TestMethod]
         [DataRow(HeadlightAction.Increase, HeadLightState.HeadlightOff, false, HeadLightState.HeadlightDimmed, true)]

@@ -468,7 +468,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     _ = new VacuumExhausterCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.VacuumExhausterPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Bell:
-                    _ = new BellCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Bell ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetManualBell(UpdateCommandValue(locomotive.ManualBell ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Sanders:
                 case CabViewControlType.Sanding:
@@ -527,8 +527,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     SetCabControlValue(locomotive.SteamHeatController.IntermediateValue, locomotive.SetSteamHeatValue);
                     break;
                 case CabViewControlType.Orts_Water_Scoop:
-                    if (((locomotive as MSTSSteamLocomotive).WaterScoopDown ? 1 : 0) != UpdateCommandValue(locomotive.WaterScoopDown ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleWaterScoopCommand(BeginCabSimulationCommand());
+                    if ((locomotive.WaterScoopDown ? 1 : 0) != UpdateCommandValue(locomotive.WaterScoopDown ? 1 : 0, buttonEventType, delta))
+                        BeginCabSimulationCommand().ToggleWaterScoop();
                     break;
                 case CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Order:
                     _ = new CircuitBreakerClosingOrderCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSElectricLocomotive).ElectricPowerSupply.CircuitBreaker.DriverClosingOrder ? 1 : 0, buttonEventType, delta) > 0);
