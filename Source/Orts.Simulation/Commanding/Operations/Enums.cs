@@ -1,5 +1,13 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum SteamFiringControl
+    {
+        None,
+        ManualFiring,
+        Injector1,
+        Injector2,
+    }
+
     public enum SteamValve
     {
         None,

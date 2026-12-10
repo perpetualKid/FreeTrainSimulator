@@ -125,7 +125,10 @@ namespace Orts.Simulation.RollingStocks
         public bool CylinderCocksAreOpen { get; private set; }
         public bool BlowdownValveOpen { get; private set; }
         public bool CylinderCompoundOn { get; private set; }  // Flag to indicate whether compound locomotive is in compound or simple mode of operation - simple = true (ie bypass valve is open)
-        private bool FiringIsManual;
+        internal bool FiringIsManual { get; private set; }
+        private bool restoreManualFiringSound;
+        private bool restoreInjector1Sound;
+        private bool restoreInjector2Sound;
         private bool BlowerIsOn;
         private bool BoilerIsPriming;
         private bool WaterIsExhausted;
@@ -1136,6 +1139,7 @@ namespace Orts.Simulation.RollingStocks
                 CylinderCocksOpen = CylinderCocksAreOpen,
                 CompoundBypassOpen = CylinderCompoundOn,
                 BlowdownValveOpen = BlowdownValveOpen,
+                ManualFiring = FiringIsManual,
             };
 
             return saveState;
@@ -1152,6 +1156,7 @@ namespace Orts.Simulation.RollingStocks
             CylinderCocksAreOpen = steamLocomotiveSaveState.CylinderCocksOpen;
             CylinderCompoundOn = SteamEngineType == SteamEngineType.Compound && steamLocomotiveSaveState.CompoundBypassOpen;
             BlowdownValveOpen = steamLocomotiveSaveState.BlowdownValveOpen;
+            FiringIsManual = steamLocomotiveSaveState.ManualFiring;
             CutoffController ??= new MSTSNotchController();
             await CutoffController.Restore(steamLocomotiveSaveState.CutoffController).ConfigureAwait(false);
             Injector1Controller ??= new MSTSNotchController();
@@ -1199,6 +1204,9 @@ namespace Orts.Simulation.RollingStocks
             Injector1Fraction = (float)steamLocomotiveSaveState.Injector1Fraction;
             Injector2IsOn = steamLocomotiveSaveState.Injector2Active;
             Injector2Fraction = (float)steamLocomotiveSaveState.Injector2Fraction;
+            restoreManualFiringSound = FiringIsManual;
+            restoreInjector1Sound = FiringIsManual && Injector1IsOn;
+            restoreInjector2Sound = FiringIsManual && Injector2IsOn;
             InjectorLockedOut = steamLocomotiveSaveState.InjectorLockedOut;
             InjectorLockOutTimeS = (float)steamLocomotiveSaveState.InjectorLockOutTime;
             InjectorLockOutResetTimeS = (float)steamLocomotiveSaveState.InjectorLockOutResetTime;
@@ -2139,6 +2147,7 @@ namespace Orts.Simulation.RollingStocks
         public override void Update(double elapsedClockSeconds)
         {
             base.Update(elapsedClockSeconds);
+            RestoreFiringSounds();
             UpdateFX(elapsedClockSeconds);
 
             throttle = ThrottlePercent / 100;
@@ -7236,21 +7245,23 @@ namespace Orts.Simulation.RollingStocks
                 ? (float)(CylinderEfficiencyRate * (1.6f * MaxBoilerPressurePSI * Size.Length.ToIn(CylinderDiameterM) * Size.Length.ToIn(CylinderDiameterM) * Size.Length.ToIn(CylinderStrokeM)) / Size.Length.ToIn(DriverWheelRadiusM * 2.0f))
                 : (float)(CylinderEfficiencyRate * (1.6f * MaxBoilerPressurePSI * Size.Length.ToIn(LPCylinderDiameterM) * Size.Length.ToIn(LPCylinderDiameterM) * Size.Length.ToIn(LPCylinderStrokeM)) / ((CompoundCylinderRatio + 1.0f) * Size.Length.ToIn(DriverWheelRadiusM * 2.0f)));
 
-        public void ToggleInjector1()
+        internal void SetInjector1(bool enabled)
         {
-            if (!FiringIsManual)
+            if (!FiringIsManual || Injector1IsOn == enabled)
                 return;
-            Injector1IsOn = !Injector1IsOn;
+            restoreInjector1Sound = false;
+            Injector1IsOn = enabled;
             SignalEvent(Injector1IsOn ? TrainEvent.WaterInjector1On : TrainEvent.WaterInjector1Off); // hook for sound trigger
             if (IsPlayerTrain)
                 simulator.Confirmer.Confirm(CabControl.Injector1, Injector1IsOn ? CabSetting.On : CabSetting.Off);
         }
 
-        public void ToggleInjector2()
+        internal void SetInjector2(bool enabled)
         {
-            if (!FiringIsManual)
+            if (!FiringIsManual || Injector2IsOn == enabled)
                 return;
-            Injector2IsOn = !Injector2IsOn;
+            restoreInjector2Sound = false;
+            Injector2IsOn = enabled;
             SignalEvent(Injector2IsOn ? TrainEvent.WaterInjector2On : TrainEvent.WaterInjector2Off); // hook for sound trigger
             if (IsPlayerTrain)
                 simulator.Confirmer.Confirm(CabControl.Injector2, Injector2IsOn ? CabSetting.On : CabSetting.Off);
@@ -7271,13 +7282,29 @@ namespace Orts.Simulation.RollingStocks
                 simulator.Confirmer.Confirm(CabControl.BlowdownValve, BlowdownValveOpen ? CabSetting.On : CabSetting.Off);
         }
 
-        public void ToggleManualFiring()
+        internal void SetManualFiring(bool enabled)
         {
-            FiringIsManual = !FiringIsManual;
+            if (FiringIsManual == enabled)
+                return;
+            restoreManualFiringSound = false;
+            FiringIsManual = enabled;
             if (FiringIsManual)
                 SignalEvent(TrainEvent.AIFiremanSoundOff);
             else
                 SignalEvent(TrainEvent.AIFiremanSoundOn);
+        }
+
+        private void RestoreFiringSounds()
+        {
+            // Restore runs before the viewer attaches its sound listeners.
+            if (restoreManualFiringSound)
+                SignalEvent(TrainEvent.AIFiremanSoundOff);
+            if (FiringIsManual && restoreInjector1Sound)
+                SignalEvent(TrainEvent.WaterInjector1On);
+            if (FiringIsManual && restoreInjector2Sound)
+                SignalEvent(TrainEvent.WaterInjector2On);
+
+            restoreManualFiringSound = restoreInjector1Sound = restoreInjector2Sound = false;
         }
 
         public void AIFireOn()

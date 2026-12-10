@@ -417,6 +417,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("missing door position")]
         [DataRow("missing steam valve position")]
         [DataRow("default steam valve")]
+        [DataRow("missing steam firing position")]
+        [DataRow("default steam firing control")]
+        [DataRow("unknown steam firing control")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -460,6 +463,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "missing door position":
                     case "missing steam valve position":
                     case "default steam valve":
+                    case "missing steam firing position":
+                    case "default steam firing control":
+                    case "unknown steam firing control":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
@@ -477,7 +483,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "invalid door side" => ((byte)23, MemoryPackSerializer.Serialize(new ReplayEntry<TrainDoorRequest>(100, new TrainDoorRequest { Side = DoorSide.Both, Open = false }))),
                             "missing door position" => ((byte)23, MemoryPackSerializer.Serialize(new ReplayEntry<TrainDoorRequest>(100, new TrainDoorRequest { Side = DoorSide.Left, Open = null }))),
                             "missing steam valve position" => ((byte)25, MemoryPackSerializer.Serialize(new ReplayEntry<SteamValveRequest>(100, new SteamValveRequest { Valve = SteamValve.Blowdown, Open = null }))),
-                            _ => ((byte)25, MemoryPackSerializer.Serialize(new ReplayEntry<SteamValveRequest>(100, new SteamValveRequest { Valve = SteamValve.None, Open = false }))),
+                            "default steam valve" => ((byte)25, MemoryPackSerializer.Serialize(new ReplayEntry<SteamValveRequest>(100, new SteamValveRequest { Valve = SteamValve.None, Open = false }))),
+                            "missing steam firing position" => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = SteamFiringControl.Injector1, Enabled = null }))),
+                            "default steam firing control" => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = SteamFiringControl.None, Enabled = false }))),
+                            _ => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = (SteamFiringControl)99, Enabled = false }))),
                         };
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);

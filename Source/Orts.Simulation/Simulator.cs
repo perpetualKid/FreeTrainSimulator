@@ -659,11 +659,9 @@ namespace Orts.Simulation
                 ContinuousInjectorCommand.Receiver = steamLocomotive;
                 ContinuousSmallEjectorCommand.Receiver = steamLocomotive;
                 ContinuousLargeEjectorCommand.Receiver = steamLocomotive;
-                ToggleInjectorCommand.Receiver = steamLocomotive;
                 ContinuousBlowerCommand.Receiver = steamLocomotive;
                 ContinuousDamperCommand.Receiver = steamLocomotive;
                 ContinuousFiringRateCommand.Receiver = steamLocomotive;
-                ToggleManualFiringCommand.Receiver = steamLocomotive;
                 FireShovelfullCommand.Receiver = steamLocomotive;
                 AIFireOnCommand.Receiver = steamLocomotive;
                 AIFireOffCommand.Receiver = steamLocomotive;

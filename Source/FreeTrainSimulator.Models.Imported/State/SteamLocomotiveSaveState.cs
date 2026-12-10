@@ -65,5 +65,6 @@ namespace FreeTrainSimulator.Models.Imported.State
         public bool CylinderCocksOpen { get; set; }
         public bool CompoundBypassOpen { get; set; }
         public bool BlowdownValveOpen { get; set; }
+        public bool ManualFiring { get; set; }
     }
 }

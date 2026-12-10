@@ -327,6 +327,48 @@ namespace Orts.Simulation.Commanding.Logging
             }
         }
 
+        public void ToggleSteamFiringControl(SteamFiringControl control)
+        {
+            if (control == SteamFiringControl.None || !Enum.IsDefined(control))
+                throw new ArgumentOutOfRangeException(nameof(control));
+            if (ResolveCabSwitchTarget() is not MSTSSteamLocomotive target
+                || (control != SteamFiringControl.ManualFiring && !target.FiringIsManual))
+                return;
+
+            PrepareManualOnlyInput();
+            bool enabled = control switch
+            {
+                SteamFiringControl.ManualFiring => !target.FiringIsManual,
+                SteamFiringControl.Injector1 => !target.Injector1IsOn,
+                _ => !target.Injector2IsOn,
+            };
+            ApplySteamFiringControl(target, control, enabled);
+            RecordAppliedReplayEntry(new ReplayEntry<SteamFiringRequest>(Simulator.ClockTime, new SteamFiringRequest { Control = control, Enabled = enabled }));
+        }
+
+        private static void ApplySteamFiringControl(MSTSLocomotive locomotive, SteamFiringControl control, bool enabled)
+        {
+            if (locomotive is not MSTSSteamLocomotive target)
+                throw new InvalidDataException("Steam firing replay requires a steam locomotive.");
+            if (control != SteamFiringControl.ManualFiring && !target.FiringIsManual)
+                throw new InvalidDataException("Steam injector switch replay requires manual firing.");
+
+            switch (control)
+            {
+                case SteamFiringControl.ManualFiring:
+                    target.SetManualFiring(enabled);
+                    break;
+                case SteamFiringControl.Injector1:
+                    target.SetInjector1(enabled);
+                    break;
+                case SteamFiringControl.Injector2:
+                    target.SetInjector2(enabled);
+                    break;
+                default:
+                    throw new InvalidDataException("Unsupported steam firing control.");
+            }
+        }
+
         private static void ApplyTrainBrakeEquipment(MSTSLocomotive target, TrainBrakeEquipmentAction action)
         {
             switch (action)
@@ -890,6 +932,10 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<SteamValveRequest> valve:
                             ApplySteamValve(ResolveCabSwitchTarget(), valve.Payload.Valve,
                                 valve.Payload.Open ?? throw new InvalidDataException("Steam valve replay requires a requested position."));
+                            break;
+                        case ReplayEntry<SteamFiringRequest> firing:
+                            ApplySteamFiringControl(ResolveCabSwitchTarget(), firing.Payload.Control,
+                                firing.Payload.Enabled ?? throw new InvalidDataException("Steam firing replay requires a requested position."));
                             break;
                         case ReplayEntry<TrainDoorRequest> doors:
                             ResolveTrainSwitchTarget().Train.SetDoors(

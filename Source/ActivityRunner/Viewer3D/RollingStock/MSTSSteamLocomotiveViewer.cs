@@ -280,19 +280,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void ToggleInjector1Command()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleInjectorCommand(Viewer.Log, 1);
+            Viewer.Log.ToggleSteamFiringControl(SteamFiringControl.Injector1);
         }
 
         private void ToggleInjector2Command()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleInjectorCommand(Viewer.Log, 2);
+            Viewer.Log.ToggleSteamFiringControl(SteamFiringControl.Injector2);
         }
 
         private void ToggleManualFiringCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleManualFiringCommand(Viewer.Log);
+            Viewer.Log.ToggleSteamFiringControl(SteamFiringControl.ManualFiring);
         }
 
         private void AIFireOnCommand()

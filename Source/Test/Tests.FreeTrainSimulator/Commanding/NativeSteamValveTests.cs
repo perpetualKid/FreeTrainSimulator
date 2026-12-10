@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -13,6 +15,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
 
 using Orts.ActivityRunner.Viewer3D;
+using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.Formats.Msts;
 using Orts.Simulation.Commanding.Logging;
@@ -81,26 +84,53 @@ namespace Tests.FreeTrainSimulator.Commanding
             AssertValves(live, false, closedEffort);
 
             CreateRefillViewer(simulator, out Viewer viewer);
+            MSTSSteamLocomotiveViewer steamViewer = (MSTSSteamLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(typeof(MSTSSteamLocomotiveViewer));
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(MSTSLocomotiveViewer).GetField("locomotive", fields).SetValue(steamViewer, live);
+            typeof(TrainCarViewer).GetField("<Car>k__BackingField", fields).SetValue(steamViewer, live);
             CabViewDiscreteRenderer cocks = CreateCabPointerControl(viewer, CabViewControlType.Cyl_Cocks, CabViewControlStyle.OnOff, out _);
             CabViewDiscreteRenderer bypass = CreateCabPointerControl(viewer, CabViewControlType.Orts_Cyl_Comp, CabViewControlStyle.OnOff, out _);
             CabViewDiscreteRenderer blowdown = CreateCabPointerControl(viewer, CabViewControlType.Orts_BlowDown_Valve, CabViewControlStyle.OnOff, out _);
+            CabViewDiscreteRenderer injector1 = CreateCabPointerControl(viewer, CabViewControlType.Steam_Inj1, CabViewControlStyle.OnOff, out _);
+            CabViewDiscreteRenderer injector2 = CreateCabPointerControl(viewer, CabViewControlType.Steam_Inj2, CabViewControlStyle.OnOff, out _);
             double origin = simulator.ClockTime;
             byte[] baseline = MemoryPackSerializer.Serialize(await simulator.Snapshot().ConfigureAwait(false));
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-steam-valves-");
             try
             {
+                steamViewer.RegisterUserCommandHandling();
+                Click(injector1);
+                Press(UserCommand.ControlInjector2);
+                AssertInjectors(live, false);
+                Assert.IsEmpty(simulator.Log.CommandList);
+
+                Press(UserCommand.ControlFiring);
+                Click(injector1);
+                Assert.IsTrue(live.Injector1IsOn);
+                Assert.IsFalse(live.Injector2IsOn);
+                Press(UserCommand.ControlInjector2);
+                AssertInjectors(live, true);
                 ClickValves();
                 float openEffort = live.MaxTractiveEffortLbf;
                 Assert.IsTrue(float.IsFinite(openEffort));
                 Assert.IsGreaterThan(0f, openEffort);
                 Assert.AreNotEqual(closedEffort, openEffort);
                 AssertValves(live, true, openEffort);
-                Assert.HasCount(3, simulator.Log.CommandList);
+                Assert.HasCount(6, simulator.Log.CommandList);
                 byte[] checkpoint = MemoryPackSerializer.Serialize(await simulator.Snapshot().ConfigureAwait(false));
                 await simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "steam-A.replay"), origin).PublishAsync(token).ConfigureAwait(false);
 
                 simulator.Update(1);
                 double end = simulator.ClockTime;
+                Press(UserCommand.ControlInjector1);
+                Assert.IsFalse(live.Injector1IsOn);
+                Assert.IsTrue(live.Injector2IsOn);
+                Click(injector2);
+                Press(UserCommand.ControlFiring);
+                Assert.HasCount(10, simulator.Log.CommandList);
+                Press(UserCommand.ControlInjector1);
+                AssertInjectors(live, false);
+                Assert.HasCount(10, simulator.Log.CommandList);
                 ClickValves();
                 AssertValves(live, false, closedEffort);
                 string path = Path.Combine(directory.FullName, "steam-B.replay");
@@ -111,39 +141,70 @@ namespace Tests.FreeTrainSimulator.Commanding
                 AssertValves(originLocomotive, false, closedEffort);
                 await fromOrigin.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
                 fromOrigin.Log.PrepareManualReplay(0);
-                Assert.HasCount(8, fromOrigin.ReplayCommandList);
+                Assert.HasCount(14, fromOrigin.ReplayCommandList);
                 fromOrigin.Log.BeginReplay(false, 0);
                 fromOrigin.Update(0);
                 AssertValves(originLocomotive, true, openEffort);
+                AssertInjectors(originLocomotive, true);
                 fromOrigin.Update(end - origin);
                 Assert.AreEqual(ReplayPlaybackState.Complete, fromOrigin.Log.Status);
                 AssertValves(originLocomotive, false, closedEffort);
+                AssertInjectors(originLocomotive, false);
 
                 Simulation fromSave = await RestoreAsync(checkpoint).ConfigureAwait(false);
                 MSTSSteamLocomotive savedLocomotive = (MSTSSteamLocomotive)fromSave.PlayerLocomotive;
                 AssertValves(savedLocomotive, true, openEffort);
+                AssertInjectors(savedLocomotive, true);
+                int injector1OnEvents = 0;
+                int injector2OnEvents = 0;
+                int firemanSoundOffEvents = 0;
+                savedLocomotive.OnCarSound += (_, args) =>
+                {
+                    switch (args.SoundEvent)
+                    {
+                        case TrainEvent.WaterInjector1On: injector1OnEvents++; break;
+                        case TrainEvent.WaterInjector2On: injector2OnEvents++; break;
+                        case TrainEvent.AIFiremanSoundOff: firemanSoundOffEvents++; break;
+                    }
+                };
                 await fromSave.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
                 int start = fromSave.Log.FindReplayCheckpoint(marker => marker.FileStem == "steam-A");
                 Assert.IsGreaterThanOrEqualTo(0, start);
                 fromSave.Log.PrepareManualReplay(start + 1);
-                Assert.HasCount(4, fromSave.ReplayCommandList);
+                Assert.HasCount(7, fromSave.ReplayCommandList);
                 fromSave.Log.BeginReplay(false, 0);
-                fromSave.Update(end - origin);
+                double halfStep = (end - origin) / 2;
+                fromSave.Update(halfStep);
+                Assert.AreEqual(1, injector1OnEvents);
+                Assert.AreEqual(1, injector2OnEvents);
+                Assert.AreEqual(1, firemanSoundOffEvents);
+                fromSave.Update(halfStep);
                 Assert.AreEqual(ReplayPlaybackState.Complete, fromSave.Log.Status);
                 AssertValves(savedLocomotive, false, closedEffort);
+                AssertInjectors(savedLocomotive, false);
+                Assert.IsFalse((await savedLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState.SteamLocomotiveSaveState.ManualFiring);
+                Assert.AreEqual(1, injector1OnEvents);
+                Assert.AreEqual(1, injector2OnEvents);
+                Assert.AreEqual(1, firemanSoundOffEvents);
             }
             finally
             {
+                steamViewer.UnregisterUserCommandHandling();
                 directory.Delete(recursive: true);
             }
 
             void ClickValves()
             {
                 foreach (CabViewDiscreteRenderer control in new[] { cocks, bypass, blowdown })
-                {
-                    control.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
-                    control.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
-                }
+                    Click(control);
+            }
+
+            void Press(UserCommand command) => TriggerKey(viewer, command, KeyEventType.KeyPressed);
+
+            static void Click(CabViewDiscreteRenderer control)
+            {
+                control.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                control.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
             }
 
             async Task<Simulation> RestoreAsync(byte[] snapshot)
@@ -162,6 +223,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(open, locomotive.CylinderCompoundOn);
                 Assert.AreEqual(open, locomotive.BlowdownValveOpen);
                 Assert.AreEqual(effort, locomotive.MaxTractiveEffortLbf);
+            }
+
+            static void AssertInjectors(MSTSSteamLocomotive locomotive, bool enabled)
+            {
+                Assert.AreEqual(enabled, locomotive.Injector1IsOn);
+                Assert.AreEqual(enabled, locomotive.Injector2IsOn);
             }
         }
     }

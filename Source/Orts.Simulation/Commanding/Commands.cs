@@ -1202,38 +1202,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class ToggleInjectorCommand : Command
-    {
-        public static MSTSSteamLocomotive Receiver { get; set; }
-        private readonly int injector;
-
-        public ToggleInjectorCommand(CommandLog log, int injector)
-            : base(log)
-        {
-            this.injector = injector;
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver == null)
-                return;
-            switch (injector)
-            {
-                case 1:
-                    { Receiver.ToggleInjector1(); break; }
-                case 2:
-                    { Receiver.ToggleInjector2(); break; }
-            }
-        }
-
-        public override string ToString()
-        {
-            return $"{base.ToString()}{injector}";
-        }
-    }
-
-    [Serializable()]
     public sealed class ContinuousBlowerCommand : ContinuousCommand
     {
         public static MSTSSteamLocomotive Receiver { get; set; }
@@ -1306,25 +1274,6 @@ namespace Orts.Simulation.Commanding
             if (Receiver == null)
                 return;
             Receiver.FiringRateChangeTo(targetState, target);
-        }
-    }
-
-    [Serializable()]
-    public sealed class ToggleManualFiringCommand : Command
-    {
-        public static MSTSSteamLocomotive Receiver { get; set; }
-
-        public ToggleManualFiringCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver == null)
-                return;
-            Receiver.ToggleManualFiring();
         }
     }
 

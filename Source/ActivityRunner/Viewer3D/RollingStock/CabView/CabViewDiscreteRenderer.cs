@@ -624,11 +624,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Steam_Inj1:
                     if (((locomotive as MSTSSteamLocomotive).Injector1IsOn ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).Injector1IsOn ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleInjectorCommand(BeginCabSimulationCommand(), 1);
+                        BeginCabSimulationCommand().ToggleSteamFiringControl(SteamFiringControl.Injector1);
                     break;
                 case CabViewControlType.Steam_Inj2:
                     if (((locomotive as MSTSSteamLocomotive).Injector2IsOn ? 1 : 0) != UpdateCommandValue((locomotive as MSTSSteamLocomotive).Injector2IsOn ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleInjectorCommand(BeginCabSimulationCommand(), 2);
+                        BeginCabSimulationCommand().ToggleSteamFiringControl(SteamFiringControl.Injector2);
                     break;
                 case CabViewControlType.Small_Ejector:
                     steam = (MSTSSteamLocomotive)locomotive;
