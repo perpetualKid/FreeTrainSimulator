@@ -67,6 +67,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             bindings.Add((command, edge, handler));
         }
 
+        internal void AddPresentation(UserCommand command, KeyEventType edge, Action action)
+            => Register(command, edge, (_, _) => action());
+
         internal void AddWithDeferredTakeover(UserCommand command, Action<bool, Action> handleEdge)
         {
             AddWithDeferredTakeover(command, KeyEventType.KeyPressed, beforeChange => handleEdge(true, beforeChange));

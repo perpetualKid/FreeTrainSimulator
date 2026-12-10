@@ -465,14 +465,14 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     _ = new HornCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Horn ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Vacuum_Exhauster:
-                    _ = new VacuumExhausterCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.VacuumExhausterPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetVacuumExhauster(UpdateCommandValue(locomotive.VacuumExhausterPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Bell:
                     BeginCabSimulationCommand().SetManualBell(UpdateCommandValue(locomotive.ManualBell ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Sanders:
                 case CabViewControlType.Sanding:
-                    _ = new SanderCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Sander ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetSander(UpdateCommandValue(locomotive.Sander ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Pantograph:
                     _ = new PantographCommand(BeginCabSimulationCommand(), 1, UpdateCommandValue(locomotive.Pantographs[1].CommandUp ? 1 : 0, buttonEventType, delta) > 0);
@@ -640,7 +640,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 //
                 case CabViewControlType.Cab_Radio:
-                    _ = new CabRadioCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.CabRadioOn ? 1 : 0, buttonEventType, delta) > 0);
+                    locomotive.ToggleCabRadio(UpdateCommandValue(locomotive.CabRadioOn ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Wipers:
                     BeginCabSimulationCommand().SetWiperState(UpdateCommandValue(locomotive.Wiper ? 1 : 0, buttonEventType, delta) > 0);
@@ -710,7 +710,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Orts_Mirros:
                     if ((locomotive.MirrorOpen ? 1 : 0) != UpdateCommandValue(locomotive.MirrorOpen ? 1 : 0, buttonEventType, delta))
-                        _ = new ToggleMirrorsCommand(BeginCabSimulationCommand());
+                        locomotive.ToggleMirrors();
                     break;
                 case CabViewControlType.Orts_Battery_Switch_Command_Switch:
                     _ = new BatterySwitchCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.LocomotivePowerSupply.BatterySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
@@ -750,14 +750,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Orts_Screen_Select:
                     bool buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
-                    if (((CabViewDiscreteControl)control).NewScreens != null)
-                        foreach (var newScreen in ((CabViewDiscreteControl)control).NewScreens)
+                    if (buttonState && control is CabViewDiscreteControl screenControl && screenControl.NewScreens != null && viewer.PlayerLocomotiveViewer is MSTSLocomotiveViewer locomotiveViewer)
+                    {
+                        CabRenderer renderer = viewer.Camera is CabCamera3D ? locomotiveViewer.CabRenderer3D : locomotiveViewer.CabRenderer;
+                        foreach (CabViewScreenData newScreen in screenControl.NewScreens)
                         {
-                            var newScreenDisplay = newScreen.NewScreenDisplay;
-                            if (newScreen.NewScreenDisplay == -1)
-                                newScreenDisplay = ((CabViewDiscreteControl)control).Display;
-                            _ = new SelectScreenCommand(viewer.Log, buttonState, newScreen.NewScreen, newScreenDisplay);
+                            int display = newScreen.NewScreenDisplay == -1 ? screenControl.Display : newScreen.NewScreenDisplay;
+                            renderer.ActiveScreen[display] = newScreen.NewScreen;
                         }
+                    }
                     ButtonState = buttonState;
                     break;
                 // Train Control System controls

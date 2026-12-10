@@ -203,6 +203,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.UserCommandController.AddEvent(UserCommand.ControlEOTEmergencyBrake, KeyEventType.KeyPressed, EOTEmergencyBrakeCommand, true);
             DrivingKeys.Add(UserCommand.ControlSander, SanderOnCommand, SanderOffCommand);
             DrivingKeys.Add(UserCommand.ControlSanderToggle, KeyEventType.KeyPressed, SanderToogleCommand);
+            if (locomotive is MSTSDieselLocomotive || locomotive.FastVacuumExhausterFitted)
+                DrivingKeys.Add(UserCommand.ControlVacuumExhausterPressed, VacuumExhausterOnCommand, VacuumExhausterOffCommand);
             DrivingKeys.Add(UserCommand.ControlWiper, KeyEventType.KeyPressed, WiperCommand);
             DrivingKeys.Add(UserCommand.ControlHorn, HornOnCommand, HornOffCommand);
             DrivingKeys.Add(UserCommand.ControlBell, BellOnCommand, BellOffCommand);
@@ -219,7 +221,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.Add(UserCommand.ControlWaterScoop, KeyEventType.KeyPressed, ToggleWaterScoopCommand);
             DrivingKeys.Add(UserCommand.ControlOdoMeterReset, ResetOdometerOnCommand, ResetOdometerOffCommand);
             DrivingKeys.Add(UserCommand.ControlOdoMeterDirection, KeyEventType.KeyPressed, ToggleOdometerDirectionCommand);
-            DrivingKeys.Add(UserCommand.ControlCabRadio, KeyEventType.KeyPressed, CabRadioCommand);
+            DrivingKeys.AddPresentation(UserCommand.ControlCabRadio, KeyEventType.KeyPressed, ToggleCabRadio);
             DrivingKeys.Add(UserCommand.ControlDieselHelper, KeyEventType.KeyPressed, ToggleHelpersEngineCommand);
             DrivingKeys.Add(UserCommand.ControlGenericItem1, KeyEventType.KeyPressed, ToggleGenericCommand1);
             DrivingKeys.Add(UserCommand.ControlGenericItem2, KeyEventType.KeyPressed, ToggleGenericCommand2);
@@ -308,9 +310,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.TakeOverReplayForLiveInput();
             _ = new ToggleEOTEmergencyBrakeCommand(Viewer.Log);
         }
-        private void SanderOnCommand() => _ = new SanderCommand(Viewer.Log, true);
-        private void SanderOffCommand() => _ = new SanderCommand(Viewer.Log, false);
-        private void SanderToogleCommand() => _ = new SanderCommand(Viewer.Log, !locomotive.Sander);
+        private void SanderOnCommand() => Viewer.Log.SetSander(true);
+        private void SanderOffCommand() => Viewer.Log.SetSander(false);
+        private void SanderToogleCommand() => Viewer.Log.SetSander(!locomotive.Sander);
+        private void VacuumExhausterOnCommand() => Viewer.Log.SetVacuumExhauster(true);
+        private void VacuumExhausterOffCommand() => Viewer.Log.SetVacuumExhauster(false);
         private void WiperCommand()
         {
             Viewer.Log.SetWiperState(!locomotive.Wiper);
@@ -353,7 +357,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void ResetOdometerOnCommand() => Viewer.Log.SetOdometerResetButton(true);
         private void ResetOdometerOffCommand() => Viewer.Log.SetOdometerResetButton(false);
         private void ToggleOdometerDirectionCommand() => Viewer.Log.ToggleOdometerDirection();
-        private void CabRadioCommand() => _ = new CabRadioCommand(Viewer.Log, !locomotive.CabRadioOn);
+        private void ToggleCabRadio() => locomotive.ToggleCabRadio(!locomotive.CabRadioOn);
         private void ToggleCabLight() => Viewer.Log.ToggleCabLight();
         private void ToggleHelpersEngineCommand() => _ = new ToggleHelpersEngineCommand(Viewer.Log);
         private void ToggleGenericCommand1() => Viewer.Log.ToggleGenericCabItem(GenericCabItem.Item1);

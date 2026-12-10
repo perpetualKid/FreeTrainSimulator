@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Online.Operations;
@@ -28,6 +32,99 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task MirrorsAndCabRadioStayLiveWithoutChangingReplayOrJournalAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(MirrorsAndCabRadioStayLiveWithoutChangingReplayOrJournalAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
+            MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+            CabViewDiscreteRenderer mirrors = CreateCabPointerControl(viewer, CabViewControlType.Orts_Mirros, CabViewControlStyle.OnOff, out _);
+            CabViewDiscreteRenderer radio = CreateCabPointerControl(viewer, CabViewControlType.Cab_Radio, CabViewControlStyle.OnOff, out _);
+            List<TrainEvent> soundEvents = new List<TrainEvent>();
+            locomotive.OnCarSound += (_, args) => soundEvents.Add(args.SoundEvent);
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-presentation-controls-");
+            string journalPath = Path.Combine(directory.FullName, "controls.journal");
+            string replayPath = Path.Combine(directory.FullName, "controls.replay");
+            Guid baseline = Guid.NewGuid();
+            locomotiveViewer.RegisterUserCommandHandling();
+            try
+            {
+                simulator.GamePaused = true;
+                CommandJournalRecording recording = await simulator.Log.StartCommandJournalRecordingAsync(journalPath, Guid.NewGuid(), baseline, TestContext.CancellationToken).ConfigureAwait(false);
+                CommandJournalDrainResult drain;
+                try
+                {
+                    simulator.Update(0);
+                    simulator.GamePaused = false;
+                    ToggleByKeyboard();
+                    Assert.IsTrue(locomotive.MirrorOpen);
+                    Assert.IsTrue(locomotive.CabRadioOn);
+                    Assert.IsEmpty(simulator.Log.CommandList);
+                    locomotive.SetTrainBrakeValue(0.35f);
+                    simulator.Update(0.125);
+                }
+                finally
+                {
+                    drain = await recording.StopAsync().ConfigureAwait(false);
+                }
+
+                Assert.IsTrue(drain.CompletedCleanly);
+                Assert.AreEqual(0, drain.UnacknowledgedInputCount);
+                await simulator.Log.CaptureReplaySave(replayPath, simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                CommandLog saved = new CommandLog(null);
+                await saved.LoadLogAsync(replayPath, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.HasCount(2, saved.CommandList);
+                Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(saved.CommandList[0]);
+                Assert.IsInstanceOfType<ReplaySaveMarker>(saved.CommandList[1]);
+
+                IReplayEntry suffix = BeginQueuedReplay(simulator);
+                int commandCount = simulator.Log.CommandList.Count;
+                mirrors.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                radio.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                Assert.IsFalse(locomotive.MirrorOpen);
+                Assert.IsFalse(locomotive.CabRadioOn);
+                ToggleByKeyboard();
+                Assert.IsTrue(locomotive.MirrorOpen);
+                Assert.IsTrue(locomotive.CabRadioOn);
+                Assert.IsTrue(simulator.Log.ReplayActive);
+                Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
+                Assert.HasCount(commandCount, simulator.Log.CommandList);
+                Assert.AreSequenceEqual(new[] { TrainEvent.MirrorOpen, TrainEvent.CabRadioOn, TrainEvent.MirrorClose, TrainEvent.CabRadioOff, TrainEvent.MirrorOpen, TrainEvent.CabRadioOn }, soundEvents.FindAll(sound => sound is TrainEvent.MirrorOpen or TrainEvent.MirrorClose or TrainEvent.CabRadioOn or TrainEvent.CabRadioOff));
+
+                Simulation recovered = await CreateExploreAsync().ConfigureAwait(false);
+                Assert.IsFalse(await JournalOperation<Func<string, Guid, CancellationToken, Task<bool>>>(recovered.Log, "LoadBrakeJournalAsync")(journalPath, baseline, TestContext.CancellationToken).ConfigureAwait(false));
+                Func<bool> beginBatch = JournalOperation<Func<bool>>(recovered.Log, "BeginNextBrakeJournalBatch");
+                Assert.IsTrue(beginBatch());
+                do
+                {
+                    recovered.Update(0.125);
+                } while (beginBatch());
+                Assert.AreEqual(0.35f, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                Assert.IsFalse(recovered.PlayerLocomotive.MirrorOpen);
+                Assert.IsFalse(recovered.PlayerLocomotive.CabRadioOn);
+            }
+            finally
+            {
+                locomotiveViewer.UnregisterUserCommandHandling();
+                File.Delete(journalPath);
+                File.Delete(replayPath);
+                directory.Delete();
+            }
+
+            ToggleByKeyboard();
+            Assert.IsTrue(locomotive.MirrorOpen, "Unregistering the locomotive must remove its mirror binding.");
+            Assert.IsTrue(locomotive.CabRadioOn, "Unregistering the locomotive must remove its cab radio binding.");
+
+            void ToggleByKeyboard()
+            {
+                TriggerKey(viewer, UserCommand.ControlMirror, KeyEventType.KeyPressed);
+                TriggerKey(viewer, UserCommand.ControlCabRadio, KeyEventType.KeyPressed);
+            }
+        }
+
         [TestMethod]
         public async Task CabBrakeDragStopsDeferredReplayBeforeSettingLiveValueAsync()
         {
@@ -92,15 +189,17 @@ namespace Tests.FreeTrainSimulator.Commanding
             typeof(CabRenderer).GetProperty(nameof(CabRenderer.ActiveScreen)).SetValue(cab, value);
             typeof(MSTSLocomotiveViewer).GetProperty(nameof(MSTSLocomotiveViewer.CabRenderer)).SetValue(locomotiveViewer, cab);
             typeof(Viewer).GetField("playerLocomotiveViewer", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, locomotiveViewer);
-            SelectScreenCommand.Receiver = viewer;
             CabViewDiscreteRenderer screen = CreateCabPointerControl(viewer, CabViewControlType.Orts_Screen_Select, CabViewControlStyle.Pressed, out CabViewDiscreteControl control);
-            typeof(CabViewDiscreteControl).GetProperty(nameof(CabViewDiscreteControl.NewScreens)).SetValue(control, new Collection<CabViewScreenData> { new CabViewScreenData("status", 0) });
+            typeof(CabViewDiscreteControl).GetProperty(nameof(CabViewDiscreteControl.NewScreens)).SetValue(control, new Collection<CabViewScreenData> { new CabViewScreenData("status", -1) });
+            int commandCount = simulator.Log.CommandList.Count;
             screen.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
             Assert.AreEqual("status", cab.ActiveScreen[0]);
+            screen.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+            Assert.AreEqual("status", cab.ActiveScreen[0]);
+            Assert.HasCount(commandCount, simulator.Log.CommandList);
             Assert.IsTrue(simulator.Log.ReplayActive);
 
             CabViewDiscreteRenderer reverser = CreateCabPointerControl(viewer, CabViewControlType.Direction, CabViewControlStyle.None, out _);
-            int commandCount = simulator.Log.CommandList.Count;
             reverser.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(initialPixels, 0));
             Assert.IsTrue(simulator.Log.ReplayActive, "Travel up to and including half a notch must not issue a command.");
             Assert.AreSame(suffix, simulator.ReplayCommandList[0]);

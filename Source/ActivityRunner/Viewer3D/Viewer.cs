@@ -1015,7 +1015,6 @@ namespace Orts.ActivityRunner.Viewer3D
             Simulator.SetCommandReceivers();
             ImmediateRefillCommand.Receiver = (MSTSLocomotiveViewer)PlayerLocomotiveViewer;
             RefillCommand.Receiver = (MSTSLocomotiveViewer)PlayerLocomotiveViewer;
-            SelectScreenCommand.Receiver = this;
             ChangeCabCommand.Receiver = this;
             ToggleSwitchAheadCommand.Receiver = this;
             ToggleSwitchBehindCommand.Receiver = this;

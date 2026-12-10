@@ -67,8 +67,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         public override void RegisterUserCommandHandling()
         {
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlVacuumExhausterPressed, KeyEventType.KeyPressed, VacuumExhausterOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlVacuumExhausterPressed, KeyEventType.KeyReleased, VacuumExhausterOffCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlDieselPlayer, KeyEventType.KeyPressed, TogglePlayerEngineCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlBatterySwitchClose, KeyEventType.KeyPressed, BatterySwitchCloseOnCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlBatterySwitchClose, KeyEventType.KeyReleased, BatterySwitchCloseOffCommand, true);
@@ -90,8 +88,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         public override void UnregisterUserCommandHandling()
         {
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlVacuumExhausterPressed, KeyEventType.KeyPressed, VacuumExhausterOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlVacuumExhausterPressed, KeyEventType.KeyReleased, VacuumExhausterOffCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDieselPlayer, KeyEventType.KeyPressed, TogglePlayerEngineCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBatterySwitchClose, KeyEventType.KeyPressed, BatterySwitchCloseOnCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBatterySwitchClose, KeyEventType.KeyReleased, BatterySwitchCloseOffCommand);
@@ -109,18 +105,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTractionCutOffRelayOpeningOrder, KeyEventType.KeyReleased, TractionCutOffRelayOpeningOffCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlTractionCutOffRelayClosingAuthorization, KeyEventType.KeyPressed, TractionCutOffRelayClosingAuthorizationButtonCommand);
             base.UnregisterUserCommandHandling();
-        }
-
-        private void VacuumExhausterOnCommand()
-        {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new VacuumExhausterCommand(Viewer.Log, true);
-        }
-
-        private void VacuumExhausterOffCommand()
-        {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new VacuumExhausterCommand(Viewer.Log, false);
         }
 
         private void TogglePlayerEngineCommand()

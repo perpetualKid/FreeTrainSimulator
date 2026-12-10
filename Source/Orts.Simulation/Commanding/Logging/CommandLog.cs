@@ -212,6 +212,42 @@ namespace Orts.Simulation.Commanding.Logging
             RecordAppliedReplayEntry(new ReplayEntry<ManualBellRequest>(Simulator.ClockTime, new ManualBellRequest { Enabled = enabled }));
         }
 
+        /// <summary>Applies a train-wide sander input and records it for manual replay.</summary>
+        public void SetSander(bool enabled)
+        {
+            MSTSLocomotive target = ResolveTrainSwitchTarget();
+            PrepareManualOnlyInput();
+            ApplySander(target, enabled);
+            RecordAppliedReplayEntry(new ReplayEntry<SanderRequest>(Simulator.ClockTime, new SanderRequest { Enabled = enabled }));
+        }
+
+        /// <summary>Applies a train-wide fast vacuum exhauster input and records it for manual replay.</summary>
+        public void SetVacuumExhauster(bool enabled)
+        {
+            MSTSLocomotive target = ResolveTrainSwitchTarget();
+            PrepareManualOnlyInput();
+            ApplyVacuumExhauster(target, enabled);
+            RecordAppliedReplayEntry(new ReplayEntry<VacuumExhausterRequest>(Simulator.ClockTime, new VacuumExhausterRequest { Enabled = enabled }));
+        }
+
+        private MSTSLocomotive ResolveTrainSwitchTarget()
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            return target.Train != null ? target : throw new InvalidDataException("Train switch input requires a player train.");
+        }
+
+        private static void ApplySander(MSTSLocomotive target, bool enabled)
+        {
+            if (!enabled || !target.Sander)
+                target.Train.SignalEvent(enabled ? TrainEvent.SanderOn : TrainEvent.SanderOff);
+        }
+
+        private static void ApplyVacuumExhauster(MSTSLocomotive target, bool enabled)
+        {
+            if (!enabled || !target.VacuumExhausterPressed)
+                target.Train.SignalEvent(enabled ? TrainEvent.VacuumExhausterOn : TrainEvent.VacuumExhausterOff);
+        }
+
         /// <summary>Toggles the live water scoop and records the requested position for manual replay.</summary>
         public void ToggleWaterScoop()
         {
@@ -723,6 +759,12 @@ namespace Orts.Simulation.Commanding.Logging
                             break;
                         case ReplayEntry<WaterScoopRequest> scoop:
                             ResolveCabSwitchTarget().SetWaterScoop(scoop.Payload.Lowered ?? throw new InvalidDataException("Water scoop replay requires a requested position."), Simulator.Confirmer);
+                            break;
+                        case ReplayEntry<SanderRequest> sander:
+                            ApplySander(ResolveTrainSwitchTarget(), sander.Payload.Enabled ?? throw new InvalidDataException("Sander replay requires a requested state."));
+                            break;
+                        case ReplayEntry<VacuumExhausterRequest> exhauster:
+                            ApplyVacuumExhauster(ResolveTrainSwitchTarget(), exhauster.Payload.Enabled ?? throw new InvalidDataException("Vacuum exhauster replay requires a requested state."));
                             break;
                         case ReplayThrottleInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))

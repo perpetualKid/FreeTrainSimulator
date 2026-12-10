@@ -107,40 +107,6 @@ namespace Orts.ActivityRunner.Viewer3D
     }
 
 
-    [Serializable()]
-    public sealed class SelectScreenCommand : BooleanCommand, IPresentationCommand
-    {
-        public static Viewer Receiver { get; set; }
-
-        private readonly string screen;
-        private readonly int display;
-
-        public SelectScreenCommand(CommandLog log, bool targetState, string screen, int display)
-            : base(log, targetState)
-        {
-            this.screen = screen;
-            this.display = display;
-
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (targetState)
-            {
-                var finalReceiver = Receiver.Camera is CabCamera3D ?
-                    (Receiver.PlayerLocomotiveViewer as MSTSLocomotiveViewer).CabRenderer3D :
-                    (Receiver.PlayerLocomotiveViewer as MSTSLocomotiveViewer).CabRenderer;
-                finalReceiver.ActiveScreen[display] = screen;
-            }
-        }
-
-        public override string ToString()
-        {
-            return base.ToString();
-        }
-    }
-
     // Other
     [Serializable()]
     public sealed class ChangeCabCommand : Command

@@ -48,6 +48,35 @@ namespace Tests.FreeTrainSimulator.Commanding
         private static readonly int[] expected = new[] { 1, 3, 4, 6, 2, 8 };
 
         [TestMethod]
+        public void FastVacuumExhausterAppliesToFittedLocomotivesAcrossTheTrain()
+        {
+            if (InvokeNativeCaseInIsolation(nameof(FastVacuumExhausterAppliesToFittedLocomotivesAcrossTheTrain), []))
+                return;
+
+            WithNativeFixture(fixture =>
+            {
+                MSTSElectricLocomotive electric = (MSTSElectricLocomotive)RuntimeHelpers.GetUninitializedObject(typeof(MSTSElectricLocomotive));
+                SetField(electric, typeof(TrainCar), "<Train>k__BackingField", fixture.Train);
+                electric.FastVacuumExhausterFitted = true;
+                fixture.Train.Cars.Insert(0, electric);
+                fixture.Simulator.PlayerLocomotive = electric;
+                fixture.Locomotives[0].FastVacuumExhausterFitted = true;
+
+                CommandLog log = new CommandLog(fixture.Simulator);
+                log.SetVacuumExhauster(true);
+                log.SetVacuumExhauster(true);
+                Assert.IsTrue(electric.VacuumExhausterPressed);
+                Assert.IsTrue(fixture.Locomotives[0].VacuumExhausterPressed);
+                Assert.IsFalse(fixture.Locomotives[1].VacuumExhausterPressed);
+                Assert.AreSequenceEqual(new[] { TrainEvent.VacuumExhausterOn }, fixture.SoundEvents[0]);
+                log.SetVacuumExhauster(false);
+                Assert.IsFalse(electric.VacuumExhausterPressed);
+                Assert.IsFalse(fixture.Locomotives[0].VacuumExhausterPressed);
+                Assert.AreSequenceEqual(new[] { TrainEvent.VacuumExhausterOn, TrainEvent.VacuumExhausterOff }, fixture.SoundEvents[0]);
+            });
+        }
+
+        [TestMethod]
         public void BrokenWaterScoopStillMovesButCannotRefill()
         {
             if (InvokeNativeCaseInIsolation(nameof(BrokenWaterScoopStillMovesButCannotRefill), []))

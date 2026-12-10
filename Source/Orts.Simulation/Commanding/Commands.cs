@@ -900,36 +900,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class SanderCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public SanderCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (targetState)
-            {
-                if (!Receiver.Sander)
-                    Receiver.Train.SignalEvent(TrainEvent.SanderOn);
-            }
-            else
-            {
-                Receiver.Train.SignalEvent(TrainEvent.SanderOff);
-            }
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "on" : "off");
-        }
-    }
-
-    [Serializable()]
     public sealed class AlerterCommand : BooleanCommand
     {
         public static MSTSLocomotive Receiver { get; set; }
@@ -945,36 +915,6 @@ namespace Orts.Simulation.Commanding
             if (targetState)
                 Receiver.SignalEvent(TrainEvent.VigilanceAlarmReset); // There is no Event.VigilanceAlarmResetReleased
             Receiver.AlerterPressed(targetState);
-        }
-    }
-
-    [Serializable()]
-    public sealed class VacuumExhausterCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public VacuumExhausterCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (targetState)
-            {
-                if (!Receiver.VacuumExhausterPressed)
-                    Receiver.Train.SignalEvent(TrainEvent.VacuumExhausterOn);
-            }
-            else
-            {
-                Receiver.Train.SignalEvent(TrainEvent.VacuumExhausterOff);
-            }
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "fast" : "normal");
         }
     }
 
@@ -1040,23 +980,6 @@ namespace Orts.Simulation.Commanding
             var side = Receiver.GetCabFlipped() ^ Receiver.Flipped ? DoorSide.Left : DoorSide.Right;
             var state = Receiver.Train.DoorState(side);
             Receiver.Train.SetDoors(side, state <= DoorState.Closing);
-        }
-    }
-
-    [Serializable()]
-    public sealed class ToggleMirrorsCommand : Command
-    {
-        public static MSTSWagon Receiver { get; set; }
-
-        public ToggleMirrorsCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ToggleMirrors();
         }
     }
 
@@ -1721,32 +1644,6 @@ namespace Orts.Simulation.Commanding
         public override void Redo()
         {
             Receiver?.LocomotivePowerSupply.HandleEvent(PowerSupplyEvent.ToggleHelperEngine);
-        }
-    }
-
-    // Cab radio switch on-switch off command
-    [Serializable()]
-    public sealed class CabRadioCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public CabRadioCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver != null)
-            {
-                Receiver.ToggleCabRadio(targetState);
-            }
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "switched on" : "switched off");
         }
     }
 

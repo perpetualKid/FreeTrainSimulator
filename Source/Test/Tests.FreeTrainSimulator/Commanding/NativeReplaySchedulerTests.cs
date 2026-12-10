@@ -871,9 +871,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateExploreAsync() => CreateExploreAsync(false);
 
         private Task<Simulation> CreateExploreAsync(bool fitEngineBrake) =>
-            CreateExploreAsync(fitEngineBrake, false, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
+            CreateExploreAsync(fitEngineBrake, false, false, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
 
-        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, string contentBaseRoot)
+        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, contentBaseRoot);
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -885,6 +885,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ) )
                 """ : string.Empty;
             string masterKey = manualMasterKey ? "ORTSMasterKey ( Mode ( Manual ) )" : string.Empty;
+            string vacuumExhauster = fitVacuumExhauster ? "ORTSFastVacuumExhauster ( )" : string.Empty;
             await File.WriteAllTextAsync(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", $$"""
                 MaxDieselLevel ( 100l )
                 {{masterKey}}
@@ -896,6 +897,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TrainBrakesControllerMaxApplicationRate ( 10psi/s )
                 TrainBrakesControllerMaxReleaseRate ( 10psi/s )
                 EngineControllers (
+                    {{vacuumExhauster}}
                     Throttle ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )
                     {{engineBrake}}
                     Brake_Train ( 0 1 0.1 0 NumNotches ( 3

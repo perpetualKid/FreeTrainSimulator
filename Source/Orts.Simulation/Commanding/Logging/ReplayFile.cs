@@ -47,6 +47,8 @@ namespace Orts.Simulation.Commanding.Logging
             OdometerResetRequest = 16,
             ManualBellRequest = 17,
             WaterScoopRequest = 18,
+            SanderRequest = 19,
+            VacuumExhausterRequest = 20,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -101,6 +103,8 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<OdometerResetRequest> reset => MemoryPackSerializer.Serialize(reset),
                             ReplayEntry<ManualBellRequest> bell => MemoryPackSerializer.Serialize(bell),
                             ReplayEntry<WaterScoopRequest> scoop => MemoryPackSerializer.Serialize(scoop),
+                            ReplayEntry<SanderRequest> sander => MemoryPackSerializer.Serialize(sander),
+                            ReplayEntry<VacuumExhausterRequest> exhauster => MemoryPackSerializer.Serialize(exhauster),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -175,6 +179,8 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.OdometerResetRequest => Decode<ReplayEntry<OdometerResetRequest>>(payload),
                         EntryKind.ManualBellRequest => Decode<ReplayEntry<ManualBellRequest>>(payload),
                         EntryKind.WaterScoopRequest => Decode<ReplayEntry<WaterScoopRequest>>(payload),
+                        EntryKind.SanderRequest => Decode<ReplayEntry<SanderRequest>>(payload),
+                        EntryKind.VacuumExhausterRequest => Decode<ReplayEntry<VacuumExhausterRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -242,6 +248,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<OdometerResetRequest> => EntryKind.OdometerResetRequest,
             ReplayEntry<ManualBellRequest> => EntryKind.ManualBellRequest,
             ReplayEntry<WaterScoopRequest> => EntryKind.WaterScoopRequest,
+            ReplayEntry<SanderRequest> => EntryKind.SanderRequest,
+            ReplayEntry<VacuumExhausterRequest> => EntryKind.VacuumExhausterRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -263,6 +271,10 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid manual bell request.");
                 if (entry is ReplayEntry<WaterScoopRequest> scoop && (scoop.Payload == null || !scoop.Payload.Lowered.HasValue))
                     throw new InvalidDataException("Replay contains an invalid water scoop request.");
+                if (entry is ReplayEntry<SanderRequest> sander && (sander.Payload == null || !sander.Payload.Enabled.HasValue))
+                    throw new InvalidDataException("Replay contains an invalid sander request.");
+                if (entry is ReplayEntry<VacuumExhausterRequest> exhauster && (exhauster.Payload == null || !exhauster.Payload.Enabled.HasValue))
+                    throw new InvalidDataException("Replay contains an invalid vacuum exhauster request.");
             }
         }
     }

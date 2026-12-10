@@ -693,17 +693,13 @@ namespace Orts.Simulation
                 TractionCutOffRelayOpeningOrderButtonCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
                 TractionCutOffRelayClosingAuthorizationCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
                 TogglePlayerEngineCommand.Receiver = dieselLocomotive;
-                VacuumExhausterCommand.Receiver = dieselLocomotive;
             }
 
-            SanderCommand.Receiver = PlayerLocomotive;
             AlerterCommand.Receiver = PlayerLocomotive;
             HornCommand.Receiver = PlayerLocomotive;
             ToggleDoorsLeftCommand.Receiver = PlayerLocomotive;
             ToggleDoorsRightCommand.Receiver = PlayerLocomotive;
-            ToggleMirrorsCommand.Receiver = PlayerLocomotive;
             ToggleHelpersEngineCommand.Receiver = PlayerLocomotive;
-            CabRadioCommand.Receiver = PlayerLocomotive;
             BatterySwitchCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             BatterySwitchCloseButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             BatterySwitchOpenButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;

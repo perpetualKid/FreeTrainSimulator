@@ -50,7 +50,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             CancellationToken token = TestContext.CancellationToken;
             string dataRoot = RuntimeInfo.UserDataFolder;
-            Simulation setup = await CreateExploreAsync(false, true, Path.Combine(dataRoot, "NativeContent")).ConfigureAwait(false);
+            Simulation setup = await CreateExploreAsync(false, true, true, Path.Combine(dataRoot, "NativeContent")).ConfigureAwait(false);
             ContentModel content = await ((ContentModel)null).Setup([(setup.RouteModel.Parent.Name, setup.RouteModel.Parent.ContentPath)], token).ConfigureAwait(false);
             await ContentModelConverter.ConvertContent(content, true, token).ConfigureAwait(false);
 
@@ -83,6 +83,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             live.Log.SetMasterKey(true);
             live.Log.SetManualBell(true);
             live.Log.ToggleWaterScoop();
+            live.Log.SetSander(true);
+            live.Log.SetVacuumExhauster(true);
             SelectHeadlessOutsideFront(live);
             live.PlayerLocomotive.SetTrainBrakeValue(CheckpointBrake);
             AdvanceExploreTo(live, clockA);
@@ -94,6 +96,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             live.PlayerLocomotive.SetTrainBrakeValue(TargetBrake);
             live.Log.SetManualBell(false);
             live.Log.ToggleWaterScoop();
+            live.Log.SetSander(false);
+            live.Log.SetVacuumExhauster(false);
             AdvanceExploreTo(live, clockB);
             AssertExploreControls(live, clockB, false, TargetBrake, "Live B");
             await PublishExploreSaveAsync(live, selections, saveBPath, token).ConfigureAwait(false);
@@ -176,7 +180,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 log.PrepareManualReplay(checkpoint + 1);
                 Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, log.CommandList, "The key request belongs to the retained prefix.");
-                Assert.HasCount(5, fromSave.ReplayCommandList, "Only the odometer, brake, bell, scoop, and terminal marker may be replayed after A.");
+                Assert.HasCount(7, fromSave.ReplayCommandList, "Only the requests after A and the terminal marker may be replayed.");
                 ReplayEntry<OdometerDirection> direction = Assert.IsInstanceOfType<ReplayEntry<OdometerDirection>>(fromSave.ReplayCommandList[0]);
                 ReplayEntry<TrainBrakeValue> brake = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(fromSave.ReplayCommandList[1]);
                 Assert.AreEqual(suffixClock, direction.ClockTime, "Odometer command clock");
@@ -189,6 +193,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(suffixClock, scoop.ClockTime, "Scoop command clock");
                 Assert.IsFalse(bell.Payload.Enabled);
                 Assert.IsFalse(scoop.Payload.Lowered);
+                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<SanderRequest>>(fromSave.ReplayCommandList[4]).Payload.Enabled);
+                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<VacuumExhausterRequest>>(fromSave.ReplayCommandList[5]).Payload.Enabled);
                 int bellOnEvents = 0;
                 fromSave.PlayerLocomotive.OnCarSound += (_, args) =>
                 {
@@ -258,6 +264,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(odometerUp ? SoundState.Sound : SoundState.Stopped, locomotive.BellState, $"{phase}: native bell state");
             Assert.AreEqual(odometerUp, locomotive.WaterScoopDown, $"{phase}: water-scoop switch");
             Assert.AreEqual(odometerUp, locomotive.IsWaterScoopDown, $"{phase}: water-scoop refill flag");
+            Assert.IsTrue(locomotive.FastVacuumExhausterFitted, $"{phase}: fixture has a fast vacuum exhauster");
+            Assert.AreEqual(odometerUp, locomotive.Sander, $"{phase}: train sanding");
+            Assert.AreEqual(odometerUp, locomotive.VacuumExhausterPressed, $"{phase}: fast vacuum exhauster request");
             Assert.AreEqual(brake, locomotive.TrainBrakeController.CurrentValue, ExploreBrakeTolerance, $"{phase}: raw train brake");
             Assert.AreEqual(0f, locomotive.TrainBrakeController.UpdateValue, $"{phase}: settled train brake");
         }

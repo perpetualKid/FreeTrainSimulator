@@ -404,6 +404,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("default odometer edge")]
         [DataRow("missing bell value")]
         [DataRow("missing scoop value")]
+        [DataRow("missing sander value")]
+        [DataRow("missing exhauster value")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -435,12 +437,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "default odometer edge":
                     case "missing bell value":
                     case "missing scoop value":
+                    case "missing sander value":
+                    case "missing exhauster value":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
                             "default odometer edge" => ((byte)16, MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }))),
                             "missing bell value" => ((byte)17, MemoryPackSerializer.Serialize(new ReplayEntry<ManualBellRequest>(100, new ManualBellRequest { Enabled = null }))),
-                            _ => ((byte)18, MemoryPackSerializer.Serialize(new ReplayEntry<WaterScoopRequest>(100, new WaterScoopRequest { Lowered = null }))),
+                            "missing scoop value" => ((byte)18, MemoryPackSerializer.Serialize(new ReplayEntry<WaterScoopRequest>(100, new WaterScoopRequest { Lowered = null }))),
+                            "missing sander value" => ((byte)19, MemoryPackSerializer.Serialize(new ReplayEntry<SanderRequest>(100, new SanderRequest { Enabled = null }))),
+                            _ => ((byte)20, MemoryPackSerializer.Serialize(new ReplayEntry<VacuumExhausterRequest>(100, new VacuumExhausterRequest { Enabled = null }))),
                         };
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);
@@ -467,6 +473,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid manual bell request", failure.Message);
                 if (corruption == "missing scoop value")
                     Assert.Contains("invalid water scoop request", failure.Message);
+                if (corruption == "missing sander value")
+                    Assert.Contains("invalid sander request", failure.Message);
+                if (corruption == "missing exhauster value")
+                    Assert.Contains("invalid vacuum exhauster request", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }

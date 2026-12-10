@@ -604,7 +604,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 DrivingKeys.Add(UserCommand.ControlPantograph4, KeyEventType.KeyPressed, Pantograph4Command);
             DrivingKeys.Add(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleDoorsLeftCommand);
             DrivingKeys.Add(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleDoorsRightCommand);
-            DrivingKeys.Add(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrorsCommand);
+            DrivingKeys.AddPresentation(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrors);
         }
 
         public override void UnregisterUserCommandHandling()
@@ -646,9 +646,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             _ = new ToggleDoorsRightCommand(Viewer.Log);
         }
 
-        private void ToggleMirrorsCommand()
+        private void ToggleMirrors()
         {
-            _ = new ToggleMirrorsCommand(Viewer.Log);
+            MSTSWagon.ToggleMirrors();
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.MirrorOpen ? TrainEvent.MirrorOpen : TrainEvent.MirrorClose });
         }
 
