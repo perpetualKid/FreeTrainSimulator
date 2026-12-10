@@ -1,4 +1,5 @@
-﻿using FreeTrainSimulator.Common.Api;
+﻿using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
@@ -66,5 +67,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public bool CompoundBypassOpen { get; set; }
         public bool BlowdownValveOpen { get; set; }
         public bool ManualFiring { get; set; }
+        public AiFiringOrder AiFiringOrder { get; set; }
+        public bool AiFiringOverride { get; set; }
     }
 }

@@ -257,7 +257,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void FireShovelfullCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new FireShovelfullCommand(Viewer.Log);
+            Viewer.Log.RequestSteamFiremanAction(SteamFiremanAction.ShovelCoal);
         }
 
         private void ToggleBlowdownValveCommand()
@@ -298,19 +298,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void AIFireOnCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new AIFireOnCommand(Viewer.Log);
+            Viewer.Log.RequestSteamFiremanAction(SteamFiremanAction.StartAddingFuel);
         }
 
         private void AIFireOffCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new AIFireOffCommand(Viewer.Log);
+            Viewer.Log.RequestSteamFiremanAction(SteamFiremanAction.StopAddingFuel);
         }
 
         private void AIFireResetCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new AIFireResetCommand(Viewer.Log);
+            Viewer.Log.RequestSteamFiremanAction(SteamFiremanAction.Reset);
         }
 
         private protected override void ApplyLiveDirectionHandle(float value)

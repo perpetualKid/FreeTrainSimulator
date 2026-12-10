@@ -278,7 +278,7 @@ namespace Orts.Simulation.Commanding.Logging
             if (supported && valid)
                 RecordAppliedReplayEntry(new ReplayThrottleInput(Simulator.ClockTime, percent));
             else
-                replayHistoryUnavailable = true;
+                MarkManualHistoryIncomplete();
             CapturePeriodicCabInput(locomotive, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
                 ? new JournalThrottleInput(Simulator.ClockTime, percent) : null);
         }

@@ -1,5 +1,14 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum SteamFiremanAction
+    {
+        None,
+        ShovelCoal,
+        StartAddingFuel,
+        StopAddingFuel,
+        Reset,
+    }
+
     public enum SteamFiringControl
     {
         None,

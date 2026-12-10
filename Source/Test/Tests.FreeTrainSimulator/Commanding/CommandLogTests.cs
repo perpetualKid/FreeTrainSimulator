@@ -290,7 +290,13 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 log.RecordAppliedTrainBrakeValue(0.75f);
                 Assert.IsEmpty(log.CommandList);
-                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
+                NotSupportedException overflow = Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
+                Assert.AreEqual("The session exceeded the manual replay history limit.", overflow.Message);
+                log.DiscardManualReplayHistory();
+                log.MarkReplayHistoryUnavailable();
+                log.RecordAppliedTrainBrakeValue(0.8f);
+                Assert.IsEmpty(log.CommandList);
+                Assert.AreEqual(overflow.Message, Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100)).Message);
                 Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false));
 
                 await log.LoadLogAsync(path, 100, TestContext.CancellationToken).ConfigureAwait(false);
@@ -420,6 +426,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("missing steam firing position")]
         [DataRow("default steam firing control")]
         [DataRow("unknown steam firing control")]
+        [DataRow("default steam fireman action")]
+        [DataRow("unknown steam fireman action")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -466,6 +474,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "missing steam firing position":
                     case "default steam firing control":
                     case "unknown steam firing control":
+                    case "default steam fireman action":
+                    case "unknown steam fireman action":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
@@ -486,7 +496,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "default steam valve" => ((byte)25, MemoryPackSerializer.Serialize(new ReplayEntry<SteamValveRequest>(100, new SteamValveRequest { Valve = SteamValve.None, Open = false }))),
                             "missing steam firing position" => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = SteamFiringControl.Injector1, Enabled = null }))),
                             "default steam firing control" => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = SteamFiringControl.None, Enabled = false }))),
-                            _ => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = (SteamFiringControl)99, Enabled = false }))),
+                            "unknown steam firing control" => ((byte)26, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiringRequest>(100, new SteamFiringRequest { Control = (SteamFiringControl)99, Enabled = false }))),
+                            "default steam fireman action" => ((byte)27, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiremanRequest>(100, new SteamFiremanRequest { Action = SteamFiremanAction.None }))),
+                            _ => ((byte)27, MemoryPackSerializer.Serialize(new ReplayEntry<SteamFiremanRequest>(100, new SteamFiremanRequest { Action = (SteamFiremanAction)99 }))),
                         };
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);

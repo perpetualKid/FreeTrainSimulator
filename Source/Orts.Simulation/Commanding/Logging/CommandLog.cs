@@ -42,6 +42,12 @@ namespace Orts.Simulation.Commanding.Logging
 
     public partial class CommandLog
     {
+        private enum ManualHistoryState
+        {
+            Available,
+            Incomplete,
+            Overflowed,
+        }
 
         public Collection<IReplayEntry> CommandList { get; private set; } = new Collection<IReplayEntry>();
         public Simulator Simulator { get; set; }
@@ -65,8 +71,7 @@ namespace Orts.Simulation.Commanding.Logging
         private PausedCommand waitingCommand;
         private bool workBudgetPending;
         private bool executingReplay;
-        private bool replayHistoryUnavailable;
-        private bool manualHistoryOverflowed;
+        private ManualHistoryState manualHistoryState;
         private bool cameraHistoryOmitted;
 
         private bool CameraAffectsAlerter => Simulator.UserSettings?.Alerter == true && Simulator.UserSettings.AlerterExternal;
@@ -369,6 +374,42 @@ namespace Orts.Simulation.Commanding.Logging
             }
         }
 
+        public void RequestSteamFiremanAction(SteamFiremanAction action)
+        {
+            if (action == SteamFiremanAction.None || !Enum.IsDefined(action))
+                throw new ArgumentOutOfRangeException(nameof(action));
+            if (ResolveCabSwitchTarget() is not MSTSSteamLocomotive target)
+                return;
+
+            PrepareManualOnlyInput();
+            ApplySteamFiremanAction(target, action);
+            RecordAppliedReplayEntry(new ReplayEntry<SteamFiremanRequest>(Simulator.ClockTime, new SteamFiremanRequest { Action = action }));
+        }
+
+        private static void ApplySteamFiremanAction(MSTSLocomotive locomotive, SteamFiremanAction action)
+        {
+            if (locomotive is not MSTSSteamLocomotive target)
+                throw new InvalidDataException("Steam fireman replay requires a steam locomotive.");
+
+            switch (action)
+            {
+                case SteamFiremanAction.ShovelCoal:
+                    target.FireShovelfull();
+                    break;
+                case SteamFiremanAction.StartAddingFuel:
+                    target.AIFireOn();
+                    break;
+                case SteamFiremanAction.StopAddingFuel:
+                    target.AIFireOff();
+                    break;
+                case SteamFiremanAction.Reset:
+                    target.AIFireReset();
+                    break;
+                default:
+                    throw new InvalidDataException("Unsupported steam fireman action.");
+            }
+        }
+
         private static void ApplyTrainBrakeEquipment(MSTSLocomotive target, TrainBrakeEquipmentAction action)
         {
             switch (action)
@@ -472,11 +513,11 @@ namespace Orts.Simulation.Commanding.Logging
 
         private void AppendManualHistory(IReplayEntry entry)
         {
-            if (manualHistoryOverflowed)
+            if (manualHistoryState == ManualHistoryState.Overflowed)
                 return;
             if (CommandList.Count >= ReplayFile.MaxEntries)
             {
-                manualHistoryOverflowed = true;
+                manualHistoryState = ManualHistoryState.Overflowed;
                 CommandList = new Collection<IReplayEntry>();
                 Trace.TraceWarning($"Manual replay history exceeded {ReplayFile.MaxEntries} entries; subsequent saves will not have a replay companion.");
                 return;
@@ -566,7 +607,7 @@ namespace Orts.Simulation.Commanding.Logging
             if (replayOdometerResetTarget == Simulator.PlayerLocomotive && replayOdometerResetTarget.Train != null)
                 AppendManualHistory(CreateOdometerResetEntry(OdometerResetEdge.Release));
             else
-                replayHistoryUnavailable = true;
+                MarkManualHistoryIncomplete();
             replayOdometerResetTarget = null;
         }
 
@@ -575,7 +616,7 @@ namespace Orts.Simulation.Commanding.Logging
             if (replayThrottleMotion != null)
             {
                 if (replayThrottleMotion.UpdateValue != 0)
-                    replayHistoryUnavailable = true;
+                    MarkManualHistoryIncomplete();
                 replayThrottleMotion.StopIncrease(); // Either stop method clears the controller's movement without input effects.
                 replayThrottleMotion = null;
             }
@@ -587,7 +628,7 @@ namespace Orts.Simulation.Commanding.Logging
                 return;
             if (replayEngineBrakeMotion.UpdateValue != 0)
             {
-                replayHistoryUnavailable = true;
+                MarkManualHistoryIncomplete();
                 replayEngineBrakeMotion.StopIncrease();
             }
             replayEngineBrakeMotion = null;
@@ -597,7 +638,7 @@ namespace Orts.Simulation.Commanding.Logging
         {
             if (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
             {
-                replayHistoryUnavailable = true;
+                MarkManualHistoryIncomplete();
                 replayDynamicBrakeMotion.StopIncrease();
             }
             replayDynamicBrakeMotion = null;
@@ -937,6 +978,9 @@ namespace Orts.Simulation.Commanding.Logging
                             ApplySteamFiringControl(ResolveCabSwitchTarget(), firing.Payload.Control,
                                 firing.Payload.Enabled ?? throw new InvalidDataException("Steam firing replay requires a requested position."));
                             break;
+                        case ReplayEntry<SteamFiremanRequest> fireman:
+                            ApplySteamFiremanAction(ResolveCabSwitchTarget(), fireman.Payload.Action);
+                            break;
                         case ReplayEntry<TrainDoorRequest> doors:
                             ResolveTrainSwitchTarget().Train.SetDoors(
                                 doors.Payload.Side ?? throw new InvalidDataException("Door replay requires a train side."),
@@ -1032,9 +1076,9 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Freezes the recorded prefix before asynchronous snapshot-file I/O starts.</summary>
         public PendingReplaySave CaptureReplaySave(string filePath, double snapshotClock)
         {
-            if (manualHistoryOverflowed)
+            if (manualHistoryState == ManualHistoryState.Overflowed)
                 throw new NotSupportedException("The session exceeded the manual replay history limit.");
-            if (replayHistoryUnavailable)
+            if (manualHistoryState == ManualHistoryState.Incomplete)
                 throw new NotSupportedException("The session does not have a complete supported replay history.");
             if (ReplayOwnsInput || EnumerateTrainBrakeControllers().Any(controller => controller.TrainBrakeInteractionActive))
                 throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
@@ -1085,8 +1129,7 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new InvalidDataException("The replay endpoint does not match the saved snapshot clock.");
             cancellationToken.ThrowIfCancellationRequested();
             CommandList = entries;
-            replayHistoryUnavailable = false;
-            manualHistoryOverflowed = false;
+            manualHistoryState = ManualHistoryState.Available;
             cameraHistoryOmitted = cameraOmitted;
         }
 
@@ -1094,15 +1137,21 @@ namespace Orts.Simulation.Commanding.Logging
         public void DiscardManualReplayHistory()
         {
             CommandList.Clear();
-            replayHistoryUnavailable = true;
+            MarkManualHistoryIncomplete();
         }
 
         /// <summary>Prevents publishing an origin replay after resuming without history or accepting an unrecorded input.</summary>
         public void MarkReplayHistoryUnavailable()
         {
-            replayHistoryUnavailable = true;
+            MarkManualHistoryIncomplete();
             brakeJournalRecording?.Invalidate("An input bypassed supported replay capture.");
             InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+        }
+
+        private void MarkManualHistoryIncomplete()
+        {
+            if (manualHistoryState == ManualHistoryState.Available)
+                manualHistoryState = ManualHistoryState.Incomplete;
         }
 
         /// <summary>Finds the latest available earlier snapshot that precedes every entry in its replay suffix.</summary>

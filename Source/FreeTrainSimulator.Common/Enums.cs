@@ -664,6 +664,13 @@ namespace FreeTrainSimulator.Common
         [Description("Up")] Up
     }
 
+    public enum AiFiringOrder
+    {
+        None = 0,
+        AddFuel = 1,
+        StopAddingFuel = 2,
+    }
+
     [Description("Engine")]
     public enum DieselEngineState
     {

@@ -36,6 +36,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
+            Simulation simulator = await CreateSteamExploreAsync(token).ConfigureAwait(false);
+            await VerifyValvesAndSwitchesAsync(simulator, token).ConfigureAwait(false);
+        }
+
+        private async Task<Simulation> CreateSteamExploreAsync(CancellationToken token)
+        {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string engine = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
             await File.WriteAllTextAsync(engine, """
@@ -68,6 +74,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     IsTenderRequired ( 0 )
                     MaxTenderCoalMass ( 3t )
                     MaxTenderWaterMass ( 8t )
+                    ShovelCoalMass ( 7kg )
                     EngineControllers ( Regulator ( 0 1 0.1 0 NumNotches ( 0 ) ) )
                 )
                 """, token).ConfigureAwait(false);
@@ -76,6 +83,11 @@ namespace Tests.FreeTrainSimulator.Commanding
             simulator.SetExplore(await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false), fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
             simulator.Start(token);
             simulator.GamePaused = false;
+            return simulator;
+        }
+
+        private static async Task VerifyValvesAndSwitchesAsync(Simulation simulator, CancellationToken token)
+        {
             MSTSSteamLocomotive live = Assert.IsInstanceOfType<MSTSSteamLocomotive>(simulator.PlayerLocomotive);
             Assert.AreEqual(SteamEngineType.Compound, live.SteamEngineType);
             float closedEffort = live.MaxTractiveEffortLbf;
@@ -83,11 +95,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsGreaterThan(0f, closedEffort);
             AssertValves(live, false, closedEffort);
 
-            CreateRefillViewer(simulator, out Viewer viewer);
-            MSTSSteamLocomotiveViewer steamViewer = (MSTSSteamLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(typeof(MSTSSteamLocomotiveViewer));
-            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
-            typeof(MSTSLocomotiveViewer).GetField("locomotive", fields).SetValue(steamViewer, live);
-            typeof(TrainCarViewer).GetField("<Car>k__BackingField", fields).SetValue(steamViewer, live);
+            MSTSSteamLocomotiveViewer steamViewer = CreateSteamViewer(simulator, out Viewer viewer);
             CabViewDiscreteRenderer cocks = CreateCabPointerControl(viewer, CabViewControlType.Cyl_Cocks, CabViewControlStyle.OnOff, out _);
             CabViewDiscreteRenderer bypass = CreateCabPointerControl(viewer, CabViewControlType.Orts_Cyl_Comp, CabViewControlStyle.OnOff, out _);
             CabViewDiscreteRenderer blowdown = CreateCabPointerControl(viewer, CabViewControlType.Orts_BlowDown_Valve, CabViewControlStyle.OnOff, out _);
@@ -136,7 +144,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string path = Path.Combine(directory.FullName, "steam-B.replay");
                 await simulator.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
 
-                Simulation fromOrigin = await RestoreAsync(baseline).ConfigureAwait(false);
+                Simulation fromOrigin = await RestoreSteamAsync(simulator, baseline, token).ConfigureAwait(false);
                 MSTSSteamLocomotive originLocomotive = (MSTSSteamLocomotive)fromOrigin.PlayerLocomotive;
                 AssertValves(originLocomotive, false, closedEffort);
                 await fromOrigin.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
@@ -151,7 +159,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 AssertValves(originLocomotive, false, closedEffort);
                 AssertInjectors(originLocomotive, false);
 
-                Simulation fromSave = await RestoreAsync(checkpoint).ConfigureAwait(false);
+                Simulation fromSave = await RestoreSteamAsync(simulator, checkpoint, token).ConfigureAwait(false);
                 MSTSSteamLocomotive savedLocomotive = (MSTSSteamLocomotive)fromSave.PlayerLocomotive;
                 AssertValves(savedLocomotive, true, openEffort);
                 AssertInjectors(savedLocomotive, true);
@@ -207,16 +215,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 control.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
             }
 
-            async Task<Simulation> RestoreAsync(byte[] snapshot)
-            {
-                Simulation restored = await Simulation.CreateAsync(simulator.UserSettings, simulator.RouteModel, token).ConfigureAwait(false);
-                restored.BeforeRestore(simulator.PathName, simulator.InitialLocation);
-                await restored.Restore(MemoryPackSerializer.Deserialize<SimulatorSaveState>(snapshot)).ConfigureAwait(false);
-                restored.PlayerLocomotive = (MSTSLocomotive)restored.OriginalPlayerTrain.Cars[0];
-                restored.GamePaused = false;
-                return restored;
-            }
-
             static void AssertValves(MSTSSteamLocomotive locomotive, bool open, float effort)
             {
                 Assert.AreEqual(open, locomotive.CylinderCocksAreOpen);
@@ -230,6 +228,129 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(enabled, locomotive.Injector1IsOn);
                 Assert.AreEqual(enabled, locomotive.Injector2IsOn);
             }
+        }
+
+        [TestMethod]
+        public async Task SteamFiremanReplaysCoalAndOrdersFromOriginAndCheckpointAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamFiremanReplaysCoalAndOrdersFromOriginAndCheckpointAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            Simulation simulator = await CreateSteamExploreAsync(token).ConfigureAwait(false);
+            MSTSSteamLocomotiveViewer steamViewer = CreateSteamViewer(simulator, out Viewer viewer);
+            byte[] baseline = MemoryPackSerializer.Serialize(await simulator.Snapshot().ConfigureAwait(false));
+            double origin = simulator.ClockTime;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-steam-fireman-");
+            try
+            {
+                steamViewer.RegisterUserCommandHandling();
+                Press(UserCommand.ControlAIFireOn);
+                Assert.AreEqual(AiFiringOrder.AddFuel, (await ReadSteamAsync(simulator).ConfigureAwait(false)).AiFiringOrder);
+                simulator.Update(1);
+                double first = simulator.ClockTime;
+                Assert.IsTrue((await ReadSteamAsync(simulator).ConfigureAwait(false)).AiFiringOverride);
+
+                Press(UserCommand.ControlFiring);
+                Press(UserCommand.ControlAIFireOff);
+                SteamLocomotiveSaveState before = await ReadSteamAsync(simulator).ConfigureAwait(false);
+                Assert.AreEqual(AiFiringOrder.StopAddingFuel, before.AiFiringOrder);
+                Press(UserCommand.ControlFireShovelFull);
+                Press(UserCommand.ControlFireShovelFull);
+                SteamLocomotiveSaveState after = await ReadSteamAsync(simulator).ConfigureAwait(false);
+                Assert.AreEqual(before.FireMass + 14, after.FireMass, 0.001);
+
+                byte[] checkpoint = MemoryPackSerializer.Serialize(await simulator.Snapshot().ConfigureAwait(false));
+                await simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "fire-A.replay"), first).PublishAsync(token).ConfigureAwait(false);
+                simulator.Update(1);
+                double end = simulator.ClockTime;
+                double massBeforeSuffix = (await ReadSteamAsync(simulator).ConfigureAwait(false)).FireMass;
+                Press(UserCommand.ControlAIFireReset);
+                Press(UserCommand.ControlFireShovelFull);
+                SteamLocomotiveSaveState final = await ReadSteamAsync(simulator).ConfigureAwait(false);
+                Assert.AreEqual(massBeforeSuffix + 7, final.FireMass, 0.001);
+                Assert.AreEqual(AiFiringOrder.None, final.AiFiringOrder);
+                Assert.IsTrue(final.AiFiringOverride);
+                string path = Path.Combine(directory.FullName, "fire-B.replay");
+                await simulator.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
+
+                Simulation fromOrigin = await RestoreSteamAsync(simulator, baseline, token).ConfigureAwait(false);
+                await fromOrigin.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                fromOrigin.Log.PrepareManualReplay(0);
+                fromOrigin.Log.BeginReplay(false, 0);
+                fromOrigin.Update(0);
+                Assert.AreEqual(AiFiringOrder.AddFuel, (await ReadSteamAsync(fromOrigin).ConfigureAwait(false)).AiFiringOrder);
+                fromOrigin.Update(first - origin);
+                await AssertStateAsync(after, fromOrigin).ConfigureAwait(false);
+                Assert.AreEqual(after.FireMass, (await ReadSteamAsync(fromOrigin).ConfigureAwait(false)).FireMass, 0.05);
+                fromOrigin.Update(end - first);
+                Assert.AreEqual(ReplayPlaybackState.Complete, fromOrigin.Log.Status);
+                await AssertStateAsync(final, fromOrigin).ConfigureAwait(false);
+
+                Simulation fromSave = await RestoreSteamAsync(simulator, checkpoint, token).ConfigureAwait(false);
+                Assert.AreEqual(after.FireMass, (await ReadSteamAsync(fromSave).ConfigureAwait(false)).FireMass);
+                await AssertStateAsync(after, fromSave).ConfigureAwait(false);
+                await fromSave.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                int start = fromSave.Log.FindReplayCheckpoint(marker => marker.FileStem == "fire-A");
+                Assert.IsGreaterThanOrEqualTo(0, start);
+                fromSave.Log.PrepareManualReplay(start + 1);
+                Assert.HasCount(3, fromSave.ReplayCommandList);
+                fromSave.Log.BeginReplay(false, 0);
+                fromSave.Update(end - first);
+                Assert.AreEqual(ReplayPlaybackState.Complete, fromSave.Log.Status);
+                await AssertStateAsync(final, fromSave).ConfigureAwait(false);
+
+                Simulation withoutShovel = await RestoreSteamAsync(simulator, checkpoint, token).ConfigureAwait(false);
+                await withoutShovel.Log.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                withoutShovel.Log.PrepareManualReplay(start + 1);
+                IReplayEntry reset = withoutShovel.ReplayCommandList[0];
+                IReplayEntry terminalMarker = withoutShovel.ReplayCommandList[2];
+                withoutShovel.ReplayCommandList.Clear();
+                withoutShovel.ReplayCommandList.Add(reset);
+                withoutShovel.ReplayCommandList.Add(terminalMarker);
+                withoutShovel.Log.BeginReplay(false, 0);
+                withoutShovel.Update(end - first);
+                Assert.AreEqual(ReplayPlaybackState.Complete, withoutShovel.Log.Status);
+                double controlMass = (await ReadSteamAsync(withoutShovel).ConfigureAwait(false)).FireMass;
+                Assert.AreEqual(controlMass + 7, (await ReadSteamAsync(fromSave).ConfigureAwait(false)).FireMass, 0.001);
+            }
+            finally
+            {
+                steamViewer.UnregisterUserCommandHandling();
+                directory.Delete(recursive: true);
+            }
+
+            void Press(UserCommand command) => TriggerKey(viewer, command, KeyEventType.KeyPressed);
+
+            static async Task<SteamLocomotiveSaveState> ReadSteamAsync(Simulation target) =>
+                (await target.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState.SteamLocomotiveSaveState;
+
+            static async Task AssertStateAsync(SteamLocomotiveSaveState expected, Simulation target)
+            {
+                SteamLocomotiveSaveState actual = await ReadSteamAsync(target).ConfigureAwait(false);
+                Assert.AreEqual(expected.AiFiringOrder, actual.AiFiringOrder);
+                Assert.AreEqual(expected.AiFiringOverride, actual.AiFiringOverride);
+            }
+        }
+
+        private static MSTSSteamLocomotiveViewer CreateSteamViewer(Simulation simulator, out Viewer viewer)
+        {
+            CreateRefillViewer(simulator, out viewer);
+            MSTSSteamLocomotiveViewer steamViewer = (MSTSSteamLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(typeof(MSTSSteamLocomotiveViewer));
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(MSTSLocomotiveViewer).GetField("locomotive", fields).SetValue(steamViewer, simulator.PlayerLocomotive);
+            typeof(TrainCarViewer).GetField("<Car>k__BackingField", fields).SetValue(steamViewer, simulator.PlayerLocomotive);
+            return steamViewer;
+        }
+
+        private static async Task<Simulation> RestoreSteamAsync(Simulation simulator, byte[] snapshot, CancellationToken token)
+        {
+            Simulation restored = await Simulation.CreateAsync(simulator.UserSettings, simulator.RouteModel, token).ConfigureAwait(false);
+            restored.BeforeRestore(simulator.PathName, simulator.InitialLocation);
+            await restored.Restore(MemoryPackSerializer.Deserialize<SimulatorSaveState>(snapshot)).ConfigureAwait(false);
+            restored.PlayerLocomotive = (MSTSLocomotive)restored.OriginalPlayerTrain.Cars[0];
+            restored.GamePaused = false;
+            return restored;
         }
     }
 }

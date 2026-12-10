@@ -66,6 +66,7 @@
 using System;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -97,14 +98,6 @@ namespace Orts.Simulation.RollingStocks
     /// </summary>
     public class MSTSSteamLocomotive : MSTSLocomotive
     {
-        private enum AiFireState
-        {
-            None,
-            On,// Flag to set the AI fire to on for starting of locomotive
-            Off,// Flag to set the AI fire to off for locomotive when approaching a stop 
-            Reset,// Flag if AI fire has been reset, ie no overrides in place
-        }
-
         //Configure a default cutoff controller
         //If none is specified, this will be used, otherwise those values will be overwritten
         public MSTSNotchController CutoffController { get; private set; } = new MSTSNotchController(-0.9f, 0.9f, 0.1f);
@@ -157,8 +150,8 @@ namespace Orts.Simulation.RollingStocks
         private bool selectGeared;
         private bool IsCritTELimit; // Flag to advise if critical TE is exceeded
         private bool ISBoilerLimited;  // Flag to indicate that Boiler is limiting factor with the locomotive power
-        private AiFireState aiFireState;
-        private long aiFireResetTicks;
+        private AiFiringOrder aiFiringOrder;
+        private long? aiFireResetTicks;
         private bool aiFireOverride; // Flag to show ai fire has has been overriden
         private bool InjectorLockedOut; // Flag to lock injectors from changing within a fixed period of time
 
@@ -1140,6 +1133,8 @@ namespace Orts.Simulation.RollingStocks
                 CompoundBypassOpen = CylinderCompoundOn,
                 BlowdownValveOpen = BlowdownValveOpen,
                 ManualFiring = FiringIsManual,
+                AiFiringOrder = aiFiringOrder,
+                AiFiringOverride = aiFireOverride,
             };
 
             return saveState;
@@ -1157,6 +1152,11 @@ namespace Orts.Simulation.RollingStocks
             CylinderCompoundOn = SteamEngineType == SteamEngineType.Compound && steamLocomotiveSaveState.CompoundBypassOpen;
             BlowdownValveOpen = steamLocomotiveSaveState.BlowdownValveOpen;
             FiringIsManual = steamLocomotiveSaveState.ManualFiring;
+            if (!Enum.IsDefined(steamLocomotiveSaveState.AiFiringOrder))
+                throw new InvalidDataException("Invalid AI firing order in steam locomotive save state.");
+            aiFiringOrder = steamLocomotiveSaveState.AiFiringOrder;
+            aiFireResetTicks = null;
+            aiFireOverride = steamLocomotiveSaveState.AiFiringOverride;
             CutoffController ??= new MSTSNotchController();
             await CutoffController.Restore(steamLocomotiveSaveState.CutoffController).ConfigureAwait(false);
             Injector1Controller ??= new MSTSNotchController();
@@ -2998,7 +2998,7 @@ namespace Orts.Simulation.RollingStocks
                 }
 
                 // AIFireOverride flag set to challenge driver if boiler AI fireman is overriden - ie steam safety valves will be set and blow if pressure is excessive
-                if (aiFireState is AiFireState.On or AiFireState.Off) // indicate that AI fireman override is in use
+                if (aiFiringOrder != AiFiringOrder.None) // indicate that AI fireman override is in use
                 {
                     aiFireOverride = true; // Set whenever SetFireOn or SetFireOff are selected
                 }
@@ -3007,27 +3007,27 @@ namespace Orts.Simulation.RollingStocks
                     aiFireOverride = false; // Reset if pressure and heat back to "normal"
                 }
 
-                switch (aiFireState)
+                switch (aiFiringOrder)
                 {
-                    case AiFireState.Off:
+                    case AiFiringOrder.StopAddingFuel:
                         if (BoilerPressurePSI < MaxBoilerPressurePSI - 20.0f || BoilerHeatSmoothedBTU < 0.90f || (absSpeedMpS < 0.01f && throttle < 0.01f))
                         {
-                            aiFireState = AiFireState.None; // Disable FireOff if bolierpressure too low
+                            aiFiringOrder = AiFiringOrder.None; // Disable FireOff if bolierpressure too low
                         }
                         BurnRateRawKGpS = 0.0035f;
                         break;
-                    case AiFireState.On:
+                    case AiFiringOrder.AddFuel:
                         if ((BoilerHeatSmoothedBTU > 0.995f * MaxBoilerHeatBTU && absSpeedMpS > 10.0f) || BoilerPressurePSI > MaxBoilerPressurePSI || absSpeedMpS <= 10.0f && (BoilerHeatSmoothedBTU > MaxBoilerHeatBTU || BoilerHeatBTU > 1.1f * MaxBoilerSafetyPressHeatBTU))
                         {
-                            aiFireState = AiFireState.None; // Disable FireOn if bolierpressure and boilerheat back to "normal"
+                            aiFiringOrder = AiFiringOrder.None; // Disable FireOn if bolierpressure and boilerheat back to "normal"
                         }
                         BurnRateRawKGpS = 0.9f * (float)Frequency.Periodic.FromHours(Mass.Kilogram.FromLb(NewBurnRateSteamToCoalLbspH[Frequency.Periodic.ToHours(TheoreticalMaxSteamOutputLBpS)])); // AI fire on goes to approx 100% of fire needed to maintain full boiler steam generation
                         break;
                 }
             }
 
-            if (aiFireState == AiFireState.Reset && System.Environment.TickCount64 > aiFireResetTicks)
-                aiFireState = AiFireState.None;
+            if (aiFireResetTicks.HasValue && System.Environment.TickCount64 > aiFireResetTicks.Value)
+                aiFireResetTicks = null;
 
             float MinimumBurnRateKGpS = 0.0012626f; // Set minimum burn rate @ 10lb/hr
             BurnRateRawKGpS = MathHelper.Clamp(BurnRateRawKGpS, MinimumBurnRateKGpS, BurnRateRawKGpS); // ensure burnrate never goes to zero, unless the fire drops to an unacceptable level, or a fusible plug blows
@@ -7309,19 +7309,21 @@ namespace Orts.Simulation.RollingStocks
 
         public void AIFireOn()
         {
-            aiFireState = AiFireState.On;
+            aiFiringOrder = AiFiringOrder.AddFuel;
+            aiFireResetTicks = null;
             simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("AI Fireman has started adding fuel to fire"));
         }
 
         public void AIFireOff()
         {
-            aiFireState = AiFireState.Off;
+            aiFiringOrder = AiFiringOrder.StopAddingFuel;
+            aiFireResetTicks = null;
             simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("AI Fireman has stopped adding fuel to fire"));
         }
 
         public void AIFireReset()
         {
-            aiFireState = AiFireState.Reset;
+            aiFiringOrder = AiFiringOrder.None;
             aiFireResetTicks = System.Environment.TickCount64 + (simulator.UserSettings.NotificationsTimeout * 2);
             simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("AI Fireman has been reset"));
         }
@@ -7492,14 +7494,14 @@ namespace Orts.Simulation.RollingStocks
             // Grate limit
             carInfo.FormattingOptions["GrateLimit"] = IsGrateLimit ? FormatOption.RegularOrangeRed : null;
 
-            carInfo["AIFireMan"] = aiFireState switch
+            carInfo["AIFireMan"] = aiFiringOrder switch
             {
-                AiFireState.Off => Simulator.Catalog.GetString("Off"),
-                AiFireState.On => Simulator.Catalog.GetString("On"),
-                AiFireState.Reset => Simulator.Catalog.GetString("Reset"),
+                AiFiringOrder.StopAddingFuel => Simulator.Catalog.GetString("Off"),
+                AiFiringOrder.AddFuel => Simulator.Catalog.GetString("On"),
+                AiFiringOrder.None when aiFireResetTicks.HasValue => Simulator.Catalog.GetString("Reset"),
                 _ => null,
             };
-            carInfo.FormattingOptions["AIFireMan"] = aiFireState is AiFireState.Reset ? FormatOption.RegularCyan : null;
+            carInfo.FormattingOptions["AIFireMan"] = aiFireResetTicks.HasValue ? FormatOption.RegularCyan : null;
 
             carInfo.FormattingOptions["SteamUsage"] = PreviousTotalSteamUsageLBpS > EvaporationLBpS ? FormatOption.RegularOrangeRed : PreviousTotalSteamUsageLBpS > EvaporationLBpS * 0.95f ? FormatOption.RegularYellow : null;
             carInfo.FormattingOptions["SteamUsage"] = PreviousTotalSteamUsageLBpS > EvaporationLBpS ? FormatOption.RegularOrangeRed : PreviousTotalSteamUsageLBpS > EvaporationLBpS * 0.95f ? FormatOption.RegularYellow : null;
@@ -7643,8 +7645,8 @@ namespace Orts.Simulation.RollingStocks
             carInfo["Mechanical Stoker"] = StokerIsMechanical ? Simulator.Catalog.GetString("Yes") : Simulator.Catalog.GetString("No");
             carInfo["Fuel Boost"] = FuelBoost ? Simulator.Catalog.GetString("Yes") : Simulator.Catalog.GetString("No");
             carInfo["Grate Limit"] = IsGrateLimit ? Simulator.Catalog.GetString("Yes") : Simulator.Catalog.GetString("No");
-            carInfo["Fire State On"] = aiFireState == AiFireState.On ? Simulator.Catalog.GetString("Yes") : Simulator.Catalog.GetString("No");
-            carInfo["Fire State Off"] = aiFireState == AiFireState.Off ? Simulator.Catalog.GetString("Yes") : Simulator.Catalog.GetString("No");
+            carInfo["Fire State On"] = aiFiringOrder == AiFiringOrder.AddFuel ? Simulator.Catalog.GetString("Yes") : Simulator.Catalog.GetString("No");
+            carInfo["Fire State Off"] = aiFiringOrder == AiFiringOrder.StopAddingFuel ? Simulator.Catalog.GetString("Yes") : Simulator.Catalog.GetString("No");
             carInfo["Fireman Override"] = aiFireOverride ? Simulator.Catalog.GetString("Yes") : Simulator.Catalog.GetString("No");
 
 

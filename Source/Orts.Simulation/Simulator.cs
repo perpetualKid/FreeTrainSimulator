@@ -662,10 +662,6 @@ namespace Orts.Simulation
                 ContinuousBlowerCommand.Receiver = steamLocomotive;
                 ContinuousDamperCommand.Receiver = steamLocomotive;
                 ContinuousFiringRateCommand.Receiver = steamLocomotive;
-                FireShovelfullCommand.Receiver = steamLocomotive;
-                AIFireOnCommand.Receiver = steamLocomotive;
-                AIFireOffCommand.Receiver = steamLocomotive;
-                AIFireResetCommand.Receiver = steamLocomotive;
             }
 
             if (PlayerLocomotive is MSTSElectricLocomotive electricLocomotive)
