@@ -71,7 +71,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 if (tornTail)
                 {
-                    await using (FileStream tail = File.Open(journalPath, FileMode.Append, FileAccess.Write, FileShare.None))
+                    FileStream tail = File.Open(journalPath, FileMode.Append, FileAccess.Write, FileShare.None);
+                    await using (tail.ConfigureAwait(false))
                     {
                         await tail.WriteAsync(new byte[] { 1, 2, 3 }, token).ConfigureAwait(false);
                     }
