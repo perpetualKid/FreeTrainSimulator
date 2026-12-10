@@ -59,7 +59,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public double Evaporation { get; set; }
         public double FireMass { get; set; }
         public double FlueTemp { get; set; }
-        public float SteamGearPosition { get; set; }
+        public SteamGearPosition SteamGearPosition { get; set; }
         public double FuelBurnRateSmoothed { get; set; }
         public double BoilerHeatSmoothed { get; set; }
         public double FuelRateSmoothed { get; set; }

@@ -1127,7 +1127,7 @@ namespace Orts.Simulation.RollingStocks
                 Evaporation = EvaporationLBpS,
                 FireMass = FireMassKG,
                 FlueTemp = FlueTempK,
-                SteamGearPosition = (float)steamGearPosition,
+                SteamGearPosition = steamGearPosition,
                 Gearing = selectGeared ? new SteamGearingSaveState
                 {
                     GearRatio = SteamGearRatio,
@@ -1240,13 +1240,9 @@ namespace Orts.Simulation.RollingStocks
             restoredGearing = steamLocomotiveSaveState.Gearing;
             if (restoredGearing != null)
             {
-                restoredGearPosition = steamLocomotiveSaveState.SteamGearPosition switch
-                {
-                    0f => SteamGearPosition.Neutral,
-                    1f => SteamGearPosition.Low,
-                    2f => SteamGearPosition.High,
-                    _ => throw new InvalidDataException("Invalid selectable steam gear position in the save state."),
-                };
+                restoredGearPosition = steamLocomotiveSaveState.SteamGearPosition;
+                if (!Enum.IsDefined(restoredGearPosition))
+                    throw new InvalidDataException("Invalid selectable steam gear position in the save state.");
             }
             FuelBurnRateSmoothedKGpS = (float)steamLocomotiveSaveState.FuelBurnRateSmoothed;
             BurnRateSmoothKGpS.Preset(FuelBurnRateSmoothedKGpS);

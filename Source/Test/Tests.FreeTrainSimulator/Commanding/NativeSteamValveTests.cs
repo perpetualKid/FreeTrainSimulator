@@ -359,7 +359,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TriggerKey(viewer, shift, KeyEventType.KeyPressed);
                 Assert.HasCount(1, live.Log.CommandList);
                 SteamLocomotiveSaveState first = await ReadGearingAsync(live).ConfigureAwait(false);
-                Assert.AreEqual(high ? 2f : 0f, first.SteamGearPosition);
+                Assert.AreEqual(high ? SteamGearPosition.High : SteamGearPosition.Neutral, first.SteamGearPosition);
                 Assert.AreEqual(high ? 4.5f : 0f, first.Gearing.GearRatio);
                 byte[] checkpoint = MemoryPackSerializer.Serialize(await live.Snapshot().ConfigureAwait(false));
                 await live.Log.CaptureReplaySave(Path.Combine(directory.FullName, "gear-A.replay"), origin).PublishAsync(token).ConfigureAwait(false);
@@ -368,7 +368,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 double end = live.ClockTime;
                 TriggerKey(viewer, reverse, KeyEventType.KeyPressed);
                 SteamLocomotiveSaveState last = await ReadGearingAsync(live).ConfigureAwait(false);
-                Assert.AreEqual(1f, last.SteamGearPosition);
+                Assert.AreEqual(SteamGearPosition.Low, last.SteamGearPosition);
                 Assert.AreEqual(9f, last.Gearing.GearRatio);
                 string path = Path.Combine(directory.FullName, "gear-B.replay");
                 await live.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
@@ -445,7 +445,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 IReplayEntry suffix = BeginQueuedReplay(restored);
                 TriggerKey(viewer, UserCommand.ControlGearUp, KeyEventType.KeyPressed);
                 SteamLocomotiveSaveState steam = (await restored.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState.SteamLocomotiveSaveState;
-                Assert.AreEqual(regulatorOpen ? 1f : 2f, steam.SteamGearPosition);
+                Assert.AreEqual(regulatorOpen ? SteamGearPosition.Low : SteamGearPosition.High, steam.SteamGearPosition);
                 Assert.AreEqual(regulatorOpen, restored.Log.ReplayOwnsInput);
                 if (regulatorOpen)
                 {
