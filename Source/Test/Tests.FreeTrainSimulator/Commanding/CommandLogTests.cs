@@ -400,6 +400,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("count")]
         [DataRow("negative count overflow")]
         [DataRow("kind")]
+        [DataRow("default headlight action")]
         [DataRow("default odometer edge")]
         [DataRow("length")]
         [DataRow("truncated")]
@@ -428,12 +429,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "count": bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, int.MaxValue); break;
                     case "negative count overflow": bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, int.MinValue); break;
                     case "kind": bytes[firstFrame] = 255; break;
+                    case "default headlight action":
                     case "default odometer edge":
-                        byte[] payload = MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }));
+                        bool headlight = corruption == "default headlight action";
+                        byte[] payload = headlight
+                            ? MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))
+                            : MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }));
                         const int prefixSize = sizeof(byte) + sizeof(int);
                         Array.Resize(ref bytes, bytes.Length + prefixSize + payload.Length);
                         Array.Copy(bytes, firstFrame, bytes, firstFrame + prefixSize + payload.Length, bytes.Length - firstFrame - prefixSize - payload.Length);
-                        bytes[firstFrame] = 16; // Odometer reset entry kind.
+                        bytes[firstFrame] = headlight ? (byte)15 : (byte)16;
                         BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(firstFrame + sizeof(byte)), payload.Length);
                         payload.CopyTo(bytes.AsSpan(firstFrame + prefixSize));
                         bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, 2);
@@ -447,6 +452,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 InvalidDataException failure = Assert.ThrowsExactly<InvalidDataException>(() => log.LoadLog(path, 100));
                 if (corruption == "future version")
                     Assert.Contains("requires FreeTrainSimulator 999999.0.0 or newer", failure.Message);
+                if (corruption == "default headlight action")
+                    Assert.Contains("invalid headlight request", failure.Message);
                 if (corruption == "default odometer edge")
                     Assert.Contains("invalid odometer reset request", failure.Message);
                 Assert.HasCount(1, log.CommandList);
@@ -456,6 +463,14 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 directory.Delete(recursive: true);
             }
+        }
+
+        [TestMethod]
+        public void HeadlightRejectsNoneBeforeResolvingALocomotive()
+        {
+            CommandLog log = new CommandLog(null);
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => log.ChangeHeadlight(HeadlightAction.None));
+            Assert.IsEmpty(log.CommandList);
         }
 
         [TestMethod]

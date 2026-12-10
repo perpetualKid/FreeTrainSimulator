@@ -2,22 +2,15 @@ namespace Orts.Simulation.Commanding.Operations
 {
     public enum HeadlightAction
     {
+        None = 0,
         Increase = 1,
         Decrease = 2,
         RailDriverSwitch = 3,
     }
 
-    internal enum JournalBrakeInputKind : byte
-    {
-        StartIncrease = 1,
-        StartDecrease = 2,
-        StopIncrease = 3,
-        StopDecrease = 4,
-        SetValue = 5,
-    }
-
     public enum OdometerResetEdge
     {
+        None = 0,
         Press = 1,
         Release = 2,
     }

@@ -245,9 +245,11 @@ namespace Orts.Simulation.Commanding.Logging
             {
                 if (entry == null || !double.IsFinite(entry.ClockTime) || entry.ClockTime > terminal.ClockTime)
                     throw new InvalidDataException("Replay entry has an invalid clock or occurs after the terminal save marker.");
-                if (entry is ReplayEntry<HeadlightRequest> headlight && (headlight.Payload == null || !Enum.IsDefined(headlight.Payload.Action)))
+                if (entry is ReplayEntry<HeadlightRequest> headlight
+                    && (headlight.Payload == null || headlight.Payload.Action == HeadlightAction.None || !Enum.IsDefined(headlight.Payload.Action)))
                     throw new InvalidDataException("Replay contains an invalid headlight request.");
-                if (entry is ReplayEntry<OdometerResetRequest> reset && (reset.Payload == null || !Enum.IsDefined(reset.Payload.Edge)))
+                if (entry is ReplayEntry<OdometerResetRequest> reset
+                    && (reset.Payload == null || reset.Payload.Edge == OdometerResetEdge.None || !Enum.IsDefined(reset.Payload.Edge)))
                     throw new InvalidDataException("Replay contains an invalid odometer reset request.");
             }
         }

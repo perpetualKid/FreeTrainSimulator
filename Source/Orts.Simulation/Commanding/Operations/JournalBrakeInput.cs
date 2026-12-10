@@ -2,6 +2,8 @@ using System;
 
 using MemoryPack;
 
+using Orts.Simulation.Commanding.Logging;
+
 namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>Passive applied input for the built-in train brake identified by the baseline.</summary>

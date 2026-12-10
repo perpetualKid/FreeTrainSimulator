@@ -178,7 +178,7 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Applies a live headlight input and records it for manual replay.</summary>
         public void ChangeHeadlight(HeadlightAction action)
         {
-            if (!Enum.IsDefined(action))
+            if (action == HeadlightAction.None || !Enum.IsDefined(action))
                 throw new ArgumentOutOfRangeException(nameof(action));
 
             MSTSLocomotive target = ResolveCabSwitchTarget();

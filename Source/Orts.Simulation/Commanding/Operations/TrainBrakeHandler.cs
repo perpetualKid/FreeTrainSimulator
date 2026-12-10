@@ -2,6 +2,7 @@ using System;
 
 using FreeTrainSimulator.Online.Operations;
 
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 
 namespace Orts.Simulation.Commanding.Operations
