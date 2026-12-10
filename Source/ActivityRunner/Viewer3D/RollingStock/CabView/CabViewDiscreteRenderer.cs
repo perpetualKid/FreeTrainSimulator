@@ -721,7 +721,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     _ = new BatterySwitchOpenButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Master_Key:
-                    _ = new ToggleMasterKeyCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.LocomotivePowerSupply.MasterKey.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetMasterKey(UpdateCommandValue(locomotive.LocomotivePowerSupply.MasterKey.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Service_Retention_Button:
                     _ = new ServiceRetentionButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
@@ -734,7 +734,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Orts_Odometer_Direction:
                     if (UpdateCommandValue(1, buttonEventType, delta) == 0)
-                        _ = new ToggleOdometerDirectionCommand(BeginCabSimulationCommand());
+                        BeginCabSimulationCommand().ToggleOdometerDirection();
                     break;
                 case CabViewControlType.Orts_Odometer_Reset:
                     _ = new ResetOdometerCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.OdometerResetButtonPressed ? 1 : 0, buttonEventType, delta) > 0);

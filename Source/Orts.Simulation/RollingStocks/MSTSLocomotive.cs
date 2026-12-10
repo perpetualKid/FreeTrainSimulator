@@ -5286,7 +5286,14 @@ namespace Orts.Simulation.RollingStocks
             if (Train == null)
                 return;
 
-            odometerCountingUp = !odometerCountingUp;
+            SetOdometerDirection(!odometerCountingUp);
+        }
+
+        internal bool OdometerCountingUp => odometerCountingUp;
+
+        internal void SetOdometerDirection(bool countingUp)
+        {
+            odometerCountingUp = countingUp;
 
             simulator.Confirmer.Confirm(CabControl.Odometer, odometerCountingUp ? CabSetting.Increase : CabSetting.Decrease);
         }

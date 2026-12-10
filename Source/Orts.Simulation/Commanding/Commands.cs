@@ -1229,28 +1229,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class ToggleMasterKeyCommand : BooleanCommand
-    {
-        public static ILocomotivePowerSupply Receiver { get; set; }
-
-        public ToggleMasterKeyCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.HandleEvent(targetState ? PowerSupplyEvent.TurnOnMasterKey : PowerSupplyEvent.TurnOffMasterKey);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "turned on" : "turned off");
-        }
-    }
-
-    [Serializable()]
     public sealed class ElectricTrainSupplyCommand : BooleanCommand
     {
         public static ILocomotivePowerSupply Receiver { get; set; }
@@ -1739,28 +1717,6 @@ namespace Orts.Simulation.Commanding
         public override void Redo()
         {
             Receiver.OdometerReset(targetState);
-        }
-
-        public override string ToString()
-        {
-            return base.ToString();
-        }
-    }
-
-    [Serializable()]
-    public sealed class ToggleOdometerDirectionCommand : Command
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public ToggleOdometerDirectionCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.OdometerToggleDirection();
         }
 
         public override string ToString()

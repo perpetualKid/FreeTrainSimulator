@@ -26,12 +26,14 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Online.Operations;
 
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.Simulation.Commanding.Logging
 {
@@ -63,6 +65,9 @@ namespace Orts.Simulation.Commanding.Logging
         private bool executingReplay;
         private bool replayHistoryUnavailable;
         private bool manualHistoryOverflowed;
+        private bool cameraHistoryOmitted;
+
+        private bool CameraAffectsAlerter => Simulator.UserSettings?.Alerter == true && Simulator.UserSettings.AlerterExternal;
 
         internal bool ExecutingReplay => executingReplay;
 
@@ -146,6 +151,34 @@ namespace Orts.Simulation.Commanding.Logging
             RecordAppliedReplayEntry(entry);
         }
 
+        /// <summary>Applies a live master-key request through the locomotive power supply.</summary>
+        public void SetMasterKey(bool enabled)
+        {
+            ILocomotivePowerSupply target = ResolveMasterKeyTarget();
+            PrepareManualOnlyInput();
+            ReplayEntry<MasterKeyRequest> entry = new ReplayEntry<MasterKeyRequest>(Simulator.ClockTime, new MasterKeyRequest { Enabled = enabled });
+            ApplyMasterKeyRequest(target, entry.Payload);
+            RecordAppliedReplayEntry(entry);
+        }
+
+        /// <summary>Toggles and records the odometer counting direction.</summary>
+        public void ToggleOdometerDirection()
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            if (target.Train == null)
+                return;
+            PrepareManualOnlyInput();
+            ReplayEntry<OdometerDirection> entry = new ReplayEntry<OdometerDirection>(Simulator.ClockTime, new OdometerDirection { CountingUp = !target.OdometerCountingUp });
+            target.SetOdometerDirection(entry.Payload.CountingUp);
+            RecordAppliedReplayEntry(entry);
+        }
+
+        private ILocomotivePowerSupply ResolveMasterKeyTarget() => ResolveCabSwitchTarget().LocomotivePowerSupply
+            ?? throw new InvalidDataException("Master-key input requires a locomotive power supply.");
+
+        private static void ApplyMasterKeyRequest(ILocomotivePowerSupply target, MasterKeyRequest request)
+            => target.HandleEvent(request.Enabled ? PowerSupplyEvent.TurnOnMasterKey : PowerSupplyEvent.TurnOffMasterKey);
+
         private MSTSLocomotive ResolveCabSwitchTarget() => Simulator.PlayerLocomotive
             ?? throw new InvalidDataException("Cab switch input requires a player locomotive.");
 
@@ -197,6 +230,7 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Begins a loaded replay and freezes its end and exclusive pause-before-end boundary.</summary>
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
+            ValidateCameraReplayCompatibility();
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
@@ -472,7 +506,10 @@ namespace Orts.Simulation.Commanding.Logging
         {
             ArgumentNullException.ThrowIfNull(replayCommandList, nameof(replayCommandList));
             if (!replayStarted || !ReferenceEquals(replayCommands, replayCommandList))
+            {
+                ValidateCameraReplayCompatibility();
                 BeginReplay(replayCommandList, false, 0);
+            }
             workBudgetPending = false;
             int remaining = commandBudget;
             if (DispatchDueCommands(ReplayWaitMode.RealTime, ref remaining) && replayCommands.Count == 0 && pendingClockSeconds == 0)
@@ -572,6 +609,15 @@ namespace Orts.Simulation.Commanding.Logging
                             break;
                         case ReplayEntry<GenericCabItemState> item:
                             ResolveCabSwitchTarget().SetGenericCabItemState(item.Payload.Item, item.Payload.Enabled);
+                            break;
+                        case ReplayEntry<MasterKeyRequest> masterKey:
+                            ApplyMasterKeyRequest(ResolveMasterKeyTarget(), masterKey.Payload);
+                            break;
+                        case ReplayEntry<OdometerDirection> odometer:
+                            MSTSLocomotive odometerTarget = ResolveCabSwitchTarget();
+                            if (odometerTarget.Train == null)
+                                throw new InvalidDataException("Odometer playback requires a player train.");
+                            odometerTarget.SetOdometerDirection(odometer.Payload.CountingUp);
                             break;
                         case ReplayThrottleInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))
@@ -675,15 +721,26 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("This replay format cannot publish an unfinished independent brake interaction.");
             if (Simulator.PlayerLocomotive?.DynamicBrakeController is MSTSNotchController dynamicBrake && dynamicBrake.UpdateValue != 0)
                 throw new NotSupportedException("This replay format cannot publish an unfinished dynamic brake interaction.");
+            if (Simulator.PlayerLocomotive?.LocomotivePowerSupply?.MasterKey?.ShutoffTimerRunning == true)
+                throw new NotSupportedException("This replay format cannot publish while the master-key shutoff timer is running.");
 
             if (Simulator.ClockTime != snapshotClock)
                 throw new InvalidDataException("The simulator clock moved after the snapshot was captured.");
             ReplaySaveMarker marker = new ReplaySaveMarker(snapshotClock, Path.GetFileNameWithoutExtension(filePath));
-            IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker);
+            ValidateCameraReplayCompatibility();
+            bool cameraAffectsAlerter = CameraAffectsAlerter;
+            IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker, cameraAffectsAlerter);
+            bool cameraOmitted = cameraHistoryOmitted || (!cameraAffectsAlerter && CommandList.Any(entry => entry is CameraCommand));
             // Record the snapshot boundary here, not on the asynchronous file-write continuation.
             // Replay from a previous save ignores markers whose snapshot file does not exist.
             AppendManualHistory(marker);
-            return new PendingReplaySave(filePath, entries);
+            return new PendingReplaySave(filePath, entries, cameraOmitted);
+        }
+
+        private void ValidateCameraReplayCompatibility()
+        {
+            if (cameraHistoryOmitted && CameraAffectsAlerter)
+                throw new InvalidDataException("Replay omits camera history and requires the external alerter to be disabled.");
         }
 
         /// <summary>Blocking adapter for callers that cannot await replay loading.</summary>
@@ -692,13 +749,14 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Replaces history only after reading an entire supported replay file.</summary>
         public async Task LoadLogAsync(string filePath, double snapshotClock, CancellationToken cancellationToken)
         {
-            Collection<IReplayEntry> entries = await ReplayFile.ReadAsync(filePath, cancellationToken).ConfigureAwait(false);
+            (Collection<IReplayEntry> entries, bool cameraOmitted) = await ReplayFile.ReadAsync(filePath, cancellationToken).ConfigureAwait(false);
             if (entries[^1].ClockTime != snapshotClock)
                 throw new InvalidDataException("The replay endpoint does not match the saved snapshot clock.");
             cancellationToken.ThrowIfCancellationRequested();
             CommandList = entries;
             replayHistoryUnavailable = false;
             manualHistoryOverflowed = false;
+            cameraHistoryOmitted = cameraOmitted;
         }
 
         /// <summary>Discards the recorded prefix at an unsupported reset without changing pending playback or recovery artifacts.</summary>
@@ -743,6 +801,7 @@ namespace Orts.Simulation.Commanding.Logging
             if (ReplayActive)
                 throw new InvalidOperationException("The current replay must end before preparing another replay.");
 
+            ValidateCameraReplayCompatibility();
             Simulator.ReplayCommandList.Clear();
             foreach (IReplayEntry entry in CommandList.Skip(startIndex).OrderBy(entry => entry.ClockTime))
                 Simulator.ReplayCommandList.Add(entry);

@@ -41,14 +41,13 @@ namespace Orts.Simulation.Commanding.Logging
             WiperState = 10,
             CabLightState = 11,
             GenericCabItemState = 12,
+            MasterKeyRequest = 13,
+            OdometerDirection = 14,
         }
 
-        internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
+        internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
         {
-            if (history.Count >= MaxEntries)
-                throw new InvalidDataException("Replay exceeds the supported entry count.");
-
-            IReplayEntry[] entries = history.Append(marker).ToArray();
+            IReplayEntry[] entries = history.Where(entry => entry is not IPresentationCommand || (cameraAffectsAlerter && entry is CameraCommand)).Append(marker).ToArray();
             ValidateSession(filePath, entries);
             
             foreach (IReplayEntry entry in entries)
@@ -57,7 +56,7 @@ namespace Orts.Simulation.Commanding.Logging
             return entries;
         }
 
-        internal static async Task WriteAsync(string filePath, IReadOnlyList<IReplayEntry> entries, CancellationToken cancellationToken)
+        internal static async Task WriteAsync(string filePath, IReadOnlyList<IReplayEntry> entries, bool cameraHistoryOmitted, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string destination = Path.GetFullPath(filePath);
@@ -70,7 +69,9 @@ namespace Orts.Simulation.Commanding.Logging
                 await using (stream.ConfigureAwait(false))
                 {
                     byte[] prefix = new byte[FrameHeaderBytes];
-                    byte[] header = MemoryPackSerializer.Serialize(new ReplayFileHeader(VersionInfo.Version, entries.Count));
+                    // Older readers reject a negative count rather than replaying without the camera restriction.
+                    int storedCount = cameraHistoryOmitted ? -entries.Count : entries.Count;
+                    byte[] header = MemoryPackSerializer.Serialize(new ReplayFileHeader(VersionInfo.Version, storedCount));
                     await WriteFrameAsync(stream, prefix.AsMemory(1), header, cancellationToken).ConfigureAwait(false);
                     foreach (IReplayEntry entry in entries)
                     {
@@ -90,6 +91,8 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<WiperState> wiper => MemoryPackSerializer.Serialize(wiper),
                             ReplayEntry<CabLightState> light => MemoryPackSerializer.Serialize(light),
                             ReplayEntry<GenericCabItemState> item => MemoryPackSerializer.Serialize(item),
+                            ReplayEntry<MasterKeyRequest> masterKey => MemoryPackSerializer.Serialize(masterKey),
+                            ReplayEntry<OdometerDirection> odometer => MemoryPackSerializer.Serialize(odometer),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -116,7 +119,7 @@ namespace Orts.Simulation.Commanding.Logging
             }
         }
 
-        internal static async Task<Collection<IReplayEntry>> ReadAsync(string filePath, CancellationToken cancellationToken)
+        internal static async Task<(Collection<IReplayEntry> Entries, bool CameraHistoryOmitted)> ReadAsync(string filePath, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
@@ -132,7 +135,9 @@ namespace Orts.Simulation.Commanding.Logging
                 if (VersionInfo.CurrentVersion.CompareTo(minimumVersion) < 0)
                     throw new InvalidDataException($"Replay requires FreeTrainSimulator {minimumVersion.ToNormalizedString()} or newer. Current version: {VersionInfo.Version}.");
 
-                int count = header.EntryCount;
+                if (header.EntryCount < -MaxEntries)
+                    throw new InvalidDataException("Invalid replay entry count.");
+                int count = Math.Abs(header.EntryCount);
                 if (count is <= 0 or > MaxEntries || count > (stream.Length - stream.Position) / (FrameHeaderBytes + 1))
                     throw new InvalidDataException("Invalid replay entry count.");
 
@@ -156,13 +161,15 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.WiperState => Decode<ReplayEntry<WiperState>>(payload),
                         EntryKind.CabLightState => Decode<ReplayEntry<CabLightState>>(payload),
                         EntryKind.GenericCabItemState => Decode<ReplayEntry<GenericCabItemState>>(payload),
+                        EntryKind.MasterKeyRequest => Decode<ReplayEntry<MasterKeyRequest>>(payload),
+                        EntryKind.OdometerDirection => Decode<ReplayEntry<OdometerDirection>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
                 if (stream.Position != stream.Length)
                     throw new InvalidDataException("Unexpected bytes after the final replay entry.");
                 ValidateSession(filePath, entries);
-                return new Collection<IReplayEntry>(entries);
+                return (new Collection<IReplayEntry>(entries), header.EntryCount < 0);
             }
         }
 
@@ -217,6 +224,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<WiperState> => EntryKind.WiperState,
             ReplayEntry<CabLightState> => EntryKind.CabLightState,
             ReplayEntry<GenericCabItemState> => EntryKind.GenericCabItemState,
+            ReplayEntry<MasterKeyRequest> => EntryKind.MasterKeyRequest,
+            ReplayEntry<OdometerDirection> => EntryKind.OdometerDirection,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 

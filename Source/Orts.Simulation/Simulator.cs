@@ -698,7 +698,6 @@ namespace Orts.Simulation
             }
 
             ResetOdometerCommand.Receiver = PlayerLocomotive;
-            ToggleOdometerDirectionCommand.Receiver = PlayerLocomotive;
             SanderCommand.Receiver = PlayerLocomotive;
             AlerterCommand.Receiver = PlayerLocomotive;
             HornCommand.Receiver = PlayerLocomotive;
@@ -712,7 +711,6 @@ namespace Orts.Simulation
             BatterySwitchCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             BatterySwitchCloseButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             BatterySwitchOpenButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            ToggleMasterKeyCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             ServiceRetentionButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             ServiceRetentionCancellationButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             ElectricTrainSupplyCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;

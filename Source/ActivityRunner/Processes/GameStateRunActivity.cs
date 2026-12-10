@@ -425,7 +425,7 @@ namespace Orts.ActivityRunner.Processes
             // Load command log to replay
             string replayFile = Path.ChangeExtension(profileSelections.GameSaveFile, "replay");
             await LoadReplayLogAsync(simulator.Log, replayFile, saveState.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-            simulator.Log.PrepareManualReplay(0);
+            PrepareReplayLog(simulator.Log, replayFile, 0);
             CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
             simulator.Log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
             Viewer.InitReplay();
@@ -479,7 +479,7 @@ namespace Orts.ActivityRunner.Processes
             // Now Simulator exists, link the log to it in both directions
             simulator.Log = log;
             log.Simulator = simulator;
-            log.PrepareManualReplay(checkpoint + 1);
+            PrepareReplayLog(log, logFile, checkpoint + 1);
             CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
             log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
             Viewer.InitReplay();
@@ -490,6 +490,18 @@ namespace Orts.ActivityRunner.Processes
         }
 
         private static bool IsReplayLoadError(FileLoadException error) => string.Equals(Path.GetExtension(error.FileName), ".replay", StringComparison.OrdinalIgnoreCase);
+
+        private static void PrepareReplayLog(CommandLog log, string path, int startIndex)
+        {
+            try
+            {
+                log.PrepareManualReplay(startIndex);
+            }
+            catch (InvalidDataException error)
+            {
+                throw new FileLoadException("Could not prepare replay history.", path, error);
+            }
+        }
 
         private static async Task LoadReplayLogAsync(CommandLog log, string path, double clock, CancellationToken cancellationToken)
         {

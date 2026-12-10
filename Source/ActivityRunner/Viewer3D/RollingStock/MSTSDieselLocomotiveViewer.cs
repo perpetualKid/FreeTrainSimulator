@@ -156,7 +156,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void MasterKeyCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleMasterKeyCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
+            Viewer.Log.SetMasterKey(!dieselLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
         }
 
         private void ServiceRetentionOnCommand()

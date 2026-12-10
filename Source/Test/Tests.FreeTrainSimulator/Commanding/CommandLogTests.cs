@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Online.Operations;
 
 using MemoryPack;
@@ -302,6 +303,69 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(false, true, true)]
+        [DataRow(true, false, true)]
+        [DataRow(true, true, false)]
+        public void CameraHistoryIsOmittedOnlyWhenExternalAlerterCannotUseIt(bool alerter, bool alerterExternal, bool canPublish)
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-camera-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "current.replay");
+                CommandLog log = CreateLog();
+                typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(log.Simulator, new ProfileUserSettingsModel { Alerter = alerter, AlerterExternal = alerterExternal });
+                TestCameraCommand camera = new TestCameraCommand(log, 100);
+                log.RecordAppliedTrainBrakeValue(0.35f);
+
+                if (canPublish)
+                {
+                    log.CaptureReplaySave(path, 100).Publish();
+                    Assert.AreSame(camera, log.CommandList[0]);
+                    Assert.AreEqual(0, camera.Executions);
+                    CommandLog loaded = new CommandLog(null);
+                    loaded.LoadLog(path, 100);
+                    Assert.HasCount(2, loaded.CommandList);
+                    Assert.AreEqual(0.35f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(loaded.CommandList[0]).Payload.Value);
+                    Assert.IsInstanceOfType<ReplaySaveMarker>(loaded.CommandList[1]);
+
+                    log.LoadLog(path, 100);
+                    log.PrepareManualReplay(0);
+                    Assert.HasCount(2, log.Simulator.ReplayCommandList);
+                    log.BeginReplay(false, 0);
+
+                    CommandLog resumed = CreateLog();
+                    typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .SetValue(resumed.Simulator, log.Simulator.UserSettings);
+                    resumed.LoadLog(path, 100);
+                    string continuation = Path.Combine(directory.FullName, "continuation.replay");
+                    resumed.CaptureReplaySave(continuation, 100).Publish();
+
+                    log.Simulator.UserSettings.Alerter = true;
+                    log.Simulator.UserSettings.AlerterExternal = true;
+                    foreach (string restrictedPath in new[] { path, continuation })
+                    {
+                        resumed.LoadLog(restrictedPath, 100);
+                        Assert.ThrowsExactly<InvalidDataException>(() => resumed.PrepareManualReplay(0));
+                        Assert.ThrowsExactly<InvalidDataException>(() => resumed.BeginReplay(false, 0));
+                        Assert.ThrowsExactly<InvalidDataException>(() => resumed.CaptureReplaySave(restrictedPath, 100));
+                        Assert.IsEmpty(resumed.Simulator.ReplayCommandList);
+                    }
+                }
+                else
+                {
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
+                    Assert.IsFalse(File.Exists(path));
+                    Assert.AreSame(camera, log.CommandList[0]);
+                    Assert.AreEqual(0, camera.Executions);
+                }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public void UnsupportedHistoryDoesNotReplaceAnExistingReplay()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
@@ -333,6 +397,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("invalid version")]
         [DataRow("future version")]
         [DataRow("count")]
+        [DataRow("negative count overflow")]
         [DataRow("kind")]
         [DataRow("length")]
         [DataRow("truncated")]
@@ -359,6 +424,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "invalid version": bytes = ReplaceReplayHeader(bytes, firstFrame, "not-an-app-version", 1); break;
                     case "future version": bytes = ReplaceReplayHeader(bytes, firstFrame, "999999.0.0", 1); break;
                     case "count": bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, int.MaxValue); break;
+                    case "negative count overflow": bytes = ReplaceReplayHeader(bytes, firstFrame, header.MinimumReaderVersion, int.MinValue); break;
                     case "kind": bytes[firstFrame] = 255; break;
                     case "length": bytes.AsSpan(firstFrame + sizeof(byte), sizeof(int)).Clear(); break;
                     case "truncated": Array.Resize(ref bytes, bytes.Length - 1); break;

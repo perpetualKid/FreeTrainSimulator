@@ -163,7 +163,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void MasterKeyButtonCommand()
         {
             Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleMasterKeyCommand(Viewer.Log, !electricLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
+            Viewer.Log.SetMasterKey(!electricLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
         }
 
         private void ElectricTrainSupplyButtonCommand()

@@ -47,6 +47,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         protected Timer Timer;
         public bool CommandSwitch { get; protected set; }
         public bool On { get; protected set; }
+        internal bool ShutoffTimerRunning => Timer.Started;
         public bool OtherCabInUse {
             get
             {

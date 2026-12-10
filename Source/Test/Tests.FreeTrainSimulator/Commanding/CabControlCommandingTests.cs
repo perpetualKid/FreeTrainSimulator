@@ -28,6 +28,7 @@ using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -43,6 +44,99 @@ namespace Tests.FreeTrainSimulator.Commanding
         public TestContext TestContext { get; set; }
 
         private static readonly int[] expected = new[] { 1, 3, 4, 6, 2, 8 };
+
+        [TestMethod]
+        public void MasterKeyAndOdometerReplayRestoreCheckpointAndApplyOnlyTheSuffix()
+        {
+            if (InvokeNativeCaseInIsolation(nameof(MasterKeyAndOdometerReplayRestoreCheckpointAndApplyOnlyTheSuffix), Array.Empty<object>()))
+                return;
+
+            WithNativeFixture(fixture =>
+            {
+                MSTSSteamLocomotive locomotive = (MSTSSteamLocomotive)RuntimeHelpers.GetUninitializedObject(typeof(MSTSSteamLocomotive));
+                SetField(locomotive, typeof(TrainCar), "<Train>k__BackingField", fixture.Train);
+                fixture.Simulator.PlayerLocomotive = locomotive;
+                SteamPowerSupply supply = new SteamPowerSupply(locomotive);
+                SetField(locomotive, typeof(TrainCar), "<PowerSupply>k__BackingField", supply);
+                SetField(fixture.Simulator, typeof(Simulation), "<ReplayCommandList>k__BackingField", new ReplayCommandBuffer());
+                TestMasterKey key = new TestMasterKey(locomotive);
+                SetField(supply, typeof(SteamPowerSupply), "<MasterKey>k__BackingField", key);
+                List<TrainEvent> sounds = new List<TrainEvent>();
+                locomotive.OnCarSound += (_, args) => sounds.Add(args.SoundEvent);
+                CommandLog log = new CommandLog(fixture.Simulator) { PauseState = ReplayPauseState.Done };
+
+                DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-key-replay-");
+                try
+                {
+                    string first = Path.Combine(directory.FullName, "earlier.replay");
+                    string last = Path.Combine(directory.FullName, "later.replay");
+                    fixture.Simulator.ClockTime = 12;
+                    log.SetMasterKey(true);
+                    Assert.IsTrue(key.CommandSwitch);
+                    Assert.IsFalse(key.On, "The request must not bypass the native power update.");
+                    key.Update(0);
+                    Assert.IsTrue(key.On);
+                    PowerSupplySaveState checkpoint = supply.Snapshot().GetAwaiter().GetResult();
+                    FieldInfo countingUp = typeof(MSTSLocomotive).GetField("odometerCountingUp", BindingFlags.Instance | BindingFlags.NonPublic);
+                    bool checkpointDirection = (bool)countingUp.GetValue(locomotive);
+                    log.CaptureReplaySave(first, 12).Publish();
+
+                    fixture.Simulator.ClockTime = 13;
+                    log.ToggleOdometerDirection();
+                    Assert.AreEqual(!checkpointDirection, (bool)countingUp.GetValue(locomotive));
+                    Assert.HasCount(1, fixture.Confirmations);
+                    Assert.AreSequenceEqual(new[] { TrainEvent.MasterKeyOn }, sounds);
+                    log.CaptureReplaySave(last, 13).Publish();
+                    supply.Restore(checkpoint).GetAwaiter().GetResult();
+                    countingUp.SetValue(locomotive, checkpointDirection);
+                    sounds.Clear();
+                    fixture.Confirmations.Clear();
+
+                    log.LoadLog(last, 13);
+                    Assert.IsTrue(key.CommandSwitch);
+                    Assert.IsTrue(key.On);
+                    Assert.IsEmpty(sounds);
+                    Assert.IsEmpty(fixture.Confirmations);
+                    Assert.AreEqual(checkpointDirection, (bool)countingUp.GetValue(locomotive));
+                    Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<MasterKeyRequest>>(log.CommandList[0]).Payload.Enabled);
+                    int index = log.FindReplayCheckpoint(marker => marker.FileStem == "earlier");
+                    Assert.AreEqual(1, index);
+                    ReplayEntry<OdometerDirection> direction = Assert.IsInstanceOfType<ReplayEntry<OdometerDirection>>(log.CommandList[index + 1]);
+                    Assert.AreEqual(!checkpointDirection, direction.Payload.CountingUp);
+                    log.PrepareManualReplay(index + 1);
+                    log.Update(fixture.Simulator.ReplayCommandList);
+                    Assert.IsEmpty(fixture.Simulator.ReplayCommandList);
+                    Assert.AreEqual(!checkpointDirection, (bool)countingUp.GetValue(locomotive));
+                    Assert.IsTrue(key.CommandSwitch);
+                    Assert.IsTrue(key.On);
+                    Assert.IsEmpty(sounds, "Replay from the checkpoint must not reapply the master-key request.");
+                    Assert.HasCount(1, fixture.Confirmations);
+
+                    log.Update(new ReplayCommandBuffer { direction });
+                    Assert.AreEqual(direction.Payload.CountingUp, (bool)countingUp.GetValue(locomotive), "Playback must set the requested direction, not toggle it.");
+
+                    // Play the origin request once against a key that is off.
+                    supply.Restore(new PowerSupplySaveState
+                    {
+                        BatterySwitchState = checkpoint.BatterySwitchState,
+                        MasterKeyState = new CommandSwitchSaveState(),
+                    }).GetAwaiter().GetResult();
+                    log.Update(new ReplayCommandBuffer { log.CommandList[0] });
+                    Assert.IsTrue(key.CommandSwitch);
+                    Assert.IsFalse(key.On);
+                    Assert.AreSequenceEqual(new[] { TrainEvent.MasterKeyOn }, sounds);
+
+                    key.Update(0);
+                    log.SetMasterKey(false);
+                    key.Update(0);
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(last, 13));
+                }
+                finally
+                {
+                    directory.Delete(recursive: true);
+                }
+            });
+        }
 
         [TestMethod]
         [DataRow(false)]
@@ -559,6 +653,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             FieldInfo field = declaringType.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.IsNotNull(field, $"Missing fixture field {declaringType.Name}.{name}");
             field.SetValue(target, value);
+        }
+
+        private sealed class TestMasterKey : MasterKey
+        {
+            public TestMasterKey(MSTSLocomotive locomotive) : base(locomotive)
+            {
+                Mode = ModeType.Manual;
+                Timer.Setup(5);
+            }
         }
 
         private sealed class NativeWiperFixture
