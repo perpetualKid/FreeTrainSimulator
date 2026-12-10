@@ -210,12 +210,12 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public void MasterKeyAndOdometerReplayRestoreCheckpointAndApplyOnlyTheSuffix()
+        public async Task MasterKeyAndOdometerReplayRestoreCheckpointAndApplyOnlyTheSuffix()
         {
-            if (InvokeNativeCaseInIsolation(nameof(MasterKeyAndOdometerReplayRestoreCheckpointAndApplyOnlyTheSuffix), Array.Empty<object>()))
+            if (await NativeTestIsolation.InvokeAsync(typeof(CabControlCommandingTests), nameof(MasterKeyAndOdometerReplayRestoreCheckpointAndApplyOnlyTheSuffix), Array.Empty<object>(), TestContext).ConfigureAwait(false))
                 return;
 
-            WithNativeFixture(fixture =>
+            await WithNativeFixtureAsync(async fixture =>
             {
                 MSTSSteamLocomotive locomotive = (MSTSSteamLocomotive)RuntimeHelpers.GetUninitializedObject(typeof(MSTSSteamLocomotive));
                 SetField(locomotive, typeof(TrainCar), "<Train>k__BackingField", fixture.Train);
@@ -240,7 +240,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsFalse(key.On, "The request must not bypass the native power update.");
                     key.Update(0);
                     Assert.IsTrue(key.On);
-                    PowerSupplySaveState checkpoint = supply.Snapshot().GetAwaiter().GetResult();
+                    PowerSupplySaveState checkpoint = await supply.Snapshot().ConfigureAwait(false);
                     FieldInfo countingUp = typeof(MSTSLocomotive).GetField("odometerCountingUp", BindingFlags.Instance | BindingFlags.NonPublic);
                     bool checkpointDirection = (bool)countingUp.GetValue(locomotive);
                     log.CaptureReplaySave(first, 12).Publish();
@@ -251,7 +251,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.HasCount(1, fixture.Confirmations);
                     Assert.AreSequenceEqual(new[] { TrainEvent.MasterKeyOn }, sounds);
                     log.CaptureReplaySave(last, 13).Publish();
-                    supply.Restore(checkpoint).GetAwaiter().GetResult();
+                    await supply.Restore(checkpoint).ConfigureAwait(false);
                     countingUp.SetValue(locomotive, checkpointDirection);
                     sounds.Clear();
                     fixture.Confirmations.Clear();
@@ -280,11 +280,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(direction.Payload.CountingUp, (bool)countingUp.GetValue(locomotive), "Playback must set the requested direction, not toggle it.");
 
                     // Play the origin request once against a key that is off.
-                    supply.Restore(new PowerSupplySaveState
+                    await supply.Restore(new PowerSupplySaveState
                     {
                         BatterySwitchState = checkpoint.BatterySwitchState,
                         MasterKeyState = new CommandSwitchSaveState(),
-                    }).GetAwaiter().GetResult();
+                    }).ConfigureAwait(false);
                     log.Update(new ReplayCommandBuffer { log.CommandList[0] });
                     Assert.IsTrue(key.CommandSwitch);
                     Assert.IsFalse(key.On);
@@ -299,7 +299,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     directory.Delete(recursive: true);
                 }
-            });
+            }).ConfigureAwait(false);
         }
 
         [TestMethod]
@@ -764,6 +764,15 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private static void WithNativeFixture(Action<NativeWiperFixture> test)
         {
+            WithNativeFixtureAsync(fixture =>
+            {
+                test(fixture);
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+        }
+
+        private static async Task WithNativeFixtureAsync(Func<NativeWiperFixture, Task> test)
+        {
             Assert.IsTrue(NativeTestIsolation.IsWorkerProcess, "Native cab control fixtures must run in a worker process.");
 
             Simulation previousInstance = Simulation.Instance;
@@ -777,7 +786,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ProfileUserSettingsModel settings = new ProfileUserSettingsModel { Confirmations = true, NotificationsTimeout = 1500 };
                 SetField(simulator, typeof(Simulation), "<UserSettings>k__BackingField", settings);
                 instanceProperty.SetValue(null, simulator);
-                test(new NativeWiperFixture(simulator));
+                await test(new NativeWiperFixture(simulator)).ConfigureAwait(false);
             }
             finally
             {

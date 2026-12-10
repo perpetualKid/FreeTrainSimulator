@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -850,6 +851,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             return args;
         }
 
+        [SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes",
+            Justification = "The test uses RuntimeHelpers.GetUninitializedObject to bypass the base constructor, which would call RefillImmediately before the test begins.")]
         private sealed class CountingRefillLocomotive : MSTSDieselLocomotive
         {
             public int Applications { get; private set; }
