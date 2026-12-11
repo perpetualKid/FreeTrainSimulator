@@ -72,6 +72,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReverserRequest = 40,
             EndOfTrainControlRequest = 41,
             OutOfControlResetRequest = 42,
+            JunctionSwitchRequest = 43,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -150,6 +151,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<CarOperationRequest> carOperation => MemoryPackSerializer.Serialize(carOperation),
                             ReplayEntry<EndOfTrainControlRequest> endOfTrain => MemoryPackSerializer.Serialize(endOfTrain),
                             ReplayEntry<OutOfControlResetRequest> reset => MemoryPackSerializer.Serialize(reset),
+                            ReplayEntry<JunctionSwitchRequest> junction => MemoryPackSerializer.Serialize(junction),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -248,6 +250,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.CarOperationRequest => Decode<ReplayEntry<CarOperationRequest>>(payload),
                         EntryKind.EndOfTrainControlRequest => Decode<ReplayEntry<EndOfTrainControlRequest>>(payload),
                         EntryKind.OutOfControlResetRequest => Decode<ReplayEntry<OutOfControlResetRequest>>(payload),
+                        EntryKind.JunctionSwitchRequest => Decode<ReplayEntry<JunctionSwitchRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -339,6 +342,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<CarOperationRequest> => EntryKind.CarOperationRequest,
             ReplayEntry<EndOfTrainControlRequest> => EntryKind.EndOfTrainControlRequest,
             ReplayEntry<OutOfControlResetRequest> => EntryKind.OutOfControlResetRequest,
+            ReplayEntry<JunctionSwitchRequest> => EntryKind.JunctionSwitchRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -409,6 +413,8 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid distributed-power request.");
                 if (entry is ReplayEntry<OutOfControlResetRequest> outOfControlReset && outOfControlReset.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid out-of-control reset request.");
+                if (entry is ReplayEntry<JunctionSwitchRequest> junction && junction.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid junction switch request.");
                 if (entry is ReplayEntry<CarOperationRequest> carOperation && carOperation.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid per-car operation request.");
                 if (entry is ReplayEntry<EndOfTrainControlRequest> endOfTrain && endOfTrain.Payload?.IsValid() != true)

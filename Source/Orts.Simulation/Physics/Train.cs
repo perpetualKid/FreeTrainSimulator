@@ -5945,107 +5945,104 @@ namespace Orts.Simulation.Physics
             }
         }
 
-        /// <summary>
-        /// Process request to set switch in manual mode
-        /// Request may contain direction or actual node
-        /// </summary>
-        internal bool ProcessRequestManualSetSwitch(Direction direction)
+        private TrackCircuitSection FindFirstRelativeSwitch(Direction direction)
         {
-            // find first switch in required direction
+            if (direction != Direction.Forward && direction != Direction.Backward)
+                return null;
 
-            TrackCircuitSection reqSwitch = null;
-            bool switchSet = false;
+            TrackCircuitPartialPathRoute route = ValidRoutes[direction];
+            if (route == null || route.Count == 0)
+                return null;
 
-            for (int i = 0; i < ValidRoutes[direction].Count; i++)
+            for (int i = 0; i < route.Count; i++)
             {
-                TrackCircuitSection section = ValidRoutes[direction][i].TrackCircuitSection;
+                TrackCircuitSection section = route[i]?.TrackCircuitSection;
+                if (section == null)
+                    return null;
                 if (section.CircuitType == TrackCircuitType.Junction)
-                {
-                    reqSwitch = section;
-                    break;
-                }
+                    return section;
             }
 
+            TrackCircuitRouteElement lastElement = route[^1];
+            TrackCircuitSection lastSection = lastElement.TrackCircuitSection;
+            TrackDirection travelDirection = lastElement.Direction;
+            List<TrackCircuitSection> sections = TrackCircuitSection.TrackCircuitList;
+
+            // Continue through normal sections only, using the native pin link and active pin direction.
+            // Bound the walk by the two possible travel directions per section.
+            for (long i = 0; i < 2L * sections.Count && lastSection.CircuitType == TrackCircuitType.Normal; i++)
+            {
+                if (travelDirection != TrackDirection.Ahead && travelDirection != TrackDirection.Reverse)
+                    return null;
+
+                int nextSectionIndex = lastSection.Pins[travelDirection, SignalLocation.NearEnd].Link;
+                if (nextSectionIndex <= 0 || nextSectionIndex >= sections.Count)
+                    return null;
+
+                travelDirection = lastSection.ActivePins[travelDirection, SignalLocation.NearEnd].Direction;
+                lastSection = sections[nextSectionIndex];
+                if (lastSection == null || lastSection.CircuitType == TrackCircuitType.Junction)
+                    return lastSection;
+            }
+
+            return null;
+        }
+
+        internal bool TryToggleRelativeSwitch(Direction direction, Func<TrackCircuitSection, bool> authorize)
+        {
+            bool manual = ControlMode == TrainControlMode.Manual;
+            if (!manual && ControlMode != TrainControlMode.Explorer)
+                return false;
+
+            TrackCircuitSection reqSwitch = FindFirstRelativeSwitch(direction);
             if (reqSwitch == null)
             {
-                // search beyond last section for switch using default pins (continue through normal sections only)
-
-                TrackCircuitRouteElement routeElement = ValidRoutes[direction][^1];
-                TrackCircuitSection lastSection = routeElement.TrackCircuitSection;
-                TrackDirection curDirection = routeElement.Direction;
-                int nextSectionIndex = routeElement.TrackCircuitSection.Index;
-
-                bool validRoute = lastSection.CircuitType == TrackCircuitType.Normal;
-
-                while (reqSwitch == null && validRoute)
-                {
-                    if (lastSection.CircuitType == TrackCircuitType.Crossover)
-                    {
-                        TrackDirection outPinIndex = curDirection.Reverse();
-                        if (lastSection.Pins[curDirection, SignalLocation.NearEnd].Link == nextSectionIndex)
-                        {
-                            nextSectionIndex = lastSection.Pins[outPinIndex, SignalLocation.NearEnd].Link;
-                            curDirection = lastSection.Pins[outPinIndex, SignalLocation.NearEnd].Direction;
-                        }
-                        else if (lastSection.Pins[curDirection, SignalLocation.FarEnd].Link == nextSectionIndex)
-                        {
-                            nextSectionIndex = lastSection.Pins[outPinIndex, SignalLocation.FarEnd].Link;
-                            curDirection = lastSection.Pins[outPinIndex, SignalLocation.FarEnd].Direction;
-                        }
-                    }
-                    else
-                    {
-                        nextSectionIndex = lastSection.Pins[curDirection, SignalLocation.NearEnd].Link;
-                        curDirection = lastSection.ActivePins[curDirection, SignalLocation.NearEnd].Direction;
-                        lastSection = TrackCircuitSection.TrackCircuitList[nextSectionIndex];
-                    }
-
-                    if (lastSection.CircuitType == TrackCircuitType.Junction)
-                    {
-                        reqSwitch = lastSection;
-                    }
-                    else if (lastSection.CircuitType != TrackCircuitType.Normal)
-                    {
-                        validRoute = false;
-                    }
-                }
-            }
-
-            if (reqSwitch != null)
-            {
-                // check if switch is clear
-                if (!reqSwitch.CircuitState.Occupied() && reqSwitch.CircuitState.TrainReserved == null && reqSwitch.CircuitState.SignalReserved < 0)
-                {
-                    reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
-                    Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
-                    switchSet = true;
-                }
-                // check if switch reserved by this train - if so, dealign and breakdown route
-                else if (reqSwitch.CircuitState.TrainReserved?.Train == this)
-                {
-                    Direction requestedRoute = reqSwitch.CircuitState.TrainReserved.Direction;
-                    int routeIndex = ValidRoutes[requestedRoute].GetRouteIndex(reqSwitch.Index, 0);
-                    Simulator.Instance.SignalEnvironment.BreakDownRouteList(ValidRoutes[requestedRoute], routeIndex, reqSwitch.CircuitState.TrainReserved);
-                    if (routeIndex >= 0 && ValidRoutes[requestedRoute].Count > routeIndex)
-                        ValidRoutes[requestedRoute].RemoveRange(routeIndex, ValidRoutes[requestedRoute].Count - routeIndex);
-                    else
-                        Trace.TraceWarning($"Switch index {reqSwitch.Index} could not be found in ValidRoute[{requestedRoute}]; routeDirectionIndex = {(TrackDirection)direction}");
-                    reqSwitch.DeAlignSwitchPins();
-                    reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
-                    Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
-                    switchSet = true;
-                }
-
-                if (switchSet)
-                    ProcessManualSwitch(reqSwitch, direction);
-                simulator.Confirmer?.Confirm((direction == Direction.Forward) ? CabControl.SwitchAhead : CabControl.SwitchBehind, CabSetting.On);
-            }
-            else
-            {
                 simulator.Confirmer?.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("No switch found"));
+                return false;
             }
 
-            return switchSet;
+            TrainRouted reservation = reqSwitch.CircuitState.TrainReserved;
+            bool reservedByThisTrain = reservation?.Train == this;
+            bool switchClear = !reqSwitch.CircuitState.Occupied() && reservation == null && reqSwitch.CircuitState.SignalReserved < 0;
+            TrackCircuitPartialPathRoute reservedRoute = manual && reservedByThisTrain ? ValidRoutes[reservation.Direction] : null;
+            int routeIndex = reservedRoute?.GetRouteIndex(reqSwitch.Index, 0) ?? -1;
+            if (manual && reservedByThisTrain && routeIndex < 0)
+                Trace.TraceWarning($"Switch index {reqSwitch.Index} could not be found in ValidRoute[{reservation.Direction}]; routeDirectionIndex = {(TrackDirection)direction}");
+            bool switchAccepted = switchClear || (reservedByThisTrain && (!manual || routeIndex >= 0));
+            if (switchAccepted)
+            {
+                TrainControlMode controlMode = ControlMode;
+                int lastRoute = reqSwitch.JunctionLastRoute;
+                if (!authorize(reqSwitch) || ControlMode != controlMode || !ReferenceEquals(FindFirstRelativeSwitch(direction), reqSwitch)
+                    || reqSwitch.JunctionLastRoute != lastRoute || !ReferenceEquals(reqSwitch.CircuitState.TrainReserved, reservation)
+                    || (switchClear && (reqSwitch.CircuitState.Occupied() || reqSwitch.CircuitState.SignalReserved >= 0)))
+                    return false;
+
+                if (reservedByThisTrain)
+                {
+                    if (manual)
+                    {
+                        if (!ReferenceEquals(reservedRoute, ValidRoutes[reservation.Direction]) || routeIndex >= reservedRoute.Count
+                            || reservedRoute[routeIndex].TrackCircuitSection != reqSwitch)
+                            return false;
+                        Simulator.Instance.SignalEnvironment.BreakDownRouteList(reservedRoute, routeIndex, reservation);
+                        reservedRoute.RemoveRange(routeIndex, reservedRoute.Count - routeIndex);
+                    }
+                    reqSwitch.DeAlignSwitchPins();
+                }
+
+                reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
+                Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
+                if (manual)
+                    ProcessManualSwitch(reqSwitch, direction);
+                else
+                    ProcessExplorerSwitch(reqSwitch, direction);
+            }
+
+            if (manual)
+                simulator.Confirmer?.Confirm((direction == Direction.Forward) ? CabControl.SwitchAhead : CabControl.SwitchBehind, CabSetting.On);
+
+            return switchAccepted;
         }
 
         internal void ProcessRequestManualSetSwitch(int reqSwitchIndex)
@@ -6987,101 +6984,6 @@ namespace Orts.Simulation.Physics
             ValidRoutes[routeDirection] = newRouteR;
             //simulator.SoundNotify = reqSignal.OverridePermission == SignalPermission.Granted ? TrainEvent.PermissionGranted : TrainEvent.PermissionDenied;
             simulator.SoundNotify = TrainEvent.PermissionDenied;
-        }
-
-        /// <summary>
-        /// Process request to set switch in explorer mode
-        /// Request may contain direction or actual node
-        /// </summary>
-        internal bool ProcessRequestExplorerSetSwitch(Direction direction)
-        {
-            // find first switch in required direction
-
-            TrackCircuitSection reqSwitch = null;
-            bool switchSet = false;
-
-            for (int i = 0; i < ValidRoutes[direction].Count; i++)
-            {
-                TrackCircuitSection section = ValidRoutes[direction][i].TrackCircuitSection;
-                if (section.CircuitType == TrackCircuitType.Junction)
-                {
-                    reqSwitch = section;
-                    break;
-                }
-            }
-
-            if (reqSwitch == null)
-            {
-                // search beyond last section for switch using default pins (continue through normal sections only)
-
-                TrackCircuitRouteElement routeElement = ValidRoutes[direction][^1];
-                TrackCircuitSection lastSection = routeElement.TrackCircuitSection;
-                TrackDirection curDirection = routeElement.Direction;
-                int nextSectionIndex = routeElement.TrackCircuitSection.Index;
-
-                bool validRoute = lastSection.CircuitType == TrackCircuitType.Normal;
-
-                while (reqSwitch == null && validRoute)
-                {
-                    if (lastSection.CircuitType == TrackCircuitType.Crossover)
-                    {
-                        TrackDirection outPinIndex = curDirection.Reverse();
-                        if (lastSection.Pins[curDirection, SignalLocation.NearEnd].Link == nextSectionIndex)
-                        {
-                            nextSectionIndex = lastSection.Pins[outPinIndex, SignalLocation.NearEnd].Link;
-                            curDirection = lastSection.Pins[outPinIndex, SignalLocation.NearEnd].Direction;
-                        }
-                        else if (lastSection.Pins[curDirection, SignalLocation.FarEnd].Link == nextSectionIndex)
-                        {
-                            nextSectionIndex = lastSection.Pins[outPinIndex, SignalLocation.FarEnd].Link;
-                            curDirection = lastSection.Pins[outPinIndex, SignalLocation.FarEnd].Direction;
-                        }
-                    }
-                    else
-                    {
-                        nextSectionIndex = lastSection.Pins[curDirection, SignalLocation.NearEnd].Link;
-                        curDirection = lastSection.ActivePins[curDirection, SignalLocation.NearEnd].Direction;
-                        lastSection = TrackCircuitSection.TrackCircuitList[nextSectionIndex];
-                    }
-
-                    if (lastSection.CircuitType == TrackCircuitType.Junction)
-                    {
-                        reqSwitch = lastSection;
-                    }
-                    else if (lastSection.CircuitType != TrackCircuitType.Normal)
-                    {
-                        validRoute = false;
-                    }
-                }
-            }
-
-            if (reqSwitch != null)
-            {
-                // check if switch is clear
-                if (!reqSwitch.CircuitState.Occupied() && reqSwitch.CircuitState.TrainReserved == null && reqSwitch.CircuitState.SignalReserved < 0)
-                {
-                    reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
-                    Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
-                    switchSet = true;
-                }
-                // check if switch reserved by this train - if so, dealign
-                else if (reqSwitch.CircuitState.TrainReserved != null && reqSwitch.CircuitState.TrainReserved.Train == this)
-                {
-                    reqSwitch.DeAlignSwitchPins();
-                    reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
-                    Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
-                    switchSet = true;
-                }
-
-                if (switchSet)
-                    ProcessExplorerSwitch(reqSwitch, direction);
-            }
-            else
-            {
-                simulator.Confirmer?.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("No switch found"));
-            }
-
-            return switchSet;
         }
 
         internal void ProcessRequestExplorerSetSwitch(int reqSwitchIndex)

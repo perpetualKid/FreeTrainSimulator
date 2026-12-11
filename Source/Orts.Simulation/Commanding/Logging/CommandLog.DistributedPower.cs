@@ -18,7 +18,7 @@ namespace Orts.Simulation.Commanding.Logging
         public void NoteSnapshotResume()
         {
             resumedFromSnapshot = true;
-            if (CommandList.Any(entry => entry is ReplayEntry<OutOfControlResetRequest> or ReplayEntry<ReverserRequest>
+            if (CommandList.Any(entry => entry is ReplayEntry<OutOfControlResetRequest> or ReplayEntry<ReverserRequest> or ReplayEntry<JunctionSwitchRequest>
                 or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest> or ReplayEntry<EndOfTrainControlRequest>))
                 MarkReplayHistoryUnavailable();
         }

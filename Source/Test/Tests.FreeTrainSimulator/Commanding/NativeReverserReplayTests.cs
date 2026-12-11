@@ -51,7 +51,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(MidpointDirection.N, lead.Direction);
             Assert.AreEqual(-100f, lead.Train.MUReverserPercent);
             Assert.HasCount(1, live.Log.CommandList);
-            Assert.AreEqual(false, Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(live.Log.CommandList[0]).Payload.Forward);
+            Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(live.Log.CommandList[0]).Payload.Forward);
 
             double clock = live.ClockTime;
             string path = Path.Combine("TestResults", $"reverser-{Guid.NewGuid():N}.replay");

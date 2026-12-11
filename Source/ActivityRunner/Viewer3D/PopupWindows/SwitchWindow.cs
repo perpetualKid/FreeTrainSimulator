@@ -24,6 +24,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
     internal sealed class SwitchWindow : WindowBase
     {
         private const int SwitchImageSize = 32;
+        private readonly Action<Direction> toggleJunction;
 #pragma warning disable CA2213 // Disposable fields should be disposed
         private ImageControl forwardEye;
         private ImageControl backwardEye;
@@ -36,9 +37,11 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         private Rectangle switchSection = new Rectangle(0, 0, SwitchImageSize, SwitchImageSize);
         private Texture2D switchStatesTexture;
 
-        public SwitchWindow(WindowManager owner, Point relativeLocation, Catalog catalog = null) :
+        public SwitchWindow(WindowManager owner, Point relativeLocation, Action<Direction> toggleJunction, Catalog catalog = null) :
             base(owner, (catalog ??= CatalogManager.Catalog).GetString("Switch"), relativeLocation, new Point(74, 94), catalog)
         {
+            ArgumentNullException.ThrowIfNull(toggleJunction);
+            this.toggleJunction = toggleJunction;
             CloseButton = false;
         }
 
@@ -59,12 +62,12 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         private void SwitchBackward_OnClick(object sender, MouseClickEventArgs e)
         {
-            _ = new ToggleSwitchBehindCommand(Simulator.Instance.Log);
+            toggleJunction(Direction.Backward);
         }
 
         private void SwitchForward_OnClick(object sender, MouseClickEventArgs e)
         {
-            _ = new ToggleSwitchAheadCommand(Simulator.Instance.Log);
+            toggleJunction(Direction.Forward);
         }
 
         protected override void Initialize()

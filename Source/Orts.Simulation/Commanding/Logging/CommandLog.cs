@@ -1119,6 +1119,9 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<OutOfControlResetRequest> reset:
                             ApplyReplayOutOfControlReset(reset.Payload);
                             break;
+                        case ReplayEntry<JunctionSwitchRequest> junction:
+                            ApplyReplayJunctionSwitch(junction.Payload);
+                            break;
                         case ReplayEntry<ThrottleReplayRequest> throttleRequest:
                             MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
                             if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.IsValid() != true)
@@ -1427,7 +1430,7 @@ namespace Orts.Simulation.Commanding.Logging
         }
 
         private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
-            or ReplayEntry<OutOfControlResetRequest>
+            or ReplayEntry<OutOfControlResetRequest> or ReplayEntry<JunctionSwitchRequest>
             or ReplayEntry<ReverserRequest>
             or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest> or ReplayEntry<SafetyControlRequest>
             or ReplayEntry<TcsControlRequest> or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest>

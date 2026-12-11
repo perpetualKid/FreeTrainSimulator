@@ -90,8 +90,12 @@ namespace Orts.Simulation.Signalling
         /// </summary>
         public TrackCircuitSection GetJunctionSection(int nodeIndex)
         {
-            if (NodeCrossReferences.TryGetValue(nodeIndex, out TrackCircuitCrossReferences crossReferences) && crossReferences.Count > 0)
-                return TrackCircuitSection.TrackCircuitList[crossReferences[0].Index];
+            if (NodeCrossReferences.TryGetValue(nodeIndex, out TrackCircuitCrossReferences crossReferences) && crossReferences != null && crossReferences.Count > 0)
+            {
+                int sectionIndex = crossReferences[0]?.Index ?? -1;
+                if ((uint)sectionIndex < (uint)TrackCircuitSection.TrackCircuitList.Count)
+                    return TrackCircuitSection.TrackCircuitList[sectionIndex];
+            }
 
             return null;
         }
@@ -3748,46 +3752,59 @@ namespace Orts.Simulation.Signalling
         {
             ArgumentNullException.ThrowIfNull(train);
 
-            switch (train.ControlMode)
-            {
-                case TrainControlMode.Manual:
-                    Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
-                    return train.ProcessRequestManualSetSwitch(direction);
-                case TrainControlMode.Explorer:
-                    Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
-                    return train.ProcessRequestExplorerSetSwitch(direction);
-                default:
-                    return false;
-            }
+            if (train.ControlMode != TrainControlMode.Manual && train.ControlMode != TrainControlMode.Explorer)
+                return false;
+
+            Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            return train.TryToggleRelativeSwitch(direction, static _ => true);
+        }
+
+        internal bool TryTogglePlayerSwitch(Train playerTrain, Direction? direction, int? junctionNodeIndex, Func<TrackCircuitSection, bool> authorize)
+        {
+            ArgumentNullException.ThrowIfNull(authorize);
+
+            if (direction.HasValue)
+                return playerTrain?.TryToggleRelativeSwitch(direction.Value, authorize) == true;
+
+            TrackCircuitSection switchSection = junctionNodeIndex.HasValue ? GetJunctionSection(junctionNodeIndex.Value) : null;
+            return switchSection?.CircuitType == TrackCircuitType.Junction && TryToggleDirectSwitch(switchSection, authorize);
         }
 
         public void RequestSetSwitch(int trackCircuitIndex)
         {
             TrackCircuitSection switchSection = TrackCircuitSection.TrackCircuitList[trackCircuitIndex];
-            Train train = switchSection.CircuitState.TrainReserved?.Train;
-//            bool switchReserved = (switchSection.CircuitState.SignalReserved >= 0 || switchSection.CircuitState.TrainClaimed.Count > 0);
-
-            // set physical state
-
-            if (!switchSection.CircuitState.Occupied() && train == null)
+            TryToggleDirectSwitch(switchSection, static _ =>
             {
                 Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
-                switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
+                return true;
+            });
+        }
+
+        private bool TryToggleDirectSwitch(TrackCircuitSection switchSection, Func<TrackCircuitSection, bool> authorize)
+        {
+            Train.TrainRouted reservation = switchSection.CircuitState.TrainReserved;
+            Train train = reservation?.Train;
+            TrainControlMode? controlMode = train?.ControlMode;
+            bool setPhysicalSwitch = !switchSection.CircuitState.Occupied() && train == null;
+            if (!setPhysicalSwitch && controlMode != TrainControlMode.Manual && controlMode != TrainControlMode.Explorer)
+                return false;
+
+            int lastRoute = switchSection.JunctionLastRoute;
+            if (!authorize(switchSection) || switchSection.JunctionLastRoute != lastRoute
+                || !ReferenceEquals(switchSection.CircuitState.TrainReserved, reservation) || train?.ControlMode != controlMode
+                || (setPhysicalSwitch && switchSection.CircuitState.Occupied()))
+                return false;
+
+            // Keep the manual setting even if the reserving train does not find the junction in its route.
+            switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
+            if (setPhysicalSwitch)
                 SetSwitch(switchSection.OriginalIndex, switchSection.JunctionSetManual, switchSection);
-            }
-            // if switch reserved by manual train then notify train
-            else if (train != null && train.ControlMode == TrainControlMode.Manual)
-            {
-                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
-                switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
+            else if (controlMode == TrainControlMode.Manual)
                 train.ProcessRequestManualSetSwitch(switchSection.Index);
-            }
-            else if (train != null && train.ControlMode == TrainControlMode.Explorer)
-            {
-                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
-                switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
+            else
                 train.ProcessRequestExplorerSetSwitch(switchSection.Index);
-            }
+
+            return true;
         }
 
         public bool RequestSetSwitch(IJunction junctionSection, SwitchState targetState)
@@ -3806,6 +3823,8 @@ namespace Orts.Simulation.Signalling
             if (!switchSection.CircuitState.Occupied())
             {
                 Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                if (!MultiPlayerManager.IsMultiPlayer())
+                    Simulator.Instance?.Log?.MarkReplayHistoryUnavailable();
                 switchSection.JunctionSetManual = targetState == SwitchState.SideRoute ? 1 - switchSection.JunctionDefaultRoute : switchSection.JunctionDefaultRoute;
                 RuntimeDataResolver.Instance.TrackWorld.SwitchStates[switchSection.OriginalIndex] = switchSection.JunctionSetManual;
                 switchSection.JunctionLastRoute = switchSection.JunctionSetManual;

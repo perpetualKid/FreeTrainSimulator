@@ -200,7 +200,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 simulator.Log.NoteSnapshotResume();
                 simulator.Log.RequestEndOfTrainControl(EndOfTrainControl.CommTest, static () => { });
                 Assert.AreEqual(EndOfTrainState.CommTestOn, simulator.OriginalPlayerTrain.EndOfTrainDevice.State);
-                Assert.IsFalse(simulator.Log.CommandList.OfType<ReplayEntry<EndOfTrainControlRequest>>().Any());
+                Assert.IsEmpty(simulator.Log.CommandList.OfType<ReplayEntry<EndOfTrainControlRequest>>());
                 Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "resumed.replay"), simulator.ClockTime));
             }
             finally

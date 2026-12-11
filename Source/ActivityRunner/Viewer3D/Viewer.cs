@@ -443,7 +443,7 @@ namespace Orts.ActivityRunner.Viewer3D
             }));
             windowManager.SetLazyWindows(ViewerWindowType.SwitchWindow, new Lazy<FormBase>(() =>
             {
-                return new SwitchWindow(windowManager, UserSettings.PopupLocations[ViewerWindowType.SwitchWindow].ToPoint());
+                return new SwitchWindow(windowManager, UserSettings.PopupLocations[ViewerWindowType.SwitchWindow].ToPoint(), ToggleRelativeJunction);
             }));
             windowManager.SetLazyWindows(ViewerWindowType.EndOfTrainDeviceWindow, new Lazy<FormBase>(() =>
             {
@@ -801,26 +801,6 @@ namespace Orts.ActivityRunner.Viewer3D
                 }
             });
             UserCommandController.AddEvent(UserCommand.GameExternalCabController, KeyEventType.KeyPressed, () => UserCommandController.Send(CommandControllerInput.Activate));
-            UserCommandController.AddEvent(UserCommand.GameSwitchAhead, KeyEventType.KeyPressed, () =>
-            {
-                if (PlayerTrain.ControlMode == TrainControlMode.Manual || PlayerTrain.ControlMode == TrainControlMode.Explorer)
-                {
-                    TakeOverReplayForLiveInput();
-                    _ = new ToggleSwitchAheadCommand(Log);
-                }
-                else
-                    Simulator.Confirmer.Warning(CabControl.SwitchAhead, CabSetting.Warn1);
-            });
-            UserCommandController.AddEvent(UserCommand.GameSwitchBehind, KeyEventType.KeyPressed, () =>
-            {
-                if (PlayerTrain.ControlMode == TrainControlMode.Manual || PlayerTrain.ControlMode == TrainControlMode.Explorer)
-                {
-                    TakeOverReplayForLiveInput();
-                    _ = new ToggleSwitchBehindCommand(Log);
-                }
-                else
-                    Simulator.Confirmer.Warning(CabControl.SwitchBehind, CabSetting.Warn1);
-            });
             RegisterTrainRequestBindings();
 
             UserCommandController.AddEvent(UserCommand.GameMultiPlayerDispatcher, KeyEventType.KeyPressed, ToggleDispatcherView);
@@ -1040,9 +1020,6 @@ namespace Orts.ActivityRunner.Viewer3D
             ImmediateRefillCommand.Receiver = (MSTSLocomotiveViewer)PlayerLocomotiveViewer;
             RefillCommand.Receiver = (MSTSLocomotiveViewer)PlayerLocomotiveViewer;
             ChangeCabCommand.Receiver = this;
-            ToggleSwitchAheadCommand.Receiver = this;
-            ToggleSwitchBehindCommand.Receiver = this;
-            ToggleAnySwitchCommand.Receiver = this;
             UncoupleCommand.Receiver = this;
             ActivityCommand.Receiver = windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow;
         }
@@ -1543,6 +1520,8 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private void RegisterTrainRequestBindings()
         {
+            UserCommandController.AddEvent(UserCommand.GameSwitchAhead, KeyEventType.KeyPressed, () => ToggleRelativeJunctionFromKey(Direction.Forward));
+            UserCommandController.AddEvent(UserCommand.GameSwitchBehind, KeyEventType.KeyPressed, () => ToggleRelativeJunctionFromKey(Direction.Backward));
             UserCommandController.AddEvent(UserCommand.GameClearSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Forward, TakeOverReplayForLiveInput));
             UserCommandController.AddEvent(UserCommand.GameClearSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Backward, TakeOverReplayForLiveInput));
             UserCommandController.AddEvent(UserCommand.GameResetSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Forward, TakeOverReplayForLiveInput));
@@ -1748,42 +1727,17 @@ namespace Orts.ActivityRunner.Viewer3D
                 }
             }
             if (bestJunction != null)
-            {
-                TrackCircuitSection switchSection = Simulator.SignalEnvironment.GetJunctionSection(bestJunction.NodeIndex);
-                if (switchSection != null)
-                    _ = new ToggleAnySwitchCommand(Log, switchSection.Index);
-            }
+                Log.ToggleSelectedJunction(bestJunction.NodeIndex, TakeOverReplayForLiveInput);
         }
 
-        public void ToggleAnySwitch(int index)
-        {
-            Simulator.SignalEnvironment.RequestSetSwitch(index);
-        }
+        private void ToggleRelativeJunction(Direction direction) => Log.ToggleRelativeJunction(direction, TakeOverReplayForLiveInput);
 
-        public void ToggleSwitchAhead()
+        private void ToggleRelativeJunctionFromKey(Direction direction)
         {
-            SignalEnvironment.RequestSetSwitch(PlayerTrain, Direction.Forward);
-            //if (PlayerTrain.ControlMode == TrainControlMode.Manual)
-            //{
-            //    PlayerTrain.ProcessRequestManualSetSwitch(Direction.Forward);
-            //}
-            //else if (PlayerTrain.ControlMode == TrainControlMode.Explorer)
-            //{
-            //    PlayerTrain.ProcessRequestExplorerSetSwitch(Direction.Forward);
-            //}
-        }
-
-        public void ToggleSwitchBehind()
-        {
-            SignalEnvironment.RequestSetSwitch(PlayerTrain, Direction.Backward);
-            //if (PlayerTrain.ControlMode == TrainControlMode.Manual)
-            //{
-            //    PlayerTrain.ProcessRequestManualSetSwitch(Direction.Backward);
-            //}
-            //else if (PlayerTrain.ControlMode == TrainControlMode.Explorer)
-            //{
-            //    PlayerTrain.ProcessRequestExplorerSetSwitch(Direction.Backward);
-            //}
+            if (PlayerTrain?.ControlMode is TrainControlMode.Manual or TrainControlMode.Explorer)
+                ToggleRelativeJunction(direction);
+            else
+                Simulator.Confirmer.Warning(direction == Direction.Forward ? CabControl.SwitchAhead : CabControl.SwitchBehind, CabSetting.Warn1);
         }
 
         internal void UncoupleBehind(int carPosition)

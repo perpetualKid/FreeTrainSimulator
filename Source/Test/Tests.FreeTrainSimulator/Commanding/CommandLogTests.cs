@@ -566,6 +566,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("invalid per-car selector")]
         [DataRow("invalid per-car slot")]
         [DataRow("invalid per-car stock path")]
+        [DataRow("invalid junction route")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -657,6 +658,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "invalid per-car selector":
                     case "invalid per-car slot":
                     case "invalid per-car stock path":
+                    case "invalid junction route":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "unknown safety control" => SafetyControlFrame((SafetyControl)99, true),
@@ -670,6 +672,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "invalid per-car selector" => CarOperationFrame(CarOperation.None, 1, "CAR/CAR.WAG"),
                             "invalid per-car slot" => CarOperationFrame(CarOperation.Handbrake, -1, "CAR/CAR.WAG"),
                             "invalid per-car stock path" => CarOperationFrame(CarOperation.Handbrake, 1, "../CAR.WAG"),
+                            "invalid junction route" => ((byte)43, MemoryPackSerializer.Serialize(new ReplayEntry<JunctionSwitchRequest>(100,
+                                new JunctionSwitchRequest { JunctionNodeIndex = 3, CircuitIndex = 2, TrainNumber = 0, ControlMode = TrainControlMode.Explorer,
+                                    RelativeDirection = Direction.Forward, ReservationDirection = null, TargetRoute = 2 }))),
                             "default brake handle" => BrakeHandleFrame(BrakeHandle.None, BrakeHandleAction.StartIncrease, null),
                             "unknown brake handle action" => BrakeHandleFrame(BrakeHandle.Independent, (BrakeHandleAction)100, null),
                             "missing brake handle value" => BrakeHandleFrame(BrakeHandle.Brakeman, BrakeHandleAction.SetValue, null),

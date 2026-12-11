@@ -172,6 +172,18 @@ namespace Tests.FreeTrainSimulator.Simulator
             return GeneratePathAsync(source, 0, selectedVector, cancellationToken);
         }
 
+        public Task<PathModel> GenerateJunctionApproachFromMainAsync(CancellationToken cancellationToken)
+        {
+            PathModel source = new PathModel
+            {
+                Id = "JunctionApproach" + Guid.NewGuid().ToString("N"),
+                Name = "Synthetic approach from between junctions",
+                PathNodes = ImmutableArray.Create(Node(PathNodeType.Start, 4, 50, 0, 1, -1),
+                    Node(PathNodeType.End, 2, 150, 0, -1, -1)),
+            };
+            return GeneratePathAsync(source, 0, 4, cancellationToken);
+        }
+
         /// <summary>Builds a passing graph with authored boundaries on vectors or physical switches.</summary>
         public static PathModel CreatePassingSource(bool vectorBound)
         {

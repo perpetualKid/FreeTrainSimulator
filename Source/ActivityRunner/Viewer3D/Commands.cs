@@ -126,60 +126,6 @@ namespace Orts.ActivityRunner.Viewer3D
     }
 
     [Serializable()]
-    public sealed class ToggleSwitchAheadCommand : Command
-    {
-        public static Viewer Receiver { get; set; }
-
-        public ToggleSwitchAheadCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ToggleSwitchAhead();
-            // Report();
-        }
-    }
-
-    [Serializable()]
-    public sealed class ToggleSwitchBehindCommand : Command
-    {
-        public static Viewer Receiver { get; set; }
-
-        public ToggleSwitchBehindCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ToggleSwitchBehind();
-            // Report();
-        }
-    }
-
-    [Serializable()]
-    public sealed class ToggleAnySwitchCommand : IndexCommand
-    {
-        public static Viewer Receiver { get; set; }
-
-        public ToggleAnySwitchCommand(CommandLog log, int index)
-            : base(log, index)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ToggleAnySwitch(index);
-            // Report();
-        }
-    }
-
-    [Serializable()]
     public sealed class UncoupleCommand : Command
     {
         public static Viewer Receiver { get; set; }
