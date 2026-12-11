@@ -3470,7 +3470,7 @@ namespace Orts.Simulation.RollingStocks
             if (target != null)
                 ThrottleController.StartIncrease(target);
             else
-                _ = new NotchedThrottleCommand(simulator.Log, true);
+                AdjustNotchedThrottle(true);
 
             SignalEvent(TrainEvent.ThrottleChange);
             AlerterReset(TCSEvent.ThrottleChanged);
@@ -3485,6 +3485,11 @@ namespace Orts.Simulation.RollingStocks
                 return;
             }
 
+            StartFallbackThrottleIncrease();
+        }
+
+        private void StartFallbackThrottleIncrease()
+        {
             simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
@@ -3560,6 +3565,11 @@ namespace Orts.Simulation.RollingStocks
                 return;
             }
 
+            StopFallbackThrottleIncrease();
+        }
+
+        private void StopFallbackThrottleIncrease()
+        {
             MultiPositionController mpc = MultiPositionControllers.Where(x => x.ControllerBinding == CruiseControllerBinding.Throttle).FirstOrDefault();
             if (mpc != null)
             {
@@ -3594,8 +3604,6 @@ namespace Orts.Simulation.RollingStocks
                 StopDynamicBrakeDecrease();
             else if (CombinedControlType == CombinedControl.ThrottleAir)
                 StopTrainBrakeDecrease();
-            else if (ThrottleController.SmoothMax() != null)
-                _ = new ContinuousThrottleCommand(simulator.Log, true, ThrottleController.CurrentValue, CommandStartTime);
         }
 
         public void StartThrottleDecrease(float? target)
@@ -3615,7 +3623,7 @@ namespace Orts.Simulation.RollingStocks
             if (target != null)
                 ThrottleController.StartDecrease(target);
             else
-                _ = new NotchedThrottleCommand(simulator.Log, false);
+                AdjustNotchedThrottle(false);
 
             SignalEvent(TrainEvent.ThrottleChange);
             AlerterReset(TCSEvent.ThrottleChanged);
@@ -3630,6 +3638,11 @@ namespace Orts.Simulation.RollingStocks
                 return;
             }
 
+            StartFallbackThrottleDecrease();
+        }
+
+        private void StartFallbackThrottleDecrease()
+        {
             simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
@@ -3693,6 +3706,11 @@ namespace Orts.Simulation.RollingStocks
                 return;
             }
 
+            StopFallbackThrottleDecrease();
+        }
+
+        private void StopFallbackThrottleDecrease()
+        {
             MultiPositionController mpc = MultiPositionControllers.Where(x => x.ControllerBinding == CruiseControllerBinding.Throttle).FirstOrDefault();
             if (mpc != null)
             {
@@ -3734,8 +3752,6 @@ namespace Orts.Simulation.RollingStocks
                 StopDynamicBrakeIncrease();
             else if (CombinedControlType == CombinedControl.ThrottleAir)
                 StopTrainBrakeIncrease();
-            if (ThrottleController.SmoothMin() != null)
-                _ = new ContinuousThrottleCommand(simulator.Log, false, ThrottleController.CurrentValue, CommandStartTime);
         }
 
         /// <exception cref="ArgumentNullException"><paramref name="beforeChange"/> is null.</exception>
@@ -3750,14 +3766,42 @@ namespace Orts.Simulation.RollingStocks
             }
 
             beforeChange();
-            if (increase && pressed)
-                StartThrottleIncrease();
-            else if (increase)
-                StopThrottleIncrease();
-            else if (pressed)
-                StartThrottleDecrease();
-            else
-                StopThrottleDecrease();
+            ThrottleReplayRequest request = new()
+            {
+                Action = increase
+                    ? (pressed ? ThrottleReplayAction.IncreasePressed : ThrottleReplayAction.IncreaseReleased)
+                    : (pressed ? ThrottleReplayAction.DecreasePressed : ThrottleReplayAction.DecreaseReleased),
+            };
+            ApplyManualThrottle(request);
+            cabControlSimulator.Log?.RecordManualThrottle(this, request);
+        }
+
+        internal void ApplyManualThrottle(ThrottleReplayRequest request)
+        {
+            switch (request.Action)
+            {
+                case ThrottleReplayAction.IncreasePressed:
+                    StartFallbackThrottleIncrease();
+                    break;
+                case ThrottleReplayAction.IncreaseReleased:
+                    StopFallbackThrottleIncrease();
+                    break;
+                case ThrottleReplayAction.DecreasePressed:
+                    StartFallbackThrottleDecrease();
+                    break;
+                case ThrottleReplayAction.DecreaseReleased:
+                    StopFallbackThrottleDecrease();
+                    break;
+                case ThrottleReplayAction.SetValue when request.Value.HasValue:
+                    SetThrottleValue(request.Value.Value);
+                    break;
+                case ThrottleReplayAction.ToZero:
+                    if (ThrottleController.CurrentValue > ThrottleController.MinimumValue)
+                        ApplyThrottleToZero(0f);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(request));
+            }
         }
 
         private bool DynamicBrakeBlocksThrottleIncrease() => DynamicBrakeController != null && DynamicBrakeController.CurrentValue >= 0
@@ -3922,35 +3966,6 @@ namespace Orts.Simulation.RollingStocks
         #endregion
 
         /// <summary>
-        /// Used by commands to start a continuous adjustment.
-        /// </summary>
-        public void ThrottleChangeTo(bool increase, float? target)
-        {
-            if ((CruiseControl != null && target != 0 && CruiseControl.SelectedMaxAccelerationPercent <= 0
-                && ThrottleController.CurrentValue == 0 && DynamicBrakeController.CurrentValue == 0) &&
-                (CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && CruiseControl.SelectedSpeedMpS == 0))
-            {
-                if (CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
-                    CruiseControl.SetSpeed(0);
-                CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
-            }
-            if (increase)
-            {
-                if (target > ThrottleController.CurrentValue)
-                {
-                    StartThrottleIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < ThrottleController.CurrentValue)
-                {
-                    StartThrottleDecrease(target);
-                }
-            }
-        }
-
-        /// <summary>
         /// Used by commands to make a single adjustment.
         /// </summary>
         public void AdjustNotchedThrottle(bool increase)
@@ -3975,6 +3990,7 @@ namespace Orts.Simulation.RollingStocks
             {
                 if (CruiseControl.UseThrottleAsForceSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                 {
+                    simulator.Log?.MarkReplayHistoryUnavailable();
                     CruiseControl.SetMaxForcePercent((float)Math.Round(value * 100, 0));
                     if (!CruiseControl.UseThrottleInCombinedControl)
                         ThrottleController.SetValue(value);
@@ -3982,16 +3998,19 @@ namespace Orts.Simulation.RollingStocks
                 }
                 if (CruiseControl.UseThrottleAsSpeedSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                 {
+                    simulator.Log?.MarkReplayHistoryUnavailable();
                     CruiseControl.SetSpeed((float)Math.Round((Speed.MeterPerSecond.ToKpH(MaxSpeedMpS) / 100) * value * 100, 0));
                     return;
                 }
             }
-            var controller = ThrottleController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
+            MSTSNotchController controller = ThrottleController;
+            float oldValue = controller.IntermediateValue;
+            float oldCurrent = controller.CurrentValue;
+            int change = controller.SetValue(value);
+            if (change != 0 || oldValue != controller.IntermediateValue || oldCurrent != controller.CurrentValue)
+                simulator.Log?.RecordManualThrottle(this, new ThrottleReplayRequest { Action = ThrottleReplayAction.SetValue, Value = value });
             if (change != 0)
             {
-                _ = new ContinuousThrottleCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.ClockTime);
                 SignalEvent(TrainEvent.ThrottleChange);
                 AlerterReset(TCSEvent.ThrottleChanged);
             }
@@ -4020,7 +4039,9 @@ namespace Orts.Simulation.RollingStocks
                 ThrottleController.SetPercent(percent);
         }
 
-        internal bool StandaloneJournalThrottleAvailable => ThrottleController != null && this is not MSTSSteamLocomotive
+        internal bool StandaloneJournalThrottleAvailable => this is not MSTSSteamLocomotive && ManualThrottleReplayAvailable;
+
+        internal bool ManualThrottleReplayAvailable => ThrottleController != null
             && CombinedControlType == CombinedControl.None && CruiseControl == null
             && !MultiPositionControllers.Any(controller => controller.ControllerBinding == CruiseControllerBinding.Throttle);
 
@@ -4058,6 +4079,8 @@ namespace Orts.Simulation.RollingStocks
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
+            if (!ManualThrottleReplayAvailable)
+                simulator.Log?.MarkReplayHistoryUnavailable();
             if ((CruiseControl?.SelectedMaxAccelerationPercent == 0 && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto) &&
                 (CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && CruiseControl.SelectedSpeedMpS == 0))
             {
@@ -4095,7 +4118,13 @@ namespace Orts.Simulation.RollingStocks
             else if (CombinedControlType == CombinedControl.ThrottleAir && ThrottleController.CurrentValue <= 0)
                 StartTrainBrakeIncrease(null);
             else
+            {
+                if (ThrottleController.CurrentValue <= ThrottleController.MinimumValue)
+                    return;
+                if (ManualThrottleReplayAvailable)
+                    simulator.Log?.RecordManualThrottle(this, new ThrottleReplayRequest { Action = ThrottleReplayAction.ToZero });
                 StartThrottleToZero(0.0f);
+            }
         }
 
         public void StartThrottleToZero(float? target)

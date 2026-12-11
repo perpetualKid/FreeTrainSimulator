@@ -537,6 +537,19 @@ namespace Orts.Simulation.Commanding.Logging
             RecordAppliedReplayEntry(new ReplayEntry<TrainBrakeValue>(Simulator.ClockTime, new TrainBrakeValue(value)));
         }
 
+        internal void RecordManualThrottle(MSTSLocomotive locomotive, ThrottleReplayRequest request)
+        {
+            if (executingReplay)
+                return;
+            if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !locomotive.ManualThrottleReplayAvailable || !request.IsValid())
+            {
+                MarkReplayHistoryUnavailable();
+                return;
+            }
+            PrepareManualOnlyInput();
+            RecordAppliedReplayEntry(new ReplayEntry<ThrottleReplayRequest>(Simulator.ClockTime, request));
+        }
+
         private void RecordAppliedReplayEntry(IReplayEntry entry)
         {
             if (executingReplay)
@@ -1039,6 +1052,13 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<CabButtonRequest> cabButton:
                             ApplyReplayCabButton(cabButton.Payload);
                             break;
+                        case ReplayEntry<ThrottleReplayRequest> throttleRequest:
+                            MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
+                            if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.IsValid() != true)
+                                throw new InvalidDataException("Manual throttle replay requires a valid request and a standalone throttle.");
+                            throttleTarget.ApplyManualThrottle(throttleRequest.Payload);
+                            replayThrottleMotion = throttleTarget.ThrottleController.UpdateValue != 0 ? throttleTarget.ThrottleController : null;
+                            break;
                         case ReplayEntry<CameraReplayRequest> camera:
                             switch (camera.Payload.Action)
                             {
@@ -1109,6 +1129,11 @@ namespace Orts.Simulation.Commanding.Logging
                             _ = brakeJournalPlayback.ResolveController(Simulator);
                             break;
                         case ReplaySaveMarker:
+                            if (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
+                            {
+                                InterruptReplayThrottle();
+                                throw new InvalidDataException("Replay reached a save marker during unfinished throttle movement.");
+                            }
                             break;
                         case ICommand legacy:
                             legacy.Redo();
@@ -1272,7 +1297,7 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new InvalidOperationException("The current replay must end before preparing another replay.");
 
             if (startIndex > 0 && RequiresOriginForManualReplay())
-                throw new InvalidDataException("Player power and brake button inputs require replay from the origin.");
+                throw new InvalidDataException("Player power, held cab buttons, and manual throttle inputs require replay from the origin.");
             if (startIndex > 0 && PlayerTrainDoorsMoving())
                 throw new InvalidDataException("Replay cannot start from a checkpoint with moving player train doors.");
             if (startIndex > 0 && (!CanReplayTractionSwitchCheckpoint()
@@ -1294,7 +1319,8 @@ namespace Orts.Simulation.Commanding.Logging
                     CommandList.RemoveAt(index);
         }
 
-        private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest> or ReplayEntry<CabButtonRequest>);
+        private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
+            or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest>);
 
         public static void ReportReplayCommands(ReplayCommandBuffer list)
         {

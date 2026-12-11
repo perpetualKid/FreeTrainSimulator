@@ -546,6 +546,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("missing brake button state")]
         [DataRow("orphan brake button release")]
         [DataRow("brake button hold at save marker")]
+        [DataRow("default throttle action")]
+        [DataRow("missing throttle value")]
+        [DataRow("nonfinite throttle value")]
+        [DataRow("unexpected throttle value")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -617,8 +621,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "missing brake button state":
                     case "orphan brake button release":
                     case "brake button hold at save marker":
+                    case "default throttle action":
+                    case "missing throttle value":
+                    case "nonfinite throttle value":
+                    case "unexpected throttle value":
                         (byte kind, byte[] payload) = corruption switch
                         {
+                            "default throttle action" => ThrottleFrame(ThrottleReplayAction.None, null),
+                            "missing throttle value" => ThrottleFrame(ThrottleReplayAction.SetValue, null),
+                            "nonfinite throttle value" => ThrottleFrame(ThrottleReplayAction.SetValue, float.NaN),
+                            "unexpected throttle value" => ThrottleFrame(ThrottleReplayAction.IncreasePressed, 0),
                             "default brake button" => CabButtonFrame(default, pressed: true),
                             "missing brake button state" => CabButtonFrame(CabButton.BailOff, pressed: null),
                             "orphan brake button release" => CabButtonFrame(CabButton.BailOff, pressed: false),
@@ -720,6 +732,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("unmatched cab button edge", failure.Message);
                 if (corruption == "brake button hold at save marker")
                     Assert.Contains("save marker during a cab button hold", failure.Message);
+                if (corruption is "default throttle action" or "missing throttle value" or "nonfinite throttle value" or "unexpected throttle value")
+                    Assert.Contains("invalid throttle request", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }
@@ -734,6 +748,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (32, MemoryPackSerializer.Serialize(new ReplayEntry<PlayerPowerRequest>(100, new PlayerPowerRequest { Action = action })));
             static (byte, byte[]) CabButtonFrame(CabButton button, bool? pressed) =>
                 (33, MemoryPackSerializer.Serialize(new ReplayEntry<CabButtonRequest>(100, new CabButtonRequest { Button = button, Pressed = pressed })));
+            static (byte, byte[]) ThrottleFrame(ThrottleReplayAction action, float? value) =>
+                (34, MemoryPackSerializer.Serialize(new ReplayEntry<ThrottleReplayRequest>(100, new ThrottleReplayRequest { Action = action, Value = value })));
         }
 
         [TestMethod]

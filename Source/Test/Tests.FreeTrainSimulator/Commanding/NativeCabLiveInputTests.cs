@@ -28,6 +28,7 @@ using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.World;
 
@@ -40,6 +41,115 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ManualThrottleRoundTripsFromOriginAsync(bool notched)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManualThrottleRoundTripsFromOriginAsync), [notched], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-manual-throttle-");
+            try
+            {
+                Simulation simulator = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "content")).ConfigureAwait(false);
+                MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+                typeof(Simulation).GetProperty(nameof(Simulation.OriginalPlayerTrain)).SetValue(simulator, null);
+                if (notched)
+                    typeof(MSTSLocomotive).GetProperty(nameof(MSTSLocomotive.ThrottleController)).SetValue(locomotive, new MSTSNotchController(2));
+                MSTSLocomotiveViewer cabViewer = CreateRefillViewer(simulator, out Viewer viewer);
+                cabViewer.RegisterUserCommandHandling();
+                try
+                {
+                    CommandLog log = simulator.Log;
+                    double origin = simulator.ClockTime;
+                    string path = Path.Combine(directory.FullName, "target.replay");
+                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier.replay"), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    simulator.Update(0.25);
+                    double pressClock = simulator.ClockTime;
+                    TriggerKey(viewer, UserCommand.ControlThrottleIncrease, KeyEventType.KeyPressed);
+                    if (!notched)
+                        Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, simulator.ClockTime));
+                    simulator.Update(0.25);
+                    double releaseClock = simulator.ClockTime;
+                    TriggerKey(viewer, UserCommand.ControlThrottleIncrease, KeyEventType.KeyReleased);
+                    float heldValue = locomotive.ThrottleController.CurrentValue;
+                    Assert.IsGreaterThan(0, heldValue);
+                    if (!notched)
+                    {
+                        CabViewDiscreteRenderer throttle = CreateCabPointerControl(viewer, CabViewControlType.Throttle, CabViewControlStyle.Not_Sprung, out _);
+                        throttle.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(2, 0));
+                        Assert.AreEqual(heldValue + 0.02f, locomotive.ThrottleController.CurrentValue, 0.00001f);
+                    }
+                    float setValue = locomotive.ThrottleController.CurrentValue;
+                    simulator.Update(0.25);
+                    double zeroClock = simulator.ClockTime;
+                    if (!notched)
+                    {
+                        TriggerKey(viewer, UserCommand.ControlThrottleZero, KeyEventType.KeyPressed);
+                        Assert.IsLessThan(0, locomotive.ThrottleController.UpdateValue);
+                        for (int step = 0; step < 40 && locomotive.ThrottleController.UpdateValue != 0; step++)
+                            simulator.Update(0.25);
+                        Assert.AreEqual(0, locomotive.ThrottleController.CurrentValue, 0.00001f);
+                    }
+                    double endpoint = simulator.ClockTime;
+                    await log.CaptureReplaySave(path, endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
+                    Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
+
+                    ReplayEntry<ThrottleReplayRequest>[] entries = log.CommandList.OfType<ReplayEntry<ThrottleReplayRequest>>().ToArray();
+                    ThrottleReplayAction[] expected = notched
+                        ? [ThrottleReplayAction.IncreasePressed, ThrottleReplayAction.IncreaseReleased]
+                        : [ThrottleReplayAction.IncreasePressed, ThrottleReplayAction.IncreaseReleased, ThrottleReplayAction.SetValue, ThrottleReplayAction.ToZero];
+                    CollectionAssert.AreEqual(expected, entries.Select(entry => entry.Payload.Action).ToArray());
+                    double[] expectedClocks = notched ? [pressClock, releaseClock] : [pressClock, releaseClock, releaseClock, zeroClock];
+                    CollectionAssert.AreEqual(expectedClocks, entries.Select(entry => entry.ClockTime).ToArray());
+
+                    locomotive.SetThrottlePercent(0);
+                    simulator.ClockTime = origin;
+                    log.PrepareManualReplay(0);
+                    log.BeginReplay(false, 0);
+                    simulator.Update(0.25);
+                    simulator.Update(0.25);
+                    Assert.AreEqual(setValue, locomotive.ThrottleController.CurrentValue, 0.00001f);
+                    Assert.AreEqual(0, locomotive.ThrottleController.UpdateValue);
+                    while (simulator.ClockTime < endpoint)
+                        simulator.Update(Math.Min(0.25, endpoint - simulator.ClockTime));
+                    Assert.AreEqual(notched ? setValue : 0, locomotive.ThrottleController.CurrentValue, 0.00001f);
+                    Assert.IsTrue(log.ReplayComplete);
+
+                    if (!notched)
+                    {
+                        await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                        simulator.ClockTime = origin;
+                        log.PrepareManualReplay(0);
+                        log.BeginReplay(false, 0);
+                        simulator.Update(0.25);
+                        Assert.IsGreaterThan(0, locomotive.ThrottleController.UpdateValue);
+                        viewer.TakeOverReplayForLiveInput();
+                        Assert.AreEqual(0, locomotive.ThrottleController.UpdateValue);
+                        Assert.IsFalse(log.ReplayOwnsInput);
+
+                        simulator.ReplayCommandList.Add(new ReplayEntry<ThrottleReplayRequest>(simulator.ClockTime, new ThrottleReplayRequest { Action = ThrottleReplayAction.IncreasePressed }));
+                        simulator.ReplayCommandList.Add(new ReplaySaveMarker(simulator.ClockTime, "unfinished"));
+                        log.BeginReplay(false, 0);
+                        Assert.ThrowsExactly<InvalidDataException>(() => simulator.Update(0));
+                        Assert.IsFalse(log.ReplayComplete);
+                        Assert.AreEqual(0, locomotive.ThrottleController.UpdateValue);
+                    }
+                }
+                finally
+                {
+                    cabViewer.UnregisterUserCommandHandling();
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
         [TestMethod]
         public async Task HornReplaysFromOriginAndReleasesOnTakeoverAsync()
         {

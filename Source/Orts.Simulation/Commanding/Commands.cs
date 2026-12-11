@@ -232,44 +232,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-    [Serializable()]
-    public sealed class NotchedThrottleCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public NotchedThrottleCommand(CommandLog log, bool targetState) : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.AdjustNotchedThrottle(targetState);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "step forward" : "step back");
-        }
-    }
-
-    [Serializable()]
-    public sealed class ContinuousThrottleCommand : ContinuousCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public ContinuousThrottleCommand(CommandLog log, bool targetState, float? target, double startTime)
-            : base(log, targetState, target, startTime)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ThrottleChangeTo(targetState, target);
-        }
-    }
-
     // Brakes
     [Serializable()]
     public sealed class EngineBrakeCommand : ContinuousCommand

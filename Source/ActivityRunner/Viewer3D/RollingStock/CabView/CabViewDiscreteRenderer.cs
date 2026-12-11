@@ -473,6 +473,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         locomotive.CruiseControl.SelectedSpeedMpS == 0))
                     {
                         viewer.TakeOverReplayForLiveInput();
+                        viewer.Log.MarkReplayHistoryUnavailable();
                         if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
                             locomotive.CruiseControl.SetSpeed(0);
                         if (locomotive.ThrottleController.CurrentValue == 0)
@@ -625,6 +626,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                          && (locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && locomotive.CruiseControl.SelectedSpeedMpS == 0))
                     {
                         viewer.TakeOverReplayForLiveInput();
+                        viewer.Log.MarkReplayHistoryUnavailable();
                         if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
                             locomotive.CruiseControl.SetSpeed(0);
                         if (locomotive.ThrottleController.CurrentValue == 0)

@@ -56,7 +56,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double idleRpm = locomotive.DieselEngines[0].RealRPM;
             _ = new ReverserCommand(simulator.Log, true);
             TrainBrakeHandler.ApplyAdjustment(locomotive, new TrainBrakeAdjustment(false, 0));
-            _ = new ContinuousThrottleCommand(simulator.Log, true, 0.8f, simulator.ClockTime);
+            locomotive.StartThrottleIncrease(0.8f);
 
             for (int index = 0; index < 100; index++)
                 simulator.Update(0.1);
@@ -68,7 +68,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsGreaterThan(0.1, locomotive.DistanceTravelled, "Native position integration must advance.");
             Assert.IsGreaterThan(idleRpm, locomotive.DieselEngines[0].RealRPM, "Native diesel integration must evolve.");
             float movingSpeed = locomotive.SpeedMpS;
-            _ = new ContinuousThrottleCommand(simulator.Log, false, 0, simulator.ClockTime);
+            locomotive.StartThrottleDecrease(0);
             TrainBrakeHandler.ApplyAdjustment(locomotive, new TrainBrakeAdjustment(true, 1));
             for (int index = 0; index < 100; index++)
                 simulator.Update(0.1);
@@ -137,7 +137,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsGreaterThan(0.1, replay["Distance"]);
             Assert.IsGreaterThan(1000, replay["MaximumMotiveForce"]);
             Assert.IsGreaterThan(100, replay["MaximumBrakeForce"]);
-            Assert.IsGreaterThan(150, replay["RPM"]);
+            Assert.IsGreaterThan(150, replay["MaximumRPM"]);
         }
 
         public async Task RunPhysicsScenarioAsync(double updateRate, bool scheduled, Dictionary<string, double> result)
@@ -147,12 +147,13 @@ namespace Tests.FreeTrainSimulator.Commanding
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
             BindControls(simulator);
+            typeof(Simulation).GetProperty(nameof(Simulation.OriginalPlayerTrain)).SetValue(simulator, null);
             double start = simulator.ClockTime;
             Collection<IReplayEntry> commands = new Collection<IReplayEntry>
             {
                 new ReverserCommand(simulator.Log, true) { ClockTime = start },
-                new ContinuousThrottleCommand(simulator.Log, true, 0.8f, start + 0.35),
-                new ContinuousThrottleCommand(simulator.Log, false, 0.2f, start + 7.25),
+                new ReplayEntry<ThrottleReplayRequest>(start + 0.35, new ThrottleReplayRequest { Action = ThrottleReplayAction.IncreasePressed }),
+                new ReplayEntry<ThrottleReplayRequest>(start + 7.25, new ThrottleReplayRequest { Action = ThrottleReplayAction.DecreasePressed }),
                 new ReplayEntry<TrainBrakeAdjustment>(start + 10.4, new TrainBrakeAdjustment(true, 1)),
                 new ReplaySaveMarker(start + 12.35, "terminal"),
             };
@@ -175,6 +176,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double end = start + 16.05;
             double maximumMotiveForce = 0;
             double maximumBrakeForce = 0;
+            double maximumRpm = locomotive.DieselEngines[0].RealRPM;
             for (int frame = 1; simulator.ClockTime < end; frame++)
             {
                 double target = Math.Min(end, start + frame * updateRate);
@@ -194,6 +196,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                             simulator.Update(commands[0].ClockTime - simulator.ClockTime);
                         if (commands[0] is ReplayEntry<TrainBrakeAdjustment> brake)
                             TrainBrakeHandler.ApplyAdjustment(locomotive, brake.Payload);
+                        else if (commands[0] is ReplayEntry<ThrottleReplayRequest> throttle)
+                        {
+                            if (throttle.Payload.Action == ThrottleReplayAction.IncreasePressed)
+                                locomotive.StartThrottleIncrease();
+                            else
+                                locomotive.StartThrottleDecrease();
+                        }
                         else if (commands[0] is ICommand legacy)
                             legacy.Redo();
                         commands.RemoveAt(0);
@@ -203,6 +212,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
                 maximumMotiveForce = Math.Max(maximumMotiveForce, locomotive.MotiveForceN);
                 maximumBrakeForce = Math.Max(maximumBrakeForce, locomotive.BrakeForceN);
+                maximumRpm = Math.Max(maximumRpm, locomotive.DieselEngines[0].RealRPM);
                 Assert.IsLessThan(1000, frame, "Native scheduling must make bounded progress.");
             }
             if (scheduled)
@@ -223,6 +233,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             result.Add("MotiveForce", locomotive.MotiveForceN);
             result.Add("MaximumMotiveForce", maximumMotiveForce);
             result.Add("MaximumBrakeForce", maximumBrakeForce);
+            result.Add("MaximumRPM", maximumRpm);
             TestContext.WriteLine("{0}s {1}: speed={2}, distance={3}, RPM={4}, brake={5}", updateRate, scheduled ? "replay" : "native reference", locomotive.SpeedMpS, locomotive.DistanceTravelled,
                 locomotive.DieselEngines[0].RealRPM, locomotive.BrakeForceN);
         }
@@ -939,8 +950,6 @@ namespace Tests.FreeTrainSimulator.Commanding
         private static void BindControls(Simulation simulator)
         {
             ReverserCommand.Receiver = simulator.PlayerLocomotive;
-            NotchedThrottleCommand.Receiver = simulator.PlayerLocomotive;
-            ContinuousThrottleCommand.Receiver = simulator.PlayerLocomotive;
         }
 
         private static Activity AttachNativeEvent(Simulation simulator, string name)

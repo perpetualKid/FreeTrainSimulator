@@ -1,5 +1,16 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum ThrottleReplayAction
+    {
+        None,
+        IncreasePressed,
+        IncreaseReleased,
+        DecreasePressed,
+        DecreaseReleased,
+        SetValue,
+        ToZero,
+    }
+
     public enum TractionSwitchDevice
     {
         None,

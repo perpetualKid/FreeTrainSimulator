@@ -650,8 +650,6 @@ namespace Orts.Simulation
         public void SetCommandReceivers()
         {
             ReverserCommand.Receiver = PlayerLocomotive;
-            NotchedThrottleCommand.Receiver = PlayerLocomotive;
-            ContinuousThrottleCommand.Receiver = PlayerLocomotive;
             EngineBrakeCommand.Receiver = PlayerLocomotive;
             BrakemanBrakeCommand.Receiver = PlayerLocomotive;
             DynamicBrakeCommand.Receiver = PlayerLocomotive;
