@@ -450,6 +450,34 @@ namespace Orts.ActivityRunner.Processes
             // Checkpoints do not restore the external vigilance countdown or penalty phase.
             int checkpoint = Game.UserSettings.Alerter && Game.UserSettings.AlerterExternal
                 ? -1 : log.FindReplayCheckpoint(marker => File.Exists(SnapshotPath(marker)));
+            while (checkpoint >= 0)
+            {
+                ReplaySaveMarker marker = (ReplaySaveMarker)log.CommandList[checkpoint];
+                GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(SnapshotPath(marker), Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                if (saveState.SimulatorSaveState.ClockTime != marker.ClockTime)
+                    throw new FileLoadException("The previous snapshot clock does not match its replay marker.", logFile);
+                saveState.ProfileSelections.Log();
+
+                await InitSimulator(Game.UserSettings, saveState.ProfileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
+                simulator.BeforeRestore(saveState.Path, saveState.InitialLocation);
+                await simulator.Restore(saveState.SimulatorSaveState).ConfigureAwait(false);
+
+                log.Simulator = simulator;
+                if (!log.CanReplayTractionSwitchCheckpoint())
+                {
+                    Trace.TraceWarning("Skipping replay checkpoint '{0}': restored traction-switch state is incomplete.", marker.FileStem);
+                    checkpoint = log.FindReplayCheckpoint(candidate => candidate.ClockTime < marker.ClockTime && File.Exists(SnapshotPath(candidate)));
+                    continue;
+                }
+
+                InitializeViewer();
+                await Viewer.Restore(saveState.ViewerSaveState).ConfigureAwait(false);
+                if (saveState.SimulatorSaveState.PlayerIsInCab.HasValue)
+                    simulator.PlayerIsInCab = saveState.SimulatorSaveState.PlayerIsInCab.Value;
+                break;
+            }
+
             if (checkpoint < 0)
             {
                 // No save file found so just replay from start
@@ -460,26 +488,6 @@ namespace Orts.ActivityRunner.Processes
                 simulator.Start(Game.LoaderProcess.CancellationToken);
                 InitializeViewer();
             }
-            else
-            {
-                ReplaySaveMarker marker = (ReplaySaveMarker)log.CommandList[checkpoint];
-                GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(SnapshotPath(marker), Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                if (saveState.SimulatorSaveState.ClockTime != marker.ClockTime)
-                    throw new FileLoadException("The previous snapshot clock does not match its replay marker.", logFile);
-                saveState.ProfileSelections.Log();
-
-                // Resume from previous SaveFile and then replay
-                await InitSimulator(Game.UserSettings, saveState.ProfileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
-                simulator.BeforeRestore(saveState.Path, saveState.InitialLocation);
-                await simulator.Restore(saveState.SimulatorSaveState).ConfigureAwait(false);
-
-                InitializeViewer();
-                await Viewer.Restore(saveState.ViewerSaveState).ConfigureAwait(false);
-                if (saveState.SimulatorSaveState.PlayerIsInCab.HasValue)
-                    simulator.PlayerIsInCab = saveState.SimulatorSaveState.PlayerIsInCab.Value;
-            }
-
             // Now Simulator exists, link the log to it in both directions
             simulator.Log = log;
             log.Simulator = simulator;

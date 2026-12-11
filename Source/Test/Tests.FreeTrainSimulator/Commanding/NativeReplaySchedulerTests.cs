@@ -873,11 +873,22 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateExploreAsync(bool fitEngineBrake) =>
             CreateExploreAsync(fitEngineBrake, false, false, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
 
-        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot)
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot) =>
+            CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, TractionSwitchDevice.None);
+
+        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, contentBaseRoot);
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
             string engineText = await File.ReadAllTextAsync(engineFile, TestContext.CancellationToken).ConfigureAwait(false);
+            if (tractionDevice == TractionSwitchDevice.CircuitBreaker)
+                engineText = engineText.Replace("Type ( Diesel )", "Type ( Electric )", StringComparison.Ordinal);
+            string tractionSwitch = tractionDevice switch
+            {
+                TractionSwitchDevice.CircuitBreaker => "ORTSCircuitBreaker ( Manual ) ORTSCircuitBreakerClosingDelay ( 2s )",
+                TractionSwitchDevice.TractionCutOffRelay => "ORTSTractionCutOffRelay ( Manual ) ORTSTractionCutOffRelayClosingDelay ( 2s )",
+                _ => string.Empty,
+            };
             string engineBrake = fitEngineBrake ? """
                 Brake_Engine ( 0 1 0.1 0 NumNotches ( 2
                     Notch ( 0 1 EngineBrakesControllerReleaseStart )
@@ -888,6 +899,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             string vacuumExhauster = fitVacuumExhauster ? "ORTSFastVacuumExhauster ( )" : string.Empty;
             await File.WriteAllTextAsync(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", $$"""
                 MaxDieselLevel ( 100l )
+                {{tractionSwitch}}
                 {{masterKey}}
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )

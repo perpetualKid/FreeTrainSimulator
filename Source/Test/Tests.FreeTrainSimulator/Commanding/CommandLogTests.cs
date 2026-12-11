@@ -535,6 +535,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("cab scroll outside supported range")]
         [DataRow("trackside pan with unexpected axis")]
         [DataRow("trackside elevation outside supported range")]
+        [DataRow("default traction device")]
+        [DataRow("unknown traction action")]
+        [DataRow("orphan traction release")]
+        [DataRow("traction hold at save marker")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -595,8 +599,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "cab scroll outside supported range":
                     case "trackside pan with unexpected axis":
                     case "trackside elevation outside supported range":
+                    case "default traction device":
+                    case "unknown traction action":
+                    case "orphan traction release":
+                    case "traction hold at save marker":
                         (byte kind, byte[] payload) = corruption switch
                         {
+                            "default traction device" => TractionFrame(TractionSwitchDevice.None, TractionSwitchAction.CloseOrder),
+                            "unknown traction action" => TractionFrame(TractionSwitchDevice.CircuitBreaker, (TractionSwitchAction)99),
+                            "orphan traction release" => TractionFrame(TractionSwitchDevice.CircuitBreaker, TractionSwitchAction.ReleaseCloseButton),
+                            "traction hold at save marker" => TractionFrame(TractionSwitchDevice.CircuitBreaker, TractionSwitchAction.PressCloseButton),
                             "cab scroll outside supported range" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.Cab2DScroll, X = float.MaxValue, Y = 0, Z = 0, Duration = 0 }))),
                             "trackside pan with unexpected axis" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.TracksidePan, X = 1, Y = 1, Z = 0, Duration = 0 }))),
                             "trackside elevation outside supported range" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.TracksideElevation, X = float.MaxValue, Y = 0, Z = 0, Duration = 0 }))),
@@ -669,6 +681,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid train door request", failure.Message);
                 if (corruption is "missing steam valve position" or "default steam valve")
                     Assert.Contains("invalid steam valve request", failure.Message);
+                if (corruption is "default traction device" or "unknown traction action")
+                    Assert.Contains("invalid traction-switch request", failure.Message);
+                if (corruption == "orphan traction release")
+                    Assert.Contains("unmatched traction-switch button edge", failure.Message);
+                if (corruption == "traction hold at save marker")
+                    Assert.Contains("save marker during a traction-switch button hold", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }
@@ -676,6 +694,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 directory.Delete(recursive: true);
             }
+
+            static (byte, byte[]) TractionFrame(TractionSwitchDevice device, TractionSwitchAction action) =>
+                (31, MemoryPackSerializer.Serialize(new ReplayEntry<TractionSwitchRequest>(100, new TractionSwitchRequest { Device = device, Action = action })));
         }
 
         [TestMethod]

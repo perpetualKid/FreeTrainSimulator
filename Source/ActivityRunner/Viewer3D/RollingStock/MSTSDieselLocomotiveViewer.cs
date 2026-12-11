@@ -27,6 +27,7 @@ using FreeTrainSimulator.Common.Input;
 using Microsoft.Xna.Framework;
 
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
@@ -175,33 +176,31 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void TractionCutOffRelayClosingOnCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new TractionCutOffRelayClosingOrderCommand(Viewer.Log, !dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingOrder);
-            _ = new TractionCutOffRelayClosingOrderButtonCommand(Viewer.Log, true);
+            Viewer.Log.PressTractionSwitchCloseButton(TractionSwitchDevice.TractionCutOffRelay,
+                dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingOrder ? TractionSwitchAction.OpenOrder : TractionSwitchAction.CloseOrder,
+                Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayClosingOffCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new TractionCutOffRelayClosingOrderButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.TractionCutOffRelay, TractionSwitchAction.ReleaseCloseButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayOpeningOnCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new TractionCutOffRelayOpeningOrderButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.TractionCutOffRelay, TractionSwitchAction.PressOpenButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayOpeningOffCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new TractionCutOffRelayOpeningOrderButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.TractionCutOffRelay, TractionSwitchAction.ReleaseOpenButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayClosingAuthorizationButtonCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new TractionCutOffRelayClosingAuthorizationCommand(Viewer.Log, !dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingAuthorization);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.TractionCutOffRelay,
+                dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingAuthorization ? TractionSwitchAction.RemoveClosingAuthorization : TractionSwitchAction.GiveClosingAuthorization,
+                Viewer.TakeOverReplayForLiveInput);
         }
 
         /// <summary>

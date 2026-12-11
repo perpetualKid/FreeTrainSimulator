@@ -21,6 +21,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
@@ -106,33 +107,31 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void CircuitBreakerClosingOrderOffButtonCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new CircuitBreakerClosingOrderButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.CircuitBreaker, TractionSwitchAction.ReleaseCloseButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void CircuitBreakerClosingOrderOnButtonCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new CircuitBreakerClosingOrderCommand(Viewer.Log, !electricLocomotive.ElectricPowerSupply.CircuitBreaker.DriverClosingOrder);
-            _ = new CircuitBreakerClosingOrderButtonCommand(Viewer.Log, true);
+            Viewer.Log.PressTractionSwitchCloseButton(TractionSwitchDevice.CircuitBreaker,
+                electricLocomotive.ElectricPowerSupply.CircuitBreaker.DriverClosingOrder ? TractionSwitchAction.OpenOrder : TractionSwitchAction.CloseOrder,
+                Viewer.TakeOverReplayForLiveInput);
         }
 
         private void CircuitBreakerOpeningOrderOffButtonCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new CircuitBreakerOpeningOrderButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.CircuitBreaker, TractionSwitchAction.ReleaseOpenButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void CircuitBreakerOpeningOrderOnButtonCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new CircuitBreakerOpeningOrderButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.CircuitBreaker, TractionSwitchAction.PressOpenButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void CircuitBreakerClosingAuthorizationCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new CircuitBreakerClosingAuthorizationCommand(Viewer.Log, !electricLocomotive.ElectricPowerSupply.CircuitBreaker.DriverClosingAuthorization);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.CircuitBreaker,
+                electricLocomotive.ElectricPowerSupply.CircuitBreaker.DriverClosingAuthorization ? TractionSwitchAction.RemoveClosingAuthorization : TractionSwitchAction.GiveClosingAuthorization,
+                Viewer.TakeOverReplayForLiveInput);
         }
 
         private void BatterySwitchCloseOnButtonCommand()

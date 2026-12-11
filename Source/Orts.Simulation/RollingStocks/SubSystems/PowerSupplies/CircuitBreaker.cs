@@ -55,6 +55,10 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
                     return false;
             }
         }
+
+        internal bool ReplayCheckpointIncomplete => State == CircuitBreakerState.Closing
+            || (script != null && script is not AutomaticCircuitBreaker and not ManualCircuitBreaker);
+
         public bool TCSOpeningOrder
         {
             get

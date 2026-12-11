@@ -660,20 +660,8 @@ namespace Orts.Simulation
             BailOffCommand.Receiver = PlayerLocomotive;
             QuickReleaseCommand.Receiver = PlayerLocomotive;
             BrakeOverchargeCommand.Receiver = PlayerLocomotive;
-            if (PlayerLocomotive is MSTSElectricLocomotive electricLocomotive)
-            {
-                CircuitBreakerClosingOrderCommand.Receiver = electricLocomotive.LocomotivePowerSupply;
-                CircuitBreakerClosingOrderButtonCommand.Receiver = electricLocomotive.LocomotivePowerSupply;
-                CircuitBreakerOpeningOrderButtonCommand.Receiver = electricLocomotive.LocomotivePowerSupply;
-                CircuitBreakerClosingAuthorizationCommand.Receiver = electricLocomotive.LocomotivePowerSupply;
-            }
-
             if (PlayerLocomotive is MSTSDieselLocomotive dieselLocomotive)
             {
-                TractionCutOffRelayClosingOrderCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
-                TractionCutOffRelayClosingOrderButtonCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
-                TractionCutOffRelayOpeningOrderButtonCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
-                TractionCutOffRelayClosingAuthorizationCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
                 TogglePlayerEngineCommand.Receiver = dieselLocomotive;
             }
 

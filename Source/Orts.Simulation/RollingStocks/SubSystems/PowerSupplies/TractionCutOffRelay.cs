@@ -57,6 +57,9 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
                     return false;
             }
         }
+
+        internal bool ReplayCheckpointIncomplete => State == TractionCutOffRelayState.Closing || (Script != null && Script is not AutomaticTractionCutOffRelay and not ManualTractionCutOffRelay);
+
         public bool ClosingAuthorization { get; private set; }
 
         public ScriptedTractionCutOffRelay(ScriptedLocomotivePowerSupply powerSupply)

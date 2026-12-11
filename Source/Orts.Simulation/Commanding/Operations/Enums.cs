@@ -1,5 +1,25 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum TractionSwitchDevice
+    {
+        None,
+        CircuitBreaker,
+        TractionCutOffRelay,
+    }
+
+    public enum TractionSwitchAction
+    {
+        None,
+        CloseOrder,
+        OpenOrder,
+        PressCloseButton,
+        ReleaseCloseButton,
+        PressOpenButton,
+        ReleaseOpenButton,
+        GiveClosingAuthorization,
+        RemoveClosingAuthorization,
+    }
+
     public enum CameraReplayAction
     {
         None,

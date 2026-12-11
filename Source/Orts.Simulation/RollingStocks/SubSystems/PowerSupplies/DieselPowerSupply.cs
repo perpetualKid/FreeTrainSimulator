@@ -38,6 +38,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         public override PowerSupplyType Type => PowerSupplyType.DieselElectric;
         public bool Activated;
         private DieselPowerSupply script => abstractScript as DieselPowerSupply;
+        internal bool TractionReplayCheckpointIncomplete => script?.GetType() != typeof(DefaultDieselPowerSupply)
+            || PowerOnDelayS > 0 || AuxPowerOnDelayS > 0 || TractionCutOffRelay?.ReplayCheckpointIncomplete == true;
 
         public float DieselEngineMinRpmForElectricTrainSupply { get; protected set; }
         public float DieselEngineMinRpm => ElectricTrainSupplyOn ? DieselEngineMinRpmForElectricTrainSupply : 0f;

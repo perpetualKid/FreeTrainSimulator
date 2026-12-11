@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -36,6 +37,161 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        [DataRow(TractionSwitchDevice.CircuitBreaker)]
+        [DataRow(TractionSwitchDevice.TractionCutOffRelay)]
+        public async Task TractionSwitchReplaysFromOriginAndSettledCheckpointAsync(TractionSwitchDevice device)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(TractionSwitchReplaysFromOriginAndSettledCheckpointAsync), [device], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-traction-replay-");
+            try
+            {
+                bool electric = device == TractionSwitchDevice.CircuitBreaker;
+                Simulation simulator = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "content"), device).ConfigureAwait(false);
+                CreateRefillViewer(simulator, out Viewer viewer);
+                MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+                MSTSLocomotiveViewer cabViewer = (MSTSLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(
+                    electric ? typeof(MSTSElectricLocomotiveViewer) : typeof(MSTSDieselLocomotiveViewer));
+                cabViewer.GetType().GetField(electric ? "electricLocomotive" : "dieselLocomotive", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(cabViewer, locomotive);
+                typeof(MSTSLocomotiveViewer).GetField("locomotive", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(cabViewer, locomotive);
+                typeof(TrainCarViewer).GetField("<Car>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(cabViewer, locomotive);
+                cabViewer.RegisterUserCommandHandling();
+                try
+                {
+                    CommandLog log = simulator.Log;
+                    double origin = simulator.ClockTime;
+                    string PathFor(string stem) => Path.Combine(directory.FullName, stem + ".replay");
+                    ScriptedCircuitBreaker breaker = (locomotive.LocomotivePowerSupply as ScriptedElectricPowerSupply)?.CircuitBreaker;
+                    ScriptedTractionCutOffRelay relay = (locomotive.LocomotivePowerSupply as ScriptedDieselPowerSupply)?.TractionCutOffRelay;
+                    List<PowerSupplyEvent> events = new();
+                    object script = typeof(ScriptedLocomotivePowerSupply).GetField("abstractScript", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .GetValue(locomotive.LocomotivePowerSupply);
+                    if (electric)
+                    {
+                        var supply = Assert.IsInstanceOfType<DefaultElectricPowerSupply>(script);
+                        supply.SignalEventToCircuitBreaker = evt => { events.Add(evt); breaker.HandleEvent(evt); };
+                    }
+                    else
+                    {
+                        var supply = Assert.IsInstanceOfType<DefaultDieselPowerSupply>(script);
+                        supply.SignalEventToTractionCutOffRelay = evt => { events.Add(evt); relay.HandleEvent(evt); };
+                    }
+                    CircuitBreakerSaveState initial = await SnapshotSwitchAsync().ConfigureAwait(false);
+                    await log.CaptureReplaySave(PathFor("settled"), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+
+                    simulator.Update(0.125);
+                    log.CommandList.Add(new ReplaySaveMarker(simulator.ClockTime, "unchecked"));
+                    simulator.Update(0.125);
+                    double pressClock = simulator.ClockTime;
+                    UserCommand closeKey = electric ? UserCommand.ControlCircuitBreakerClosingOrder : UserCommand.ControlTractionCutOffRelayClosingOrder;
+                    PowerSupplyEvent order = electric
+                        ? initial.DriverClosingOrder ? PowerSupplyEvent.OpenCircuitBreaker : PowerSupplyEvent.CloseCircuitBreaker
+                        : initial.DriverClosingOrder ? PowerSupplyEvent.OpenTractionCutOffRelay : PowerSupplyEvent.CloseTractionCutOffRelay;
+                    PowerSupplyEvent pressClose = electric ? PowerSupplyEvent.CloseCircuitBreakerButtonPressed : PowerSupplyEvent.CloseTractionCutOffRelayButtonPressed;
+                    PowerSupplyEvent releaseClose = electric ? PowerSupplyEvent.CloseCircuitBreakerButtonReleased : PowerSupplyEvent.CloseTractionCutOffRelayButtonReleased;
+                    PowerSupplyEvent pressOpen = electric ? PowerSupplyEvent.OpenCircuitBreakerButtonPressed : PowerSupplyEvent.OpenTractionCutOffRelayButtonPressed;
+                    PowerSupplyEvent releaseOpen = electric ? PowerSupplyEvent.OpenCircuitBreakerButtonReleased : PowerSupplyEvent.OpenTractionCutOffRelayButtonReleased;
+                    events.Clear();
+                    TriggerKey(viewer, closeKey, KeyEventType.KeyPressed);
+                    Assert.AreNotEqual(initial.DriverClosingOrder, (await SnapshotSwitchAsync().ConfigureAwait(false)).DriverClosingOrder);
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(PathFor("held"), simulator.ClockTime));
+                    CabViewDiscreteRenderer close = CreateCabPointerControl(viewer, electric
+                        ? CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Order : CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Closing_Order,
+                        CabViewControlStyle.While_Pressed, out _);
+                    close.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    close.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    simulator.Update(0.25);
+                    TriggerKey(viewer, closeKey, KeyEventType.KeyReleased);
+                    CabViewDiscreteRenderer open = CreateCabPointerControl(viewer, electric
+                        ? CabViewControlType.Orts_Circuit_Breaker_Driver_Opening_Order : CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Opening_Order,
+                        CabViewControlStyle.While_Pressed, out _);
+                    open.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    open.HandleUserInput(GenericButtonEventType.Down, Point.Zero, Vector2.One);
+                    Assert.AreEqual(pressOpen, events[^1]);
+                    open.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    CabViewDiscreteRenderer authorize = CreateCabPointerControl(viewer, electric
+                        ? CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Authorization : CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Closing_Authorization,
+                        CabViewControlStyle.OnOff, out _);
+                    authorize.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    authorize.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    PowerSupplyEvent authorization = electric
+                        ? initial.DriverClosingAuthorization ? PowerSupplyEvent.RemoveCircuitBreakerClosingAuthorization : PowerSupplyEvent.GiveCircuitBreakerClosingAuthorization
+                        : initial.DriverClosingAuthorization ? PowerSupplyEvent.RemoveTractionCutOffRelayClosingAuthorization : PowerSupplyEvent.GiveTractionCutOffRelayClosingAuthorization;
+                    close.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    close.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    PowerSupplyEvent closeOrder = electric ? PowerSupplyEvent.CloseCircuitBreaker : PowerSupplyEvent.CloseTractionCutOffRelay;
+                    PowerSupplyEvent openOrder = electric ? PowerSupplyEvent.OpenCircuitBreaker : PowerSupplyEvent.OpenTractionCutOffRelay;
+                    PowerSupplyEvent[] expected = [order, pressClose, releaseClose, pressOpen, releaseOpen, authorization, closeOrder, pressClose, openOrder, releaseClose];
+                    Assert.AreSequenceEqual(expected, events);
+
+                    CircuitBreakerSaveState end = await SnapshotSwitchAsync().ConfigureAwait(false);
+                    CircuitBreakerSaveState inFlight = await SnapshotSwitchAsync().ConfigureAwait(false);
+                    inFlight.CircuitBreakerState = CircuitBreakerState.Closing;
+                    inFlight.TractionCutOffRelayState = TractionCutOffRelayState.Closing;
+                    await RestoreSwitchAsync(inFlight).ConfigureAwait(false);
+                    await log.CaptureReplaySave(PathFor("closing"), simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await RestoreSwitchAsync(end).ConfigureAwait(false);
+                    simulator.Update(0.25);
+                    double endpoint = simulator.ClockTime;
+                    await log.CaptureReplaySave(PathFor("target"), endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+
+                    await log.LoadLogAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    int checkpoint = log.FindReplayCheckpoint(_ => true);
+                    Assert.AreEqual("settled", Assert.IsInstanceOfType<ReplaySaveMarker>(log.CommandList[checkpoint]).FileStem);
+                    Assert.AreEqual(-1, log.FindReplayCheckpoint(marker => marker.FileStem == "closing"));
+                    Assert.AreEqual(-1, log.FindReplayCheckpoint(marker => marker.FileStem == "unchecked"));
+                    Assert.AreSequenceEqual(new[] { initial.DriverClosingOrder ? TractionSwitchAction.OpenOrder : TractionSwitchAction.CloseOrder,
+                        TractionSwitchAction.PressCloseButton, TractionSwitchAction.ReleaseCloseButton,
+                        TractionSwitchAction.PressOpenButton, TractionSwitchAction.ReleaseOpenButton,
+                        initial.DriverClosingAuthorization ? TractionSwitchAction.RemoveClosingAuthorization : TractionSwitchAction.GiveClosingAuthorization,
+                        TractionSwitchAction.CloseOrder, TractionSwitchAction.PressCloseButton, TractionSwitchAction.OpenOrder, TractionSwitchAction.ReleaseCloseButton },
+                        log.CommandList.OfType<ReplayEntry<TractionSwitchRequest>>().Select(entry => entry.Payload.Action).ToArray());
+
+                    foreach (int start in new[] { 0, checkpoint + 1 })
+                    {
+                        simulator.ClockTime = origin;
+                        await RestoreSwitchAsync(initial).ConfigureAwait(false);
+                        await log.LoadLogAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                        log.PrepareManualReplay(start);
+                        log.BeginReplay(false, 0);
+                        events.Clear();
+                        simulator.Update(endpoint - origin);
+                        Assert.AreEqual(ReplayPlaybackState.Complete, log.Status);
+                        Assert.AreSequenceEqual(expected, events);
+                        Assert.AreEqual(end.DriverClosingOrder, (await SnapshotSwitchAsync().ConfigureAwait(false)).DriverClosingOrder);
+                    }
+
+                    simulator.ClockTime = origin;
+                    await RestoreSwitchAsync(initial).ConfigureAwait(false);
+                    await log.LoadLogAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    log.PrepareManualReplay(0);
+                    log.BeginReplay(false, 0);
+                    events.Clear();
+                    simulator.Update(pressClock - origin);
+                    TriggerKey(viewer, closeKey, KeyEventType.KeyReleased);
+                    close.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    Assert.IsTrue(log.ReplayActive, "A stray live release must not steal a replay-owned button.");
+                    log.TakeOverReplay();
+                    Assert.IsFalse(log.ReplayOwnsInput);
+                    Assert.AreSequenceEqual(new[] { order, pressClose, releaseClose }, events);
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(PathFor("interrupted"), simulator.ClockTime));
+
+                    ValueTask<CircuitBreakerSaveState> SnapshotSwitchAsync() => electric ? breaker.Snapshot() : relay.Snapshot();
+                    ValueTask RestoreSwitchAsync(CircuitBreakerSaveState state) => electric ? breaker.Restore(state) : relay.Restore(state);
+                }
+                finally
+                {
+                    cabViewer.UnregisterUserCommandHandling();
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
         [TestMethod]
         public async Task PantographReplayPreservesInFlightCheckpointAsync()
         {

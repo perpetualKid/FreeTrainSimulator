@@ -15,6 +15,9 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Gets the snapshot filename without its extension or directory.</summary>
         public string FileStem { get; }
 
+        /// <summary>Gets whether traction state was incomplete, or null when the writer did not check.</summary>
+        public bool? TractionSwitchCheckpointIncomplete { get; init; }
+
         public ReplaySaveMarker(double clockTime, string fileStem)
         {
             if (!double.IsFinite(clockTime))

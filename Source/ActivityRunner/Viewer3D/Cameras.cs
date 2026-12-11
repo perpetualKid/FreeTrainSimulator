@@ -58,6 +58,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private sealed partial class CameraEventHandler
         {
             private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Viewer, CameraEventHandler> handlers = new();
+            private Camera cabPointerCamera;
 
             private CameraEventHandler(Viewer viewer)
             {
@@ -110,10 +111,19 @@ namespace Orts.ActivityRunner.Viewer3D
                 viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerDragged, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => { ValidateGestureStep(viewer.Camera, null); viewer.Camera.RotateByMouseCommmand(commandArgs, gameTime, modifiers); });
                 viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerPressed, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => { BeginGesture(viewer.Camera, null); viewer.Camera.RotateByMouseCommmandStart(); });
                 viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerReleased, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => { viewer.Camera.RotateByMouseCommmandEnd(); EndGesture(viewer.Camera, null); });
-                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerPressed, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.CabControlClickCommand(commandArgs, modifiers));
-                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerReleased, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.CabControlReleaseCommand(commandArgs, modifiers));
+                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerPressed, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) =>
+                {
+                    cabPointerCamera = viewer.Camera;
+                    cabPointerCamera.CabControlClickCommand(commandArgs, modifiers);
+                });
+                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerReleased, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) =>
+                {
+                    Camera owner = cabPointerCamera;
+                    cabPointerCamera = null;
+                    owner?.CabControlReleaseCommand(commandArgs, modifiers);
+                });
                 viewer.UserCommandController.AddEvent(CommonUserCommand.PointerMoved, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.CabControlPointerMovedCommand(commandArgs, modifiers));
-                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerDragged, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.CabControlDraggedCommand(commandArgs, modifiers));
+                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerDragged, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => cabPointerCamera?.CabControlDraggedCommand(commandArgs, modifiers));
             }
 
             internal static void Initialize(Viewer viewer)

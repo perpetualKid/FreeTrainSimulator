@@ -33,6 +33,7 @@ using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
 {
@@ -412,6 +413,34 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 }
             }
 
+            void SetTractionControl(TractionSwitchDevice device, bool currentValue, bool closingOrder, bool authorization)
+            {
+                if (authorization)
+                {
+                    SetCabControlValue(currentValue ? 1 : 0, value => viewer.Log.SetTractionSwitchInput(device,
+                        value > 0 ? TractionSwitchAction.GiveClosingAuthorization : TractionSwitchAction.RemoveClosingAuthorization,
+                        viewer.TakeOverReplayForLiveInput));
+                    return;
+                }
+
+                if (buttonEventType == GenericButtonEventType.Down)
+                {
+                    if (closingOrder && ControlDiscrete.ControlStyle is not (CabViewControlStyle.OnOff or CabViewControlStyle.While_Pressed or CabViewControlStyle.Pressed))
+                        SetCabControlValue(currentValue ? 1 : 0, value => viewer.Log.SetTractionSwitchInput(device,
+                            value > 0 ? TractionSwitchAction.CloseOrder : TractionSwitchAction.OpenOrder, viewer.TakeOverReplayForLiveInput));
+                    return;
+                }
+
+                bool pressed = buttonEventType == GenericButtonEventType.Pressed;
+                TractionSwitchAction action = closingOrder
+                    ? pressed ? TractionSwitchAction.PressCloseButton : TractionSwitchAction.ReleaseCloseButton
+                    : pressed ? TractionSwitchAction.PressOpenButton : TractionSwitchAction.ReleaseOpenButton;
+                TractionSwitchAction order = closingOrder && (pressed || ControlDiscrete.ControlStyle is CabViewControlStyle.While_Pressed or CabViewControlStyle.Pressed)
+                    ? UpdateCommandValue(currentValue ? 1 : 0, buttonEventType, delta) > 0 ? TractionSwitchAction.CloseOrder : TractionSwitchAction.OpenOrder
+                    : TractionSwitchAction.None;
+                viewer.Log.SetCabTractionSwitchInput(device, action, order, viewer.TakeOverReplayForLiveInput);
+            }
+
             switch (control.ControlType.CabViewControlType)
             {
                 case CabViewControlType.Regulator:
@@ -531,24 +560,24 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         BeginCabSimulationCommand().ToggleWaterScoop();
                     break;
                 case CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Order:
-                    _ = new CircuitBreakerClosingOrderCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSElectricLocomotive).ElectricPowerSupply.CircuitBreaker.DriverClosingOrder ? 1 : 0, buttonEventType, delta) > 0);
-                    _ = new CircuitBreakerClosingOrderButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
-                    break;
                 case CabViewControlType.Orts_Circuit_Breaker_Driver_Opening_Order:
-                    _ = new CircuitBreakerOpeningOrderButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
-                    break;
                 case CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Authorization:
-                    _ = new CircuitBreakerClosingAuthorizationCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSElectricLocomotive).ElectricPowerSupply.CircuitBreaker.DriverClosingAuthorization ? 1 : 0, buttonEventType, delta) > 0);
+                    if (locomotive is MSTSElectricLocomotive electric && electric.ElectricPowerSupply.CircuitBreaker is ScriptedCircuitBreaker breaker)
+                    {
+                        bool authorization = control.ControlType.CabViewControlType == CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Authorization;
+                        SetTractionControl(TractionSwitchDevice.CircuitBreaker, authorization ? breaker.DriverClosingAuthorization : breaker.DriverClosingOrder,
+                            control.ControlType.CabViewControlType == CabViewControlType.Orts_Circuit_Breaker_Driver_Closing_Order, authorization);
+                    }
                     break;
                 case CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Closing_Order:
-                    _ = new TractionCutOffRelayClosingOrderCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSDieselLocomotive).DieselPowerSupply.TractionCutOffRelay.DriverClosingOrder ? 1 : 0, buttonEventType, delta) > 0);
-                    _ = new TractionCutOffRelayClosingOrderButtonCommand(viewer.Log, UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
-                    break;
                 case CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Opening_Order:
-                    _ = new TractionCutOffRelayOpeningOrderButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
-                    break;
                 case CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Closing_Authorization:
-                    _ = new TractionCutOffRelayClosingAuthorizationCommand(BeginCabSimulationCommand(), UpdateCommandValue((locomotive as MSTSDieselLocomotive).DieselPowerSupply.TractionCutOffRelay.DriverClosingAuthorization ? 1 : 0, buttonEventType, delta) > 0);
+                    if (locomotive is MSTSDieselLocomotive diesel && diesel.DieselPowerSupply.TractionCutOffRelay is ScriptedTractionCutOffRelay relay)
+                    {
+                        bool authorization = control.ControlType.CabViewControlType == CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Closing_Authorization;
+                        SetTractionControl(TractionSwitchDevice.TractionCutOffRelay, authorization ? relay.DriverClosingAuthorization : relay.DriverClosingOrder,
+                            control.ControlType.CabViewControlType == CabViewControlType.Orts_Traction_CutOff_Relay_Driver_Closing_Order, authorization);
+                    }
                     break;
                 case CabViewControlType.Emergency_Brake:
                     if ((locomotive.EmergencyButtonPressed ? 1 : 0) != UpdateCommandValue(locomotive.EmergencyButtonPressed ? 1 : 0, buttonEventType, delta))

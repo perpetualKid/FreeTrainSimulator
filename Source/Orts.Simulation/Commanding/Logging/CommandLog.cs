@@ -88,7 +88,7 @@ namespace Orts.Simulation.Commanding.Logging
         public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
             || (replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
             || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
-            || replayOdometerResetTarget != null
+            || replayOdometerResetTarget != null || replayTractionButtons.Count != 0
             || ReplaySteamHandleActive || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
 
         private MSTSNotchController replayThrottleMotion;
@@ -568,6 +568,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
             InterruptReplaySteamHandles();
+            InterruptReplayTractionSwitches();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
@@ -612,6 +613,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
             InterruptReplaySteamHandles();
+            InterruptReplayTractionSwitches();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalPlayback = null;
@@ -1026,6 +1028,9 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<SteamHandleRequest> handle:
                             ApplySteamHandle(handle.Payload);
                             break;
+                        case ReplayEntry<TractionSwitchRequest> traction:
+                            ApplyReplayTractionSwitch(traction.Payload);
+                            break;
                         case ReplayEntry<CameraReplayRequest> camera:
                             switch (camera.Payload.Action)
                             {
@@ -1144,6 +1149,8 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
             if (SteamHandleCheckpointIncomplete())
                 throw new NotSupportedException("This replay format cannot publish an unfinished steam handle interaction.");
+            if (liveTractionButtons.Count != 0)
+                throw new NotSupportedException("This replay format cannot publish while a traction-switch button is held.");
             if (Simulator.PlayerLocomotive?.ThrottleController is MSTSNotchController throttle && throttle.UpdateValue != 0)
                 throw new NotSupportedException("This replay format cannot publish an unfinished throttle interaction.");
             if (Simulator.PlayerLocomotive?.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.UpdateValue != 0)
@@ -1159,7 +1166,10 @@ namespace Orts.Simulation.Commanding.Logging
 
             if (Simulator.ClockTime != snapshotClock)
                 throw new InvalidDataException("The simulator clock moved after the snapshot was captured.");
-            ReplaySaveMarker marker = new ReplaySaveMarker(snapshotClock, Path.GetFileNameWithoutExtension(filePath));
+            ReplaySaveMarker marker = new ReplaySaveMarker(snapshotClock, Path.GetFileNameWithoutExtension(filePath))
+            {
+                TractionSwitchCheckpointIncomplete = TractionSwitchCheckpointIncomplete(),
+            };
             ValidateCameraReplayCompatibility();
             bool cameraAffectsAlerter = CameraAffectsAlerter;
             if (liveCameraActivity && cameraAffectsAlerter)
@@ -1225,12 +1235,14 @@ namespace Orts.Simulation.Commanding.Logging
         {
             ArgumentNullException.ThrowIfNull(snapshotExists);
 
+            bool containsTractionInputs = CommandList.Any(entry => entry is ReplayEntry<TractionSwitchRequest>);
             double earliestSuffixTime = double.PositiveInfinity;
             for (int index = CommandList.Count - 1; index >= 0; index--)
             {
                 IReplayEntry entry = CommandList[index];
                 // The terminal marker describes the selected save, not an earlier replay starting point.
                 if (index < CommandList.Count - 1 && entry is ReplaySaveMarker marker
+                    && (!containsTractionInputs || marker.TractionSwitchCheckpointIncomplete == false)
                     && marker.ClockTime < earliestSuffixTime && snapshotExists(marker))
                     return index;
                 earliestSuffixTime = Math.Min(earliestSuffixTime, entry.ClockTime);
@@ -1249,6 +1261,10 @@ namespace Orts.Simulation.Commanding.Logging
 
             if (startIndex > 0 && PlayerTrainDoorsMoving())
                 throw new InvalidDataException("Replay cannot start from a checkpoint with moving player train doors.");
+            if (startIndex > 0 && (!CanReplayTractionSwitchCheckpoint()
+                || CommandList[startIndex - 1] is ReplaySaveMarker marker && marker.TractionSwitchCheckpointIncomplete != false
+                    && CommandList.Any(entry => entry is ReplayEntry<TractionSwitchRequest>)))
+                throw new InvalidDataException("Replay cannot start from a checkpoint with incomplete traction-switch state.");
             ValidateCameraReplayCompatibility();
             if (CameraAffectsAlerter && (startIndex != 0 || !CommandList.Any(entry => entry.ClockTime == Simulator.ClockTime
                 && entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action is CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab)))
