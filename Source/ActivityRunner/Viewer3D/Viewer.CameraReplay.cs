@@ -65,12 +65,13 @@ namespace Orts.ActivityRunner.Viewer3D
         private void RecordCameraSelection(CameraReplayAction action) => Log.RecordCameraOperation(Simulator.ClockTime,
             new CameraReplayRequest { Action = action, X = 0, Y = 0, Z = 0, Duration = 0 });
 
-        private void ApplyCameraPresentation(CameraReplayRequest request, double clockTime)
+        private void ApplyCameraPresentation(object sender, CameraPresentationRequestedEventArgs e)
         {
             if (Log.CameraHistoryOmitted)
                 return;
 
-            Camera?.AdvanceCameraReplay(clockTime);
+            CameraReplayRequest request = e.Request;
+            Camera?.AdvanceCameraReplay(e.ClockTime);
             switch (request.Action)
             {
                 case CameraReplayAction.Cab2D: CabCamera.Activate(); break;
@@ -92,7 +93,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 case CameraReplayAction.EnableCab3D: ThreeDimCabCamera.Enabled = true; break;
                 case CameraReplayAction.DisableCab3D: ThreeDimCabCamera.Enabled = false; break;
                 case CameraReplayAction.Reset: Camera.Reset(); break;
-                default: Camera.ApplyCameraReplay(request, clockTime); break;
+                default: Camera.ApplyCameraReplay(request, e.ClockTime); break;
             }
         }
     }

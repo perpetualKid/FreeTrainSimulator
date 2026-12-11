@@ -52,6 +52,7 @@ using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Physics;
@@ -239,10 +240,10 @@ namespace Orts.Simulation
         public Train OriginalPlayerTrain { get; private set; } // Used in Activity mode
 
         public bool PlayerIsInCab { get; set; }
-        public event Action<Commanding.Operations.CameraReplayRequest, double> CameraPresentationRequested;
+        public event EventHandler<CameraPresentationRequestedEventArgs> CameraPresentationRequested;
 
-        internal void ApplyCameraPresentation(Commanding.Operations.CameraReplayRequest request, double clockTime)
-            => CameraPresentationRequested?.Invoke(request, clockTime);
+        internal void ApplyCameraPresentation(CameraReplayRequest request, double clockTime)
+            => CameraPresentationRequested?.Invoke(this, new CameraPresentationRequestedEventArgs(request, clockTime));
 
         public MovingTable ActiveMovingTable { get; set; }
 
