@@ -1178,7 +1178,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                 PathModel latestPreview = CaptureCandidatePreview(editor);
                 PathModel[] undo = CaptureHistory(editor, "undoHistory");
                 PathModel[] redo = CaptureHistory(editor, "redoHistory");
-                var latestState = (editor.CompositionRevision, editor.PassingBranchInteractionRevision, editor.PassingBranchPhase,
+                (long CompositionRevision, long PassingBranchInteractionRevision, PassingBranchAuthoringPhase PassingBranchPhase, PathEditorPlacementMode PlacementMode, int PreviewedRouteCandidateFromNodeIndex, int PreviewedRouteCandidateIndex) latestState = (editor.CompositionRevision, editor.PassingBranchInteractionRevision, editor.PassingBranchPhase,
                     editor.PlacementMode, editor.PreviewedRouteCandidateFromNodeIndex, editor.PreviewedRouteCandidateIndex);
 
                 commands.Dequeue()();

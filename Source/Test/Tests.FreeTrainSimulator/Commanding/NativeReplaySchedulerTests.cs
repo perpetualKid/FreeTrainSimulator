@@ -876,7 +876,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot) =>
             CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, TractionSwitchDevice.None);
 
-        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice)
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice) =>
+            CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, false);
+
+        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool batteryPushButtons)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, contentBaseRoot);
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -896,11 +899,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ) )
                 """ : string.Empty;
             string masterKey = manualMasterKey ? "ORTSMasterKey ( Mode ( Manual ) )" : string.Empty;
+            string battery = batteryPushButtons ? "ORTSBattery ( Mode ( PushButtons ) Delay ( 2s ) )" : string.Empty;
             string vacuumExhauster = fitVacuumExhauster ? "ORTSFastVacuumExhauster ( )" : string.Empty;
             await File.WriteAllTextAsync(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", $$"""
                 MaxDieselLevel ( 100l )
                 {{tractionSwitch}}
                 {{masterKey}}
+                {{battery}}
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )
                 DieselEngineMaxRPMChangeRate ( 100 )

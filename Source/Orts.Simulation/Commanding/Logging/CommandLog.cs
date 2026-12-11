@@ -88,7 +88,7 @@ namespace Orts.Simulation.Commanding.Logging
         public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
             || (replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
             || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
-            || replayOdometerResetTarget != null || replayTractionButtons.Count != 0
+            || replayOdometerResetTarget != null || replayPowerButtons.Count != 0
             || ReplaySteamHandleActive || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
 
         private MSTSNotchController replayThrottleMotion;
@@ -568,7 +568,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
             InterruptReplaySteamHandles();
-            InterruptReplayTractionSwitches();
+            InterruptReplayPowerButtons();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
@@ -613,7 +613,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayEngineBrake();
             InterruptReplayDynamicBrake();
             InterruptReplaySteamHandles();
-            InterruptReplayTractionSwitches();
+            InterruptReplayPowerButtons();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalPlayback = null;
@@ -1031,6 +1031,9 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<TractionSwitchRequest> traction:
                             ApplyReplayTractionSwitch(traction.Payload);
                             break;
+                        case ReplayEntry<PlayerPowerRequest> power:
+                            ApplyReplayPlayerPower(power.Payload);
+                            break;
                         case ReplayEntry<CameraReplayRequest> camera:
                             switch (camera.Payload.Action)
                             {
@@ -1149,8 +1152,8 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
             if (SteamHandleCheckpointIncomplete())
                 throw new NotSupportedException("This replay format cannot publish an unfinished steam handle interaction.");
-            if (liveTractionButtons.Count != 0)
-                throw new NotSupportedException("This replay format cannot publish while a traction-switch button is held.");
+            if (livePowerButtons.Count != 0)
+                throw new NotSupportedException("This replay format cannot publish while a power-supply button is held.");
             if (Simulator.PlayerLocomotive?.ThrottleController is MSTSNotchController throttle && throttle.UpdateValue != 0)
                 throw new NotSupportedException("This replay format cannot publish an unfinished throttle interaction.");
             if (Simulator.PlayerLocomotive?.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.UpdateValue != 0)
@@ -1234,6 +1237,8 @@ namespace Orts.Simulation.Commanding.Logging
         public int FindReplayCheckpoint(Predicate<ReplaySaveMarker> snapshotExists)
         {
             ArgumentNullException.ThrowIfNull(snapshotExists);
+            if (CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>))
+                return -1;
 
             bool containsTractionInputs = CommandList.Any(entry => entry is ReplayEntry<TractionSwitchRequest>);
             double earliestSuffixTime = double.PositiveInfinity;
@@ -1259,6 +1264,8 @@ namespace Orts.Simulation.Commanding.Logging
             if (ReplayActive)
                 throw new InvalidOperationException("The current replay must end before preparing another replay.");
 
+            if (startIndex > 0 && CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>))
+                throw new InvalidDataException("Replay of player power inputs requires starting from the origin.");
             if (startIndex > 0 && PlayerTrainDoorsMoving())
                 throw new InvalidDataException("Replay cannot start from a checkpoint with moving player train doors.");
             if (startIndex > 0 && (!CanReplayTractionSwitchCheckpoint()

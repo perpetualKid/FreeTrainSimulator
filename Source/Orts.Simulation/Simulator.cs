@@ -660,19 +660,9 @@ namespace Orts.Simulation
             BailOffCommand.Receiver = PlayerLocomotive;
             QuickReleaseCommand.Receiver = PlayerLocomotive;
             BrakeOverchargeCommand.Receiver = PlayerLocomotive;
-            if (PlayerLocomotive is MSTSDieselLocomotive dieselLocomotive)
-            {
-                TogglePlayerEngineCommand.Receiver = dieselLocomotive;
-            }
-
             AlerterCommand.Receiver = PlayerLocomotive;
             HornCommand.Receiver = PlayerLocomotive;
             ToggleHelpersEngineCommand.Receiver = PlayerLocomotive;
-            BatterySwitchCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            BatterySwitchCloseButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            BatterySwitchOpenButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            ServiceRetentionButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            ServiceRetentionCancellationButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             ElectricTrainSupplyCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             TCSButtonCommand.Receiver = PlayerLocomotive.TrainControlSystem;
             TCSSwitchCommand.Receiver = PlayerLocomotive.TrainControlSystem;

@@ -539,6 +539,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("unknown traction action")]
         [DataRow("orphan traction release")]
         [DataRow("traction hold at save marker")]
+        [DataRow("default player power action")]
+        [DataRow("orphan player power release")]
+        [DataRow("player power hold at save marker")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -603,8 +606,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "unknown traction action":
                     case "orphan traction release":
                     case "traction hold at save marker":
+                    case "default player power action":
+                    case "orphan player power release":
+                    case "player power hold at save marker":
                         (byte kind, byte[] payload) = corruption switch
                         {
+                            "default player power action" => PlayerPowerFrame(PlayerPowerAction.None),
+                            "orphan player power release" => PlayerPowerFrame(PlayerPowerAction.ReleaseServiceRetention),
+                            "player power hold at save marker" => PlayerPowerFrame(PlayerPowerAction.PressBatteryOpen),
                             "default traction device" => TractionFrame(TractionSwitchDevice.None, TractionSwitchAction.CloseOrder),
                             "unknown traction action" => TractionFrame(TractionSwitchDevice.CircuitBreaker, (TractionSwitchAction)99),
                             "orphan traction release" => TractionFrame(TractionSwitchDevice.CircuitBreaker, TractionSwitchAction.ReleaseCloseButton),
@@ -687,6 +696,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("unmatched traction-switch button edge", failure.Message);
                 if (corruption == "traction hold at save marker")
                     Assert.Contains("save marker during a traction-switch button hold", failure.Message);
+                if (corruption == "default player power action")
+                    Assert.Contains("invalid player power request", failure.Message);
+                if (corruption == "orphan player power release")
+                    Assert.Contains("unmatched player power button edge", failure.Message);
+                if (corruption == "player power hold at save marker")
+                    Assert.Contains("save marker during a player power button hold", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }
@@ -697,6 +712,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             static (byte, byte[]) TractionFrame(TractionSwitchDevice device, TractionSwitchAction action) =>
                 (31, MemoryPackSerializer.Serialize(new ReplayEntry<TractionSwitchRequest>(100, new TractionSwitchRequest { Device = device, Action = action })));
+            static (byte, byte[]) PlayerPowerFrame(PlayerPowerAction action) =>
+                (32, MemoryPackSerializer.Serialize(new ReplayEntry<PlayerPowerRequest>(100, new PlayerPowerRequest { Action = action })));
         }
 
         [TestMethod]

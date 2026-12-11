@@ -7,6 +7,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
 
@@ -130,7 +131,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
             await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", "EngineData ( BridgeEngine BridgeEngine ) )\nWagon ( UiD ( 1 ) WagonData ( BrakeCar BridgeEngine ) )", StringComparison.Ordinal), token).ConfigureAwait(false);
             Simulation setup = await fixture.CreateSimulator(false, token).ConfigureAwait(false);
-            var settings = setup.UserSettings with { SimplifiedControls = false };
+            ProfileUserSettingsModel settings = setup.UserSettings with { SimplifiedControls = false };
             Simulation simulator = await Simulation.CreateAsync(settings, setup.RouteModel, token).ConfigureAwait(false);
             PathModel path = await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false);
             simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);

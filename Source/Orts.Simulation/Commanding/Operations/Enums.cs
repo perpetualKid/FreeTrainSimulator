@@ -7,6 +7,22 @@ namespace Orts.Simulation.Commanding.Operations
         TractionCutOffRelay,
     }
 
+    public enum PlayerPowerAction : byte
+    {
+        None,
+        CloseBatterySwitch,
+        OpenBatterySwitch,
+        PressBatteryClose,
+        ReleaseBatteryClose,
+        PressBatteryOpen,
+        ReleaseBatteryOpen,
+        PressServiceRetention,
+        ReleaseServiceRetention,
+        PressServiceRetentionCancellation,
+        ReleaseServiceRetentionCancellation,
+        ToggleDieselEngine,
+    }
+
     public enum TractionSwitchAction
     {
         None,

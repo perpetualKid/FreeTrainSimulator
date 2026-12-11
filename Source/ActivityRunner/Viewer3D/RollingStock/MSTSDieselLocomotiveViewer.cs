@@ -110,32 +110,26 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void TogglePlayerEngineCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new TogglePlayerEngineCommand(Viewer.Log);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ToggleDieselEngine, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void BatterySwitchCloseOnCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new BatterySwitchCloseButtonCommand(Viewer.Log, true);
-            _ = new BatterySwitchCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.BatterySwitch.CommandSwitch);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressBatteryClose, Viewer.TakeOverReplayForLiveInput);
         }
         private void BatterySwitchCloseOffCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new BatterySwitchCloseButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseBatteryClose, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void BatterySwitchOpenOnCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new BatterySwitchOpenButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressBatteryOpen, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void BatterySwitchOpenOffCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new BatterySwitchOpenButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseBatteryOpen, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void MasterKeyCommand()
@@ -146,26 +140,22 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void ServiceRetentionOnCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ServiceRetentionButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressServiceRetention, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ServiceRetentionOffCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ServiceRetentionButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseServiceRetention, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ServiceRetentionCancellationOnCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ServiceRetentionCancellationButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressServiceRetentionCancellation, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ServiceRetentionCancellationOffCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ServiceRetentionCancellationButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseServiceRetentionCancellation, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ElectricTrainSupplyButtonCommand()

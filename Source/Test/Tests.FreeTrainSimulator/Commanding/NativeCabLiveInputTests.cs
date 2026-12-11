@@ -23,6 +23,7 @@ using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
+using Orts.Scripting.Api.PowerSupply;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
@@ -38,6 +39,151 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task PlayerPowerControlsRoundTripFromOriginAsync(bool electric)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(PlayerPowerControlsRoundTripFromOriginAsync), [electric], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-power-replay-");
+            try
+            {
+                Simulation simulator = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "content"),
+                    electric ? TractionSwitchDevice.CircuitBreaker : TractionSwitchDevice.None, batteryPushButtons: true).ConfigureAwait(false);
+                CreateRefillViewer(simulator, out Viewer viewer);
+                MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+                MSTSLocomotiveViewer cabViewer = CreatePowerKeyboardViewer(locomotive, electric);
+                cabViewer.RegisterUserCommandHandling();
+                try
+                {
+                    CommandLog log = simulator.Log;
+                    double origin = simulator.ClockTime;
+                    string path = Path.Combine(directory.FullName, "target.replay");
+                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier.replay"), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+
+                    LocomotivePowerSupply script = Assert.IsInstanceOfType<Orts.Scripting.Api.PowerSupply.LocomotivePowerSupply>(typeof(ScriptedLocomotivePowerSupply)
+                        .GetField("abstractScript", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(locomotive.LocomotivePowerSupply));
+                    List<PowerSupplyEvent> events = new();
+                    Action<PowerSupplyEvent> forward = script.SignalEventToBatterySwitch;
+                    script.SignalEventToBatterySwitch = evt => { events.Add(evt); forward(evt); };
+                    if (script is DefaultDieselPowerSupply diesel)
+                    {
+                        diesel.CurrentDieselEngineState = _ => DieselEngineState.Stopped;
+                        diesel.SignalEventToDieselEngine = (evt, index) =>
+                        {
+                            Assert.AreEqual(0, index);
+                            events.Add(evt);
+                        };
+                    }
+
+                    simulator.Update(0.25);
+                    double pressClock = simulator.ClockTime;
+                    BatterySwitch battery = locomotive.LocomotivePowerSupply.BatterySwitch;
+                    Assert.AreEqual(BatterySwitch.ModeType.PushButtons, battery.Mode);
+                    PowerSupplyEvent order = battery.CommandSwitch ? PowerSupplyEvent.OpenBatterySwitch : PowerSupplyEvent.CloseBatterySwitch;
+                    events.Clear();
+                    TriggerKey(viewer, UserCommand.ControlBatterySwitchClose, KeyEventType.KeyPressed);
+                    Assert.IsTrue(battery.CommandButtonOn);
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, simulator.ClockTime));
+                    simulator.Update(0.25);
+                    TriggerKey(viewer, UserCommand.ControlBatterySwitchClose, KeyEventType.KeyReleased);
+                    TriggerKey(viewer, UserCommand.ControlServiceRetention, KeyEventType.KeyPressed);
+                    TriggerKey(viewer, UserCommand.ControlServiceRetentionCancellation, KeyEventType.KeyPressed);
+                    TriggerKey(viewer, UserCommand.ControlServiceRetentionCancellation, KeyEventType.KeyReleased);
+                    TriggerKey(viewer, UserCommand.ControlServiceRetention, KeyEventType.KeyReleased);
+
+                    CabViewDiscreteRenderer cancel = CreateCabPointerControl(viewer, CabViewControlType.Orts_Service_Retention_Cancellation_Button,
+                        CabViewControlStyle.While_Pressed, out _);
+                    cancel.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    cancel.HandleUserInput(GenericButtonEventType.Down, Point.Zero, Vector2.One);
+                    Assert.AreEqual(PowerSupplyEvent.ServiceRetentionCancellationButtonPressed, events[^1]);
+                    cancel.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    CabViewDiscreteRenderer batteryOpen = CreateCabPointerControl(viewer, CabViewControlType.Orts_Battery_Switch_Command_Button_Open,
+                        CabViewControlStyle.None, out _);
+                    batteryOpen.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    batteryOpen.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(50, 0));
+                    Assert.IsFalse(battery.CommandButtonOff);
+                    batteryOpen.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(1, 0));
+                    Assert.IsTrue(battery.CommandButtonOff);
+                    batteryOpen.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    Assert.IsFalse(battery.CommandButtonOff);
+                    if (!electric)
+                        TriggerKey(viewer, UserCommand.ControlDieselPlayer, KeyEventType.KeyPressed);
+
+                    List<PowerSupplyEvent> expected = [PowerSupplyEvent.CloseBatterySwitchButtonPressed, order, PowerSupplyEvent.CloseBatterySwitchButtonReleased,
+                        PowerSupplyEvent.ServiceRetentionButtonPressed];
+                    if (!electric)
+                        expected.AddRange([PowerSupplyEvent.ServiceRetentionCancellationButtonPressed, PowerSupplyEvent.ServiceRetentionCancellationButtonReleased]);
+                    expected.AddRange([PowerSupplyEvent.ServiceRetentionButtonReleased, PowerSupplyEvent.ServiceRetentionCancellationButtonPressed,
+                        PowerSupplyEvent.ServiceRetentionCancellationButtonReleased, PowerSupplyEvent.OpenBatterySwitchButtonPressed, PowerSupplyEvent.OpenBatterySwitchButtonReleased]);
+                    if (!electric)
+                        expected.Add(PowerSupplyEvent.StartEngine);
+                    Assert.AreSequenceEqual(expected, events);
+
+                    simulator.Update(0.25);
+                    double endpoint = simulator.ClockTime;
+                    await log.CaptureReplaySave(path, endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
+                    Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
+                    simulator.ClockTime = origin;
+                    log.PrepareManualReplay(0);
+                    log.BeginReplay(false, 0);
+                    events.Clear();
+                    simulator.Update(endpoint - origin);
+                    Assert.AreEqual(ReplayPlaybackState.Complete, log.Status);
+                    Assert.AreSequenceEqual(expected, events);
+
+                    simulator.ClockTime = origin;
+                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    log.PrepareManualReplay(0);
+                    log.BeginReplay(false, 0);
+                    events.Clear();
+                    simulator.Update(pressClock - origin);
+                    TriggerKey(viewer, UserCommand.ControlBatterySwitchClose, KeyEventType.KeyReleased);
+                    Assert.IsTrue(log.ReplayActive);
+                    log.TakeOverReplay();
+                    Assert.AreSequenceEqual(new[] { PowerSupplyEvent.CloseBatterySwitchButtonPressed, order, PowerSupplyEvent.CloseBatterySwitchButtonReleased }, events);
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, simulator.ClockTime));
+
+                    events.Clear();
+                    TriggerKey(viewer, UserCommand.ControlBatterySwitchClose, KeyEventType.KeyPressed);
+                    CommandSwitchSaveState heldBattery = await battery.Snapshot().ConfigureAwait(false);
+                    log.ReleaseLivePowerButtons(locomotive.LocomotivePowerSupply);
+                    log.ReleaseLivePowerButtons(locomotive.LocomotivePowerSupply);
+                    Assert.IsFalse(battery.CommandButtonOn);
+                    Assert.AreSequenceEqual(new[] { PowerSupplyEvent.CloseBatterySwitchButtonPressed, order, PowerSupplyEvent.CloseBatterySwitchButtonReleased }, events);
+
+                    await battery.Restore(heldBattery).ConfigureAwait(false);
+                    Assert.IsTrue(battery.CommandButtonOn);
+                    events.Clear();
+                    log.ReleaseRestoredPlayerBatteryButtons();
+                    Assert.IsFalse(battery.CommandButtonOn);
+                    Assert.AreSequenceEqual(new[] { PowerSupplyEvent.CloseBatterySwitchButtonReleased }, events);
+                }
+                finally
+                {
+                    cabViewer.UnregisterUserCommandHandling();
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        private static MSTSLocomotiveViewer CreatePowerKeyboardViewer(MSTSLocomotive locomotive, bool electric)
+        {
+            MSTSLocomotiveViewer viewer = (MSTSLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(
+                electric ? typeof(MSTSElectricLocomotiveViewer) : typeof(MSTSDieselLocomotiveViewer));
+            viewer.GetType().GetField(electric ? "electricLocomotive" : "dieselLocomotive", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, locomotive);
+            typeof(MSTSLocomotiveViewer).GetField("locomotive", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, locomotive);
+            typeof(TrainCarViewer).GetField("<Car>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, locomotive);
+            return viewer;
+        }
+
+        [TestMethod]
         [DataRow(TractionSwitchDevice.CircuitBreaker)]
         [DataRow(TractionSwitchDevice.TractionCutOffRelay)]
         public async Task TractionSwitchReplaysFromOriginAndSettledCheckpointAsync(TractionSwitchDevice device)
@@ -52,11 +198,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation simulator = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "content"), device).ConfigureAwait(false);
                 CreateRefillViewer(simulator, out Viewer viewer);
                 MSTSLocomotive locomotive = simulator.PlayerLocomotive;
-                MSTSLocomotiveViewer cabViewer = (MSTSLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(
-                    electric ? typeof(MSTSElectricLocomotiveViewer) : typeof(MSTSDieselLocomotiveViewer));
-                cabViewer.GetType().GetField(electric ? "electricLocomotive" : "dieselLocomotive", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(cabViewer, locomotive);
-                typeof(MSTSLocomotiveViewer).GetField("locomotive", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(cabViewer, locomotive);
-                typeof(TrainCarViewer).GetField("<Car>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(cabViewer, locomotive);
+                MSTSLocomotiveViewer cabViewer = CreatePowerKeyboardViewer(locomotive, electric);
                 cabViewer.RegisterUserCommandHandling();
                 try
                 {
@@ -70,12 +212,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                         .GetValue(locomotive.LocomotivePowerSupply);
                     if (electric)
                     {
-                        var supply = Assert.IsInstanceOfType<DefaultElectricPowerSupply>(script);
+                        DefaultElectricPowerSupply supply = Assert.IsInstanceOfType<DefaultElectricPowerSupply>(script);
                         supply.SignalEventToCircuitBreaker = evt => { events.Add(evt); breaker.HandleEvent(evt); };
                     }
                     else
                     {
-                        var supply = Assert.IsInstanceOfType<DefaultDieselPowerSupply>(script);
+                        DefaultDieselPowerSupply supply = Assert.IsInstanceOfType<DefaultDieselPowerSupply>(script);
                         supply.SignalEventToTractionCutOffRelay = evt => { events.Add(evt); relay.HandleEvent(evt); };
                     }
                     CircuitBreakerSaveState initial = await SnapshotSwitchAsync().ConfigureAwait(false);

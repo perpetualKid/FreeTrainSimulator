@@ -307,7 +307,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ToolWindows
                     if (redo)
                         Assert.IsTrue(current.Undo());
                     PathModel expected = current.TryCaptureCurrentPathModel();
-                    var history = (current.CanUndo, current.CanRedo);
+                    (bool CanUndo, bool CanRedo) history = (current.CanUndo, current.CanRedo);
                     commands.Dequeue()();
 
                     Assert.AreSame(expected, current.TryCaptureCurrentPathModel());

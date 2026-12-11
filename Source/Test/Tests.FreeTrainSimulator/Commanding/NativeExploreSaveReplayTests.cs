@@ -390,7 +390,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             ReplayEntry<CameraReplayRequest>[] tracksideInputs = simulator.Log.CommandList.Skip(tracksideHistory).Cast<ReplayEntry<CameraReplayRequest>>().ToArray();
             Assert.AreSequenceEqual(new[] { CameraReplayAction.TracksidePan, CameraReplayAction.TracksideZoom, CameraReplayAction.TracksideElevation, CameraReplayAction.TracksideElevation }, tracksideInputs.Select(entry => entry.Payload.Action).ToArray());
             TracksideCamera playback = new TracksideCamera(viewer);
-            var placement = new CameraReplayRequest
+            CameraReplayRequest placement = new CameraReplayRequest
             {
                 Action = CameraReplayAction.TracksidePlacement, X = 0, Y = 0, Z = 0, Duration = 0,
                 Location = tracksideOrigin.Location, TracksideAnchor = tracksideOrigin.Location,

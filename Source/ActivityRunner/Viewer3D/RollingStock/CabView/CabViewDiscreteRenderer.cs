@@ -441,6 +441,17 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 viewer.Log.SetCabTractionSwitchInput(device, action, order, viewer.TakeOverReplayForLiveInput);
             }
 
+            void SetPowerButton(PlayerPowerAction press, PlayerPowerAction release)
+            {
+                if (ControlDiscrete.ControlStyle is CabViewControlStyle.While_Pressed or CabViewControlStyle.Pressed
+                    && buttonEventType == GenericButtonEventType.Down)
+                    return;
+
+                bool pressed = buttonEventType != GenericButtonEventType.Released
+                    && UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0;
+                viewer.Log.SetCabPlayerPower(pressed ? press : release, viewer.TakeOverReplayForLiveInput);
+            }
+
             switch (control.ControlType.CabViewControlType)
             {
                 case CabViewControlType.Regulator:
@@ -678,10 +689,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Orts_Player_Diesel_Engine:
                     MSTSDieselLocomotive dieselLoco = locomotive as MSTSDieselLocomotive;
-                    if ((dieselLoco.DieselEngines[0].State == DieselEngineState.Running ||
+                    if (dieselLoco != null && (dieselLoco.DieselEngines[0].State == DieselEngineState.Running ||
                                 dieselLoco.DieselEngines[0].State == DieselEngineState.Stopped) &&
                                 UpdateCommandValue(1, buttonEventType, delta) == 0)
-                        _ = new TogglePlayerEngineCommand(BeginCabSimulationCommand());
+                        viewer.Log.SetCabPlayerPower(PlayerPowerAction.ToggleDieselEngine, viewer.TakeOverReplayForLiveInput);
                     break;
                 case CabViewControlType.Orts_Helpers_Diesel_Engines:
                     foreach (TrainCar car in locomotive.Train.Cars)
@@ -710,15 +721,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Orts_Player_Diesel_Engine_Starter:
                     dieselLoco = locomotive as MSTSDieselLocomotive;
-                    if (dieselLoco.DieselEngines[0].State == DieselEngineState.Stopped &&
+                    if (dieselLoco != null && dieselLoco.DieselEngines[0].State == DieselEngineState.Stopped &&
                                 UpdateCommandValue(1, buttonEventType, delta) == 0)
-                        _ = new TogglePlayerEngineCommand(BeginCabSimulationCommand());
+                        viewer.Log.SetCabPlayerPower(PlayerPowerAction.ToggleDieselEngine, viewer.TakeOverReplayForLiveInput);
                     break;
                 case CabViewControlType.Orts_Player_Diesel_Engine_Stopper:
                     dieselLoco = locomotive as MSTSDieselLocomotive;
-                    if (dieselLoco.DieselEngines[0].State == DieselEngineState.Running &&
+                    if (dieselLoco != null && dieselLoco.DieselEngines[0].State == DieselEngineState.Running &&
                                 UpdateCommandValue(1, buttonEventType, delta) == 0)
-                        _ = new TogglePlayerEngineCommand(BeginCabSimulationCommand());
+                        viewer.Log.SetCabPlayerPower(PlayerPowerAction.ToggleDieselEngine, viewer.TakeOverReplayForLiveInput);
                     break;
                 case CabViewControlType.Orts_CabLight:
                     if ((locomotive.CabLightOn ? 1 : 0) != UpdateCommandValue(locomotive.CabLightOn ? 1 : 0, buttonEventType, delta))
@@ -740,22 +751,27 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         locomotive.ToggleMirrors();
                     break;
                 case CabViewControlType.Orts_Battery_Switch_Command_Switch:
-                    _ = new BatterySwitchCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.LocomotivePowerSupply.BatterySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
+                    if (locomotive.LocomotivePowerSupply?.BatterySwitch is BatterySwitch battery)
+                    {
+                        bool close = UpdateCommandValue(battery.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0;
+                        if (buttonEventType == GenericButtonEventType.Pressed || close != battery.CommandSwitch)
+                            viewer.Log.SetCabPlayerPower(close ? PlayerPowerAction.CloseBatterySwitch : PlayerPowerAction.OpenBatterySwitch, viewer.TakeOverReplayForLiveInput);
+                    }
                     break;
                 case CabViewControlType.Orts_Battery_Switch_Command_Button_Close:
-                    _ = new BatterySwitchCloseButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    SetPowerButton(PlayerPowerAction.PressBatteryClose, PlayerPowerAction.ReleaseBatteryClose);
                     break;
                 case CabViewControlType.Orts_Battery_Switch_Command_Button_Open:
-                    _ = new BatterySwitchOpenButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    SetPowerButton(PlayerPowerAction.PressBatteryOpen, PlayerPowerAction.ReleaseBatteryOpen);
                     break;
                 case CabViewControlType.Orts_Master_Key:
                     BeginCabSimulationCommand().SetMasterKey(UpdateCommandValue(locomotive.LocomotivePowerSupply.MasterKey.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Orts_Service_Retention_Button:
-                    _ = new ServiceRetentionButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    SetPowerButton(PlayerPowerAction.PressServiceRetention, PlayerPowerAction.ReleaseServiceRetention);
                     break;
                 case CabViewControlType.Orts_Service_Retention_Cancellation_Button:
-                    _ = new ServiceRetentionCancellationButtonCommand(BeginCabSimulationCommand(), UpdateCommandValue(buttonEventType == GenericButtonEventType.Pressed ? 1 : 0, buttonEventType, delta) > 0);
+                    SetPowerButton(PlayerPowerAction.PressServiceRetentionCancellation, PlayerPowerAction.ReleaseServiceRetentionCancellation);
                     break;
                 case CabViewControlType.Orts_Electric_Train_Supply_Command_Switch:
                     _ = new ElectricTrainSupplyCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);

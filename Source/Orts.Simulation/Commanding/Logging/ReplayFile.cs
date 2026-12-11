@@ -61,6 +61,7 @@ namespace Orts.Simulation.Commanding.Logging
             SteamHandleRequest = 29,
             CameraReplayRequest = 30,
             TractionSwitchRequest = 31,
+            PlayerPowerRequest = 32,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -128,6 +129,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<SteamHandleRequest> handle => MemoryPackSerializer.Serialize(handle),
                             ReplayEntry<CameraReplayRequest> camera => MemoryPackSerializer.Serialize(camera),
                             ReplayEntry<TractionSwitchRequest> traction => MemoryPackSerializer.Serialize(traction),
+                            ReplayEntry<PlayerPowerRequest> power => MemoryPackSerializer.Serialize(power),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -215,6 +217,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.SteamHandleRequest => Decode<ReplayEntry<SteamHandleRequest>>(payload),
                         EntryKind.CameraReplayRequest => Decode<ReplayEntry<CameraReplayRequest>>(payload),
                         EntryKind.TractionSwitchRequest => Decode<ReplayEntry<TractionSwitchRequest>>(payload),
+                        EntryKind.PlayerPowerRequest => Decode<ReplayEntry<PlayerPowerRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -295,6 +298,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<SteamHandleRequest> => EntryKind.SteamHandleRequest,
             ReplayEntry<CameraReplayRequest> => EntryKind.CameraReplayRequest,
             ReplayEntry<TractionSwitchRequest> => EntryKind.TractionSwitchRequest,
+            ReplayEntry<PlayerPowerRequest> => EntryKind.PlayerPowerRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -347,19 +351,30 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid steam handle request.");
                 if (entry is ReplayEntry<TractionSwitchRequest> traction && traction.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid traction-switch request.");
+                if (entry is ReplayEntry<PlayerPowerRequest> power && power.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid player power request.");
                 if (entry is ReplayEntry<CameraReplayRequest> camera && (camera.Payload == null || !camera.Payload.IsValid(camera.ClockTime)
                     || camera.ClockTime + camera.Payload.Duration > terminal.ClockTime))
                     throw new InvalidDataException("Replay contains an invalid camera request.");
             }
 
-            if (!entries.Any(entry => entry is ReplayEntry<TractionSwitchRequest>))
+            if (!entries.Any(entry => entry is ReplayEntry<TractionSwitchRequest> or ReplayEntry<PlayerPowerRequest>))
                 return;
 
             HashSet<(TractionSwitchDevice Device, TractionSwitchAction Release)> held = new();
-            foreach (IReplayEntry entry in entries.Where(entry => entry is ReplaySaveMarker or ReplayEntry<TractionSwitchRequest>).OrderBy(entry => entry.ClockTime))
+            HashSet<PlayerPowerAction> heldPower = new();
+            foreach (IReplayEntry entry in entries.Where(entry => entry is ReplaySaveMarker or ReplayEntry<TractionSwitchRequest> or ReplayEntry<PlayerPowerRequest>).OrderBy(entry => entry.ClockTime))
             {
                 if (entry is ReplaySaveMarker && held.Count != 0)
                     throw new InvalidDataException("Replay contains a save marker during a traction-switch button hold.");
+                if (entry is ReplaySaveMarker && heldPower.Count != 0)
+                    throw new InvalidDataException("Replay contains a save marker during a player power button hold.");
+                if (entry is ReplayEntry<PlayerPowerRequest> power)
+                {
+                    PlayerPowerAction edge = power.Payload.ButtonRelease;
+                    if (edge != PlayerPowerAction.None && !(power.Payload.Action == edge ? heldPower.Remove(edge) : heldPower.Add(edge)))
+                        throw new InvalidDataException("Replay contains an unmatched player power button edge.");
+                }
 
                 if (entry is not ReplayEntry<TractionSwitchRequest> traction)
                     continue;

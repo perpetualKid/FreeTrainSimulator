@@ -184,52 +184,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-    // Power : Service retention button
-    [Serializable()]
-    public sealed class ServiceRetentionButtonCommand : BooleanCommand
-    {
-        public static ILocomotivePowerSupply Receiver { get; set; }
-
-        public ServiceRetentionButtonCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.HandleEvent(targetState ? PowerSupplyEvent.ServiceRetentionButtonPressed : PowerSupplyEvent.ServiceRetentionButtonReleased);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "pressed" : "released");
-        }
-    }
-
-    // Power : Service retention cancellation button
-    [Serializable()]
-    public sealed class ServiceRetentionCancellationButtonCommand : BooleanCommand
-    {
-        public static ILocomotivePowerSupply Receiver { get; set; }
-
-        public ServiceRetentionCancellationButtonCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.HandleEvent(targetState ? PowerSupplyEvent.ServiceRetentionCancellationButtonPressed : PowerSupplyEvent.ServiceRetentionCancellationButtonReleased);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "pressed" : "released");
-        }
-    }
-
     // Power
     [Serializable()]
     public sealed class PowerCommand : BooleanCommand
@@ -660,72 +614,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class BatterySwitchCommand : BooleanCommand
-    {
-        public static ILocomotivePowerSupply Receiver { get; set; }
-
-        public BatterySwitchCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.HandleEvent(targetState ? PowerSupplyEvent.CloseBatterySwitch : PowerSupplyEvent.OpenBatterySwitch);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "close" : "open");
-        }
-    }
-
-    [Serializable()]
-    public sealed class BatterySwitchCloseButtonCommand : BooleanCommand
-    {
-        public static ILocomotivePowerSupply Receiver { get; set; }
-
-        public BatterySwitchCloseButtonCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.HandleEvent(targetState ? PowerSupplyEvent.CloseBatterySwitchButtonPressed : PowerSupplyEvent.CloseBatterySwitchButtonReleased);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "pressed" : "released");
-        }
-    }
-
-    [Serializable()]
-    public sealed class BatterySwitchOpenButtonCommand : BooleanCommand
-    {
-        public static ILocomotivePowerSupply Receiver { get; set; }
-
-        public BatterySwitchOpenButtonCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.HandleEvent(targetState ? PowerSupplyEvent.OpenBatterySwitchButtonPressed : PowerSupplyEvent.OpenBatterySwitchButtonReleased);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "pressed" : "released");
-        }
-    }
-
-    [Serializable()]
     public sealed class ElectricTrainSupplyCommand : BooleanCommand
     {
         public static ILocomotivePowerSupply Receiver { get; set; }
@@ -897,24 +785,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-
-    // Diesel player engine on / off command
-    [Serializable()]
-    public sealed class TogglePlayerEngineCommand : Command
-    {
-        public static MSTSDieselLocomotive Receiver { get; set; }
-
-        public TogglePlayerEngineCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.LocomotivePowerSupply.HandleEvent(PowerSupplyEvent.TogglePlayerEngine);
-        }
-    }
 
     // Diesel helpers engine on / off command
     [Serializable()]
