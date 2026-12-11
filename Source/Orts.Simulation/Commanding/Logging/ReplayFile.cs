@@ -68,6 +68,7 @@ namespace Orts.Simulation.Commanding.Logging
             SafetyControlRequest = 36,
             TcsControlRequest = 37,
             DistributedPowerRequest = 38,
+            CarOperationRequest = 39,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -142,6 +143,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<SafetyControlRequest> safetyControl => MemoryPackSerializer.Serialize(safetyControl),
                             ReplayEntry<TcsControlRequest> tcsControl => MemoryPackSerializer.Serialize(tcsControl),
                             ReplayEntry<DistributedPowerRequest> distributedPower => MemoryPackSerializer.Serialize(distributedPower),
+                            ReplayEntry<CarOperationRequest> carOperation => MemoryPackSerializer.Serialize(carOperation),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -236,6 +238,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.SafetyControlRequest => Decode<ReplayEntry<SafetyControlRequest>>(payload),
                         EntryKind.TcsControlRequest => Decode<ReplayEntry<TcsControlRequest>>(payload),
                         EntryKind.DistributedPowerRequest => Decode<ReplayEntry<DistributedPowerRequest>>(payload),
+                        EntryKind.CarOperationRequest => Decode<ReplayEntry<CarOperationRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -323,6 +326,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<SafetyControlRequest> => EntryKind.SafetyControlRequest,
             ReplayEntry<TcsControlRequest> => EntryKind.TcsControlRequest,
             ReplayEntry<DistributedPowerRequest> => EntryKind.DistributedPowerRequest,
+            ReplayEntry<CarOperationRequest> => EntryKind.CarOperationRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -389,6 +393,8 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid indexed TCS request.");
                 if (entry is ReplayEntry<DistributedPowerRequest> distributedPower && distributedPower.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid distributed-power request.");
+                if (entry is ReplayEntry<CarOperationRequest> carOperation && carOperation.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid per-car operation request.");
                 if (entry is ReplayEntry<CameraReplayRequest> camera && (camera.Payload == null || !camera.Payload.IsValid(camera.ClockTime)
                     || camera.ClockTime + camera.Payload.Duration > terminal.ClockTime))
                     throw new InvalidDataException("Replay contains an invalid camera request.");

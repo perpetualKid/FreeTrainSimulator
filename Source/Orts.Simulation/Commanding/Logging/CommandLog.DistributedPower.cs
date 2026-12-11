@@ -14,11 +14,11 @@ namespace Orts.Simulation.Commanding.Logging
     {
         private bool resumedFromSnapshot;
 
-        /// <summary>Prevents extending distributed-power histories across an ordinary Resume.</summary>
+        /// <summary>Prevents extending histories that require uninterrupted playback across an ordinary Resume.</summary>
         public void NoteSnapshotResume()
         {
             resumedFromSnapshot = true;
-            if (CommandList.Any(entry => entry is ReplayEntry<DistributedPowerRequest>))
+            if (CommandList.Any(entry => entry is ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest>))
                 MarkReplayHistoryUnavailable();
         }
 
@@ -58,7 +58,6 @@ namespace Orts.Simulation.Commanding.Logging
         private string GetDistributedPowerConsistFingerprint(Train train)
         {
             HashSet<string> ids = new(StringComparer.Ordinal);
-            string trainsetsFolder = Simulator.RouteFolder.ContentFolder.TrainSetsFolder;
             using (MemoryStream stream = new())
             {
                 using (BinaryWriter writer = new(stream))
@@ -69,7 +68,7 @@ namespace Orts.Simulation.Commanding.Logging
                             return null;
 
                         writer.Write(car.CarID);
-                        writer.Write(Path.GetRelativePath(trainsetsFolder, car.WagFilePath).Replace('\\', '/').ToUpperInvariant());
+                        writer.Write(GetReplayStockPath(car));
                         writer.Write(car.Flipped);
                         writer.Write((int)car.RemoteControlGroup);
                         writer.Write(car is MSTSLocomotive);

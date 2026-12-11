@@ -1,5 +1,19 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum CarOperation
+    {
+        None,
+        Handbrake,
+        FrontBrakeHose,
+        FrontAngleCock,
+        RearAngleCock,
+        BleedOffValve,
+        FrontElectricTrainSupplyCable,
+        Battery,
+        MultipleUnitConnection,
+        MainPower,
+    }
+
     public enum DistributedPowerAction
     {
         None,

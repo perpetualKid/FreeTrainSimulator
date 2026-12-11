@@ -9,7 +9,7 @@ using GetText;
 using Microsoft.Xna.Framework;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 
@@ -97,62 +97,62 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         private void BleedValve_OnClick(object sender, MouseClickEventArgs e)
         {
             MSTSWagon wagon = currentCar as MSTSWagon;
-            _ = new ToggleBleedOffValveCommand(viewer.Log, wagon, !wagon.BrakeSystem.BleedOffValveOpen);
+            viewer.Log.SetCarOperation(wagon, CarOperation.BleedOffValve, !wagon.BrakeSystem.BleedOffValveOpen);
             Simulator.Instance.Confirmer.Information(wagon.BrakeSystem.BleedOffValveOpen ? Viewer.Catalog.GetString("Bleed off valve opened") : Catalog.GetString("Bleed off valve closed"));
         }
 
         private void RearAngleCock_OnClick(object sender, MouseClickEventArgs e)
         {
             MSTSWagon wagon = currentCar as MSTSWagon;
-            _ = new ToggleAngleCockBCommand(viewer.Log, wagon, !wagon.BrakeSystem.AngleCockBOpen);
+            viewer.Log.SetCarOperation(wagon, CarOperation.RearAngleCock, !wagon.BrakeSystem.AngleCockBOpen);
             Simulator.Instance.Confirmer.Information(wagon.BrakeSystem.AngleCockBOpen ? Viewer.Catalog.GetString("Rear angle cock opened") : Catalog.GetString("Rear angle cock closed"));
         }
 
         private void FrontAngleCock_OnClick(object sender, MouseClickEventArgs e)
         {
             MSTSWagon wagon = currentCar as MSTSWagon;
-            _ = new ToggleAngleCockACommand(viewer.Log, wagon, !wagon.BrakeSystem.AngleCockAOpen);
+            viewer.Log.SetCarOperation(wagon, CarOperation.FrontAngleCock, !wagon.BrakeSystem.AngleCockAOpen);
             Simulator.Instance.Confirmer.Information(wagon.BrakeSystem.AngleCockAOpen ? Viewer.Catalog.GetString("Front angle cock opened") : Catalog.GetString("Front angle cock closed"));
         }
 
         private void BrakeHose_OnClick(object sender, MouseClickEventArgs e)
         {
             MSTSWagon wagon = currentCar as MSTSWagon;
-            _ = new WagonBrakeHoseConnectCommand(viewer.Log, wagon, !wagon.BrakeSystem.FrontBrakeHoseConnected);
+            viewer.Log.SetCarOperation(wagon, CarOperation.FrontBrakeHose, !wagon.BrakeSystem.FrontBrakeHoseConnected);
             Simulator.Instance.Confirmer.Information(wagon.BrakeSystem.FrontBrakeHoseConnected ? Catalog.GetString("Front brake hose connected") : Catalog.GetString("Front brake hose disconnected"));
         }
 
         private void TrainPower_OnClick(object sender, MouseClickEventArgs e)
         {
             MSTSWagon wagon = currentCar as MSTSWagon;
-            _ = new ConnectElectricTrainSupplyCableCommand(viewer.Log, wagon, !wagon.PowerSupply.FrontElectricTrainSupplyCableConnected);
+            viewer.Log.SetCarOperation(wagon, CarOperation.FrontElectricTrainSupplyCable, !wagon.PowerSupply.FrontElectricTrainSupplyCableConnected);
             Simulator.Instance.Confirmer.Information(wagon.PowerSupply.FrontElectricTrainSupplyCableConnected ? Catalog.GetString("Front ETS cable connected") : Catalog.GetString("Front ETS cable disconnected"));
         }
 
         private void Battery_OnClick(object sender, MouseClickEventArgs e)
         {
             MSTSWagon wagon = currentCar as MSTSWagon;
-            _ = new ToggleBatterySwitchCommand(viewer.Log, wagon, !wagon.PowerSupply.BatterySwitch.On);
+            viewer.Log.SetCarOperation(wagon, CarOperation.Battery, !wagon.PowerSupply.BatterySwitch.On);
             Simulator.Instance.Confirmer.Information(wagon.PowerSupply.BatterySwitch.On ? Catalog.GetString("Switch off battery command sent") : Catalog.GetString("Switch on battery command sent"));
         }
 
         private void MultiUnit_OnClick(object sender, MouseClickEventArgs e)
         {
             MSTSLocomotive locomotive = currentCar as MSTSLocomotive;
-            _ = new ToggleMUCommand(viewer.Log, locomotive, locomotive.RemoteControlGroup == RemoteControlGroup.Unconnected);
+            viewer.Log.SetCarOperation(locomotive, CarOperation.MultipleUnitConnection, locomotive.RemoteControlGroup == RemoteControlGroup.Unconnected);
             Simulator.Instance.Confirmer.Information(locomotive.RemoteControlGroup != RemoteControlGroup.Unconnected ? Catalog.GetString("MultiUnit signal connected") : Catalog.GetString("MU signal disconnected"));
         }
 
         private void Power_OnClick(object sender, MouseClickEventArgs e)
         {
             MSTSLocomotive locomotive = currentCar as MSTSLocomotive;
-            _ = new PowerCommand(viewer.Log, locomotive, !locomotive.LocomotivePowerSupply.MainPowerSupplyOn);
+            viewer.Log.SetCarOperation(locomotive, CarOperation.MainPower, !locomotive.LocomotivePowerSupply.MainPowerSupplyOn);
             Simulator.Instance.Confirmer.Information(locomotive.LocomotivePowerSupply.MainPowerSupplyOn ? Catalog.GetString("Power OFF command sent") : Catalog.GetString("Power ON command sent"));
         }
 
         private void Handbrake_OnClick(object sender, MouseClickEventArgs e)
         {
-            _ = new WagonHandbrakeCommand(viewer.Log, currentCar as MSTSWagon, currentCar.BrakeSystem.HandbrakePercent == 0);
+            viewer.Log.SetCarOperation((MSTSWagon)currentCar, CarOperation.Handbrake, currentCar.BrakeSystem.HandbrakePercent == 0);
             Simulator.Instance.Confirmer.Information(currentCar.BrakeSystem.HandbrakePercent > 0 ? Catalog.GetString("Handbrake set") : Catalog.GetString("Handbrake off"));
         }
 

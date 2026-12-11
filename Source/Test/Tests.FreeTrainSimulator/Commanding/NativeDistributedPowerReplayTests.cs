@@ -123,20 +123,24 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        private async Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, CancellationToken token)
+        private Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, CancellationToken token) =>
+            CreateDistributedPowerExploreAsync(contentRoot, string.Empty, token);
+
+        private async Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, string batteryDefinition, CancellationToken token)
         {
             SyntheticPathFixture fixture = new(TestContext, contentRoot);
             string enginePath = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
             string engine = await File.ReadAllTextAsync(enginePath, token).ConfigureAwait(false);
-            await File.WriteAllTextAsync(enginePath, engine.Replace("MaxDieselLevel ( 100l )", """
+            await File.WriteAllTextAsync(enginePath, engine.Replace("MaxDieselLevel ( 100l )", $$"""
                 MaxDieselLevel ( 100l )
+                {{batteryDefinition}}
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )
                 EngineControllers (
                     Throttle ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )
                     Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 4 Notch ( 0 0 Dummy ) Notch ( 0.25 0 Dummy ) Notch ( 0.5 0 Dummy ) Notch ( 1 0 Dummy ) ) )
                 )
-                """, StringComparison.Ordinal), token).ConfigureAwait(false);
+                """, StringComparison.Ordinal).Replace("Emergency_brake_reservoir\"", "Emergency_brake_reservoir, Handbrake\"", StringComparison.Ordinal), token).ConfigureAwait(false);
             string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
             await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", """
                 EngineData ( BridgeEngine BridgeEngine ) )

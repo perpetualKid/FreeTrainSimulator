@@ -563,6 +563,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("missing indexed TCS selector")]
         [DataRow("missing indexed TCS state")]
         [DataRow("indexed TCS hold at save marker")]
+        [DataRow("invalid per-car selector")]
+        [DataRow("invalid per-car slot")]
+        [DataRow("invalid per-car stock path")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -651,6 +654,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "missing indexed TCS selector":
                     case "missing indexed TCS state":
                     case "indexed TCS hold at save marker":
+                    case "invalid per-car selector":
+                    case "invalid per-car slot":
+                    case "invalid per-car stock path":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "unknown safety control" => SafetyControlFrame((SafetyControl)99, true),
@@ -661,6 +667,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "missing indexed TCS selector" => TcsControlFrame(0, TcsControl.None, false),
                             "missing indexed TCS state" => TcsControlFrame(0, TcsControl.Switch, null),
                             "indexed TCS hold at save marker" => TcsControlFrame(0, TcsControl.MomentaryButton, true),
+                            "invalid per-car selector" => CarOperationFrame(CarOperation.None, 1, "CAR/CAR.WAG"),
+                            "invalid per-car slot" => CarOperationFrame(CarOperation.Handbrake, -1, "CAR/CAR.WAG"),
+                            "invalid per-car stock path" => CarOperationFrame(CarOperation.Handbrake, 1, "../CAR.WAG"),
                             "default brake handle" => BrakeHandleFrame(BrakeHandle.None, BrakeHandleAction.StartIncrease, null),
                             "unknown brake handle action" => BrakeHandleFrame(BrakeHandle.Independent, (BrakeHandleAction)100, null),
                             "missing brake handle value" => BrakeHandleFrame(BrakeHandle.Brakeman, BrakeHandleAction.SetValue, null),
@@ -737,6 +746,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid indexed TCS request", failure.Message);
                 if (corruption == "indexed TCS hold at save marker")
                     Assert.Contains("save marker during an indexed TCS button hold", failure.Message);
+                if (corruption.StartsWith("invalid per-car", StringComparison.Ordinal))
+                    Assert.Contains("invalid per-car operation request", failure.Message);
                 if (corruption == "default headlight action")
                     Assert.Contains("invalid headlight request", failure.Message);
                 if (corruption == "default odometer edge")
@@ -801,6 +812,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (34, MemoryPackSerializer.Serialize(new ReplayEntry<ThrottleReplayRequest>(100, new ThrottleReplayRequest { Action = action, Value = value })));
             static (byte, byte[]) BrakeHandleFrame(BrakeHandle handle, BrakeHandleAction action, float? value) =>
                 (35, MemoryPackSerializer.Serialize(new ReplayEntry<BrakeHandleRequest>(100, new BrakeHandleRequest { Handle = handle, Action = action, Value = value })));
+            static (byte, byte[]) CarOperationFrame(CarOperation operation, int index, string stockPath) =>
+                (39, MemoryPackSerializer.Serialize(new ReplayEntry<CarOperationRequest>(100, new CarOperationRequest
+                {
+                    Operation = operation, CarIndex = index, StockPath = stockPath, CarId = "0 - 1", Enabled = true, Flipped = false,
+                })));
             static (byte, byte[]) TcsControlFrame(int? index, TcsControl control, bool? enabled) =>
                 (37, MemoryPackSerializer.Serialize(new ReplayEntry<TcsControlRequest>(100, new TcsControlRequest { Index = index, Control = control, Enabled = enabled })));
 
@@ -1229,23 +1245,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             MSTSWagon wagon = (MSTSWagon)RuntimeHelpers.GetUninitializedObject(typeof(MSTSWagon));
             AirSinglePipe brake = (AirSinglePipe)RuntimeHelpers.GetUninitializedObject(typeof(AirSinglePipe));
             typeof(TrainCar).GetProperty(nameof(TrainCar.BrakeSystem)).SetValue(wagon, brake);
-            MSTSWagon previousReceiver = ToggleAngleCockACommand.Receiver;
-            try
-            {
-                ToggleAngleCockACommand live = new ToggleAngleCockACommand(log, wagon, true);
+            log.SetCarOperation(wagon, CarOperation.FrontAngleCock, true);
 
-                Assert.IsTrue(brake.AngleCockAOpen);
-                Assert.HasCount(1, log.CommandList);
-                Assert.AreSame(live, log.CommandList[0]);
-                Assert.IsEmpty(log.Simulator.ReplayCommandList);
-                Assert.IsFalse(log.ReplayActive);
-                Assert.AreEqual(expectedPause, log.Simulator.GamePaused);
-                Assert.AreEqual(userPause, log.ManuallySuspended);
-            }
-            finally
-            {
-                ToggleAngleCockACommand.Receiver = previousReceiver;
-            }
+            Assert.IsTrue(brake.AngleCockAOpen);
+            Assert.IsEmpty(log.CommandList);
+            Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave("unsupported.replay", log.Simulator.ClockTime));
+            Assert.IsEmpty(log.Simulator.ReplayCommandList);
+            Assert.IsFalse(log.ReplayActive);
+            Assert.AreEqual(expectedPause, log.Simulator.GamePaused);
+            Assert.AreEqual(userPause, log.ManuallySuspended);
         }
 
         [TestMethod]
