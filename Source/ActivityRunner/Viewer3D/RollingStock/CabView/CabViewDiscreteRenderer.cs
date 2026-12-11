@@ -994,46 +994,30 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         break;
                     }
                 case CabViewControlType.Orts_DistributedPower_MoveToFront:
-                    buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
-                    if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerMoveToFrontCommand(BeginCabSimulationCommand());
-                    ButtonState = buttonState;
-                    break;
                 case CabViewControlType.Orts_DistributedPower_MoveToBack:
-                    buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
-                    if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerMoveToBackCommand(BeginCabSimulationCommand());
-                    ButtonState = buttonState;
-                    break;
                 case CabViewControlType.Orts_DistributedPower_Idle:
-                    buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
-                    if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerIdleCommand(BeginCabSimulationCommand());
-                    ButtonState = buttonState;
-                    break;
                 case CabViewControlType.Orts_DistributedPower_Traction:
-                    buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
-                    if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerTractionCommand(BeginCabSimulationCommand());
-                    ButtonState = buttonState;
-                    break;
                 case CabViewControlType.Orts_DistributedPower_Brake:
-                    buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
-                    if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerDynamicBrakeCommand(BeginCabSimulationCommand());
-                    ButtonState = buttonState;
-                    break;
                 case CabViewControlType.Orts_DistributedPower_Increase:
-                    buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
-                    if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerIncreaseCommand(BeginCabSimulationCommand());
-                    ButtonState = buttonState;
-                    break;
                 case CabViewControlType.Orts_DistributedPower_Decrease:
-                    buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
-                    if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new DistributedPowerDecreaseCommand(BeginCabSimulationCommand());
-                    ButtonState = buttonState;
+                    if (!ReferenceEquals(locomotive, viewer.Simulator.PlayerLocomotive))
+                        break;
+                    float distributedPowerValue = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta);
+                    if (!ButtonState && distributedPowerValue != 0)
+                    {
+                        DistributedPowerAction action = control.ControlType.CabViewControlType switch
+                        {
+                            CabViewControlType.Orts_DistributedPower_MoveToFront => DistributedPowerAction.MoveToFront,
+                            CabViewControlType.Orts_DistributedPower_MoveToBack => DistributedPowerAction.MoveToBack,
+                            CabViewControlType.Orts_DistributedPower_Idle => DistributedPowerAction.Idle,
+                            CabViewControlType.Orts_DistributedPower_Traction => DistributedPowerAction.Traction,
+                            CabViewControlType.Orts_DistributedPower_Brake => DistributedPowerAction.DynamicBrake,
+                            CabViewControlType.Orts_DistributedPower_Increase => DistributedPowerAction.Increase,
+                            _ => DistributedPowerAction.Decrease,
+                        };
+                        BeginCabSimulationCommand().ChangeDistributedPower(action);
+                    }
+                    ButtonState = distributedPowerValue > 0;
                     break;
                 case CabViewControlType.Orts_Eot_Comm_Test:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;

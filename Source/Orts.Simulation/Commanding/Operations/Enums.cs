@@ -1,5 +1,17 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum DistributedPowerAction
+    {
+        None,
+        MoveToFront,
+        MoveToBack,
+        Idle,
+        Traction,
+        DynamicBrake,
+        Increase,
+        Decrease,
+    }
+
     public enum TcsControl
     {
         None,

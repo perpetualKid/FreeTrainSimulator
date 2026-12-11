@@ -380,33 +380,20 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.TakeOverReplayForLiveInput();
             Viewer.Log.SetTcsButton(index, false, momentary: true);
         }
-        private void DistributedPowerMoveToFront()
+        private void DistributedPowerMoveToFront() => ChangeDistributedPower(DistributedPowerAction.MoveToFront);
+        private void DistributedPowerMoveToBack() => ChangeDistributedPower(DistributedPowerAction.MoveToBack);
+        private void DistributedPowerTraction() => ChangeDistributedPower(DistributedPowerAction.Traction);
+        private void DistributedPowerIdle() => ChangeDistributedPower(DistributedPowerAction.Idle);
+        private void DistributedPowerBrake() => ChangeDistributedPower(DistributedPowerAction.DynamicBrake);
+        private void DistributedPowerIncrease() => ChangeDistributedPower(DistributedPowerAction.Increase);
+        private void DistributedPowerDecrease() => ChangeDistributedPower(DistributedPowerAction.Decrease);
+
+        private void ChangeDistributedPower(DistributedPowerAction action)
         {
-            _ = new DistributedPowerMoveToFrontCommand(Viewer.Log);
-        }
-        private void DistributedPowerMoveToBack()
-        {
-            _ = new DistributedPowerMoveToBackCommand(Viewer.Log);
-        }
-        private void DistributedPowerTraction()
-        {
-            _ = new DistributedPowerTractionCommand(Viewer.Log);
-        }
-        private void DistributedPowerIdle()
-        {
-            _ = new DistributedPowerIdleCommand(Viewer.Log);
-        }
-        private void DistributedPowerBrake()
-        {
-            _ = new DistributedPowerDynamicBrakeCommand(Viewer.Log);
-        }
-        private void DistributedPowerIncrease()
-        {
-            _ = new DistributedPowerIncreaseCommand(Viewer.Log);
-        }
-        private void DistributedPowerDecrease()
-        {
-            _ = new DistributedPowerDecreaseCommand(Viewer.Log);
+            if (!ReferenceEquals(locomotive, Viewer.Simulator.PlayerLocomotive))
+                return;
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.ChangeDistributedPower(action);
         }
 
         private void LightSwitchCommand(UserCommandArgs commandArgs, GameTime gameTime)

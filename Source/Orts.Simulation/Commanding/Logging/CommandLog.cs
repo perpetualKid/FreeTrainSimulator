@@ -1067,6 +1067,9 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<TcsControlRequest> tcsControl:
                             ApplyReplayTcsControl(tcsControl.Payload);
                             break;
+                        case ReplayEntry<DistributedPowerRequest> distributedPower:
+                            ApplyReplayDistributedPower(distributedPower.Payload);
+                            break;
                         case ReplayEntry<ThrottleReplayRequest> throttleRequest:
                             MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
                             if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.IsValid() != true)
@@ -1367,7 +1370,7 @@ namespace Orts.Simulation.Commanding.Logging
 
         private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
             or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest> or ReplayEntry<SafetyControlRequest>
-            or ReplayEntry<TcsControlRequest>);
+            or ReplayEntry<TcsControlRequest> or ReplayEntry<DistributedPowerRequest>);
 
         public static void ReportReplayCommands(ReplayCommandBuffer list)
         {

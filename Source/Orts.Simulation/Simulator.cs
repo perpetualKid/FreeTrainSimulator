@@ -665,14 +665,6 @@ namespace Orts.Simulation
             ReverserCommand.Receiver = PlayerLocomotive;
             ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
 
-            //Distributed power
-            DistributedPowerMoveToFrontCommand.Receiver = PlayerLocomotive;
-            DistributedPowerMoveToBackCommand.Receiver = PlayerLocomotive;
-            DistributedPowerTractionCommand.Receiver = PlayerLocomotive;
-            DistributedPowerIdleCommand.Receiver = PlayerLocomotive;
-            DistributedPowerDynamicBrakeCommand.Receiver = PlayerLocomotive;
-            DistributedPowerIncreaseCommand.Receiver = PlayerLocomotive;
-            DistributedPowerDecreaseCommand.Receiver = PlayerLocomotive;
 
             //EOT
             EOTCommTestCommand.Receiver = PlayerLocomotive;

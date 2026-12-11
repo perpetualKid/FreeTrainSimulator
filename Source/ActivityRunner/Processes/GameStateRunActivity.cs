@@ -402,6 +402,7 @@ namespace Orts.ActivityRunner.Processes
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game resumed without replay history. New saves from this session will not have a replay."));
             }
 
+            simulator.Log.NoteSnapshotResume();
             simulator.Log.ReleaseRestoredPlayerBatteryButtons();
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
