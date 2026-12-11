@@ -662,16 +662,9 @@ namespace Orts.Simulation
 
         public void SetCommandReceivers()
         {
-            ReverserCommand.Receiver = PlayerLocomotive;
-            ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
 
 
             //EOT
-            EOTCommTestCommand.Receiver = PlayerLocomotive;
-            EOTDisarmCommand.Receiver = PlayerLocomotive;
-            EOTArmTwoWayCommand.Receiver = PlayerLocomotive;
-            EOTEmergencyBrakeCommand.Receiver = PlayerLocomotive;
-            ToggleEOTEmergencyBrakeCommand.Receiver = PlayerLocomotive;
             EOTMountCommand.Receiver = PlayerLocomotive;
         }
 

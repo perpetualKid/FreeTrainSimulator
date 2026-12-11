@@ -874,7 +874,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
             IReplayEntry suffix = BeginQueuedReplay(simulator);
             CabViewDiscreteRenderer gauge = CreateCabPointerControl(viewer, CabViewControlType.Speedometer, CabViewControlStyle.Pressed, out _);
@@ -904,7 +903,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(simulator.Log.ReplayActive, "Two successive drags must accumulate across the threshold exactly once.");
             Assert.IsEmpty(simulator.ReplayCommandList);
             Assert.HasCount(commandCount + 1, simulator.Log.CommandList);
-            Assert.IsInstanceOfType<ReverserCommand>(simulator.Log.CommandList[^1]);
+            ReplayEntry<ReverserRequest> request = Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(simulator.Log.CommandList[^1]);
+            Assert.AreEqual(initialPixels > 0, request.Payload.Forward);
         }
 
         private static CabViewDiscreteRenderer CreateCabPointerControl(Viewer viewer, CabViewControlType type, CabViewControlStyle style, out CabViewDiscreteControl control)

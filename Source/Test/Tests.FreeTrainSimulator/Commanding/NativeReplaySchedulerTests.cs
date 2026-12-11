@@ -52,9 +52,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
-            BindControls(simulator);
             double idleRpm = locomotive.DieselEngines[0].RealRPM;
-            _ = new ReverserCommand(simulator.Log, true);
+            simulator.Log.RequestReverserStep(true);
             TrainBrakeHandler.ApplyAdjustment(locomotive, new TrainBrakeAdjustment(false, 0));
             locomotive.StartThrottleIncrease(0.8f);
 
@@ -146,12 +145,10 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(NativeTestIsolation.IsWorkerProcess);
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
-            BindControls(simulator);
             typeof(Simulation).GetProperty(nameof(Simulation.OriginalPlayerTrain)).SetValue(simulator, null);
             double start = simulator.ClockTime;
             Collection<IReplayEntry> commands = new Collection<IReplayEntry>
             {
-                new ReverserCommand(simulator.Log, true) { ClockTime = start },
                 new ReplayEntry<ThrottleReplayRequest>(start + 0.35, new ThrottleReplayRequest { Action = ThrottleReplayAction.IncreasePressed }),
                 new ReplayEntry<ThrottleReplayRequest>(start + 7.25, new ThrottleReplayRequest { Action = ThrottleReplayAction.DecreasePressed }),
                 new ReplayEntry<TrainBrakeAdjustment>(start + 10.4, new TrainBrakeAdjustment(true, 1)),
@@ -203,8 +200,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                             else
                                 locomotive.StartThrottleDecrease();
                         }
-                        else if (commands[0] is ICommand legacy)
-                            legacy.Redo();
                         commands.RemoveAt(0);
                     }
                     if (target > simulator.ClockTime)
@@ -325,7 +320,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            BindControls(simulator);
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             Viewer viewer = CreateDrivingViewer(simulator);
             UserCommand command = brake ? UserCommand.ControlTrainBrakeIncrease : UserCommand.ControlThrottleIncrease;
@@ -360,7 +354,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            BindControls(simulator);
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             Viewer viewer = CreateDrivingViewer(simulator);
             UserCommand command = increase ? UserCommand.ControlThrottleIncrease : UserCommand.ControlThrottleDecrease;
@@ -385,7 +378,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            BindControls(simulator);
             Viewer viewer = CreateDrivingViewer(simulator);
             BeginQueuedReplay(simulator);
 
@@ -429,6 +421,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(simulator.Log.ReplayActive);
             Assert.IsEmpty(simulator.ReplayCommandList);
             Assert.HasCount(1, simulator.Log.CommandList);
+            Assert.IsFalse(simulator.Log.CommandList[0] is ReplayEntry<ReverserRequest>, "An eligible keyboard step must not use the manual-only cab record.");
             Assert.AreEqual(MidpointDirection.N, simulator.PlayerLocomotive.Direction);
         }
 
@@ -439,7 +432,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            BindControls(simulator);
             Viewer viewer = CreateDrivingViewer(simulator);
             TriggerKey(viewer, UserCommand.ControlTrainBrakeIncrease, KeyEventType.KeyPressed);
             simulator.Update(0.05);
@@ -945,11 +937,6 @@ namespace Tests.FreeTrainSimulator.Commanding
             simulator.Start(TestContext.CancellationToken);
             simulator.GamePaused = false;
             return simulator;
-        }
-
-        private static void BindControls(Simulation simulator)
-        {
-            ReverserCommand.Receiver = simulator.PlayerLocomotive;
         }
 
         private static Activity AttachNativeEvent(Simulation simulator, string name)

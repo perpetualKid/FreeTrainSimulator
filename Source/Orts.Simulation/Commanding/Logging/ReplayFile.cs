@@ -69,6 +69,9 @@ namespace Orts.Simulation.Commanding.Logging
             TcsControlRequest = 37,
             DistributedPowerRequest = 38,
             CarOperationRequest = 39,
+            ReverserRequest = 40,
+            EndOfTrainControlRequest = 41,
+            OutOfControlResetRequest = 42,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -112,6 +115,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ThrottleKeyInput key => MemoryPackSerializer.Serialize(key),
                             ThrottleToZeroInput zero => MemoryPackSerializer.Serialize(zero),
                             ReverserStepInput reverser => MemoryPackSerializer.Serialize(reverser),
+                            ReplayEntry<ReverserRequest> reverserRequest => MemoryPackSerializer.Serialize(reverserRequest),
                             EngineBrakeKeyInput engineBrake => MemoryPackSerializer.Serialize(engineBrake),
                             DynamicBrakeKeyInput dynamicBrake => MemoryPackSerializer.Serialize(dynamicBrake),
                             ReplayEntry<WiperState> wiper => MemoryPackSerializer.Serialize(wiper),
@@ -144,6 +148,8 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<TcsControlRequest> tcsControl => MemoryPackSerializer.Serialize(tcsControl),
                             ReplayEntry<DistributedPowerRequest> distributedPower => MemoryPackSerializer.Serialize(distributedPower),
                             ReplayEntry<CarOperationRequest> carOperation => MemoryPackSerializer.Serialize(carOperation),
+                            ReplayEntry<EndOfTrainControlRequest> endOfTrain => MemoryPackSerializer.Serialize(endOfTrain),
+                            ReplayEntry<OutOfControlResetRequest> reset => MemoryPackSerializer.Serialize(reset),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -207,6 +213,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
                         EntryKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
                         EntryKind.ReverserStep => Decode<ReverserStepInput>(payload),
+                        EntryKind.ReverserRequest => Decode<ReplayEntry<ReverserRequest>>(payload),
                         EntryKind.EngineBrakeKey => Decode<EngineBrakeKeyInput>(payload),
                         EntryKind.DynamicBrakeKey => Decode<DynamicBrakeKeyInput>(payload),
                         EntryKind.WiperState => Decode<ReplayEntry<WiperState>>(payload),
@@ -239,6 +246,8 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.TcsControlRequest => Decode<ReplayEntry<TcsControlRequest>>(payload),
                         EntryKind.DistributedPowerRequest => Decode<ReplayEntry<DistributedPowerRequest>>(payload),
                         EntryKind.CarOperationRequest => Decode<ReplayEntry<CarOperationRequest>>(payload),
+                        EntryKind.EndOfTrainControlRequest => Decode<ReplayEntry<EndOfTrainControlRequest>>(payload),
+                        EntryKind.OutOfControlResetRequest => Decode<ReplayEntry<OutOfControlResetRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -295,6 +304,7 @@ namespace Orts.Simulation.Commanding.Logging
             ThrottleKeyInput => EntryKind.ThrottleKey,
             ThrottleToZeroInput => EntryKind.ThrottleToZero,
             ReverserStepInput => EntryKind.ReverserStep,
+            ReplayEntry<ReverserRequest> => EntryKind.ReverserRequest,
             EngineBrakeKeyInput => EntryKind.EngineBrakeKey,
             DynamicBrakeKeyInput => EntryKind.DynamicBrakeKey,
             ReplayEntry<WiperState> => EntryKind.WiperState,
@@ -327,6 +337,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<TcsControlRequest> => EntryKind.TcsControlRequest,
             ReplayEntry<DistributedPowerRequest> => EntryKind.DistributedPowerRequest,
             ReplayEntry<CarOperationRequest> => EntryKind.CarOperationRequest,
+            ReplayEntry<EndOfTrainControlRequest> => EntryKind.EndOfTrainControlRequest,
+            ReplayEntry<OutOfControlResetRequest> => EntryKind.OutOfControlResetRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -338,6 +350,8 @@ namespace Orts.Simulation.Commanding.Logging
             {
                 if (entry == null || !double.IsFinite(entry.ClockTime) || entry.ClockTime > terminal.ClockTime)
                     throw new InvalidDataException("Replay entry has an invalid clock or occurs after the terminal save marker.");
+                if (entry is ReplayEntry<ReverserRequest> reverser && reverser.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid manual reverser request.");
                 if (entry is ReplayEntry<HeadlightRequest> headlight
                     && (headlight.Payload == null || headlight.Payload.Action == HeadlightAction.None || !Enum.IsDefined(headlight.Payload.Action)))
                     throw new InvalidDataException("Replay contains an invalid headlight request.");
@@ -393,8 +407,12 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid indexed TCS request.");
                 if (entry is ReplayEntry<DistributedPowerRequest> distributedPower && distributedPower.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid distributed-power request.");
+                if (entry is ReplayEntry<OutOfControlResetRequest> outOfControlReset && outOfControlReset.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid out-of-control reset request.");
                 if (entry is ReplayEntry<CarOperationRequest> carOperation && carOperation.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid per-car operation request.");
+                if (entry is ReplayEntry<EndOfTrainControlRequest> endOfTrain && endOfTrain.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid EOT control request.");
                 if (entry is ReplayEntry<CameraReplayRequest> camera && (camera.Payload == null || !camera.Payload.IsValid(camera.ClockTime)
                     || camera.ClockTime + camera.Payload.Duration > terminal.ClockTime))
                     throw new InvalidDataException("Replay contains an invalid camera request.");

@@ -4431,7 +4431,7 @@ namespace Orts.Simulation.Physics
                         if (signalState == SignalAspectState.Stop && NextSignalObjects[direction].OverridePermission == SignalPermission.Denied)
                         {
                             Trace.TraceWarning($"Train {Name} ({Number}) passing signal {NextSignalObjects[direction].Index} at {DistanceTravelledM:###0.0} at danger at {SpeedMpS:##0.00}");
-                            SetTrainOutOfControl(OutOfControlReason.PassedAtDanger);
+                            SetTrainOutOfControl(OutOfControlReason.PassedAtDanger, passedSignalIndex);
                             break;
                         }
                         else if (ControlMode == TrainControlMode.AutoSignal && NextSignalObjects[direction].Signalfound[SignalFunctionType.Normal] < 0) // no next signal
@@ -4535,7 +4535,7 @@ namespace Orts.Simulation.Physics
                         if (rearSignalObject.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop)
                         {
                             Trace.TraceWarning($"Train {Name} ({Number}) passing rear signal {rearSignalObject.Index} at {DistanceTravelledM:###0.0} at danger at {SpeedMpS:##0.00)}");
-                            SetTrainOutOfControl(OutOfControlReason.RearPassedAtDanger);
+                            SetTrainOutOfControl(OutOfControlReason.RearPassedAtDanger, rearSignalObject.Index);
                             outOfControl = true;
                         }
                         else
@@ -5501,7 +5501,7 @@ namespace Orts.Simulation.Physics
                             misalignedSwitch[direction, TrackDirection.Reverse] = -1;
 
                             // set to out of control
-                            SetTrainOutOfControl(OutOfControlReason.MisalignedSwitch);
+                            SetTrainOutOfControl(OutOfControlReason.MisalignedSwitch, nextSectionIndex);
 
                             // recalculate track position
                             UpdateTrainPosition();
@@ -7875,7 +7875,11 @@ namespace Orts.Simulation.Physics
 
         /// Switch train to Out-of-Control
         /// Set mode and apply emergency brake
-        internal void SetTrainOutOfControl(OutOfControlReason reason)
+        internal int? OutOfControlAssetIndex { get; private set; }
+
+        internal void SetTrainOutOfControl(OutOfControlReason reason) => SetTrainOutOfControl(reason, null);
+
+        private void SetTrainOutOfControl(OutOfControlReason reason, int? assetIndex)
         {
 
             if (ControlMode == TrainControlMode.OutOfControl) // allready out of control, so exit
@@ -7912,6 +7916,7 @@ namespace Orts.Simulation.Physics
                 ControlMode = TrainControlMode.OutOfControl;
 
                 OutOfControlReason = reason;
+                OutOfControlAssetIndex = assetIndex;
 
                 StringBuilder report = new StringBuilder($"Train {Number} is out of control and will be stopped. Reason: ");
                 switch (reason)
@@ -7980,7 +7985,9 @@ namespace Orts.Simulation.Physics
             return previousControlMode is TrainControlMode.AutoNode or TrainControlMode.AutoSignal or TrainControlMode.Explorer or TrainControlMode.Manual;
         }
 
-        private void ResetOutOfControlMode()
+        internal TrainControlMode ModeBeforeOutOfControl => previousControlMode;
+
+        internal void ResetOutOfControlMode()
         {
             switch (previousControlMode)
             {

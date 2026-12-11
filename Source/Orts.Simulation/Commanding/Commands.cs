@@ -24,7 +24,6 @@ using System.IO;
 using FreeTrainSimulator.Common;
 
 using Orts.Simulation.Commanding.Logging;
-using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
 using Orts.Simulation.World;
@@ -152,53 +151,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-    // Direction
-    [Serializable()]
-    public sealed class ReverserCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public ReverserCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (targetState)
-            {
-                Receiver.StartReverseIncrease(null);
-            }
-            else
-            {
-                Receiver.StartReverseDecrease(null);
-            }
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "step forward" : "step back");
-        }
-    }
-
-    // MU commands connection
-    [Serializable()]
-    public sealed class ResetOutOfControlModeCommand : Command
-    {
-        public static Train Receiver { get; set; }
-        public ResetOutOfControlModeCommand(CommandLog log) : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ManualResetOutOfControlMode();
-            Receiver.SignalEvent(TCSEvent.ManualResetOutOfControlMode);
-        }
-    }
-
     #region TurnTable
     [Serializable()]
     public sealed class TurntableClockwiseCommand : Command
@@ -286,93 +238,6 @@ namespace Orts.Simulation.Commanding
         }
     }
     #endregion
-
-    // EOT Commands
-
-    [Serializable()]
-    public sealed class EOTCommTestCommand : Command
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public EOTCommTestCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.Train?.EndOfTrainDevice?.CommTest();
-        }
-    }
-
-    [Serializable()]
-    public sealed class EOTDisarmCommand : Command
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public EOTDisarmCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.Train?.EndOfTrainDevice?.Disarm();
-        }
-    }
-
-    [Serializable()]
-    public sealed class EOTArmTwoWayCommand : Command
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public EOTArmTwoWayCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.Train?.EndOfTrainDevice?.ArmTwoWay();
-        }
-    }
-
-    [Serializable()]
-    public sealed class EOTEmergencyBrakeCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public EOTEmergencyBrakeCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.Train?.EndOfTrainDevice?.EmergencyBrake(targetState);
-        }
-    }
-
-    [Serializable()]
-    public sealed class ToggleEOTEmergencyBrakeCommand : Command
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public ToggleEOTEmergencyBrakeCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.Train.EndOfTrainDevice?.EmergencyBrake(!Receiver.Train.EndOfTrainDevice.EOTEmergencyBrakingOn);
-        }
-    }
 
     [Serializable()]
     public sealed class EOTMountCommand : BooleanCommand

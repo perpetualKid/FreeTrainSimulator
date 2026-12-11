@@ -1548,14 +1548,7 @@ namespace Orts.ActivityRunner.Viewer3D
             UserCommandController.AddEvent(UserCommand.GameResetSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Forward, TakeOverReplayForLiveInput));
             UserCommandController.AddEvent(UserCommand.GameResetSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Backward, TakeOverReplayForLiveInput));
             UserCommandController.AddEvent(UserCommand.GameSwitchManualMode, KeyEventType.KeyPressed, () => PlayerTrain.RequestToggleManualMode(TakeOverReplayForLiveInput));
-            UserCommandController.AddEvent(UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed, () =>
-            {
-                if (PlayerTrain.ValidateOutOfControlReset())
-                {
-                    TakeOverReplayForLiveInput();
-                    _ = new ResetOutOfControlModeCommand(Log);
-                }
-            });
+            UserCommandController.AddEvent(UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed, () => Log.RequestOutOfControlReset(TakeOverReplayForLiveInput));
         }
 
         internal void ShiftClockForLiveInput(double seconds)

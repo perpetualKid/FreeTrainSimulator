@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
 
@@ -9,6 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.Signalling;
 using Orts.Simulation.Track;
@@ -137,6 +139,61 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(SignalPermission.Denied, signal.OverridePermission);
             Assert.IsFalse(simulator.Log.ReplayOwnsInput);
         }
+
+        [TestMethod]
+        public async Task OutOfControlResetRoundTripsAndRejectsADifferentIncidentAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(OutOfControlResetRoundTripsAndRejectsADifferentIncidentAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-reset-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "reset.replay");
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                Viewer viewer = CreateTrainRequestViewer(live);
+                EnterOutOfControl(viewer.PlayerTrain, 17);
+                TriggerKey(viewer, UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed);
+                Assert.AreEqual(TrainControlMode.Explorer, viewer.PlayerTrain.ControlMode);
+                Assert.IsFalse(live.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking);
+                double clock = live.ClockTime;
+                await live.Log.CaptureReplaySave(path, clock).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+
+                foreach (int incidentAssetIndex in new[] { 17, 18 })
+                {
+                    Simulation playback = await CreateExploreAsync().ConfigureAwait(false);
+                    Train train = playback.PlayerLocomotive.Train;
+                    EnterOutOfControl(train, incidentAssetIndex);
+                    await playback.Log.LoadLogAsync(path, clock, TestContext.CancellationToken).ConfigureAwait(false);
+                    ReplayEntry<OutOfControlResetRequest> entry = Assert.IsInstanceOfType<ReplayEntry<OutOfControlResetRequest>>(playback.Log.CommandList[0]);
+                    Assert.AreEqual(OutOfControlReason.MisalignedSwitch, entry.Payload.Reason);
+                    Assert.AreEqual(17, entry.Payload.IncidentAssetIndex);
+                    Assert.ThrowsExactly<InvalidDataException>(() => playback.Log.PrepareManualReplay(1));
+                    playback.Log.PrepareManualReplay(0);
+                    playback.Log.BeginReplay(false, 0);
+                    if (incidentAssetIndex == 17)
+                    {
+                        playback.Update(0, ReplayWaitMode.Accelerated);
+                        Assert.AreEqual(TrainControlMode.Explorer, train.ControlMode);
+                        Assert.IsFalse(playback.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking);
+                    }
+                    else
+                    {
+                        Assert.ThrowsExactly<InvalidDataException>(() => playback.Update(0, ReplayWaitMode.Accelerated));
+                        Assert.AreEqual(TrainControlMode.OutOfControl, train.ControlMode);
+                        Assert.IsTrue(playback.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking);
+                    }
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        private static void EnterOutOfControl(Train train, int incidentAssetIndex)
+            => typeof(Train).GetMethod("SetTrainOutOfControl", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(OutOfControlReason), typeof(int?)])
+                .Invoke(train, [OutOfControlReason.MisalignedSwitch, incidentAssetIndex]);
 
         private static Viewer CreateTrainRequestViewer(Simulation simulator)
         {

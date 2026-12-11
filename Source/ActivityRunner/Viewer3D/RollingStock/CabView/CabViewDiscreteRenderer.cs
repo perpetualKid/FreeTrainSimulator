@@ -506,7 +506,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 case CabViewControlType.Direction:
                     float dir = UpdateCommandValue(0, buttonEventType, delta);
                     if (dir != 0)
-                        _ = new ReverserCommand(BeginCabSimulationCommand(), dir > 0);
+                        BeginCabSimulationCommand().RequestReverserStep(dir > 0);
                     break;
                 case CabViewControlType.Front_HLight:
                     float hl = UpdateCommandValue(0, buttonEventType, delta);
@@ -1022,19 +1022,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 case CabViewControlType.Orts_Eot_Comm_Test:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new EOTCommTestCommand(BeginCabSimulationCommand());
+                        viewer.Log.RequestEndOfTrainControl(EndOfTrainControl.CommTest, viewer.TakeOverReplayForLiveInput);
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_Eot_Disarm:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new EOTDisarmCommand(BeginCabSimulationCommand());
+                        viewer.Log.RequestEndOfTrainControl(EndOfTrainControl.Disarm, viewer.TakeOverReplayForLiveInput);
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_Eot_Arm_Two_Way:
                     buttonState = UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta) > 0;
                     if (!ButtonState && (ButtonState ? 1 : 0) != UpdateCommandValue(ButtonState ? 1 : 0, buttonEventType, delta))
-                        _ = new EOTArmTwoWayCommand(BeginCabSimulationCommand());
+                        viewer.Log.RequestEndOfTrainControl(EndOfTrainControl.ArmTwoWay, viewer.TakeOverReplayForLiveInput);
                     ButtonState = buttonState;
                     break;
                 case CabViewControlType.Orts_Eot_Emergency_Brake:
@@ -1042,7 +1042,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     {
                         if (locomotive.Train?.EndOfTrainDevice != null)
                         {
-                            _ = new ToggleEOTEmergencyBrakeCommand(BeginCabSimulationCommand());
+                            viewer.Log.RequestEndOfTrainControl(EndOfTrainControl.EmergencyBrake, viewer.TakeOverReplayForLiveInput);
                         }
                     }
                     break;

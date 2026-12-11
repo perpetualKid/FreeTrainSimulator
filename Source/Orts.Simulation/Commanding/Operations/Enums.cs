@@ -1,5 +1,13 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum EndOfTrainControl
+    {
+        None,
+        CommTest,
+        Disarm,
+        ArmTwoWay,
+        EmergencyBrake,
+    }
     public enum CarOperation
     {
         None,

@@ -3341,6 +3341,23 @@ namespace Orts.Simulation.RollingStocks
             Train.MUReverserPercent = direction == MidpointDirection.Forward ? 100 : -100;
         }
 
+        /// <summary>Handles a keyboard request using the recorded step path when available.</summary>
+        public void HandleReverserKey(bool forward, Action beforeChange)
+        {
+            if (TryHandleRecordedReverserKey(forward, beforeChange))
+                return;
+
+            if (Direction != (forward ? MidpointDirection.Forward : MidpointDirection.Reverse)
+                && (ThrottlePercent >= 1 || Math.Abs(SpeedMpS) > 1))
+            {
+                simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
+                return;
+            }
+
+            beforeChange();
+            simulator.Log.RequestReverserStep(forward);
+        }
+
         /// <summary>Handles a discrete reverser key when the locomotive supports recorded reverser input.</summary>
         /// <returns>Whether the input was handled, including a blocked or redundant press.</returns>
         public bool TryHandleRecordedReverserKey(bool forward, Action beforeChange)
@@ -3371,6 +3388,14 @@ namespace Orts.Simulation.RollingStocks
 
         internal bool CanApplyReverserStep(MidpointDirection direction) => this.IsLeadLocomotive()
             && ThrottlePercent < 1 && Math.Abs((int)Direction - (int)direction) == 1;
+
+        internal void ApplyReverserRequest(bool forward)
+        {
+            if (forward)
+                StartReverseIncrease(null);
+            else
+                StartReverseDecrease(null);
+        }
 
         internal void ApplyReverserStep(MidpointDirection direction)
         {

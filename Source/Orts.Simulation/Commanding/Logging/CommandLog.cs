@@ -148,6 +148,46 @@ namespace Orts.Simulation.Commanding.Logging
             AppendManualHistory(new ReplayEntry<CameraReplayRequest>(clockTime, request));
         }
 
+        /// <summary>Applies a cab or fallback keyboard request, outside the journal-supported keyboard path.</summary>
+        public void RequestReverserStep(bool forward)
+        {
+            MSTSLocomotive target = ResolveCabSwitchTarget();
+            PrepareManualOnlyInput();
+            if (target is MSTSSteamLocomotive)
+            {
+                // The native overrides capture continuous cutoff input, not a discrete step.
+                target.ApplyReverserRequest(forward);
+                return;
+            }
+
+            double clockTime = Simulator.ClockTime;
+            ReverserRequest request = new()
+            {
+                Forward = forward,
+                LeadIndex = target.Train?.LeadLocomotiveIndex,
+                LeadCarId = target.CarID,
+                LeadStockPath = GetReplayStockPath(target),
+                CabOpposesTrain = target.Flipped ^ target.UsingRearCab,
+                StartingDirection = target.Train == null ? null : target.Direction,
+            };
+            bool replayable = !resumedFromSnapshot && MatchesDiscreteReverserTarget(target, request);
+            target.ApplyReverserRequest(forward);
+            if (replayable)
+                RecordAppliedReplayEntry(new ReplayEntry<ReverserRequest>(clockTime, request));
+            else
+                MarkReplayHistoryUnavailable();
+        }
+
+        private bool MatchesDiscreteReverserTarget(MSTSLocomotive target, ReverserRequest request) =>
+            request?.IsValid() == true && target is not MSTSSteamLocomotive
+            && target.Train != null
+            && ReferenceEquals(target.Train, Simulator.OriginalPlayerTrain)
+            && target.IsLeadLocomotive() && target.Train.LeadLocomotiveIndex == request.LeadIndex
+            && (target.Flipped ^ target.UsingRearCab) == request.CabOpposesTrain
+            && target.Direction == request.StartingDirection
+            && string.Equals(target.CarID, request.LeadCarId, StringComparison.Ordinal)
+            && string.Equals(GetReplayStockPath(target), request.LeadStockPath, StringComparison.Ordinal);
+
         /// <summary>Applies a live wiper request and records it for manual replay.</summary>
         public void SetWiperState(bool enabled)
         {
@@ -1073,6 +1113,12 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<CarOperationRequest> carOperation:
                             ApplyReplayCarOperation(carOperation.Payload);
                             break;
+                        case ReplayEntry<EndOfTrainControlRequest> endOfTrain:
+                            ApplyReplayEndOfTrainControl(endOfTrain.Payload);
+                            break;
+                        case ReplayEntry<OutOfControlResetRequest> reset:
+                            ApplyReplayOutOfControlReset(reset.Payload);
+                            break;
                         case ReplayEntry<ThrottleReplayRequest> throttleRequest:
                             MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
                             if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.IsValid() != true)
@@ -1132,6 +1178,12 @@ namespace Orts.Simulation.Commanding.Logging
                             if (!SupportsRecordedReverser(reverserTarget) || !reverserTarget.CanApplyReverserStep(reverser.Direction))
                                 throw new InvalidDataException("Reverser playback requires an adjacent step on the original discrete reverser.");
                             reverserTarget.ApplyReverserStep(reverser.Direction);
+                            break;
+                        case ReplayEntry<ReverserRequest> reverserRequest:
+                            MSTSLocomotive manualReverserTarget = ResolveCabSwitchTarget();
+                            if (!MatchesDiscreteReverserTarget(manualReverserTarget, reverserRequest.Payload))
+                                throw new InvalidDataException("Manual reverser playback requires the recorded discrete reverser on the original player lead.");
+                            manualReverserTarget.ApplyReverserRequest(reverserRequest.Payload.Forward.Value);
                             break;
                         case EngineBrakeKeyInput engineBrake:
                             MSTSLocomotive brakeTarget = brakeJournalPlayback?.ResolveEngineBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
@@ -1349,7 +1401,7 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new InvalidOperationException("The current replay must end before preparing another replay.");
 
             if (startIndex > 0 && RequiresOriginForManualReplay())
-                throw new InvalidDataException("Player power, held cab buttons, safety controls, and manual throttle or brake handle inputs require replay from the origin.");
+                throw new InvalidDataException("The selected recording contains inputs that require replay from the origin.");
             if (startIndex > 0 && PlayerTrainDoorsMoving())
                 throw new InvalidDataException("Replay cannot start from a checkpoint with moving player train doors.");
             if (startIndex > 0 && (!CanReplayTractionSwitchCheckpoint()
@@ -1367,13 +1419,19 @@ namespace Orts.Simulation.Commanding.Logging
             if (startIndex == 0)
                 CommandList.Clear();
             else
+            {
                 for (int index = CommandList.Count - 1; index >= startIndex; index--)
                     CommandList.RemoveAt(index);
+                NoteSnapshotResume();
+            }
         }
 
         private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
+            or ReplayEntry<OutOfControlResetRequest>
+            or ReplayEntry<ReverserRequest>
             or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest> or ReplayEntry<SafetyControlRequest>
-            or ReplayEntry<TcsControlRequest> or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest>);
+            or ReplayEntry<TcsControlRequest> or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest>
+            or ReplayEntry<EndOfTrainControlRequest>);
 
         public static void ReportReplayCommands(ReplayCommandBuffer list)
         {

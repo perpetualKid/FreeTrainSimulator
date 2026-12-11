@@ -129,23 +129,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             }
         }
 
-        protected virtual void ReverserControlForwards() => HandleReverserKey(true);
+        protected virtual void ReverserControlForwards() => locomotive.HandleReverserKey(true, Viewer.TakeOverReplayForLiveInput);
 
-        protected virtual void ReverserControlBackwards() => HandleReverserKey(false);
-
-        private void HandleReverserKey(bool forward)
-        {
-            if (locomotive.TryHandleRecordedReverserKey(forward, Viewer.TakeOverReplayForLiveInput))
-                return;
-
-            if (locomotive.Direction != (forward ? MidpointDirection.Forward : MidpointDirection.Reverse)&& (locomotive.ThrottlePercent >= 1 || Math.Abs(locomotive.SpeedMpS) > 1))
-            {
-                Viewer.Simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
-                return;
-            }
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ReverserCommand(Viewer.Log, forward);
-        }
+        protected virtual void ReverserControlBackwards() => locomotive.HandleReverserKey(false, Viewer.TakeOverReplayForLiveInput);
 
         /// <summary>
         /// A keyboard or mouse click has occurred. Read the UserInput
@@ -306,8 +292,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (locomotive.Train.EndOfTrainDevice?.State != EndOfTrainState.ArmedTwoWay)
                 return;
 
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ToggleEOTEmergencyBrakeCommand(Viewer.Log);
+            Viewer.Log.RequestEndOfTrainControl(EndOfTrainControl.EmergencyBrake, Viewer.TakeOverReplayForLiveInput);
         }
         private void SanderOnCommand() => Viewer.Log.SetSander(true);
         private void SanderOffCommand() => Viewer.Log.SetSander(false);
@@ -432,6 +417,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (locomotive.Direction != direction && locomotive.ThrottlePercent < 1)
             {
                 Viewer.TakeOverReplayForLiveInput();
+                Viewer.Log.MarkReplayHistoryUnavailable();
                 locomotive.SetDirection(direction);
             }
         }
