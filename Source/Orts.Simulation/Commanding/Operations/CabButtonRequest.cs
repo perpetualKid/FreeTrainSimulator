@@ -12,6 +12,6 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets the requested button state; null denotes a missing wire value.</summary>
         public required bool? Pressed { get; init; }
 
-        internal bool IsValid() => Enum.IsDefined(Button) && Pressed.HasValue;
+        internal bool IsValid() => Button != CabButton.None && Enum.IsDefined(Button) && Pressed.HasValue;
     }
 }

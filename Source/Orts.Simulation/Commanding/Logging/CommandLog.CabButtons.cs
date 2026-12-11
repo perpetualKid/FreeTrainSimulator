@@ -69,6 +69,8 @@ namespace Orts.Simulation.Commanding.Logging
 
         public void ReleaseLiveCabButtons(MSTSLocomotive target)
         {
+            ArgumentNullException.ThrowIfNull(target);
+
             if (liveCabButtons.Count == 0)
                 return;
 

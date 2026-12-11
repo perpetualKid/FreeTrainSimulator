@@ -28,6 +28,7 @@ namespace Orts.Simulation.Commanding.Operations
 
     public enum CabButton
     {
+        None = 0,
         BailOff = 1,
         QuickRelease,
         Overcharge,
