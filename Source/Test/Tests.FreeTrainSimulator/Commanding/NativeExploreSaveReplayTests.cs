@@ -42,9 +42,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         private const float ExploreBrakeTolerance = 0.001f;
 
         [TestMethod]
-        public async Task ExploreTwoSavesResumeAndReplayNativeControlsAsync()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ExploreTwoSavesResumeAndReplayNativeControlsAsync(bool omitCameraHistory)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreTwoSavesResumeAndReplayNativeControlsAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreTwoSavesResumeAndReplayNativeControlsAsync), [omitCameraHistory], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -60,7 +62,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Id = profile.Id,
                 Name = profile.Name,
                 Alerter = true,
-                AlerterExternal = true,
+                AlerterExternal = !omitCameraHistory,
                 PauseAtStart = false,
                 LogFilePath = Path.Combine(dataRoot, "Logs"),
             };
@@ -85,6 +87,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             live.Log.SetSander(true);
             live.Log.SetVacuumExhauster(true);
             await VerifyLiveCameraInputAsync(live).ConfigureAwait(false);
+            if (omitCameraHistory)
+                live.Log.RecordCameraActivity();
             live.PlayerLocomotive.SetTrainBrakeValue(CheckpointBrake);
             AdvanceExploreTo(live, clockA);
             AssertExploreControls(live, clockA, true, CheckpointBrake, "Live A");
@@ -110,6 +114,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             GameSaveState saveB = await GameSaveState.FromFile<GameSaveState>(saveBPath, token).ConfigureAwait(false);
             CommandLog historyA = new CommandLog(null);
             await historyA.LoadLogAsync(replayAPath, saveA.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            Assert.AreEqual(omitCameraHistory, historyA.CameraHistoryOmitted, "Save A camera omission flag after reload");
             AssertExploreMarker(historyA.CommandList[^1], "explore-A", clockA);
             Assert.Contains(entry => entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action == CameraReplayAction.Front, historyA.CommandList);
             Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(historyA.CommandList[1]).Payload.Enabled);
@@ -124,16 +129,36 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(fromOrigin.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
             Assert.IsFalse(fromOrigin.PlayerLocomotive.LocomotivePowerSupply.MasterKey.On);
             await fromOrigin.Log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            Assert.AreEqual(omitCameraHistory, fromOrigin.Log.CameraHistoryOmitted, "Save B camera omission flag after reload");
+            if (omitCameraHistory)
+            {
+                Simulation restrictedOrigin = await StartExploreReplayScenarioAsync(settings with { AlerterExternal = true }, saveB.ProfileSelections, token).ConfigureAwait(false);
+                await restrictedOrigin.Log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+                Assert.ThrowsExactly<InvalidDataException>(() => restrictedOrigin.Log.PrepareManualReplay(0));
+                Assert.IsEmpty(restrictedOrigin.ReplayCommandList, "Rejected origin replay must not queue any commands.");
+            }
             fromOrigin.Log.PrepareManualReplay(0);
             Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, fromOrigin.ReplayCommandList);
             Assert.Contains(entry => entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action == CameraReplayAction.LeaveCab, fromOrigin.ReplayCommandList);
             fromOrigin.PlayerIsInCab = true;
-            fromOrigin.Log.CameraReplaySuspended = true;
+            fromOrigin.Log.CameraReplaySuspended = omitCameraHistory;
+            int presentationRequests = 0;
+            int frontRequests = 0;
+            fromOrigin.CameraPresentationRequested += (_, args) =>
+            {
+                presentationRequests++;
+                if (args.Request.Action == CameraReplayAction.Front)
+                    frontRequests++;
+            };
             fromOrigin.Log.BeginReplay(false, 0);
             AdvanceExploreTo(fromOrigin, clockA);
             Assert.IsFalse(fromOrigin.PlayerIsInCab, "Recorded cab occupancy must replay even with visual playback suspended.");
             AssertExploreControls(fromOrigin, clockA, true, CheckpointBrake, "Origin replay at A");
             AssertExplorePlayback(fromOrigin, clockB, "Replay from origin");
+            if (omitCameraHistory)
+                Assert.AreEqual(0, presentationRequests, "Suspended visual playback must not dispatch recorded camera presentation.");
+            else
+                Assert.AreEqual(1, frontRequests, "Complete camera playback must dispatch the recorded outside-front request once.");
 
             await ReplayExploreFromCheckpointAsync(settings with { AlerterExternal = false }).ConfigureAwait(false);
 
@@ -171,6 +196,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 replaySettings.AlerterExternal = true;
                 Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(checkpoint + 1));
+                Assert.IsEmpty(fromSave.ReplayCommandList, "Rejected checkpoint replay must not queue any commands.");
                 replaySettings.AlerterExternal = false;
                 log.PrepareManualReplay(checkpoint + 1);
                 Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, log.CommandList, "The key request belongs to the retained prefix.");
