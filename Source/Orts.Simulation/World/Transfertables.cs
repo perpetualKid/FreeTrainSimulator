@@ -61,6 +61,17 @@ namespace Orts.Simulation.World
         private int connectedTarget = -1; // index of trackend connected
         private bool saveConnected = true; // Transfertable is connected to a track
 
+        internal int ConnectedTarget => connectedTarget;
+        internal bool VerticalTransfer => verticalTransfer;
+
+        internal void StopReplayTransfer()
+        {
+            MotionDirection = MidpointDirection.N;
+            ContinuousMotion = false;
+            GoToTarget = false;
+            connectedTarget = -1;
+        }
+
         internal TransferTable(STFReader stf)
         {
             string animation;

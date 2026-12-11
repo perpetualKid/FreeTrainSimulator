@@ -18,6 +18,7 @@
 // This file is the responsibility of the 3D & Environment Team. 
 
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -39,6 +40,7 @@ using Orts.Formats.Msts.Models;
 using Orts.Simulation;
 using Orts.Simulation.Activities;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Physics;
@@ -585,6 +587,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             public MSTSWagon Wagon;
             public MSTSLocomotive SteamLocomotiveWithTender;
             public IntakePoint IntakePoint;
+            public Tile Tile;
+            public MSTSNotchController Controller;
 
         }
 
@@ -598,27 +602,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         // <CJComment> Might be better in the MSTSLocomotive class, but can't see the World objects from there. </CJComment>
         private WagonAndMatchingPickup GetMatchingPickup(Train train, bool onlyUnload = false)
         {
-            var worldFiles = Viewer.World.Scenery.WorldFiles;
-            var shortestD2 = float.MaxValue;
+            List<WorldFile> worldFiles = Viewer.World.Scenery.WorldFiles;
+            float shortestD2 = float.MaxValue;
             WagonAndMatchingPickup nearestPickup = null;
-            float distanceFromFrontOfTrainM = 0f;
-            int index = 0;
             ContainerHandlingStation containerStation = null;
-            foreach (var car in train.Cars)
+            foreach (TrainCar car in train.Cars)
             {
-                if (car is MSTSWagon)
+                if (car is MSTSWagon wagon)
                 {
-                    MSTSWagon wagon = (MSTSWagon)car;
-                    foreach (var intake in wagon.IntakePointList)
+                    foreach (IntakePoint intake in wagon.IntakePointList)
                     {
-                        // TODO Use the value calculated below
-                        //if (intake.DistanceFromFrontOfTrainM == null)
-                        //{
-                        //    intake.DistanceFromFrontOfTrainM = distanceFromFrontOfTrainM + (wagon.LengthM / 2) - intake.OffsetM;
-                        //}
-                        foreach (var worldFile in worldFiles)
+                        foreach (WorldFile worldFile in worldFiles)
                         {
-                            foreach (var pickup in worldFile.PickupList)
+                            foreach (PickupObject pickup in worldFile.PickupList)
                             {
                                 if ((wagon.FreightAnimations != null && (wagon.FreightAnimations.FreightType == pickup.PickupType ||
                                     wagon.FreightAnimations.FreightType == PickupType.None) &&
@@ -646,7 +642,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                                         {
                                             Pickup = pickup,
                                             Wagon = wagon,
-                                            IntakePoint = intake
+                                            IntakePoint = intake,
+                                            Tile = worldFile.Tile,
                                         };
                                         return nearestPickup;
                                     }
@@ -656,32 +653,40 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                                         nearestPickup = new WagonAndMatchingPickup
                                         {
                                             Pickup = pickup,
-                                            Wagon = wagon
+                                            Wagon = wagon,
+                                            Tile = worldFile.Tile,
                                         };
                                         if (wagon.WagonType == WagonType.Tender)
-                                        {
-                                            // Normal arrangement would be steam locomotive followed by the tender car.
-                                            if (index > 0 && train.Cars[index - 1] is MSTSSteamLocomotive && !wagon.Flipped && !train.Cars[index - 1].Flipped)
-                                                nearestPickup.SteamLocomotiveWithTender = train.Cars[index - 1] as MSTSLocomotive;
-                                            // but after reversal point or turntable reversal order of cars is reversed too!
-                                            else if (index < train.Cars.Count - 1 && train.Cars[index + 1] is MSTSSteamLocomotive && wagon.Flipped && train.Cars[index + 1].Flipped)
-                                                nearestPickup.SteamLocomotiveWithTender = train.Cars[index + 1] as MSTSLocomotive;
-                                            else if (index > 0 && train.Cars[index - 1] is MSTSSteamLocomotive)
-                                                nearestPickup.SteamLocomotiveWithTender = train.Cars[index - 1] as MSTSLocomotive;
-                                            else if (index < train.Cars.Count - 1 && train.Cars[index + 1] is MSTSSteamLocomotive)
-                                                nearestPickup.SteamLocomotiveWithTender = train.Cars[index + 1] as MSTSLocomotive;
-                                        }
+                                            nearestPickup.SteamLocomotiveWithTender = CommandLog.FindLocomotiveForRefillIntake(wagon);
                                         nearestPickup.IntakePoint = intake;
                                     }
                                 }
                             }
                         }
                     }
-                    distanceFromFrontOfTrainM += wagon.CarLengthM;
                 }
-                index++;
             }
             return nearestPickup;
+        }
+
+        internal static PickupObject ResolveRefillPickup(List<WorldFile> worldFiles, RefillPickupRequest request)
+        {
+            Tile tile = new(request.TileX.Value, request.TileZ.Value);
+            PickupObject match = null;
+            foreach (WorldFile worldFile in worldFiles)
+            {
+                if (worldFile.Tile != tile)
+                    continue;
+                foreach (PickupObject pickup in worldFile.PickupList)
+                {
+                    if (pickup.UiD != request.ObjectId.Value)
+                        continue;
+                    if (match != null)
+                        return null;
+                    match = pickup;
+                }
+            }
+            return match;
         }
 
         /// <summary>
@@ -694,7 +699,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         {
             VectorExtension.Transform(new Vector3(0, 0, -match.IntakePoint.OffsetM), match.Wagon.WorldPosition.XNAMatrix, out Vector3 intakePosition);
 
-            var intakeLocation = new WorldLocation(match.Wagon.WorldPosition.Tile, intakePosition.X, intakePosition.Y, -intakePosition.Z);
+            WorldLocation intakeLocation = new(match.Wagon.WorldPosition.Tile, intakePosition.X, intakePosition.Y, -intakePosition.Z);
 
             return (float)Math.Sqrt(WorldLocation.GetDistanceSquared(intakeLocation, match.Pickup.WorldPosition.WorldLocation));
         }
@@ -705,34 +710,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public void ImmediateRefill()
         {
-            if (ApplyImmediateRefill(liveInput: true))
-                _ = ImmediateRefillCommand.RecordAppliedRefill(Viewer.Log);
+            Viewer.Log.RefillImmediately(locomotive, Viewer.TakeOverReplayForLiveInput, () => NotifyRefillStarted(Viewer.Simulator, true));
         }
 
-        internal bool ApplyImmediateRefill() => ApplyImmediateRefill(liveInput: false);
-
-        private bool ApplyImmediateRefill(bool liveInput)
+        internal static void NotifyRefillStarted(Orts.Simulation.Simulator simulator, bool immediate)
         {
-            MSTSLocomotive loco = this.locomotive;
-
-            if (loco == null)
-                return false;
-
-            bool applied = false;
-            foreach (var car in loco.Train.Cars)
-            {
-                // There is no need to check for the tender.  The MSTSSteamLocomotive is the primary key in the refueling process when using immediate refueling.
-                // Electric locomotives may have steam heat boilers fitted, and they can refill these
-                if (car is MSTSDieselLocomotive || car is MSTSSteamLocomotive || (car is MSTSElectricLocomotive && loco.IsSteamHeatFitted))
-                {
-                    if (liveInput && !applied)
-                        Viewer.TakeOverReplayForLiveInput();
-                    Viewer.Simulator.Confirmer.Message(ConfirmLevel.None, Viewer.Catalog.GetString("Refill: Immediate refill process selected, refilling immediately."));
-                    (car as MSTSLocomotive).RefillImmediately();
-                    applied = true;
-                }
-            }
-            return applied;
+            if (immediate)
+                simulator.Confirmer.Message(ConfirmLevel.None, Viewer.Catalog.GetString("Refill: Immediate refill process selected, refilling immediately."));
+            else
+                simulator.Confirmer.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Starting refill"));
         }
 
 
@@ -788,8 +774,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                         match.Pickup.PickupType.GetLocalizedDescription(), Viewer.Catalog.GetPluralString("{0} meter", "{0} meters", (long)(distanceToPickupM + 1f))));
                     return;
                 }
-                if (distanceToPickupM <= match.IntakePoint.WidthM / 2)
-                    MSTSWagon.RefillProcess.ActivePickupObjectUID = (int)match.Pickup.UiD;
             }
             if (loco.SpeedMpS != 0 && match.Pickup.SpeedRange.UpperLimit == 0f)
             {
@@ -828,10 +812,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 }
                 else
                 {
-                    TrainCar refillCar = match.SteamLocomotiveWithTender ?? (TrainCar)match.Wagon;
-                    if (StartRefilling(match.Pickup, fraction, refillCar))
+                    MSTSLocomotive refillCar = match.SteamLocomotiveWithTender ?? (MSTSLocomotive)match.Wagon;
+                    if (StartRefilling(match.Pickup, fraction, refillCar, match))
                     {
-                        Viewer.TakeOverReplayForLiveInput();
+                        MSTSWagon.RefillProcess.ActivePickupObjectUID = unchecked((int)match.Pickup.UiD);
                         MSTSWagon.RefillProcess.OkToRefill = true;
                         MatchedWagonAndPickup = match;
                     }
@@ -859,6 +843,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                     if (match.Wagon.StartRefillingOrUnloading(match.Pickup, match.IntakePoint, fraction, unload))
                     {
                         Viewer.TakeOverReplayForLiveInput();
+                        Viewer.Log.MarkReplayHistoryUnavailable();
+                        MSTSWagon.RefillProcess.ActivePickupObjectUID = unchecked((int)match.Pickup.UiD);
                         MSTSWagon.RefillProcess.OkToRefill = true;
                         MSTSWagon.RefillProcess.Unload = unload;
                         MatchedWagonAndPickup = match;
@@ -882,6 +868,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 if (!match.Wagon.TryStartContainerTransfer(containerStation, load, onlyUnload, Viewer.TakeOverReplayForLiveInput))
                     return;
 
+                Viewer.Log.MarkReplayHistoryUnavailable();
                 MSTSWagon.RefillProcess.ActivePickupObjectUID = (int)match.Pickup.UiD;
                 MSTSWagon.RefillProcess.OkToRefill = true;
                 MSTSWagon.RefillProcess.Unload = onlyUnload;
@@ -890,37 +877,37 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         }
 
         /// <summary>
-        /// Called by RefillCommand during replay.
-        /// </summary>
-        public void RefillChangeTo(float? target)
-        {
-            if (target.HasValue && !float.IsFinite(target.Value))
-                throw new ArgumentOutOfRangeException(nameof(target));
-
-            WagonAndMatchingPickup match = GetMatchingPickup(locomotive.Train) ?? throw new InvalidOperationException("Continuous refill replay cannot resolve its pickup.");
-            MSTSLocomotive refillLocomotive = (match.SteamLocomotiveWithTender ?? match.Wagon as MSTSLocomotive) ?? throw new NotSupportedException("Continuous freight refill replay is not supported by this command.");
-            MSTSNotchController controller = refillLocomotive.GetRefillController(match.Pickup.PickupType) ?? throw new NotSupportedException("Continuous refill replay cannot resolve a compatible controller.");
-            controller.StartIncrease(target);
-        }
-
-        /// <summary>
         /// Starts a continuous increase in controlled value. This method also receives TrainCar car to process individual locomotives for refueling.
         /// </summary>
         /// <param name="type">Pickup point</param>
         public bool StartRefilling(PickupObject matchPickup, float fraction, TrainCar car)
+            => StartRefilling(matchPickup, fraction, (MSTSLocomotive)car, null);
+
+        private bool StartRefilling(PickupObject matchPickup, float fraction, MSTSLocomotive car, WagonAndMatchingPickup match)
         {
-            MSTSNotchController controller = (car as MSTSLocomotive).GetRefillController(matchPickup.PickupType);
+            MSTSNotchController controller = car.GetRefillController(matchPickup.PickupType);
 
             if (controller == null)
             {
                 Viewer.Simulator.Confirmer.Message(ConfirmLevel.Error, Viewer.Catalog.GetString("Incompatible pickup type"));
                 return false;
             }
-            (car as MSTSLocomotive).SetStepSize(matchPickup);
+            Viewer.TakeOverReplayForLiveInput();
+            bool controllerWasIdle = controller.UpdateValue == 0;
+            double clock = Viewer.Simulator.ClockTime;
+            car.SetStepSize(matchPickup);
             controller.SetValue(fraction);
-            controller.CommandStartTime = Viewer.Simulator.ClockTime;  // for Replay to use 
-            Viewer.Simulator.Confirmer.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Starting refill"));
+            controller.CommandStartTime = clock;
+            NotifyRefillStarted(Viewer.Simulator, false);
             controller.StartIncrease(controller.MaximumValue);
+            if (match == null)
+                Viewer.Log.MarkReplayHistoryUnavailable();
+            else
+            {
+                match.Controller = controller;
+                Viewer.Log.RecordLocomotiveRefillPress(locomotive, match.Wagon, match.IntakePoint, car, matchPickup, match.Tile,
+                    controller, controllerWasIdle, fraction, clock);
+            }
             return true;
         }
 
@@ -936,9 +923,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 Viewer.Simulator.Confirmer.Message(ConfirmLevel.Error, Viewer.Catalog.GetString("Incompatible pickup type"));
                 return;
             }
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.MarkReplayHistoryUnavailable();
             controller.SetValue(fraction);
-            controller.CommandStartTime = Viewer.Simulator.ClockTime;  // for Replay to use 
-            Viewer.Simulator.Confirmer.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Starting refill"));
+            controller.CommandStartTime = Viewer.Simulator.ClockTime;
+            NotifyRefillStarted(Viewer.Simulator, false);
             controller.StartIncrease(controller.MaximumValue);
         }
 
@@ -965,9 +954,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             MSTSNotchController controller;
             if (match.Wagon is MSTSElectricLocomotive || match.Wagon is MSTSDieselLocomotive || match.Wagon is MSTSSteamLocomotive || (match.Wagon.WagonType == WagonType.Tender && match.SteamLocomotiveWithTender != null))
             {
-                controller = match.SteamLocomotiveWithTender != null
+                controller = match.Controller ?? (match.SteamLocomotiveWithTender != null
                     ? match.SteamLocomotiveWithTender.GetRefillController(MatchedWagonAndPickup.Pickup.PickupType)
-                    : (match.Wagon as MSTSLocomotive).GetRefillController(MatchedWagonAndPickup.Pickup.PickupType);
+                    : (match.Wagon as MSTSLocomotive).GetRefillController(MatchedWagonAndPickup.Pickup.PickupType));
             }
             else
             {
@@ -986,7 +975,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             MSTSWagon.RefillProcess.OkToRefill = false;
             MSTSWagon.RefillProcess.ActivePickupObjectUID = 0;
             MatchedWagonAndPickup = null;
-            _ = new RefillCommand(Viewer.Log, controller.CurrentValue, controller.CommandStartTime);
+            Viewer.Log.RecordLocomotiveRefillRelease();
         }
         #endregion
     } // Class LocomotiveViewer

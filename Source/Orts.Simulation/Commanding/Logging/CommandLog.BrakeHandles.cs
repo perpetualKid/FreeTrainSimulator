@@ -15,7 +15,7 @@ namespace Orts.Simulation.Commanding.Logging
             if (executingReplay)
                 return;
 
-            BrakeHandleRequest request = new() { Handle = handle, Action = action, Value = value };
+            BrakeHandleRequest request = new BrakeHandleRequest() { Handle = handle, Action = action, Value = value };
             if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !request.IsValid() || !SupportsManualBrakeHandle(locomotive, handle))
             {
                 MarkReplayHistoryUnavailable();

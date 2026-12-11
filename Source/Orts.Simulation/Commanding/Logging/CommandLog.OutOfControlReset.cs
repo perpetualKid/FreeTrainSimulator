@@ -25,7 +25,7 @@ namespace Orts.Simulation.Commanding.Logging
                 return;
 
             PrepareManualOnlyInput();
-            OutOfControlResetRequest request = new()
+            OutOfControlResetRequest request = new OutOfControlResetRequest()
             {
                 TrainNumber = train.Number,
                 LeadIndex = train.LeadLocomotiveIndex,

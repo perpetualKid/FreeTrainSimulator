@@ -48,7 +48,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     CommandLog log = simulator.Log;
                     ScriptedTrainControlSystem tcs = simulator.PlayerLocomotive.TrainControlSystem;
-                    IndexedTcsTestScript script = new();
+                    IndexedTcsTestScript script = new IndexedTcsTestScript();
                     typeof(ScriptedTrainControlSystem).GetField("script", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(tcs, script);
                     CabViewDiscreteRenderer cab = CreateCabPointerControl(viewer, CabViewControlType.Orts_TCS, CabViewControlStyle.While_Pressed, out CabViewDiscreteControl control);
                     typeof(CabViewControl).GetProperty(nameof(CabViewControl.ControlType)).SetValue(control, new ControlType("ORTS_TCS7"));
@@ -158,7 +158,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private sealed class IndexedTcsTestScript : TrainControlSystem
         {
-            public List<(TCSEvent, string)> Events { get; } = new();
+            public List<(TCSEvent, string)> Events { get; } = new List<(TCSEvent, string)>();
             protected override TrainControlSystemStateSaver StateSaver => null;
 
             public override void Initialize() { }

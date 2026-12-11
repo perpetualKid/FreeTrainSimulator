@@ -65,7 +65,15 @@ namespace Orts.ActivityRunner.Viewer3D.Shapes
             this.turntable.ReInitTrainPositions(absAnimationMatrix);
         }
 
+        internal bool CanAnimate(MovingTable table) => ReferenceEquals(table, turntable) && SharedShape.Animations[0].FrameRate > 0 && SharedShape.Animations[0].FrameCount == 3600;
+
         public override void PrepareFrame(RenderFrame frame, in ElapsedTime elapsedTime)
+        {
+            AdvanceAnimation(viewer.Log.MovingTableAnimationSeconds(turntable, elapsedTime.ClockSeconds));
+            SharedShape.PrepareFrame(frame, WorldPosition, XNAMatrices, Flags);
+        }
+
+        internal void AdvanceAnimation(double clockSeconds)
         {
             double nextKey;
             if (turntable.AlignToRemote)
@@ -85,8 +93,8 @@ namespace Orts.ActivityRunner.Viewer3D.Shapes
                 {
                     var moveFrames = turntable.RotationDirection switch
                     {
-                        Rotation.CounterClockwise => SharedShape.Animations[0].FrameRate * elapsedTime.ClockSeconds,
-                        Rotation.Clockwise => -SharedShape.Animations[0].FrameRate * elapsedTime.ClockSeconds,
+                        Rotation.CounterClockwise => SharedShape.Animations[0].FrameRate * clockSeconds,
+                        Rotation.Clockwise => -SharedShape.Animations[0].FrameRate * clockSeconds,
                         _ => 0,
                     };
                     nextKey = animationKey + moveFrames;
@@ -125,7 +133,6 @@ namespace Orts.ActivityRunner.Viewer3D.Shapes
 
             MatrixExtension.Multiply(in XNAMatrices[animationMatrixIndex], in WorldPosition.XNAMatrix, out Matrix absAnimationMatrix);
             turntable.PerformUpdateActions(absAnimationMatrix);
-            SharedShape.PrepareFrame(frame, WorldPosition, XNAMatrices, Flags);
         }
     }
 
@@ -178,7 +185,15 @@ namespace Orts.ActivityRunner.Viewer3D.Shapes
             this.transfertable.ReInitTrainPositions(absAnimationMatrix);
         }
 
+        internal bool CanAnimate(MovingTable table) => ReferenceEquals(table, transfertable) && SharedShape.Animations[0].FrameRate > 0 && SharedShape.Animations[0].FrameCount > 0;
+
         public override void PrepareFrame(RenderFrame frame, in ElapsedTime elapsedTime)
+        {
+            AdvanceAnimation(viewer.Log.MovingTableAnimationSeconds(transfertable, elapsedTime.ClockSeconds));
+            SharedShape.PrepareFrame(frame, WorldPosition, XNAMatrices, Flags);
+        }
+
+        internal void AdvanceAnimation(double clockSeconds)
         {
             var animation = SharedShape.Animations[0];
             if (transfertable.AlignToRemote)
@@ -197,11 +212,11 @@ namespace Orts.ActivityRunner.Viewer3D.Shapes
 
                 else if (transfertable.MotionDirection == MidpointDirection.Forward)
                 {
-                    animationKey += SharedShape.Animations[0].FrameRate * elapsedTime.ClockSeconds;
+                    animationKey += SharedShape.Animations[0].FrameRate * clockSeconds;
                 }
                 else if (transfertable.MotionDirection == MidpointDirection.Reverse)
                 {
-                    animationKey -= SharedShape.Animations[0].FrameRate * elapsedTime.ClockSeconds;
+                    animationKey -= SharedShape.Animations[0].FrameRate * clockSeconds;
                 }
                 if (animationKey > SharedShape.Animations[0].FrameCount)
                     animationKey = SharedShape.Animations[0].FrameCount;
@@ -228,7 +243,6 @@ namespace Orts.ActivityRunner.Viewer3D.Shapes
 
             MatrixExtension.Multiply(in XNAMatrices[animationMatrixIndex], in WorldPosition.XNAMatrix, out Matrix absAnimationMatrix);
             transfertable.PerformUpdateActions(absAnimationMatrix, WorldPosition);
-            SharedShape.PrepareFrame(frame, WorldPosition, XNAMatrices, Flags);
         }
     }
 

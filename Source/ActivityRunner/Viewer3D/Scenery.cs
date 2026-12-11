@@ -185,6 +185,35 @@ namespace Orts.ActivityRunner.Viewer3D
             visibleTile = viewer.Camera.Tile;
         }
 
+        internal bool TryAnimateMovingTable(MovingTable table, double? clockSeconds)
+        {
+            if (viewer.Camera == null)
+                return false;
+
+            foreach (WorldFile worldFile in WorldFiles)
+            {
+                if (worldFile.Tile == table.WorldPosition.Tile && viewer.Camera.InFov((worldFile.Tile - viewer.Camera.Tile).TileVector(), 1448))
+                {
+                    foreach (BaseShape shape in worldFile.SceneryObjects)
+                    {
+                        if (shape is TurntableShape turntable && turntable.CanAnimate(table))
+                        {
+                            if (clockSeconds.HasValue)
+                                turntable.AdvanceAnimation(clockSeconds.Value);
+                            return true;
+                        }
+                        if (shape is TransfertableShape transfer && transfer.CanAnimate(table))
+                        {
+                            if (clockSeconds.HasValue)
+                                transfer.AdvanceAnimation(clockSeconds.Value);
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
         public void PrepareFrame(RenderFrame frame, in ElapsedTime elapsedTime)
         {
             var worldFiles = WorldFiles;

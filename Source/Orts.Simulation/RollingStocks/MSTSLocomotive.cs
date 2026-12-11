@@ -3793,7 +3793,7 @@ namespace Orts.Simulation.RollingStocks
             }
 
             beforeChange();
-            ThrottleReplayRequest request = new()
+            ThrottleReplayRequest request = new ThrottleReplayRequest()
             {
                 Action = increase
                     ? (pressed ? ThrottleReplayAction.IncreasePressed : ThrottleReplayAction.IncreaseReleased)

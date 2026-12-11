@@ -161,7 +161,7 @@ namespace Orts.Simulation.Commanding.Logging
             }
 
             double clockTime = Simulator.ClockTime;
-            ReverserRequest request = new()
+            ReverserRequest request = new ReverserRequest()
             {
                 Forward = forward,
                 LeadIndex = target.Train?.LeadLocomotiveIndex,
@@ -619,6 +619,8 @@ namespace Orts.Simulation.Commanding.Logging
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
             ValidateCameraReplayCompatibility();
+            InterruptReplayMovingTable();
+            InterruptReplayRefill();
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
             InterruptReplayBrakemanBrake();
@@ -669,6 +671,8 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Abandons unapplied commands and debt, releasing only the cutoff's pause.</summary>
         public void TakeOverReplay()
         {
+            InterruptReplayMovingTable();
+            InterruptReplayRefill();
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
             InterruptReplayBrakemanBrake();
@@ -1122,6 +1126,12 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<JunctionSwitchRequest> junction:
                             ApplyReplayJunctionSwitch(junction.Payload);
                             break;
+                        case ReplayEntry<MovingTableReplayRequest> movingTable:
+                            ApplyReplayMovingTable(movingTable.Payload);
+                            break;
+                        case ReplayEntry<RefillRequest> refill:
+                            ApplyReplayRefill(refill.Payload);
+                            break;
                         case ReplayEntry<ThrottleReplayRequest> throttleRequest:
                             MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
                             if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.IsValid() != true)
@@ -1210,6 +1220,8 @@ namespace Orts.Simulation.Commanding.Logging
                             _ = brakeJournalPlayback.ResolveController(Simulator);
                             break;
                         case ReplaySaveMarker:
+                            if (MovingTableReplayInteractionActive || RefillReplayInteractionActive)
+                                throw new InvalidDataException("Replay reached a save marker during unfinished moving-table or refill work.");
                             if (replayTcsButtons.Count != 0)
                             {
                                 InterruptReplayTcsButtons();
@@ -1241,16 +1253,21 @@ namespace Orts.Simulation.Commanding.Logging
                         default:
                             throw new NotSupportedException($"Unsupported replay entry: {command.GetType().Name}.");
                     }
+                    failed = false;
                 }
                 finally
                 {
                     executingReplay = false;
+                    if (failed)
+                    {
+                        InterruptReplayMovingTable();
+                        InterruptReplayRefill();
+                    }
                 }
                 if (command is not IReplayJournalInput and not ReplayJournalBoundary
                     || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput or ReverserStepInput or EngineBrakeKeyInput or DynamicBrakeKeyInput))
                     AppendManualHistory(command);
                 replayCommands.Advance();
-                failed = false;
                 Status = ReplayPlaybackState.Running;
                 if (Simulator.ClockTime != beforeClock)
                 {
@@ -1305,6 +1322,8 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("This replay format cannot publish while the odometer reset button is held.");
             if (PlayerTrainDoorsMoving())
                 throw new NotSupportedException("This replay format cannot publish while player train doors are moving.");
+            if (MovingTableReplayInteractionActive || RefillReplayInteractionActive)
+                throw new NotSupportedException("This replay format cannot publish during unfinished moving-table or refill work.");
 
             if (Simulator.ClockTime != snapshotClock)
                 throw new InvalidDataException("The simulator clock moved after the snapshot was captured.");
@@ -1314,6 +1333,10 @@ namespace Orts.Simulation.Commanding.Logging
             };
             ValidateCameraReplayCompatibility();
             bool cameraAffectsAlerter = CameraAffectsAlerter;
+            if (CommandList.Any(entry => entry is ReplayEntry<MovingTableReplayRequest>)
+                && (CameraHistoryOmitted || CommandList.Any(entry => entry is CameraCommand
+                    || entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action is not (CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab))))
+                throw new NotSupportedException("This replay format cannot publish moving-table inputs with changed camera placement.");
             if (liveCameraActivity && cameraAffectsAlerter)
                 throw new NotSupportedException("This replay format cannot omit camera history while the external alerter is enabled.");
             IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker, cameraAffectsAlerter);
@@ -1431,6 +1454,7 @@ namespace Orts.Simulation.Commanding.Logging
 
         private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
             or ReplayEntry<OutOfControlResetRequest> or ReplayEntry<JunctionSwitchRequest>
+            or ReplayEntry<MovingTableReplayRequest> or ReplayEntry<RefillRequest>
             or ReplayEntry<ReverserRequest>
             or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest> or ReplayEntry<SafetyControlRequest>
             or ReplayEntry<TcsControlRequest> or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest>

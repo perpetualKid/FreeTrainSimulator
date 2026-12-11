@@ -12,15 +12,15 @@ namespace Orts.Simulation.Commanding.Logging
 {
     public partial class CommandLog
     {
-        private readonly Dictionary<(CabButton Button, CabButtonSource Source), MSTSLocomotive> liveCabButtons = new();
-        private readonly Dictionary<CabButton, MSTSLocomotive> replayCabButtons = new();
+        private readonly Dictionary<(CabButton Button, CabButtonSource Source), MSTSLocomotive> liveCabButtons = new Dictionary<(CabButton Button, CabButtonSource Source), MSTSLocomotive>();
+        private readonly Dictionary<CabButton, MSTSLocomotive> replayCabButtons = new Dictionary<CabButton, MSTSLocomotive>();
 
         public bool IsLiveCabButtonHeld(CabButton button, CabButtonSource source) => liveCabButtons.ContainsKey((button, source));
 
         public void SetCabButton(CabButton button, bool pressed, CabButtonSource source, Action beforeApply)
         {
             ArgumentNullException.ThrowIfNull(beforeApply);
-            CabButtonRequest request = new() { Button = button, Pressed = pressed };
+            CabButtonRequest request = new CabButtonRequest() { Button = button, Pressed = pressed };
             if (!request.IsValid() || !Enum.IsDefined(source))
                 throw new ArgumentOutOfRangeException(nameof(button), request, "Invalid cab button input.");
 

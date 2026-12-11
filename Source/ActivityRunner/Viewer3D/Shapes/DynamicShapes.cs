@@ -948,7 +948,8 @@ namespace Orts.ActivityRunner.Viewer3D.Shapes
         {
 
             // 0 can be used as a setting for instant animation.
-            if (FuelPickupItem.ReFill() && fuelPickupItemObject.UiD == MSTSWagon.RefillProcess.ActivePickupObjectUID)
+            bool activePickup = FuelPickupItem.ReFill() && viewer.Log.IsActiveRefillPickup(fuelPickupItemObject.UiD, WorldPosition.Tile);
+            if (activePickup)
             {
                 if (animationKey == 0 && soundSource != null)
                     soundSource.HandleEvent(TrainEvent.FuelTowerDown);
@@ -958,7 +959,7 @@ namespace Orts.ActivityRunner.Viewer3D.Shapes
                     animationKey += elapsedTime.ClockSeconds * frameRate;
             }
 
-            if (!FuelPickupItem.ReFill() && animationKey > 0)
+            if (!activePickup && animationKey > 0)
             {
                 if (animationKey == animationFrames && soundSource != null)
                 {

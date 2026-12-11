@@ -57,6 +57,15 @@ namespace Orts.Simulation.World
         public int RearConnectedTarget { get; set; } = -1; // index of trackend connected
         public float TargetY { get; set; } //final target for Viewer;
 
+        internal void StopReplayRotation()
+        {
+            RotationDirection = Rotation.None;
+            ContinuousMotion = false;
+            GoToTarget = false;
+            ForwardConnectedTarget = -1;
+            RearConnectedTarget = -1;
+        }
+
         private bool saveForwardConnected = true; // Platform has its forward part connected to a track
         private bool saveRearConnected; // Platform has its rear part connected to a track
 

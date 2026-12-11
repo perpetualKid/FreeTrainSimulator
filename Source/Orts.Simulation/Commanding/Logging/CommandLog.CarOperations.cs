@@ -25,7 +25,7 @@ namespace Orts.Simulation.Commanding.Logging
             Train train = Simulator.PlayerLocomotive?.Train;
             if (!resumedFromSnapshot && train?.Cars != null && ReferenceEquals(car.Train, train))
             {
-                CarOperationRequest request = new()
+                CarOperationRequest request = new CarOperationRequest()
                 {
                     Operation = operation,
                     Enabled = enabled,

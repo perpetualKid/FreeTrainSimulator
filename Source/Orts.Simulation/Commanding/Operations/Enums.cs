@@ -8,6 +8,14 @@ namespace Orts.Simulation.Commanding.Operations
         ArmTwoWay,
         EmergencyBrake,
     }
+
+    public enum MovingTableReplayKind
+    {
+        Unknown,
+        Turntable,
+        TransferTable,
+    }
+
     public enum CarOperation
     {
         None,

@@ -15,8 +15,8 @@ namespace Orts.Simulation.Commanding.Logging
     {
         private enum PowerInputSource { Keyboard, Cab, ElectricCancellationKey }
 
-        private readonly Dictionary<PowerSupplyEvent, (ILocomotivePowerSupply Target, PowerInputSource Source)> livePowerButtons = new();
-        private readonly Dictionary<PowerSupplyEvent, ILocomotivePowerSupply> replayPowerButtons = new();
+        private readonly Dictionary<PowerSupplyEvent, (ILocomotivePowerSupply Target, PowerInputSource Source)> livePowerButtons = new Dictionary<PowerSupplyEvent, (ILocomotivePowerSupply Target, PowerInputSource Source)>();
+        private readonly Dictionary<PowerSupplyEvent, ILocomotivePowerSupply> replayPowerButtons = new Dictionary<PowerSupplyEvent, ILocomotivePowerSupply>();
 
         public void SetKeyboardPlayerPower(PlayerPowerAction action, Action beforeApply) => SetPlayerPower(action, PowerInputSource.Keyboard, beforeApply);
 
@@ -27,7 +27,7 @@ namespace Orts.Simulation.Commanding.Logging
 
         private void SetPlayerPower(PlayerPowerAction action, PowerInputSource source, Action beforeApply)
         {
-            PlayerPowerRequest request = new() { Action = action };
+            PlayerPowerRequest request = new PlayerPowerRequest() { Action = action };
             if (!request.IsValid())
                 throw new ArgumentOutOfRangeException(nameof(action));
 

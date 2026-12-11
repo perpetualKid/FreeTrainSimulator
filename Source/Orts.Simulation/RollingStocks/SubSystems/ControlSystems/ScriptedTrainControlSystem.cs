@@ -107,7 +107,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
         // generic TCS commands
         public Dictionary<int, bool> TCSCommandButtonDown { get; } = new Dictionary<int, bool>();
         public Dictionary<int, bool> TCSCommandSwitchOn { get; } = new Dictionary<int, bool>();
-        private readonly HashSet<int> indexedMomentaryButtons = new();
+        private readonly HashSet<int> indexedMomentaryButtons = new HashSet<int>();
 
         internal bool IndexedTcsButtonHeld => indexedMomentaryButtons.Count != 0;
 

@@ -30,7 +30,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
     internal sealed class LiveDrivingKeyBindings
     {
         private readonly Viewer viewer;
-        private readonly List<(UserCommand Command, KeyEventType Edge, Action<UserCommandArgs, GameTime> Handler)> bindings = new();
+        private readonly List<(UserCommand Command, KeyEventType Edge, Action<UserCommandArgs, GameTime> Handler)> bindings = new List<(UserCommand Command, KeyEventType Edge, Action<UserCommandArgs, GameTime> Handler)>();
 
         internal LiveDrivingKeyBindings(Viewer viewer)
         {

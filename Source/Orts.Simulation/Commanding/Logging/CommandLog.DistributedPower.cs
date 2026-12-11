@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
@@ -19,6 +17,7 @@ namespace Orts.Simulation.Commanding.Logging
         {
             resumedFromSnapshot = true;
             if (CommandList.Any(entry => entry is ReplayEntry<OutOfControlResetRequest> or ReplayEntry<ReverserRequest> or ReplayEntry<JunctionSwitchRequest>
+                or ReplayEntry<MovingTableReplayRequest> or ReplayEntry<RefillRequest>
                 or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest> or ReplayEntry<EndOfTrainControlRequest>))
                 MarkReplayHistoryUnavailable();
         }
@@ -27,7 +26,7 @@ namespace Orts.Simulation.Commanding.Logging
         {
             Train train = ResolveCabSwitchTarget().Train ?? throw new InvalidOperationException("Distributed power requires a player train.");
             PrepareManualOnlyInput();
-            DistributedPowerRequest request = new()
+            DistributedPowerRequest request = new DistributedPowerRequest()
             {
                 Action = action,
                 TrainNumber = train.Number,
@@ -57,30 +56,13 @@ namespace Orts.Simulation.Commanding.Logging
         // If the model provides stable vehicle identities, use them for targeting while still
         // checking the pre-action distributed-power group layout for relative commands.
         private string GetDistributedPowerConsistFingerprint(Train train)
-        {
-            HashSet<string> ids = new(StringComparer.Ordinal);
-            using (MemoryStream stream = new())
+            => train.GetConsistFingerprint(GetReplayStockPath, requireCarOwnership: false, static (writer, car) =>
             {
-                using (BinaryWriter writer = new(stream))
-                {
-                    foreach (TrainCar car in train.Cars)
-                    {
-                        if (string.IsNullOrWhiteSpace(car.CarID) || !ids.Add(car.CarID) || string.IsNullOrWhiteSpace(car.WagFilePath))
-                            return null;
-
-                        writer.Write(car.CarID);
-                        writer.Write(GetReplayStockPath(car));
-                        writer.Write(car.Flipped);
-                        writer.Write((int)car.RemoteControlGroup);
-                        writer.Write(car is MSTSLocomotive);
-                        if (car is MSTSLocomotive locomotive)
-                            writer.Write(locomotive.DistributedPowerUnitId);
-                    }
-
-                    return Convert.ToHexString(SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length)));
-                }
-            }
-        }
+                writer.Write((int)car.RemoteControlGroup);
+                writer.Write(car is MSTSLocomotive);
+                if (car is MSTSLocomotive locomotive)
+                    writer.Write(locomotive.DistributedPowerUnitId);
+            });
 
         private static void ApplyDistributedPower(Train train, DistributedPowerAction action)
         {

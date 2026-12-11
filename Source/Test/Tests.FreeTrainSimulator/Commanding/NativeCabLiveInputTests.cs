@@ -308,7 +308,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     void SendRailDriverBailOff(bool pressed)
                     {
-                        UserCommandArgs<bool> args = new();
+                        UserCommandArgs<bool> args = new UserCommandArgs<bool>();
                         typeof(UserCommandArgs<bool>).GetProperty(nameof(args.Value)).SetValue(args, pressed);
                         TriggerAnalog(viewer, AnalogUserCommand.BailOff, args);
                     }
@@ -350,7 +350,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     LocomotivePowerSupply script = Assert.IsInstanceOfType<Orts.Scripting.Api.PowerSupply.LocomotivePowerSupply>(typeof(ScriptedLocomotivePowerSupply)
                         .GetField("abstractScript", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(locomotive.LocomotivePowerSupply));
-                    List<PowerSupplyEvent> events = new();
+                    List<PowerSupplyEvent> events = new List<PowerSupplyEvent>();
                     Action<PowerSupplyEvent> forward = script.SignalEventToBatterySwitch;
                     script.SignalEventToBatterySwitch = evt => { events.Add(evt); forward(evt); };
                     script.CurrentHelperEnginesState = () => DieselEngineState.Running;
@@ -508,7 +508,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     string PathFor(string stem) => Path.Combine(directory.FullName, stem + ".replay");
                     ScriptedCircuitBreaker breaker = (locomotive.LocomotivePowerSupply as ScriptedElectricPowerSupply)?.CircuitBreaker;
                     ScriptedTractionCutOffRelay relay = (locomotive.LocomotivePowerSupply as ScriptedDieselPowerSupply)?.TractionCutOffRelay;
-                    List<PowerSupplyEvent> events = new();
+                    List<PowerSupplyEvent> events = new List<PowerSupplyEvent>();
                     object script = typeof(ScriptedLocomotivePowerSupply).GetField("abstractScript", BindingFlags.Instance | BindingFlags.NonPublic)
                         .GetValue(locomotive.LocomotivePowerSupply);
                     if (electric)

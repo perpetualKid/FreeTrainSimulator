@@ -89,6 +89,7 @@ namespace Orts.ActivityRunner.Viewer3D
         DispatcherDetails,
     }
 
+
     public partial class Viewer : IDisposable, ISaveStateApi<ViewerSaveState>
     {
         private CommandJournalSession commandJournalSession;
@@ -256,11 +257,19 @@ namespace Orts.ActivityRunner.Viewer3D
         private bool logRenderFrame;
         private bool uncoupleWithMouseActive;
 
+        private void BindReplayOperations()
+        {
+            Log.TryAnimateMovingTable = World.Scenery.TryAnimateMovingTable;
+            Log.ResolveReplayRefillPickup = request => MSTSLocomotiveViewer.ResolveRefillPickup(World.Scenery.WorldFiles, request);
+            Log.NotifyReplayRefillStarted = immediate => MSTSLocomotiveViewer.NotifyRefillStarted(Simulator, immediate);
+        }
+
         /// <summary>
         /// Announces replay after the owning session has loaded and begun its command stream.
         /// </summary>
         internal void InitReplay()
         {
+            BindReplayOperations();
             replayHasTracksidePlacements = Log.CommandList.Any(IsTracksidePlacement) || Simulator.ReplayCommandList.Any(IsTracksidePlacement);
             Simulator.CameraPresentationRequested -= ApplyCameraPresentation;
             Simulator.CameraPresentationRequested += ApplyCameraPresentation;
@@ -519,6 +528,7 @@ namespace Orts.ActivityRunner.Viewer3D
             dataDump = new InfoDisplay(this);
 
             World = new World(this, Simulator.ClockTime);
+            BindReplayOperations();
 
             ViewerSounds = new SoundSource(soundSource => (new[]
             {
@@ -838,50 +848,12 @@ namespace Orts.ActivityRunner.Viewer3D
             // Turntable commands
             if (Simulator.MovingTables.Count != 0)
             {
-                UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyPressed, () =>
-                {
-                    MovingTable table = FindActiveMovingTable();
-                    if (table != null)
-                    {
-                        TakeOverReplayForLiveInput();
-                        Simulator.ActiveMovingTable = table;
-                        TurntableClockwiseCommand.Receiver = table;
-                        _ = new TurntableClockwiseCommand(Log);
-                    }
-                    else
-                        Simulator.ActiveMovingTable = null;
-                });
-                UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyReleased, () =>
-                {
-                    if (Simulator.ActiveMovingTable != null)
-                    {
-                        TakeOverReplayForLiveInput();
-                        TurntableClockwiseTargetCommand.Receiver = Simulator.ActiveMovingTable;
-                        _ = new TurntableClockwiseTargetCommand(Log);
-                    }
-                });
-                UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyPressed, () =>
-                {
-                    MovingTable table = FindActiveMovingTable();
-                    if (table != null)
-                    {
-                        TakeOverReplayForLiveInput();
-                        Simulator.ActiveMovingTable = table;
-                        TurntableCounterclockwiseCommand.Receiver = table;
-                        _ = new TurntableCounterclockwiseCommand(Log);
-                    }
-                    else
-                        Simulator.ActiveMovingTable = null;
-                });
-                UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyReleased, () =>
-                {
-                    if (Simulator.ActiveMovingTable != null)
-                    {
-                        TakeOverReplayForLiveInput();
-                        TurntableCounterclockwiseTargetCommand.Receiver = Simulator.ActiveMovingTable;
-                        _ = new TurntableCounterclockwiseTargetCommand(Log);
-                    }
-                });
+                UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyPressed, () => PressMovingTableKey(true));
+                UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyReleased,
+                    () => Log.HandleMovingTableInput(Simulator.ActiveMovingTable, false, true, TakeOverReplayForLiveInput));
+                UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyPressed, () => PressMovingTableKey(false));
+                UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyReleased,
+                    () => Log.HandleMovingTableInput(Simulator.ActiveMovingTable, false, false, TakeOverReplayForLiveInput));
             }
             UserCommandController.AddEvent(UserCommand.GameAutopilotMode, KeyEventType.KeyPressed, () =>
             {
@@ -1017,8 +989,6 @@ namespace Orts.ActivityRunner.Viewer3D
         public void SetCommandReceivers()
         {
             Simulator.SetCommandReceivers();
-            ImmediateRefillCommand.Receiver = (MSTSLocomotiveViewer)PlayerLocomotiveViewer;
-            RefillCommand.Receiver = (MSTSLocomotiveViewer)PlayerLocomotiveViewer;
             ChangeCabCommand.Receiver = this;
             UncoupleCommand.Receiver = this;
             ActivityCommand.Receiver = windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow;
@@ -1258,12 +1228,15 @@ namespace Orts.ActivityRunner.Viewer3D
                 }
             }
 
-            Simulator.ActiveMovingTable = FindActiveMovingTable();
+            if (!Log.ReplayControlsMovingTable)
+                Simulator.ActiveMovingTable = FindActiveMovingTable();
+            Log.ObserveMovingTableFrame();
 
             frame.PrepareFrame(this);
             Camera.PrepareFrame(frame, elapsedTime);
             frame.PrepareFrame(elapsedTime, lockShadows, logRenderFrame);
             World.PrepareFrame(frame, elapsedTime);
+            Log.ObserveMovingTableFrame();
             dataDump.PrepareFrame(frame, elapsedTime);
 
             logRenderFrame = false;
@@ -1611,6 +1584,15 @@ namespace Orts.ActivityRunner.Viewer3D
             windowManager[ViewerWindowType.DetachTimetableTrainWindow].Open();
         }
 
+        private void PressMovingTableKey(bool clockwise)
+        {
+            MovingTable table = FindActiveMovingTable();
+            if (table != null)
+                Log.HandleMovingTableInput(table, true, clockwise, TakeOverReplayForLiveInput);
+            else if (!Log.ReplayOwnsInput)
+                Simulator.ActiveMovingTable = null;
+        }
+
         // Finds the Turntable or Transfertable nearest to the viewing point
         private MovingTable FindActiveMovingTable()
         {
@@ -1838,7 +1820,10 @@ namespace Orts.ActivityRunner.Viewer3D
         protected virtual void Dispose(bool disposing)
         {
             if (disposing && Simulator != null)
+            {
                 Simulator.CameraPresentationRequested -= ApplyCameraPresentation;
+                Log.TryAnimateMovingTable = null;
+            }
             if (!disposedValue)
             {
                 if (disposing)

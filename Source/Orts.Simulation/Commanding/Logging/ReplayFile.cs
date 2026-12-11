@@ -73,6 +73,8 @@ namespace Orts.Simulation.Commanding.Logging
             EndOfTrainControlRequest = 41,
             OutOfControlResetRequest = 42,
             JunctionSwitchRequest = 43,
+            MovingTableReplayRequest = 44,
+            RefillRequest = 45,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -152,6 +154,8 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<EndOfTrainControlRequest> endOfTrain => MemoryPackSerializer.Serialize(endOfTrain),
                             ReplayEntry<OutOfControlResetRequest> reset => MemoryPackSerializer.Serialize(reset),
                             ReplayEntry<JunctionSwitchRequest> junction => MemoryPackSerializer.Serialize(junction),
+                            ReplayEntry<MovingTableReplayRequest> movingTable => MemoryPackSerializer.Serialize(movingTable),
+                            ReplayEntry<RefillRequest> refill => MemoryPackSerializer.Serialize(refill),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -251,6 +255,8 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.EndOfTrainControlRequest => Decode<ReplayEntry<EndOfTrainControlRequest>>(payload),
                         EntryKind.OutOfControlResetRequest => Decode<ReplayEntry<OutOfControlResetRequest>>(payload),
                         EntryKind.JunctionSwitchRequest => Decode<ReplayEntry<JunctionSwitchRequest>>(payload),
+                        EntryKind.MovingTableReplayRequest => Decode<ReplayEntry<MovingTableReplayRequest>>(payload),
+                        EntryKind.RefillRequest => Decode<ReplayEntry<RefillRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -343,6 +349,8 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<EndOfTrainControlRequest> => EntryKind.EndOfTrainControlRequest,
             ReplayEntry<OutOfControlResetRequest> => EntryKind.OutOfControlResetRequest,
             ReplayEntry<JunctionSwitchRequest> => EntryKind.JunctionSwitchRequest,
+            ReplayEntry<MovingTableReplayRequest> => EntryKind.MovingTableReplayRequest,
+            ReplayEntry<RefillRequest> => EntryKind.RefillRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -415,6 +423,10 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid out-of-control reset request.");
                 if (entry is ReplayEntry<JunctionSwitchRequest> junction && junction.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid junction switch request.");
+                if (entry is ReplayEntry<MovingTableReplayRequest> movingTable && movingTable.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid moving-table request.");
+                if (entry is ReplayEntry<RefillRequest> refill && refill.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid refill request.");
                 if (entry is ReplayEntry<CarOperationRequest> carOperation && carOperation.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid per-car operation request.");
                 if (entry is ReplayEntry<EndOfTrainControlRequest> endOfTrain && endOfTrain.Payload?.IsValid() != true)
@@ -427,13 +439,50 @@ namespace Orts.Simulation.Commanding.Logging
             if (!entries.Any(IsHeldButtonEntry))
                 return;
 
-            HashSet<(TractionSwitchDevice Device, TractionSwitchAction Release)> held = new();
-            HashSet<PlayerPowerAction> heldPower = new();
-            HashSet<CabButton> heldCabButtons = new();
-            HashSet<int> heldTcsButtons = new();
+            HashSet<(TractionSwitchDevice Device, TractionSwitchAction Release)> held = new HashSet<(TractionSwitchDevice Device, TractionSwitchAction Release)>();
+            HashSet<PlayerPowerAction> heldPower = new HashSet<PlayerPowerAction>();
+            HashSet<CabButton> heldCabButtons = new HashSet<CabButton>();
+            HashSet<int> heldTcsButtons = new HashSet<int>();
+            MovingTableReplayRequest heldMovingTable = null;
+            RefillRequest heldRefill = null;
             bool alerterPressed = false;
             foreach (IReplayEntry entry in entries.Where(entry => entry is ReplaySaveMarker || IsHeldButtonEntry(entry)).OrderBy(entry => entry.ClockTime))
             {
+                if (entry is ReplaySaveMarker && (heldMovingTable != null || heldRefill != null))
+                    throw new InvalidDataException("Replay contains a save marker during a moving-table or refill hold.");
+                if (entry is ReplayEntry<MovingTableReplayRequest> table)
+                {
+                    MovingTableReplayRequest request = table.Payload;
+                    if (request.Pressed == true)
+                    {
+                        if (heldMovingTable != null)
+                            throw new InvalidDataException("Replay contains overlapping moving-table presses.");
+                        heldMovingTable = request;
+                    }
+                    else
+                    {
+                        if (heldMovingTable == null || heldMovingTable.Uid != request.Uid || heldMovingTable.Kind != request.Kind
+                            || !string.Equals(heldMovingTable.WorldFile, request.WorldFile, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("Replay contains an unmatched moving-table release.");
+                        heldMovingTable = null;
+                    }
+                }
+                if (entry is ReplayEntry<RefillRequest> refill && refill.Payload.Pressed.HasValue)
+                {
+                    RefillRequest request = refill.Payload;
+                    if (request.Pressed == true)
+                    {
+                        if (heldRefill != null)
+                            throw new InvalidDataException("Replay contains overlapping refill presses.");
+                        heldRefill = request;
+                    }
+                    else
+                    {
+                        if (heldRefill == null || (heldRefill with { Pressed = false }) != request)
+                            throw new InvalidDataException("Replay contains an unmatched refill release.");
+                        heldRefill = null;
+                    }
+                }
                 if (entry is ReplaySaveMarker && heldTcsButtons.Count != 0)
                     throw new InvalidDataException("Replay contains a save marker during an indexed TCS button hold.");
                 if (entry is ReplayEntry<TcsControlRequest> tcs)
@@ -473,6 +522,7 @@ namespace Orts.Simulation.Commanding.Logging
             }
 
             static bool IsHeldButtonEntry(IReplayEntry entry) => entry is ReplayEntry<TractionSwitchRequest> or ReplayEntry<PlayerPowerRequest> or ReplayEntry<CabButtonRequest>
+                or ReplayEntry<MovingTableReplayRequest> || entry is ReplayEntry<RefillRequest> refill && refill.Payload.Pressed.HasValue
                 || entry is ReplayEntry<SafetyControlRequest> safety && safety.Payload.Control == SafetyControl.Alerter
                 || entry is ReplayEntry<TcsControlRequest> tcs && tcs.Payload.Control != TcsControl.Switch;
         }

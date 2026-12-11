@@ -19,7 +19,6 @@
 
 using System;
 using Orts.ActivityRunner.Viewer3D.PopupWindows;
-using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 
@@ -44,67 +43,6 @@ namespace Orts.ActivityRunner.Viewer3D
             return $"{base.ToString()} Event: {EventNameLabel} ";
         }
     }
-
-    /// <summary>
-    /// Command to automatically re-fuel and re-water locomotive or tender.
-    /// </summary>
-    [Serializable()]
-    public sealed class ImmediateRefillCommand : Command
-    {
-        public static MSTSLocomotiveViewer Receiver { get; set; }
-
-        public ImmediateRefillCommand(CommandLog log)
-            : this(log, true)
-        {
-        }
-
-        private ImmediateRefillCommand(CommandLog log, bool apply)
-            : base(log)
-        {
-            if (apply)
-                Redo();
-        }
-
-        /// <summary>Records a successfully applied refill without applying it a second time.</summary>
-        public static ImmediateRefillCommand RecordAppliedRefill(CommandLog log)
-        {
-            return new ImmediateRefillCommand(log, false);
-        }
-
-        public override void Redo()
-        {
-            if (Receiver == null)
-                throw new NotSupportedException("Immediate refill replay requires a locomotive viewer.");
-            if (!Receiver.ApplyImmediateRefill())
-                throw new InvalidOperationException("Immediate refill replay has no supported locomotive target.");
-            // Report();
-        }
-    }
-
-    /// <summary>
-    /// Continuous command to re-fuel and re-water locomotive or tender.
-    /// </summary>
-    [Serializable()]
-    public sealed class RefillCommand : ContinuousCommand
-    {
-        public static MSTSLocomotiveViewer Receiver { get; set; }
-
-        public RefillCommand(CommandLog log, float? target, double startTime)
-            : base(log, true, target, startTime)
-        {
-            base.target = target;        // Fraction from 0 to 1.0
-            this.ClockTime = startTime;  // Continuous commands are created at end of change, so overwrite time when command was created
-        }
-
-        public override void Redo()
-        {
-            if (Receiver == null)
-                throw new NotSupportedException("Continuous refill replay requires a locomotive viewer.");
-            Receiver.RefillChangeTo(target);
-            // Report();
-        }
-    }
-
 
     // Other
     [Serializable()]

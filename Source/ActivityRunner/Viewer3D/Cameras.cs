@@ -22,6 +22,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -57,7 +58,7 @@ namespace Orts.ActivityRunner.Viewer3D
         #region Camera event Handling setup
         private sealed partial class CameraEventHandler
         {
-            private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Viewer, CameraEventHandler> handlers = new();
+            private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Viewer, CameraEventHandler> handlers = new ConditionalWeakTable<Viewer, CameraEventHandler>();
             private Camera cabPointerCamera;
 
             private CameraEventHandler(Viewer viewer)

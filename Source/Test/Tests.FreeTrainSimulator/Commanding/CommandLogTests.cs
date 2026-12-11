@@ -567,6 +567,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("invalid per-car slot")]
         [DataRow("invalid per-car stock path")]
         [DataRow("invalid junction route")]
+        [DataRow("moving-table hold at save marker")]
+        [DataRow("orphan moving-table release")]
+        [DataRow("refill hold at save marker")]
+        [DataRow("orphan refill release")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -659,6 +663,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "invalid per-car slot":
                     case "invalid per-car stock path":
                     case "invalid junction route":
+                    case "moving-table hold at save marker":
+                    case "orphan moving-table release":
+                    case "refill hold at save marker":
+                    case "orphan refill release":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "unknown safety control" => SafetyControlFrame((SafetyControl)99, true),
@@ -675,6 +683,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "invalid junction route" => ((byte)43, MemoryPackSerializer.Serialize(new ReplayEntry<JunctionSwitchRequest>(100,
                                 new JunctionSwitchRequest { JunctionNodeIndex = 3, CircuitIndex = 2, TrainNumber = 0, ControlMode = TrainControlMode.Explorer,
                                     RelativeDirection = Direction.Forward, ReservationDirection = null, TargetRoute = 2 }))),
+                            "moving-table hold at save marker" => MovingTableFrame(pressed: true),
+                            "orphan moving-table release" => MovingTableFrame(pressed: false),
+                            "refill hold at save marker" => RefillFrame(pressed: true),
+                            "orphan refill release" => RefillFrame(pressed: false),
                             "default brake handle" => BrakeHandleFrame(BrakeHandle.None, BrakeHandleAction.StartIncrease, null),
                             "unknown brake handle action" => BrakeHandleFrame(BrakeHandle.Independent, (BrakeHandleAction)100, null),
                             "missing brake handle value" => BrakeHandleFrame(BrakeHandle.Brakeman, BrakeHandleAction.SetValue, null),
@@ -809,6 +821,23 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             static (byte, byte[]) TractionFrame(TractionSwitchDevice device, TractionSwitchAction action) =>
                 (31, MemoryPackSerializer.Serialize(new ReplayEntry<TractionSwitchRequest>(100, new TractionSwitchRequest { Device = device, Action = action })));
+            static (byte, byte[]) MovingTableFrame(bool pressed) =>
+                (44, MemoryPackSerializer.Serialize(new ReplayEntry<MovingTableReplayRequest>(100, new MovingTableReplayRequest
+                {
+                    WorldFile = "w+000000+000000.w", Uid = 1, Kind = MovingTableReplayKind.Turntable, Pressed = pressed,
+                    Clockwise = true, Pose = 0, ConnectedTrackEnd = -1, TrainNumber = null, ControlMode = null,
+                    Seeking = pressed ? null : false, ForwardTarget = pressed ? null : -1, RearTarget = pressed ? null : -1,
+                })));
+            static (byte, byte[]) RefillFrame(bool pressed) =>
+                (45, MemoryPackSerializer.Serialize(new ReplayEntry<RefillRequest>(100, new RefillRequest
+                {
+                    Pressed = pressed, TrainNumber = 0, PlayerIndex = 0, ConsistFingerprint = new string('A', 64),
+                    Pickup = new RefillPickupRequest
+                    {
+                        TileX = 0, TileZ = 0, ObjectId = 1, Type = PickupType.FuelDiesel, IntakeCarIndex = 0, IntakeIndex = 0,
+                        ControllerCarIndex = 0, FeedRate = 1, InitialFraction = 0.5f, StepSize = 0.1f, Maximum = 1,
+                    },
+                })));
             static (byte, byte[]) PlayerPowerFrame(PlayerPowerAction action) =>
                 (32, MemoryPackSerializer.Serialize(new ReplayEntry<PlayerPowerRequest>(100, new PlayerPowerRequest { Action = action })));
             static (byte, byte[]) CabButtonFrame(CabButton button, bool? pressed) =>

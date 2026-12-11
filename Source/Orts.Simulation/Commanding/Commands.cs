@@ -26,7 +26,6 @@ using FreeTrainSimulator.Common;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
-using Orts.Simulation.World;
 
 namespace Orts.Simulation.Commanding
 {
@@ -150,94 +149,6 @@ namespace Orts.Simulation.Commanding
         {
         }
     }
-
-    #region TurnTable
-    [Serializable()]
-    public sealed class TurntableClockwiseCommand : Command
-    {
-        public static MovingTable Receiver { get; set; }
-        public TurntableClockwiseCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.StartContinuous(true);
-        }
-
-        public override string ToString()
-        {
-            return ToString("Clockwise");
-        }
-    }
-
-
-    [Serializable()]
-    public sealed class TurntableClockwiseTargetCommand : Command
-    {
-        public static MovingTable Receiver { get; set; }
-        public TurntableClockwiseTargetCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ComputeTarget(true);
-        }
-
-        public override string ToString()
-        {
-            return ToString("Clockwise with target");
-        }
-    }
-
-    [Serializable()]
-    public sealed class TurntableCounterclockwiseCommand : Command
-    {
-        public static MovingTable Receiver { get; set; }
-        public TurntableCounterclockwiseCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.StartContinuous(false);
-        }
-
-        public override string ToString()
-        {
-            return ToString("Counterclockwise");
-        }
-    }
-
-
-    [Serializable()]
-    public sealed class TurntableCounterclockwiseTargetCommand : Command
-    {
-        public static MovingTable Receiver { get; set; }
-        public TurntableCounterclockwiseTargetCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ComputeTarget(false);
-        }
-
-        public override string ToString()
-        {
-            return ToString("Counterclockwise with target");
-        }
-    }
-    #endregion
 
     [Serializable()]
     public sealed class EOTMountCommand : BooleanCommand

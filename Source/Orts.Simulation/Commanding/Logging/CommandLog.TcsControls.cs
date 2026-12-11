@@ -13,7 +13,7 @@ namespace Orts.Simulation.Commanding.Logging
     public partial class CommandLog
     {
         private ScriptedTrainControlSystem replayTcsTarget;
-        private readonly HashSet<int> replayTcsButtons = new();
+        private readonly HashSet<int> replayTcsButtons = new HashSet<int>();
         private bool replayTcsTargetChanged;
         private bool tcsPlayerChanged;
         private bool recordedTcsInput;

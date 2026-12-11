@@ -34,7 +34,7 @@ namespace Orts.Simulation.Commanding.Logging
                 return;
             }
 
-            EndOfTrainControlRequest request = new()
+            EndOfTrainControlRequest request = new EndOfTrainControlRequest()
             {
                 Control = control,
                 EmergencyEnabled = emergencyEnabled,

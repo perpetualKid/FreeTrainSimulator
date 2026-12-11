@@ -287,8 +287,8 @@ namespace Tests.FreeTrainSimulator.Graphics.MapView.Widgets
 
         internal sealed class RecordingRenderer : IMapRenderer
         {
-            internal List<(float Width, Color Color, Vector2 Point, float Length, double Angle)> Lines { get; } = new();
-            internal List<(float Width, Color Color, Vector2 Point, float Radius, double Angle, double ArcSize)> Arcs { get; } = new();
+            internal List<(float Width, Color Color, Vector2 Point, float Length, double Angle)> Lines { get; } = new List<(float Width, Color Color, Vector2 Point, float Length, double Angle)>();
+            internal List<(float Width, Color Color, Vector2 Point, float Radius, double Angle, double ArcSize)> Arcs { get; } = new List<(float Width, Color Color, Vector2 Point, float Radius, double Angle, double ArcSize)>();
             internal float Length => Lines.Sum(line => line.Length) + Arcs.Sum(arc => arc.Radius * (float)Math.Abs(arc.ArcSize));
             public double Scale => 1;
             public System.Drawing.Font CurrentFont => null;

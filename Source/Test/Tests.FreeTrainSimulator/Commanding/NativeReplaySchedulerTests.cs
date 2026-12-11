@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -687,35 +686,58 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task ImmediateRefillPressAppliesOnceAndReleaseAndRedoDoNotRecordAgainAsync()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ImmediateRefillPressAndHeadlessReplayTargetTheRecordedConsistAsync(bool changedConsist)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImmediateRefillPressAppliesOnceAndReleaseAndRedoDoNotRecordAgainAsync), Array.Empty<object>(), TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImmediateRefillPressAndHeadlessReplayTargetTheRecordedConsistAsync), new object[] { changedConsist }, TestContext).ConfigureAwait(false))
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
             MSTSDieselLocomotive locomotive = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
-            CountingRefillLocomotive counter = (CountingRefillLocomotive)RuntimeHelpers.GetUninitializedObject(typeof(CountingRefillLocomotive));
-            simulator.PlayerLocomotive.Train.Cars.Add(counter);
+            MSTSDieselLocomotive trailingLocomotive = new(locomotive.WagFilePath);
+            typeof(TrainCar).GetProperty(nameof(TrainCar.Train)).SetValue(trailingLocomotive, locomotive.Train);
+            typeof(TrainCar).GetProperty(nameof(TrainCar.CarID)).SetValue(trailingLocomotive, "refill trailing unit");
+            locomotive.Train.Cars.Add(trailingLocomotive);
             locomotiveViewer.RegisterUserCommandHandling();
             locomotive.FuelController.SetValue(0.2f);
+            trailingLocomotive.FuelController.SetValue(0.3f);
             TriggerKey(viewer, UserCommand.ControlImmediateRefill, KeyEventType.KeyPressed);
             Assert.AreEqual(1f, locomotive.FuelController.CurrentValue);
-            Assert.AreEqual(1, counter.Applications);
+            Assert.AreEqual(1f, trailingLocomotive.FuelController.CurrentValue);
             Assert.HasCount(1, simulator.Log.CommandList);
-            Assert.AreEqual(simulator.ClockTime, simulator.Log.CommandList[0].ClockTime);
+            ReplayEntry<RefillRequest> refill = Assert.IsInstanceOfType<ReplayEntry<RefillRequest>>(simulator.Log.CommandList[0]);
+            Assert.AreEqual(simulator.ClockTime, refill.ClockTime);
+            Assert.IsNull(refill.Payload.Pressed);
 
             locomotive.FuelController.SetValue(0.4f);
+            trailingLocomotive.FuelController.SetValue(0.5f);
             TriggerKey(viewer, UserCommand.ControlImmediateRefill, KeyEventType.KeyReleased);
             Assert.AreEqual(0.4f, locomotive.FuelController.CurrentValue);
-            Assert.AreEqual(1, counter.Applications);
-            Assert.HasCount(1, simulator.Log.CommandList);
-            ImmediateRefillCommand.Receiver = locomotiveViewer;
-            Assert.IsInstanceOfType<ImmediateRefillCommand>(simulator.Log.CommandList[0]).Redo();
-            Assert.AreEqual(1f, locomotive.FuelController.CurrentValue);
-            Assert.AreEqual(2, counter.Applications);
+            Assert.AreEqual(0.5f, trailingLocomotive.FuelController.CurrentValue);
             Assert.HasCount(1, simulator.Log.CommandList);
             locomotiveViewer.UnregisterUserCommandHandling();
+
+            if (changedConsist)
+                typeof(TrainCar).GetProperty(nameof(TrainCar.CarID)).SetValue(trailingLocomotive, "different");
+            simulator.Log.CommandList.Clear();
+            simulator.ReplayCommandList.Add(refill);
+            simulator.Log.BeginReplay(false, 0);
+            if (changedConsist)
+            {
+                Assert.ThrowsExactly<InvalidDataException>(() => simulator.Update(0, ReplayWaitMode.Accelerated));
+                Assert.AreEqual(ReplayPlaybackState.Failed, simulator.Log.Status);
+                Assert.AreEqual(0.4f, locomotive.FuelController.CurrentValue);
+                Assert.AreEqual(0.5f, trailingLocomotive.FuelController.CurrentValue);
+            }
+            else
+            {
+                simulator.Update(0, ReplayWaitMode.Accelerated);
+                Assert.AreEqual(ReplayPlaybackState.Complete, simulator.Log.Status);
+                Assert.AreEqual(1f, locomotive.FuelController.CurrentValue);
+                Assert.AreEqual(1f, trailingLocomotive.FuelController.CurrentValue);
+            }
         }
 
         [TestMethod]
@@ -739,11 +761,10 @@ namespace Tests.FreeTrainSimulator.Commanding
             locomotiveViewer.StopRefillingOrUnloading();
             locomotiveViewer.StopRefillingOrUnloading();
             Assert.AreEqual(container ? 1f : 0f, locomotive.FuelController.UpdateValue);
-            Assert.HasCount(container ? 0 : 1, simulator.Log.CommandList);
+            Assert.IsEmpty(simulator.Log.CommandList);
             if (!container)
             {
                 Assert.IsNull(typeof(MSTSLocomotiveViewer).GetField("MatchedWagonAndPickup", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(locomotiveViewer));
-                Assert.AreEqual(simulator.ClockTime - 5, simulator.Log.CommandList[0].ClockTime);
                 locomotive.FuelController.Update(2);
                 Assert.AreEqual(0.4f, locomotive.FuelController.CurrentValue);
             }
@@ -775,26 +796,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             controller.Update(20);
             Assert.AreEqual(0.5f, controller.CurrentValue);
             Assert.AreEqual(0f, controller.UpdateValue);
-        }
 
-        [TestMethod]
-        [DataRow(false)]
-        [DataRow(true)]
-        public async Task UnsupportedRefillReplayLatchesFailureInsteadOfCompletingSilentlyAsync(bool immediate)
-        {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(UnsupportedRefillReplayLatchesFailureInsteadOfCompletingSilentlyAsync), new object[] { immediate }, TestContext).ConfigureAwait(false))
-                return;
-
-            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            ICommand command = immediate ? ImmediateRefillCommand.RecordAppliedRefill(simulator.Log) : new RefillCommand(simulator.Log, 0.8f, simulator.ClockTime);
-            simulator.Log.CommandList.Clear();
-            simulator.ReplayCommandList.Add(command);
-            simulator.Log.BeginReplay(false, 0);
-            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Update(0, ReplayWaitMode.Accelerated));
-            Assert.AreEqual(ReplayPlaybackState.Failed, simulator.Log.Status);
-            Assert.HasCount(1, simulator.ReplayCommandList);
-            Assert.IsEmpty(simulator.Log.CommandList);
-            Assert.AreEqual(ReplayPlaybackState.Failed, simulator.Update(1, ReplayWaitMode.Accelerated).Status);
+            locomotiveViewer.StartRefilling(PickupType.FuelDiesel, 0.5f);
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("unidentified.replay", simulator.ClockTime));
         }
 
         private static Viewer CreateDrivingViewer(Simulation simulator)
@@ -852,23 +856,6 @@ namespace Tests.FreeTrainSimulator.Commanding
             UserCommandArgs<float> args = new UserCommandArgs<float>();
             typeof(UserCommandArgs<float>).GetProperty(nameof(args.Value)).SetValue(args, percent);
             return args;
-        }
-
-        [SuppressMessage("Performance", "CA1812:Avoid uninstantiated internal classes",
-            Justification = "The test uses RuntimeHelpers.GetUninitializedObject to bypass the base constructor, which would call RefillImmediately before the test begins.")]
-        private sealed class CountingRefillLocomotive : MSTSDieselLocomotive
-        {
-            public int Applications { get; private set; }
-
-            public CountingRefillLocomotive(string wagonFile)
-                : base(wagonFile)
-            {
-            }
-
-            public override void RefillImmediately()
-            {
-                Applications++;
-            }
         }
 
         private Task<Simulation> CreateExploreAsync() => CreateExploreAsync(false);
