@@ -19,13 +19,10 @@
 
 using System;
 using System.Diagnostics;   // Used by Trace.Warnings
-using System.IO;
 
 using FreeTrainSimulator.Common;
 
 using Orts.Simulation.Commanding.Logging;
-using Orts.Simulation.RollingStocks;
-using Orts.Simulation.RollingStocks.SubSystems;
 
 namespace Orts.Simulation.Commanding
 {
@@ -147,54 +144,6 @@ namespace Orts.Simulation.Commanding
         protected CameraCommand(CommandLog log)
             : base(log)
         {
-        }
-    }
-
-    [Serializable()]
-    public sealed class EOTMountCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-        public string PickedEOTType { get; set; }
-
-        public EOTMountCommand(CommandLog log, bool toState, string pickedEOTType)
-            : base(log, toState)
-        {
-            PickedEOTType = pickedEOTType;
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver?.Train != null)
-            {
-                if (targetState)
-                {
-                    string wagonFilePath = PickedEOTType.ToLowerInvariant();
-                    try
-                    {
-                        EndOfTrainDevice eot = (EndOfTrainDevice)RollingStock.Load(Receiver.Train, wagonFilePath);
-                        eot.CarID = $"{Receiver.Train.Number} - EOT";
-                        eot.Train.EndOfTrainDevice = eot;
-                    }
-                    catch (Exception error)
-                    {
-                        Trace.WriteLine(new FileLoadException(wagonFilePath, error));
-                        return;
-                    }
-                    Receiver.Train.CalculatePositionOfEOT();
-                    Receiver.Train.PhysicsUpdate(0);
-                }
-                else
-                {
-                    Receiver.Train.RecalculateRearTraveller();
-                    var car = Receiver.Train.Cars[^1];
-                    car.Train = null;
-                    car.IsPartOfActiveTrain = false;  // to stop sounds
-                    Receiver.Train.Cars.Remove(car);
-                    Receiver.Train.EndOfTrainDevice = null;
-                    Receiver.Train.PhysicsUpdate(0);
-                }
-            }
         }
     }
 

@@ -665,7 +665,6 @@ namespace Orts.Simulation
 
 
             //EOT
-            EOTMountCommand.Receiver = PlayerLocomotive;
         }
 
         internal static MSTSLocomotive SetPlayerLocomotive(Train playerTrain)
@@ -1529,17 +1528,18 @@ namespace Orts.Simulation
                 UncoupleBehind(PlayerLocomotive.Train.Cars[carPosition], true);
         }
 
-        public void UncoupleBehind(TrainCar car, bool keepFront)
+        public void UncoupleBehind(TrainCar car, bool keepFront) =>
+            TryUncoupleBehind(car, keepFront, static () => true);
+
+        internal bool TryUncoupleBehind(TrainCar car, bool keepFront, Func<bool> beforeSplit)
         {
             Train train = car.Train;
 
             if (MultiPlayerManager.IsMultiPlayer() && !MultiPlayerManager.TrainOK2Decouple(Confirmer, train))
-                return;
-            int i = 0;
-            while (train.Cars[i] != car)
-                ++i;  // it can't happen that car isn't in car.Train
-            if (i == train.Cars.Count - 1)
-                return;  // can't uncouple behind last car
+                return false;
+            int i = train.Cars.IndexOf(car);
+            if (i < 0 || i == train.Cars.Count - 1 || !beforeSplit())
+                return false;
             Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             ++i;
 
@@ -1729,6 +1729,7 @@ namespace Orts.Simulation
                 // check if detached on turntable or transfertable
                 ActiveMovingTable?.CheckTrainOnMovingTable(train2);
             }
+            return true;
         }
 
         /// <summary>

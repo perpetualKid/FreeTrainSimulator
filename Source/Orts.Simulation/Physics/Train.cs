@@ -891,6 +891,34 @@ namespace Orts.Simulation.Physics
         /// </summary>
         public MSTSLocomotive GetNextCab()
         {
+            int nextCabIndex = GetNextCabIndex();
+            if (nextCabIndex == 0)
+                throw new InvalidOperationException("Cannot switch cabs on a train without cabs.");
+            MSTSLocomotive oldLead = LeadLocomotive;
+            LeadLocomotiveIndex = Math.Abs(nextCabIndex) - 1;
+            Trace.Assert(LeadLocomotive != null, "Tried to switch to non-existent loco");
+            MSTSLocomotive newLead = LeadLocomotive;  // Changing LeadLocomotiveIndex also changed LeadLocomotive
+            (newLead).UsingRearCab = nextCabIndex < 0;
+
+            if (oldLead != null && newLead != null && oldLead != newLead)
+            {
+                newLead.CopyControllerSettings(oldLead);
+                // TODO :: need to link HeadOut cameras to new lead locomotive
+                // following should do it but cannot be used due to protection level
+                // Program.Viewer.HeadOutBackCamera.SetCameraCar(Cars[LeadLocomotiveIndex]);
+                // seems there is nothing to attach camera to car
+            }
+
+            // If there is a player locomotive, and it is in this train, update it to match the new lead locomotive.
+            if (simulator.PlayerLocomotive?.Train == this)
+                simulator.PlayerLocomotive = newLead;
+
+            return newLead;
+        }
+
+        /// <summary>Finds the next cab without changing the lead. A negative index denotes a rear cab; zero means no cab.</summary>
+        internal int GetNextCabIndex()
+        {
             // negative numbers used if rear cab selected
             // because '0' has no negative, all indices are shifted by 1!!!!
 
@@ -923,33 +951,14 @@ namespace Orts.Simulation.Physics
                 }
             }
 
+            if (cabList.Count == 0)
+                return 0;
+
             int lastIndex = cabList.IndexOf(presentIndex);
             if (lastIndex >= cabList.Count - 1)
                 lastIndex = -1;
 
-            int nextCabIndex = cabList[lastIndex + 1];
-
-            MSTSLocomotive oldLead = LeadLocomotive;
-            LeadLocomotiveIndex = Math.Abs(nextCabIndex) - 1;
-            Trace.Assert(LeadLocomotive != null, "Tried to switch to non-existent loco");
-            MSTSLocomotive newLead = LeadLocomotive;  // Changing LeadLocomotiveIndex also changed LeadLocomotive
-            (newLead).UsingRearCab = nextCabIndex < 0;
-
-            if (oldLead != null && newLead != null && oldLead != newLead)
-            {
-                newLead.CopyControllerSettings(oldLead);
-                // TODO :: need to link HeadOut cameras to new lead locomotive
-                // following should do it but cannot be used due to protection level
-                // Program.Viewer.HeadOutBackCamera.SetCameraCar(Cars[LeadLocomotiveIndex]);
-                // seems there is nothing to attach camera to car
-            }
-
-            // If there is a player locomotive, and it is in this train, update it to match the new lead locomotive.
-            if (simulator.PlayerLocomotive?.Train == this)
-
-                simulator.PlayerLocomotive = newLead;
-
-            return newLead;
+            return cabList[lastIndex + 1];
         }
 
         //this function is needed for Multiplayer games as they do not need to have cabs, but need to know lead locomotives

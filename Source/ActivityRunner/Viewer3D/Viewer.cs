@@ -262,6 +262,8 @@ namespace Orts.ActivityRunner.Viewer3D
             Log.TryAnimateMovingTable = World.Scenery.TryAnimateMovingTable;
             Log.ResolveReplayRefillPickup = request => MSTSLocomotiveViewer.ResolveRefillPickup(World.Scenery.WorldFiles, request);
             Log.NotifyReplayRefillStarted = immediate => MSTSLocomotiveViewer.NotifyRefillStarted(Simulator, immediate);
+            Log.NotifyCabChanged = PresentCabChange;
+            Log.NotifyReplayUncoupled = PresentUncouple;
         }
 
         /// <summary>
@@ -375,7 +377,8 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private void ActivityRun_OnEventTriggered(object sender, ActivityEventArgs e)
         {
-            (windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow).OpenFromEvent(e.TriggeredEvent);
+            if (Simulator.ActivityRun?.IsPendingEvent(e.TriggeredEvent) == true)
+                (windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow).OpenFromEvent(e.TriggeredEvent);
         }
 
         private void SaveSettings()
@@ -678,18 +681,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 if (userCommandArgs is not ModifiableKeyCommandArgs)
                     windowManager[ViewerWindowType.CarIdentifierOverlay].ToggleVisibility();
             });
-            UserCommandController.AddEvent(UserCommand.GameChangeCab, KeyEventType.KeyPressed, () =>
-            {
-                if (PlayerLocomotive.ThrottlePercent >= 1 || PlayerLocomotive.AbsSpeedMpS > 1 || !IsReverserInNeutral(PlayerLocomotive))
-                {
-                    Simulator.Confirmer.Warning(CabControl.ChangeCab, CabSetting.Warn2);
-                }
-                else if (PlayerTrain.IsChangeCabAvailable())
-                {
-                    TakeOverReplayForLiveInput();
-                    _ = new ChangeCabCommand(Log);
-                }
-            });
+            UserCommandController.AddEvent(UserCommand.GameChangeCab, KeyEventType.KeyPressed, () => Log.RequestCabChange(TakeOverReplayForLiveInput));
             UserCommandController.AddEvent(UserCommand.CameraReset, KeyEventType.KeyPressed, () =>
             {
                 CheckReplaying();
@@ -989,9 +981,6 @@ namespace Orts.ActivityRunner.Viewer3D
         public void SetCommandReceivers()
         {
             Simulator.SetCommandReceivers();
-            ChangeCabCommand.Receiver = this;
-            UncoupleCommand.Receiver = this;
-            ActivityCommand.Receiver = windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow;
         }
 
         internal void UseFrontCamera()
@@ -1316,15 +1305,6 @@ namespace Orts.ActivityRunner.Viewer3D
             RenderProcess.IsMouseVisible = forceMouseVisible || RealTime < mouseVisibleTillRealTime;
         }
 
-        private static bool IsReverserInNeutral(TrainCar car)
-        {
-            // Diesel and electric locos have a Reverser lever and,
-            // in the neutral position, direction == N
-            return car.Direction == MidpointDirection.N
-            // Steam locos never have direction == N, so check for setting close to zero.
-            || Math.Abs(car.Train.MUReverserPercent) <= 1;
-        }
-
         /// <summary>
         /// If the player changes the camera during replay, then further replay of the camera is suspended.
         /// Replay and recording of non-camera commands such as controls continues.
@@ -1531,12 +1511,8 @@ namespace Orts.ActivityRunner.Viewer3D
             _ = windowManager[ViewerWindowType.QuitWindow].Open();
         }
 
-        public void ChangeCab()
+        private void PresentCabChange()
         {
-            if (!Simulator.PlayerLocomotive.Train.IsChangeCabAvailable())
-                return;
-
-            Simulator.PlayerLocomotive = Simulator.PlayerLocomotive.Train.GetNextCab();
             PlayerLocomotiveViewer = World.Trains.GetViewer(Simulator.PlayerLocomotive);
             if (PlayerLocomotiveViewer is MSTSLocomotiveViewer && (PlayerLocomotiveViewer as MSTSLocomotiveViewer).HasCabRenderer)
                 AdjustCabHeight(DisplaySize.X, DisplaySize.Y);
@@ -1545,14 +1521,16 @@ namespace Orts.ActivityRunner.Viewer3D
             HeadOutForwardCamera.ChangeCab(Simulator.PlayerLocomotive);
             HeadOutBackCamera.ChangeCab(Simulator.PlayerLocomotive);
 
-            if (!Simulator.PlayerLocomotive.HasFront3DCab && !Simulator.PlayerLocomotive.HasRear3DCab)
-                CabCamera.Activate(); // If you need anything else here the cameras should check for it.
-            else
-                ThreeDimCabCamera.Activate();
+            // Live activation is recorded as a separate camera selection. During replay that entry owns
+            // selection (and can be suspended), but the cameras and command receivers still follow the new cab.
+            if (!Log.ReplayActive)
+            {
+                if (!Simulator.PlayerLocomotive.HasFront3DCab && !Simulator.PlayerLocomotive.HasRear3DCab)
+                    CabCamera.Activate();
+                else
+                    ThreeDimCabCamera.Activate();
+            }
             SetCommandReceivers();
-            if (MultiPlayerManager.IsMultiPlayer())
-                MultiPlayerManager.LocoChange(Simulator.PlayerLocomotive);
-            Simulator.Confirmer.Confirm(CabControl.ChangeCab, CabSetting.On);
         }
 
         /// <summary>
@@ -1679,7 +1657,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
                 if (null != pickRay.Intersects(boundingSphere))
                 {
-                    _ = new UncoupleCommand(Log, carNo);
+                    UncoupleBehind(car, carNo < PlayerTrain.Cars.Count - 1 ? PlayerTrain.Cars[carNo + 1] : null);
                     break;
                 }
                 traveller = traveller.Move(d);
@@ -1722,9 +1700,14 @@ namespace Orts.ActivityRunner.Viewer3D
                 Simulator.Confirmer.Warning(direction == Direction.Forward ? CabControl.SwitchAhead : CabControl.SwitchBehind, CabSetting.Warn1);
         }
 
-        internal void UncoupleBehind(int carPosition)
+        internal void UncoupleBehind(TrainCar front, TrainCar rear)
         {
-            Simulator.UncoupleBehind(carPosition);
+            if (Log.RequestUncouple(front, rear, TakeOverReplayForLiveInput))
+                PresentUncouple();
+        }
+
+        private void PresentUncouple()
+        {
             //make the camera train to be the player train
             if (PlayerLocomotive != null && PlayerLocomotive.Train != null)
                 this.SelectedTrain = PlayerLocomotive.Train;
@@ -1823,6 +1806,8 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 Simulator.CameraPresentationRequested -= ApplyCameraPresentation;
                 Log.TryAnimateMovingTable = null;
+                Log.NotifyCabChanged = null;
+                Log.NotifyReplayUncoupled = null;
             }
             if (!disposedValue)
             {

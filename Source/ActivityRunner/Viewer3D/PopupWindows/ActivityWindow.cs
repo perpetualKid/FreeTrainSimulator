@@ -30,9 +30,9 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         private Label quitLabel;
 #pragma warning restore CA2213 // Disposable fields should be disposed
         private EventWrapper currentEvent;
+        private int currentTriggerCount;
+        private bool focused;
         private readonly Viewer viewer;
-        private long closeTimeout;
-        private bool autoClose;
         private long openTime;
 
         public ActivityWindow(WindowManager owner, Point relativeLocation, Viewer viewer, Catalog catalog = null) :
@@ -63,28 +63,16 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
             return layout;
         }
 
-        public void QuitActivityCommand()
+        private void QuitLabel_OnClick(object sender, MouseClickEventArgs e)
         {
             if (Simulator.Instance.IsReplaying)
                 Simulator.Instance.Confirmer.Confirm(CabControl.Activity, CabSetting.On);
             (Owner.Game as GameHost).PopState();
         }
 
-        public void CloseAndResumeCommand()
-        {
-            if (Simulator.Instance.IsReplaying)
-                Simulator.Instance.Confirmer.Confirm(CabControl.Activity, CabSetting.On);
-            Close();
-        }
-
-        private void QuitLabel_OnClick(object sender, MouseClickEventArgs e)
-        {
-            _ = new QuitActivityCommand(viewer.Log, eventHeader.Text, Stopwatch.GetElapsedTime(openTime).TotalSeconds);
-        }
-
         private void ResumeGameLabel_OnClick(object sender, MouseClickEventArgs e)
         {
-            _ = new CloseAndResumeActivityCommand(viewer.Log, eventHeader.Text, Stopwatch.GetElapsedTime(openTime).TotalSeconds);
+            _ = Close();
         }
 
         private async void GameSaveLabel_OnClick(object sender, MouseClickEventArgs e)
@@ -94,28 +82,47 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         protected override void Update(GameTime gameTime, bool shouldUpdate)
         {
-            if (autoClose && System.Environment.TickCount64 > closeTimeout)
-                Close();
+            if (focused && currentEvent != null)
+            {
+                if (Simulator.Instance.ActivityRun?.IsPendingEvent(currentEvent) != true)
+                {
+                    Simulator.Instance.Confirmer.Confirm(CabControl.Activity, CabSetting.On);
+                    _ = DismissWindow();
+                }
+                // Playback owns the recorded wall-time wait; the live timer must not preempt it.
+                else if (!viewer.Log.ReplayActive && currentEvent.ActivityEvent.OrtsContinue >= 0
+                    && Stopwatch.GetElapsedTime(openTime).TotalSeconds >= currentEvent.ActivityEvent.OrtsContinue)
+                {
+                    _ = Close();
+                }
+            }
             base.Update(gameTime, shouldUpdate);
+        }
+
+        protected override void FocusSet()
+        {
+            base.FocusSet();
+            focused = true;
+        }
+
+        protected override void FocusLost()
+        {
+            base.FocusLost();
+            focused = false;
         }
 
         public void OpenFromEvent(EventWrapper triggeredEvent)
         {
-            if (!string.IsNullOrEmpty(triggeredEvent.ActivityEvent.Outcomes.DisplayMessage))
+            if (!ReferenceEquals(currentEvent, triggeredEvent) || currentTriggerCount != triggeredEvent.TimesTriggered)
             {
                 currentEvent = triggeredEvent;
+                currentTriggerCount = triggeredEvent.TimesTriggered;
                 messageText.SetText(currentEvent.ActivityEvent.Outcomes.DisplayMessage);
                 eventHeader.Text = currentEvent.ActivityEvent.Name;
                 openTime = Stopwatch.GetTimestamp();
-                if (currentEvent.ActivityEvent.OrtsContinue >= 0)
-                {
-                    autoClose = true;
-                    closeTimeout = System.Environment.TickCount64 + (currentEvent.ActivityEvent.OrtsContinue * 1000);
-                }
-                _ = Open();
             }
-            else
-                Simulator.Instance.ActivityRun?.AcknowledgeEvent(triggeredEvent);
+            if (!Visible)
+                _ = Open();
         }
 
         public override bool Open()
@@ -130,8 +137,15 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         public override bool Close()
         {
-            autoClose = false;
-            Simulator.Instance.ActivityRun?.AcknowledgeEvent(currentEvent);
+            bool replaying = Simulator.Instance.IsReplaying;
+            if (currentEvent != null && viewer.Log.AcknowledgeActivity(currentEvent, Stopwatch.GetElapsedTime(openTime).TotalSeconds) && replaying)
+                Simulator.Instance.Confirmer.Confirm(CabControl.Activity, CabSetting.On);
+            return DismissWindow();
+        }
+
+        private bool DismissWindow()
+        {
+            currentEvent = null;
             userCommandController.RemoveEvent(UserCommand.GamePause, KeyEventType.KeyPressed, CloseAction);
             return base.Close();
         }

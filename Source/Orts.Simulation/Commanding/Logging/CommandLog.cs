@@ -69,7 +69,7 @@ namespace Orts.Simulation.Commanding.Logging
         private double cutoffClock;
         private double pendingClockSeconds;
         private long? waitStarted;
-        private PausedCommand waitingCommand;
+        private IReplayEntry waitingCommand;
         private bool workBudgetPending;
         private bool executingReplay;
         private ManualHistoryState manualHistoryState;
@@ -952,7 +952,12 @@ namespace Orts.Simulation.Commanding.Logging
                 if (replayCommands.Count == 0)
                     return true;
                 IReplayEntry command = replayCommands[0];
-                bool nativeResume = command is PausedCommand paused && paused.CanResumeActivity(Simulator.ActivityRun);
+                bool nativeResume = command switch
+                {
+                    ReplayEntry<ActivityAcknowledgementRequest> acknowledgement => CanReplayAcknowledgeActivity(acknowledgement.Payload),
+                    PausedCommand paused => paused.CanResumeActivity(Simulator.ActivityRun),
+                    _ => false,
+                };
                 bool skippedCamera = command is CameraCommand && CameraReplaySuspended;
                 if (Simulator.GamePaused && !nativeResume && !skippedCamera)
                 {
@@ -978,20 +983,26 @@ namespace Orts.Simulation.Commanding.Logging
                     workBudgetPending = true;
                     return false;
                 }
-                if (command is PausedCommand pause && waitMode == ReplayWaitMode.RealTime && pause.PauseDurationS > 0)
+                double pauseDuration = command switch
                 {
-                    if (!double.IsFinite(pause.PauseDurationS))
+                    ReplayEntry<ActivityAcknowledgementRequest> acknowledgement when nativeResume => acknowledgement.Payload?.PauseDurationSeconds ?? 0,
+                    PausedCommand pause => pause.PauseDurationS,
+                    _ => 0,
+                };
+                if (waitMode == ReplayWaitMode.RealTime && pauseDuration > 0)
+                {
+                    if (!double.IsFinite(pauseDuration))
                     {
                         failed = true;
                         Status = ReplayPlaybackState.Failed;
                         throw new InvalidDataException("Replay pause duration must be finite.");
                     }
-                    if (!ReferenceEquals(waitingCommand, pause))
+                    if (!ReferenceEquals(waitingCommand, command))
                     {
-                        waitingCommand = pause;
+                        waitingCommand = command;
                         waitStarted = Stopwatch.GetTimestamp();
                     }
-                    if (Stopwatch.GetElapsedTime(waitStarted.Value).TotalSeconds < pause.PauseDurationS)
+                    if (Stopwatch.GetElapsedTime(waitStarted.Value).TotalSeconds < pauseDuration)
                     {
                         Status = ReplayPlaybackState.Waiting;
                         return false;
@@ -1131,6 +1142,18 @@ namespace Orts.Simulation.Commanding.Logging
                             break;
                         case ReplayEntry<RefillRequest> refill:
                             ApplyReplayRefill(refill.Payload);
+                            break;
+                        case ReplayEntry<ActivityAcknowledgementRequest> acknowledgement:
+                            ApplyReplayActivityAcknowledgement(acknowledgement.Payload);
+                            break;
+                        case ReplayEntry<CabChangeRequest> cabChange:
+                            ApplyReplayCabChange(cabChange.Payload);
+                            break;
+                        case ReplayEntry<UncoupleRequest> uncouple:
+                            ApplyReplayUncouple(uncouple.Payload);
+                            break;
+                        case ReplayEntry<EndOfTrainMountRequest> mount:
+                            ApplyReplayEndOfTrainMount(mount.Payload);
                             break;
                         case ReplayEntry<ThrottleReplayRequest> throttleRequest:
                             MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
@@ -1295,6 +1318,8 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("The session exceeded the manual replay history limit.");
             if (manualHistoryState == ManualHistoryState.Incomplete)
                 throw new NotSupportedException("The session does not have a complete supported replay history.");
+            if (Simulator.ActivityRun?.PendingEvent == true)
+                throw new NotSupportedException("This replay format cannot publish while an activity acknowledgement is pending.");
             if (ReplayOwnsInput || EnumerateTrainBrakeControllers().Any(controller => controller.TrainBrakeInteractionActive))
                 throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
             if (SteamHandleCheckpointIncomplete())
@@ -1455,6 +1480,7 @@ namespace Orts.Simulation.Commanding.Logging
         private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
             or ReplayEntry<OutOfControlResetRequest> or ReplayEntry<JunctionSwitchRequest>
             or ReplayEntry<MovingTableReplayRequest> or ReplayEntry<RefillRequest>
+            or ReplayEntry<ActivityAcknowledgementRequest> or ReplayEntry<CabChangeRequest> or ReplayEntry<UncoupleRequest> or ReplayEntry<EndOfTrainMountRequest>
             or ReplayEntry<ReverserRequest>
             or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest> or ReplayEntry<SafetyControlRequest>
             or ReplayEntry<TcsControlRequest> or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest>

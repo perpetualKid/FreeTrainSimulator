@@ -20,8 +20,6 @@ using Microsoft.Xna.Framework;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
-using Orts.Simulation.Activities;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
@@ -73,49 +71,6 @@ namespace Tests.FreeTrainSimulator.Commanding
             TestContext.WriteLine("Native braking: speed={0}, force={1}, pipe={2}, controller={3}", locomotive.SpeedMpS,locomotive.BrakeForceN, locomotive.BrakeSystem.BrakeLine1PressurePSI, locomotive.TrainBrakeController.CurrentValue);
             Assert.IsGreaterThan(0, locomotive.BrakeForceN, "The fixture must develop native braking force.");
             Assert.IsLessThan(movingSpeed, locomotive.SpeedMpS, "Native braking must reduce speed.");
-        }
-
-        [TestMethod]
-        [DataRow(false, false)]
-        [DataRow(true, false)]
-        [DataRow(false, true)]
-        public async Task NativeAcknowledgmentValidatesIdentityAndPreservesIndependentPauseOwnersAsync(bool manual, bool cutoff)
-        {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(NativeAcknowledgmentValidatesIdentityAndPreservesIndependentPauseOwnersAsync), new object[] { manual, cutoff }, TestContext).ConfigureAwait(false))
-                return;
-
-            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            Activity activity = AttachNativeEvent(simulator, "expected");
-            Assert.IsFalse(activity.PendingEvent);
-            activity.Update();
-            Assert.IsTrue(activity.PendingEvent);
-            Assert.IsTrue(activity.IsPendingEvent("expected"));
-            Assert.IsFalse(activity.IsPendingEvent("Expected"));
-            Assert.IsFalse(activity.IsPendingEvent(null));
-            if (manual || cutoff)
-            {
-                simulator.ReplayCommandList.Add(new NativeActivityResumeCommand(simulator.Log, "expected", 0) { ClockTime = simulator.ClockTime });
-                simulator.Log.CommandList.Clear();
-                simulator.Log.BeginReplay(cutoff, 0);
-                if (cutoff)
-                    Assert.AreEqual(ReplayPlaybackState.Cutoff, simulator.Update(0, ReplayWaitMode.Accelerated).Status);
-                if (manual)
-                    simulator.Log.SuspendReplay();
-            }
-
-            Assert.IsFalse(activity.AcknowledgeTriggeredEvent("wrong"));
-            Assert.IsTrue(activity.PendingEvent);
-            Assert.IsTrue(simulator.GamePaused);
-            activity.AcknowledgeEvent(new EventCategorySystemWrapper("expected", "not the actual event"));
-            Assert.IsTrue(simulator.GamePaused);
-            Assert.IsTrue(activity.PendingEvent);
-            activity.AcknowledgeEvent(null);
-            Assert.IsTrue(simulator.GamePaused);
-            Assert.IsTrue(activity.AcknowledgeTriggeredEvent("expected"));
-            Assert.IsFalse(activity.PendingEvent);
-            Assert.AreEqual(manual || cutoff, simulator.GamePaused);
-            Assert.IsFalse(activity.AcknowledgeTriggeredEvent("expected"));
-            Assert.AreEqual(manual || cutoff, simulator.GamePaused);
         }
 
         [TestMethod]
@@ -230,82 +185,6 @@ namespace Tests.FreeTrainSimulator.Commanding
             result.Add("MaximumRPM", maximumRpm);
             TestContext.WriteLine("{0}s {1}: speed={2}, distance={3}, RPM={4}, brake={5}", updateRate, scheduled ? "replay" : "native reference", locomotive.SpeedMpS, locomotive.DistanceTravelled,
                 locomotive.DieselEngines[0].RealRPM, locomotive.BrakeForceN);
-        }
-
-        [TestMethod]
-        [DataRow(false, false)]
-        [DataRow(true, false)]
-        [DataRow(false, true)]
-        public async Task ActualHeadlessAcknowledgmentHonorsToleranceSuspensionAndCutoffAsync(bool manual, bool cutoff)
-        {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ActualHeadlessAcknowledgmentHonorsToleranceSuspensionAndCutoffAsync),
-                new object[] { manual, cutoff }, TestContext).ConfigureAwait(false))
-                return;
-
-            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            Activity activity = AttachNativeEvent(simulator, "expected");
-            activity.Update();
-            Assert.ThrowsExactly<InvalidOperationException>(() => new CloseAndResumeActivityCommand(simulator.Log, "wrong", 0));
-            Assert.IsTrue(activity.PendingEvent);
-            CloseAndResumeActivityCommand command = new CloseAndResumeActivityCommand(simulator.Log, "expected", 60) { ClockTime = simulator.ClockTime + 0.25 };
-            Assert.IsFalse(activity.PendingEvent);
-            activity.SendActivityMessage("expected", "A new actual pending event");
-            activity.Update();
-            simulator.Log.CommandList.Clear();
-            simulator.ReplayCommandList.Add(command);
-            simulator.Log.BeginReplay(cutoff, 0);
-            if (manual)
-                simulator.Log.SuspendReplay();
-
-            ReplayUpdateResult update = simulator.Update(5, ReplayWaitMode.Accelerated);
-
-            Assert.AreEqual(0d, update.ConsumedClockSeconds);
-            Assert.AreEqual(0d, update.PendingClockSeconds);
-            if (manual || cutoff)
-            {
-                Assert.IsTrue(activity.PendingEvent);
-                Assert.HasCount(1, simulator.ReplayCommandList);
-                Assert.AreEqual(manual ? ReplayPlaybackState.Suspended : ReplayPlaybackState.Blocked, update.Status);
-                if (manual)
-                    simulator.Log.ResumeReplay();
-                if (cutoff)
-                    simulator.Log.ContinueReplay();
-                update = simulator.Update(0, ReplayWaitMode.Accelerated);
-            }
-            Assert.AreEqual(ReplayPlaybackState.Complete, update.Status);
-            Assert.IsFalse(activity.PendingEvent);
-            Assert.IsFalse(simulator.GamePaused);
-            Assert.AreEqual(0d, simulator.GameTime);
-            Assert.AreEqual(43200d, simulator.ClockTime);
-        }
-
-        [TestMethod]
-        [DataRow(false)]
-        [DataRow(true)]
-        public async Task DesktopAcknowledgmentRejectsMissingOrMismatchedNativeEventsAsync(bool pendingEvent)
-        {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DesktopAcknowledgmentRejectsMissingOrMismatchedNativeEventsAsync), new object[] { pendingEvent }, TestContext).ConfigureAwait(false))
-                return;
-
-            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            Activity activity = AttachNativeEvent(simulator, "expected");
-            if (pendingEvent)
-                activity.Update();
-            PropertyInfo receiver = typeof(ActivityCommand).GetProperty("Receiver", BindingFlags.Static | BindingFlags.NonPublic);
-            object previousReceiver = receiver.GetValue(null);
-            try
-            {
-                receiver.SetValue(null, RuntimeHelpers.GetUninitializedObject(receiver.PropertyType));
-
-                Assert.ThrowsExactly<InvalidOperationException>(() => new CloseAndResumeActivityCommand(simulator.Log, "wrong", 0));
-
-                Assert.AreEqual(pendingEvent, activity.PendingEvent);
-                Assert.AreEqual(pendingEvent, simulator.GamePaused);
-            }
-            finally
-            {
-                receiver.SetValue(null, previousReceiver);
-            }
         }
 
         [TestMethod]
@@ -926,33 +805,5 @@ namespace Tests.FreeTrainSimulator.Commanding
             return simulator;
         }
 
-        private static Activity AttachNativeEvent(Simulation simulator, string name)
-        {
-            Activity activity = (Activity)RuntimeHelpers.GetUninitializedObject(typeof(Activity));
-            typeof(Activity).GetField("simulator", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(activity, simulator);
-            typeof(Activity).GetField("<EventList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(activity, new List<EventWrapper>());
-            typeof(Simulation).GetProperty(nameof(Simulation.ActivityRun)).SetValue(simulator, activity);
-            activity.SendActivityMessage(name, "Native scheduler test event");
-            return activity;
-        }
-
-        private sealed class NativeActivityResumeCommand : PausedCommand
-        {
-            private readonly Simulation simulator;
-            private readonly string eventName;
-
-            public NativeActivityResumeCommand(CommandLog log, string eventName, double pauseDuration) : base(log, pauseDuration)
-            {
-                simulator = log.Simulator;
-                this.eventName = eventName;
-            }
-
-            public override bool CanResumeActivity(Activity activity) => activity?.IsPendingEvent(eventName) == true;
-
-            public override void Redo()
-            {
-                Assert.IsTrue(simulator.ActivityRun.AcknowledgeTriggeredEvent(eventName));
-            }
-        }
     }
 }

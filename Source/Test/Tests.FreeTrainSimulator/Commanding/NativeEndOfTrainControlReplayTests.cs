@@ -209,6 +209,63 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
+        [TestMethod]
+        [DataRow("", false)]
+        public async Task EndOfTrainRemovalAndMountReplayAgainstTheOriginalConsistAsync(string contentRoot, bool playback)
+        {
+            if (!NativeTestIsolation.IsWorkerProcess)
+            {
+                DirectoryInfo directory = CreateEndOfTrainReplayDirectory();
+                try
+                {
+                    string method = nameof(EndOfTrainRemovalAndMountReplayAgainstTheOriginalConsistAsync);
+                    await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), method, [directory.FullName, false], TestContext).ConfigureAwait(false);
+                    await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), method, [directory.FullName, true], TestContext).ConfigureAwait(false);
+                }
+                finally
+                {
+                    directory.Delete(recursive: true);
+                }
+                return;
+            }
+
+            CancellationToken token = TestContext.CancellationToken;
+            Simulation simulator = await CreateEndOfTrainExploreAsync(contentRoot, token).ConfigureAwait(false);
+            string replayPath = Path.Combine(contentRoot, "mount.replay");
+            EndOfTrainDevice initial = simulator.OriginalPlayerTrain.EndOfTrainDevice;
+            int carCount = simulator.OriginalPlayerTrain.Cars.Count;
+            if (!playback)
+            {
+                Assert.IsFalse(simulator.Log.RequestEndOfTrainMount(true, initial.WagFilePath));
+                Assert.IsFalse(simulator.Log.RequestEndOfTrainMount(false, Path.ChangeExtension(initial.WagFilePath, ".other")));
+                Assert.IsEmpty(simulator.Log.CommandList);
+                Assert.IsTrue(simulator.Log.RequestEndOfTrainMount(false, initial.WagFilePath));
+                Assert.IsNull(initial.Train);
+                Assert.HasCount(carCount - 1, simulator.OriginalPlayerTrain.Cars);
+                Assert.IsTrue(simulator.Log.RequestEndOfTrainMount(true, initial.WagFilePath));
+                await simulator.Log.CaptureReplaySave(replayPath, simulator.ClockTime).PublishAsync(token).ConfigureAwait(false);
+            }
+            else
+            {
+                await simulator.Log.LoadLogAsync(replayPath, simulator.ClockTime, token).ConfigureAwait(false);
+                EndOfTrainMountRequest[] requests = simulator.Log.CommandList.OfType<ReplayEntry<EndOfTrainMountRequest>>().Select(entry => entry.Payload).ToArray();
+                Assert.HasCount(2, requests);
+                Assert.AreEqual(false, requests[0].Mount);
+                Assert.AreEqual(true, requests[1].Mount);
+                simulator.Log.PrepareManualReplay(0);
+                simulator.Log.BeginReplay(false, 0);
+                simulator.Update(0);
+                Assert.AreEqual(ReplayPlaybackState.Complete, simulator.Log.Status);
+                Assert.IsNull(initial.Train);
+            }
+
+            EndOfTrainDevice fitted = simulator.OriginalPlayerTrain.EndOfTrainDevice;
+            Assert.AreNotSame(initial, fitted);
+            Assert.AreSame(fitted, simulator.OriginalPlayerTrain.Cars[^1]);
+            Assert.HasCount(carCount, simulator.OriginalPlayerTrain.Cars);
+            Assert.AreEqual(EndOfTrainState.Disarmed, fitted.State);
+        }
+
         private static DirectoryInfo CreateEndOfTrainReplayDirectory() => Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "eot-replay-" + Guid.NewGuid().ToString("N")));
 
         private static void AdvanceEndOfTrainClock(Simulation simulator, double seconds, double step)

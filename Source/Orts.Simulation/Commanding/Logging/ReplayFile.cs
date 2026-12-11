@@ -75,6 +75,10 @@ namespace Orts.Simulation.Commanding.Logging
             JunctionSwitchRequest = 43,
             MovingTableReplayRequest = 44,
             RefillRequest = 45,
+            ActivityAcknowledgementRequest = 46,
+            CabChangeRequest = 47,
+            UncoupleRequest = 48,
+            EndOfTrainMountRequest = 49,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -156,6 +160,10 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<JunctionSwitchRequest> junction => MemoryPackSerializer.Serialize(junction),
                             ReplayEntry<MovingTableReplayRequest> movingTable => MemoryPackSerializer.Serialize(movingTable),
                             ReplayEntry<RefillRequest> refill => MemoryPackSerializer.Serialize(refill),
+                            ReplayEntry<ActivityAcknowledgementRequest> activity => MemoryPackSerializer.Serialize(activity),
+                            ReplayEntry<CabChangeRequest> cabChange => MemoryPackSerializer.Serialize(cabChange),
+                            ReplayEntry<UncoupleRequest> uncouple => MemoryPackSerializer.Serialize(uncouple),
+                            ReplayEntry<EndOfTrainMountRequest> mount => MemoryPackSerializer.Serialize(mount),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -257,6 +265,10 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.JunctionSwitchRequest => Decode<ReplayEntry<JunctionSwitchRequest>>(payload),
                         EntryKind.MovingTableReplayRequest => Decode<ReplayEntry<MovingTableReplayRequest>>(payload),
                         EntryKind.RefillRequest => Decode<ReplayEntry<RefillRequest>>(payload),
+                        EntryKind.ActivityAcknowledgementRequest => Decode<ReplayEntry<ActivityAcknowledgementRequest>>(payload),
+                        EntryKind.CabChangeRequest => Decode<ReplayEntry<CabChangeRequest>>(payload),
+                        EntryKind.UncoupleRequest => Decode<ReplayEntry<UncoupleRequest>>(payload),
+                        EntryKind.EndOfTrainMountRequest => Decode<ReplayEntry<EndOfTrainMountRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -351,6 +363,10 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<JunctionSwitchRequest> => EntryKind.JunctionSwitchRequest,
             ReplayEntry<MovingTableReplayRequest> => EntryKind.MovingTableReplayRequest,
             ReplayEntry<RefillRequest> => EntryKind.RefillRequest,
+            ReplayEntry<ActivityAcknowledgementRequest> => EntryKind.ActivityAcknowledgementRequest,
+            ReplayEntry<CabChangeRequest> => EntryKind.CabChangeRequest,
+            ReplayEntry<UncoupleRequest> => EntryKind.UncoupleRequest,
+            ReplayEntry<EndOfTrainMountRequest> => EntryKind.EndOfTrainMountRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -427,6 +443,14 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid moving-table request.");
                 if (entry is ReplayEntry<RefillRequest> refill && refill.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid refill request.");
+                if (entry is ReplayEntry<ActivityAcknowledgementRequest> activity && activity.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid activity acknowledgement.");
+                if (entry is ReplayEntry<CabChangeRequest> cabChange && cabChange.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid cab change request.");
+                if (entry is ReplayEntry<UncoupleRequest> uncouple && uncouple.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid uncouple request.");
+                if (entry is ReplayEntry<EndOfTrainMountRequest> mount && mount.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid EOT mount request.");
                 if (entry is ReplayEntry<CarOperationRequest> carOperation && carOperation.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid per-car operation request.");
                 if (entry is ReplayEntry<EndOfTrainControlRequest> endOfTrain && endOfTrain.Payload?.IsValid() != true)
