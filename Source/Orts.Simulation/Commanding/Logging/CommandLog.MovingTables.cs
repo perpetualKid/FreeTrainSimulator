@@ -18,9 +18,11 @@ namespace Orts.Simulation.Commanding.Logging
         private MovingTableReplayRequest lastMovingTableEdge;
         private bool playingMovingTableInput;
         private double movingTableAnimationClock;
+        private Func<MovingTable, double?, bool> tryAnimateMovingTable;
 
-        /// <summary>Finds the exact viewer shape and advances it by the supplied time, or only checks capability when time is null.</summary>
-        public Func<MovingTable, double?, bool> TryAnimateMovingTable { private get; set; }
+        /// <summary>Sets the viewer callback that finds and advances the exact shape, or only checks capability when the supplied time is null.</summary>
+        /// <param name="animator">The viewer callback, or null to remove it.</param>
+        public void SetMovingTableReplayAnimator(Func<MovingTable, double?, bool> animator) => tryAnimateMovingTable = animator;
 
         private bool MovingTableReplayInteractionActive => movingTableInteraction != null || IsMovingTableInMotion(Simulator.ActiveMovingTable);
 
@@ -93,7 +95,7 @@ namespace Orts.Simulation.Commanding.Logging
 
             // A scheduler slice can reach the release before the viewer has prepared its next frame.
             if (!pressed && Simulator.ClockTime > movingTableAnimationClock
-                && TryAnimateMovingTable?.Invoke(table, Simulator.ClockTime - movingTableAnimationClock) != true)
+                && tryAnimateMovingTable?.Invoke(table, Simulator.ClockTime - movingTableAnimationClock) != true)
                 throw RejectMovingTableReplay("Moving-table replay could not advance the recorded table to its release time.");
 
             MovingTableReplayRequest actual = DescribeMovingTableEdge(table, pressed, request.Clockwise.Value);
@@ -120,7 +122,7 @@ namespace Orts.Simulation.Commanding.Logging
 
         private bool CanReplayMovingTable(MovingTable table)
         {
-            if (table is not (TurnTable or TransferTable) || TryAnimateMovingTable?.Invoke(table, null) != true || MultiPlayerManager.IsMultiPlayer()
+            if (table is not (TurnTable or TransferTable) || tryAnimateMovingTable?.Invoke(table, null) != true || MultiPlayerManager.IsMultiPlayer()
                 || Simulator.TimetableMode || table.InUse || table.GoToAutoTarget || table.RemotelyControlled || table.AlignToRemote
                 || table.TrainsOnMovingTable.Count > 1
                 || table is TurnTable turntable && (turntable.MaxAngle > 0 || turntable.AutoRotationDirection != Rotation.None)

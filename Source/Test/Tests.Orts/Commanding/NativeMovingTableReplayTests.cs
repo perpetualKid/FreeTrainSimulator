@@ -27,7 +27,7 @@ namespace Tests.Orts.Commanding
         {
             CommandLog live = CreateMovingTableLog();
             TurnTable table = AddTable(live, "w+000000+000000.w");
-            live.TryAnimateMovingTable = (target, _) => ReferenceEquals(target, table);
+            live.SetMovingTableReplayAnimator((target, _) => ReferenceEquals(target, table));
             live.HandleMovingTableInput(table, true, true, () => { });
             Assert.IsTrue(table.ContinuousMotion);
             Assert.ThrowsExactly<NotSupportedException>(() => live.CaptureReplaySave("table.replay", live.Simulator.ClockTime));
@@ -47,7 +47,7 @@ namespace Tests.Orts.Commanding
             replay.Simulator.ActiveMovingTable = otherTileSameUid;
             table = AddTable(replay, "w+000000+000000.w");
             double caughtUp = 0;
-            replay.TryAnimateMovingTable = (target, seconds) =>
+            replay.SetMovingTableReplayAnimator((target, seconds) =>
             {
                 if (!ReferenceEquals(target, table))
                     return false;
@@ -57,7 +57,7 @@ namespace Tests.Orts.Commanding
                     table.YAngle -= (float)(0.1 * seconds.Value);
                 }
                 return true;
-            };
+            });
             replay.Simulator.ReplayCommandList.Add(entries[0]);
             replay.Simulator.ReplayCommandList.Add(entries[1]);
             replay.BeginReplay(false, 0);
@@ -83,7 +83,7 @@ namespace Tests.Orts.Commanding
         {
             CommandLog live = CreateMovingTableLog();
             TurnTable table = AddTable(live, "w+000000+000000.w");
-            live.TryAnimateMovingTable = (target, _) => ReferenceEquals(target, table);
+            live.SetMovingTableReplayAnimator((target, _) => ReferenceEquals(target, table));
             live.HandleMovingTableInput(table, true, true, () => { });
             IReplayEntry press = live.CommandList.Single();
 
@@ -95,7 +95,7 @@ namespace Tests.Orts.Commanding
             Assert.IsFalse(table.ContinuousMotion);
             Assert.IsNull(replay.Simulator.ActiveMovingTable);
 
-            replay.TryAnimateMovingTable = (target, _) => ReferenceEquals(target, table);
+            replay.SetMovingTableReplayAnimator((target, _) => ReferenceEquals(target, table));
             replay.BeginReplay(false, 0);
             replay.Update(replay.Simulator.ReplayCommandList);
             Assert.IsTrue(table.ContinuousMotion);
@@ -111,7 +111,7 @@ namespace Tests.Orts.Commanding
             CommandLog live = CreateMovingTableLog();
             TransferTable table = AddTable(live, "w+000000+000000.w", reader => new TransferTable(reader));
             typeof(TransferTable).GetProperty(nameof(TransferTable.Span)).SetValue(table, 10f);
-            live.TryAnimateMovingTable = (target, _) => ReferenceEquals(target, table);
+            live.SetMovingTableReplayAnimator((target, _) => ReferenceEquals(target, table));
             live.HandleMovingTableInput(table, true, false, () => { });
             Assert.AreEqual(MidpointDirection.Reverse, table.MotionDirection);
             ReplayEntry<MovingTableReplayRequest> press = live.CommandList.OfType<ReplayEntry<MovingTableReplayRequest>>().Single();
@@ -121,7 +121,7 @@ namespace Tests.Orts.Commanding
             TransferTable replayTable = AddTable(replay, "w+000000+000000.w", reader => new TransferTable(reader));
             typeof(TransferTable).GetProperty(nameof(TransferTable.Span)).SetValue(replayTable, 10f);
             replayTable.OffsetPos = 1f;
-            replay.TryAnimateMovingTable = (target, _) => ReferenceEquals(target, replayTable);
+            replay.SetMovingTableReplayAnimator((target, _) => ReferenceEquals(target, replayTable));
             replay.Simulator.ReplayCommandList.Add(press);
             replay.BeginReplay(false, 0);
             Assert.ThrowsExactly<InvalidDataException>(() => replay.Update(replay.Simulator.ReplayCommandList));

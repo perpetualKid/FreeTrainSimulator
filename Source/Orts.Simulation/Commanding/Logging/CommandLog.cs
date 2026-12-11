@@ -118,19 +118,6 @@ namespace Orts.Simulation.Commanding.Logging
             Simulator = simulator;
         }
 
-        /// <summary>
-        /// When a command is created, it adds itself to the log.
-        /// </summary>
-        /// <param name="Command"></param>
-        public void CommandAdd(ICommand command)
-        {
-            ArgumentNullException.ThrowIfNull(command, nameof(command));
-            if (command is not IPresentationCommand)
-                PrepareManualOnlyInput();
-            command.ClockTime = Simulator.ClockTime;
-            AppendManualHistory(command);
-        }
-
         /// <summary>Notes a live camera operation that the manual replay format does not record.</summary>
         public void RecordCameraActivity() => liveCameraActivity = true;
 
@@ -952,13 +939,10 @@ namespace Orts.Simulation.Commanding.Logging
                 if (replayCommands.Count == 0)
                     return true;
                 IReplayEntry command = replayCommands[0];
-                bool nativeResume = command switch
-                {
-                    ReplayEntry<ActivityAcknowledgementRequest> acknowledgement => CanReplayAcknowledgeActivity(acknowledgement.Payload),
-                    PausedCommand paused => paused.CanResumeActivity(Simulator.ActivityRun),
-                    _ => false,
-                };
-                bool skippedCamera = command is CameraCommand && CameraReplaySuspended;
+                ReplayEntry<ActivityAcknowledgementRequest> acknowledgement = command as ReplayEntry<ActivityAcknowledgementRequest>;
+                bool nativeResume = CanReplayAcknowledgeActivity(acknowledgement?.Payload);
+                bool skippedCamera = CameraReplaySuspended && command is ReplayEntry<CameraReplayRequest> presentation
+                    && presentation.Payload?.Action is CameraReplayAction action && action is not (CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab);
                 if (Simulator.GamePaused && !nativeResume && !skippedCamera)
                 {
                     Status = ReplayPlaybackState.Blocked;
@@ -983,12 +967,7 @@ namespace Orts.Simulation.Commanding.Logging
                     workBudgetPending = true;
                     return false;
                 }
-                double pauseDuration = command switch
-                {
-                    ReplayEntry<ActivityAcknowledgementRequest> acknowledgement when nativeResume => acknowledgement.Payload?.PauseDurationSeconds ?? 0,
-                    PausedCommand pause => pause.PauseDurationS,
-                    _ => 0,
-                };
+                double pauseDuration = nativeResume ? acknowledgement.Payload.PauseDurationSeconds.GetValueOrDefault() : 0;
                 if (waitMode == ReplayWaitMode.RealTime && pauseDuration > 0)
                 {
                     if (!double.IsFinite(pauseDuration))
@@ -1012,11 +991,6 @@ namespace Orts.Simulation.Commanding.Logging
                 remaining--;
                 waitingCommand = null;
                 waitStarted = null;
-                if (skippedCamera)
-                {
-                    replayCommands.Advance();
-                    continue;
-                }
                 double beforeClock = Simulator.ClockTime;
                 failed = true;
                 Status = ReplayPlaybackState.Failed;
@@ -1143,8 +1117,8 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<RefillRequest> refill:
                             ApplyReplayRefill(refill.Payload);
                             break;
-                        case ReplayEntry<ActivityAcknowledgementRequest> acknowledgement:
-                            ApplyReplayActivityAcknowledgement(acknowledgement.Payload);
+                        case ReplayEntry<ActivityAcknowledgementRequest> activity:
+                            ApplyReplayActivityAcknowledgement(activity.Payload);
                             break;
                         case ReplayEntry<CabChangeRequest> cabChange:
                             ApplyReplayCabChange(cabChange.Payload);
@@ -1270,9 +1244,6 @@ namespace Orts.Simulation.Commanding.Logging
                                 throw new InvalidDataException("Replay reached a save marker during unfinished brake handle movement.");
                             }
                             break;
-                        case ICommand legacy:
-                            legacy.Redo();
-                            break;
                         default:
                             throw new NotSupportedException($"Unsupported replay entry: {command.GetType().Name}.");
                     }
@@ -1359,13 +1330,13 @@ namespace Orts.Simulation.Commanding.Logging
             ValidateCameraReplayCompatibility();
             bool cameraAffectsAlerter = CameraAffectsAlerter;
             if (CommandList.Any(entry => entry is ReplayEntry<MovingTableReplayRequest>)
-                && (CameraHistoryOmitted || CommandList.Any(entry => entry is CameraCommand
-                    || entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action is not (CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab))))
+                && (CameraHistoryOmitted || CommandList.Any(entry => entry is ReplayEntry<CameraReplayRequest> camera
+                    && camera.Payload.Action is not (CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab))))
                 throw new NotSupportedException("This replay format cannot publish moving-table inputs with changed camera placement.");
             if (liveCameraActivity && cameraAffectsAlerter)
                 throw new NotSupportedException("This replay format cannot omit camera history while the external alerter is enabled.");
-            IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker, cameraAffectsAlerter);
-            bool cameraOmitted = cameraHistoryOmitted || liveCameraActivity || (!cameraAffectsAlerter && CommandList.Any(entry => entry is CameraCommand));
+            IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker);
+            bool cameraOmitted = cameraHistoryOmitted || liveCameraActivity;
             // Record the snapshot boundary here, not on the asynchronous file-write continuation.
             // Replay from a previous save ignores markers whose snapshot file does not exist.
             AppendManualHistory(marker);
@@ -1492,9 +1463,7 @@ namespace Orts.Simulation.Commanding.Logging
             Trace.WriteLine("\nList of commands to replay:");
             foreach (IReplayEntry entry in list)
             {
-                if (entry is ICommand legacy)
-                    legacy.Report();
-                else if (entry is ReplayEntry<TrainBrakeAdjustment> adjustment)
+                if (entry is ReplayEntry<TrainBrakeAdjustment> adjustment)
                     Trace.WriteLine($"Train brake at {entry.ClockTime}: increase={adjustment.Payload.Increase}, target={adjustment.Payload.Target}");
                 else if (entry is ReplayEntry<TrainBrakeValue> value)
                     Trace.WriteLine($"Train brake at {entry.ClockTime}: value={value.Payload.Value}");

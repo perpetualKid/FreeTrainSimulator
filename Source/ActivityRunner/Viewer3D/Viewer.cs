@@ -60,7 +60,6 @@ using Orts.Formats.Msts.Files;
 using Orts.Simulation;
 using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Multiplayer;
@@ -259,9 +258,9 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private void BindReplayOperations()
         {
-            Log.TryAnimateMovingTable = World.Scenery.TryAnimateMovingTable;
-            Log.ResolveReplayRefillPickup = request => MSTSLocomotiveViewer.ResolveRefillPickup(World.Scenery.WorldFiles, request);
-            Log.NotifyReplayRefillStarted = immediate => MSTSLocomotiveViewer.NotifyRefillStarted(Simulator, immediate);
+            Log.SetMovingTableReplayAnimator(World.Scenery.TryAnimateMovingTable);
+            Log.SetReplayRefillPickupResolver(request => MSTSLocomotiveViewer.ResolveRefillPickup(World.Scenery.WorldFiles, request));
+            Log.SetReplayRefillStartedNotifier(immediate => MSTSLocomotiveViewer.NotifyRefillStarted(Simulator, immediate));
             Log.NotifyCabChanged = PresentCabChange;
             Log.NotifyReplayUncoupled = PresentUncouple;
         }
@@ -922,7 +921,6 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 mouseVisibleTillRealTime = RealTime + 1;
             });
-            SetCommandReceivers();
 
             //only add here at the end, so they do not fire during load process already
             Game.Components.Add(keyboardInputGameComponent);
@@ -971,16 +969,6 @@ namespace Orts.ActivityRunner.Viewer3D
             }
             dispatcherThread = null;
             dispatcherWindow = null;
-        }
-
-        /// <summary>
-        /// Each Command needs to know its Receiver so it can call a method of the Receiver to action the command.
-        /// The Receiver is a static property as all commands of the same class share the same Receiver
-        /// and it needs to be set before the command is used.
-        /// </summary>
-        public void SetCommandReceivers()
-        {
-            Simulator.SetCommandReceivers();
         }
 
         internal void UseFrontCamera()
@@ -1522,7 +1510,7 @@ namespace Orts.ActivityRunner.Viewer3D
             HeadOutBackCamera.ChangeCab(Simulator.PlayerLocomotive);
 
             // Live activation is recorded as a separate camera selection. During replay that entry owns
-            // selection (and can be suspended), but the cameras and command receivers still follow the new cab.
+            // selection (and can be suspended), but the cameras still follow the new cab.
             if (!Log.ReplayActive)
             {
                 if (!Simulator.PlayerLocomotive.HasFront3DCab && !Simulator.PlayerLocomotive.HasRear3DCab)
@@ -1530,7 +1518,6 @@ namespace Orts.ActivityRunner.Viewer3D
                 else
                     ThreeDimCabCamera.Activate();
             }
-            SetCommandReceivers();
         }
 
         /// <summary>
@@ -1540,7 +1527,6 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             PlayerLocomotiveViewer = World.Trains.GetViewer(Simulator.PlayerLocomotive);
             CabCamera.Activate(); // If you need anything else here the cameras should check for it.
-            SetCommandReceivers();
             ThreeDimCabCamera.ChangeCab(Simulator.PlayerLocomotive);
             HeadOutForwardCamera.ChangeCab(Simulator.PlayerLocomotive);
             HeadOutBackCamera.ChangeCab(Simulator.PlayerLocomotive);
@@ -1550,10 +1536,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private void PlayerTrainChanged(object sender, PlayerTrainChangedEventArgs e)
         {
             if (SelectedTrain == e.PreviousTrain)
-            {
                 SelectedTrain = e.CurrentTrain;
-                SetCommandReceivers();
-            }
         }
 
         // display window for Timetable Player train detach actions
@@ -1805,7 +1788,7 @@ namespace Orts.ActivityRunner.Viewer3D
             if (disposing && Simulator != null)
             {
                 Simulator.CameraPresentationRequested -= ApplyCameraPresentation;
-                Log.TryAnimateMovingTable = null;
+                Log.SetMovingTableReplayAnimator(null);
                 Log.NotifyCabChanged = null;
                 Log.NotifyReplayUncoupled = null;
             }

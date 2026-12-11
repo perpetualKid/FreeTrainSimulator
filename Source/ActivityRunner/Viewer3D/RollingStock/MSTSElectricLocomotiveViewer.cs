@@ -20,7 +20,6 @@
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;

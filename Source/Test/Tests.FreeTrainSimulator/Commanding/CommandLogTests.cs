@@ -18,11 +18,8 @@ using FreeTrainSimulator.Online.Operations;
 
 using MemoryPack;
 
-using Orts.Simulation.Activities;
-
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
@@ -281,11 +278,11 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 if (!overflowDuringReplay)
                     log.RecordAppliedTrainBrakeValue(0.5f);
-                TestControlCommand replayed = new TestControlCommand(100);
+                ReplayEntry<CameraReplayRequest> replayed = CameraEntry(100, CameraReplayAction.EnterCab);
                 log.Simulator.ReplayCommandList.Add(replayed);
                 log.BeginReplay(false, 0);
                 Assert.AreEqual(ReplayPlaybackState.Complete, Schedule(log, 0, ReplayWaitMode.Accelerated).Status);
-                Assert.AreEqual(1, replayed.Executions);
+                Assert.IsTrue(log.Simulator.PlayerIsInCab);
                 Assert.IsEmpty(log.CommandList);
 
                 log.RecordAppliedTrainBrakeValue(0.75f);
@@ -478,15 +475,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 CommandLog log = CreateLog();
                 log.CaptureReplaySave(path, 100).Publish();
                 byte[] original = File.ReadAllBytes(path);
-                log.CommandList.Add(new TestControlCommand(100));
+                log.MarkReplayHistoryUnavailable();
 
                 Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
                 Assert.AreSequenceEqual(original, File.ReadAllBytes(path));
-                Assert.HasCount(2, log.CommandList);
+                Assert.HasCount(1, log.CommandList);
                 Assert.HasCount(1, directory.GetFiles());
-
-                log.MarkReplayHistoryUnavailable();
-                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
             }
             finally
             {
@@ -901,95 +895,68 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow(1)]
-        [DataRow(3)]
-        public void SuspendedCamerasDoNotBlockDueControls(int cameraCount)
+        [DataRow(1, true)]
+        [DataRow(3, false)]
+        public void SuspendedCamerasRetainHistoryAndDoNotBlockCabOccupancy(int cameraCount, bool enterCab)
         {
             CommandLog log = CreateLog();
             log.CameraReplaySuspended = true;
+            log.Simulator.PlayerIsInCab = !enterCab;
+            log.Simulator.CameraPresentationRequested += (_, _) => Assert.Fail("Suspended presentation was requested.");
             ReplayCommandBuffer replay = new ReplayCommandBuffer();
-            Collection<TestCameraCommand> cameras = new Collection<TestCameraCommand>();
+            List<IReplayEntry> expectedHistory = new List<IReplayEntry>();
             for (int index = 0; index < cameraCount; index++)
             {
-                TestCameraCommand camera = new TestCameraCommand(log, log.Simulator.ClockTime);
-                cameras.Add(camera);
+                ReplayEntry<CameraReplayRequest> camera = CameraEntry(log.Simulator.ClockTime, CameraReplayAction.Front);
+                expectedHistory.Add(camera);
                 replay.Add(camera);
             }
-            TestControlCommand firstControl = new TestControlCommand(log.Simulator.ClockTime);
-            TestControlCommand secondControl = new TestControlCommand(log.Simulator.ClockTime);
-            replay.Add(firstControl);
-            replay.Add(secondControl);
-            log.CommandList.Clear();
+            ReplayEntry<CameraReplayRequest> occupancy = CameraEntry(log.Simulator.ClockTime, enterCab ? CameraReplayAction.EnterCab : CameraReplayAction.LeaveCab);
+            expectedHistory.Add(occupancy);
+            replay.Add(occupancy);
 
             log.Update(replay);
 
-            foreach (TestCameraCommand camera in cameras)
-                Assert.AreEqual(0, camera.Executions);
-            Assert.AreEqual(1, firstControl.Executions);
-            Assert.AreEqual(1, secondControl.Executions);
+            Assert.AreEqual(enterCab, log.Simulator.PlayerIsInCab);
             Assert.IsEmpty(replay);
-            Assert.HasCount(2, log.CommandList);
-            Assert.AreSame(firstControl, log.CommandList[0]);
+            Assert.AreSequenceEqual(expectedHistory, log.CommandList);
 
             log.Update(replay);
 
-            Assert.AreEqual(1, firstControl.Executions);
-            Assert.AreEqual(1, secondControl.Executions);
             Assert.IsEmpty(replay);
-            Assert.HasCount(2, log.CommandList);
-            Assert.AreSame(secondControl, log.CommandList[1]);
+            Assert.AreSequenceEqual(expectedHistory, log.CommandList);
         }
 
         [TestMethod]
-        public void SuspendedFutureCameraRemainsQueuedUntilDue()
+        [DataRow(false)]
+        [DataRow(true)]
+        public void FutureCameraRemainsQueuedUntilDue(bool resumePresentation)
         {
             CommandLog log = CreateLog();
             log.CameraReplaySuspended = true;
+            int presentations = 0;
+            log.Simulator.CameraPresentationRequested += (_, _) => presentations++;
             double commandTime = log.Simulator.ClockTime + 1;
-            TestCameraCommand camera = new TestCameraCommand(log, commandTime);
-            TestControlCommand control = new TestControlCommand(commandTime);
-            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, control };
-            log.CommandList.Clear();
+            ReplayEntry<CameraReplayRequest> camera = CameraEntry(commandTime, CameraReplayAction.Front);
+            ReplayEntry<CameraReplayRequest> occupied = CameraEntry(commandTime, CameraReplayAction.EnterCab);
+            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, occupied };
 
             log.Update(replay);
 
             Assert.HasCount(2, replay);
             Assert.AreSame(camera, replay[0]);
-            Assert.AreEqual(0, camera.Executions);
-            Assert.AreEqual(0, control.Executions);
+            Assert.AreEqual(0, presentations);
+            Assert.IsFalse(log.Simulator.PlayerIsInCab);
             Assert.IsEmpty(log.CommandList);
 
+            log.CameraReplaySuspended = !resumePresentation;
             log.Simulator.ClockTime = commandTime;
             log.Update(replay);
 
-            Assert.AreEqual(0, camera.Executions);
-            Assert.AreEqual(1, control.Executions);
+            Assert.AreEqual(resumePresentation ? 1 : 0, presentations);
+            Assert.IsTrue(log.Simulator.PlayerIsInCab);
             Assert.IsEmpty(replay);
-            Assert.HasCount(1, log.CommandList);
-            Assert.AreSame(control, log.CommandList[0]);
-        }
-
-        [TestMethod]
-        public void CameraReplayResumedBeforeDueExecutesCameraNormally()
-        {
-            CommandLog log = CreateLog();
-            log.CameraReplaySuspended = true;
-            double commandTime = log.Simulator.ClockTime + 1;
-            TestCameraCommand camera = new TestCameraCommand(log, commandTime);
-            TestControlCommand control = new TestControlCommand(commandTime);
-            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, control };
-            log.CommandList.Clear();
-            log.Update(replay);
-
-            log.CameraReplaySuspended = false;
-            log.Simulator.ClockTime = commandTime;
-            log.Update(replay);
-
-            Assert.AreEqual(1, camera.Executions);
-            Assert.AreEqual(1, control.Executions);
-            Assert.IsEmpty(replay);
-            Assert.HasCount(2, log.CommandList);
-            Assert.AreSame(camera, log.CommandList[0]);
+            Assert.AreSequenceEqual(new IReplayEntry[] { camera, occupied }, log.CommandList);
         }
 
         [TestMethod]
@@ -997,15 +964,14 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             log.CameraReplaySuspended = true;
-            TestCameraCommand camera = new TestCameraCommand(log, log.Simulator.ClockTime);
+            log.Simulator.CameraPresentationRequested += (_, _) => Assert.Fail("Suspended presentation was requested.");
+            ReplayEntry<CameraReplayRequest> camera = CameraEntry(log.Simulator.ClockTime, CameraReplayAction.Front);
             ReplayCommandBuffer replay = new ReplayCommandBuffer { camera };
-            log.CommandList.Clear();
 
             log.Update(replay);
 
             Assert.IsEmpty(replay);
-            Assert.AreEqual(0, camera.Executions);
-            Assert.IsEmpty(log.CommandList);
+            Assert.AreSequenceEqual(new IReplayEntry[] { camera }, log.CommandList);
             Assert.IsTrue(log.ReplayComplete);
 
             log.ReplayComplete = false;
@@ -1014,51 +980,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(log.ReplayComplete);
         }
 
-        [TestMethod]
-        public void SuspendedCameraDoesNotBypassPausedCommandWait()
-        {
-            CommandLog log = CreateLog();
-            log.CameraReplaySuspended = true;
-            TestCameraCommand camera = new TestCameraCommand(log, log.Simulator.ClockTime);
-            TestPausedCommand paused = new TestPausedCommand(log, 1);
-            TestControlCommand control = new TestControlCommand(log.Simulator.ClockTime);
-            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, paused, control };
-            log.CommandList.Clear();
-
-            log.Update(replay);
-
-            Assert.AreEqual(0, camera.Executions);
-            Assert.AreEqual(0, paused.Executions);
-            Assert.AreEqual(0, control.Executions);
-            Assert.HasCount(2, replay);
-            Assert.AreSame(paused, replay[0]);
-            Assert.AreSame(control, replay[1]);
-            Assert.IsEmpty(log.CommandList);
-        }
-
-        [TestMethod]
-        [DataRow(false, 2, 0)]
-        [DataRow(true, 2, 0)]
-        public void NativePauseNeverMakesFutureCameraOrControlDue(bool gamePaused, int remainingCommands, int controlExecutions)
-        {
-            CommandLog log = CreateLog();
-            log.CameraReplaySuspended = true;
-            log.Simulator.GamePaused = gamePaused;
-            double commandTime = log.Simulator.ClockTime + 0.25;
-            TestCameraCommand camera = new TestCameraCommand(log, commandTime);
-            TestControlCommand control = new TestControlCommand(commandTime);
-            ReplayCommandBuffer replay = new ReplayCommandBuffer { camera, control };
-            log.CommandList.Clear();
-
-            log.Update(replay);
-
-            Assert.AreEqual(0, camera.Executions);
-            Assert.AreEqual(controlExecutions, control.Executions);
-            Assert.HasCount(remainingCommands, replay);
-            Assert.HasCount(controlExecutions, log.CommandList);
-        }
-
-        private static readonly string[] expected = new[] { "step:1", "first", "second", "step:1", "endpoint" };
+        private static readonly string[] expected = new[] { "step:1", "Front", "Rear", "step:1", "Trackside" };
 
         [TestMethod]
         public void ManualReplayCheckpointSkipsMissingAndOverlappingSnapshotsAndSortsOnlyTheSuffix()
@@ -1067,8 +989,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             ReplaySaveMarker usable = new ReplaySaveMarker(101, "usable");
             ReplaySaveMarker missing = new ReplaySaveMarker(102, "missing");
             ReplaySaveMarker overlapping = new ReplaySaveMarker(104, "overlapping");
-            TestControlCommand later = new TestControlCommand(105);
-            TestControlCommand backdated = new TestControlCommand(104);
+            ReplayEntry<CameraReplayRequest> later = CameraEntry(105, CameraReplayAction.Front);
+            ReplayEntry<CameraReplayRequest> backdated = CameraEntry(104, CameraReplayAction.Rear);
             ReplaySaveMarker terminal = new ReplaySaveMarker(106, "terminal");
             log.CommandList.Add(usable);
             log.CommandList.Add(missing);
@@ -1091,9 +1013,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             List<string> order = new List<string>();
-            log.Simulator.ReplayCommandList.Add(new CallbackCommand(101, () => order.Add("first")));
-            log.Simulator.ReplayCommandList.Add(new CallbackCommand(101, () => order.Add("second")));
-            log.Simulator.ReplayCommandList.Add(new CallbackCommand(102, () => order.Add("endpoint")));
+            log.Simulator.CameraPresentationRequested += (_, args) => order.Add(args.Request.Action.ToString());
+            log.Simulator.ReplayCommandList.Add(CameraEntry(101, CameraReplayAction.Front));
+            log.Simulator.ReplayCommandList.Add(CameraEntry(101, CameraReplayAction.Rear));
+            log.Simulator.ReplayCommandList.Add(CameraEntry(102, CameraReplayAction.Trackside));
             log.BeginReplay(false, 0);
 
             ReplayUpdateResult result = Schedule(log, 2, ReplayWaitMode.Accelerated, step => order.Add($"step:{step}"));
@@ -1112,29 +1035,27 @@ namespace Tests.FreeTrainSimulator.Commanding
         public void EqualTimeBurstRetainsBudgetWorkEvenWithoutElapsedRemainder(double elapsed)
         {
             CommandLog log = CreateLog();
-            List<int> executions = new List<int>();
-            for (int index = 0; index < 600; index++)
+            IReplayEntry[] entries = new IReplayEntry[600];
+            for (int index = 0; index < entries.Length; index++)
             {
-                int identity = index;
-                log.Simulator.ReplayCommandList.Add(new CallbackCommand(100, () => executions.Add(identity)));
+                entries[index] = new ReplaySaveMarker(100, $"boundary-{index}");
+                log.Simulator.ReplayCommandList.Add(entries[index]);
             }
             log.BeginReplay(false, 0);
 
             ReplayUpdateResult first = Schedule(log, elapsed, ReplayWaitMode.Accelerated);
-            Assert.HasCount(256, executions);
+            Assert.HasCount(256, log.CommandList);
             Assert.AreEqual(100d, log.Simulator.ClockTime);
             Assert.AreEqual(elapsed, first.PendingClockSeconds);
             Assert.IsTrue(first.WorkBudgetPending);
             Assert.IsTrue(log.PendingReplayWork);
             Assert.HasCount(344, log.Simulator.ReplayCommandList);
             ReplayUpdateResult second = Schedule(log, 0, ReplayWaitMode.Accelerated);
-            Assert.HasCount(512, executions);
+            Assert.HasCount(512, log.CommandList);
             Assert.HasCount(88, log.Simulator.ReplayCommandList);
             Assert.IsTrue(second.WorkBudgetPending);
             ReplayUpdateResult third = Schedule(log, 0, ReplayWaitMode.Accelerated);
-            Assert.HasCount(600, executions);
-            for (int index = 0; index < executions.Count; index++)
-                Assert.AreEqual(index, executions[index]);
+            Assert.AreSequenceEqual(entries, log.CommandList);
             Assert.AreEqual(elapsed, third.ConsumedClockSeconds);
             Assert.AreEqual(0d, third.PendingClockSeconds);
             Assert.IsFalse(third.WorkBudgetPending);
@@ -1147,7 +1068,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             for (int index = 0; index < 300; index++)
-                log.Simulator.ReplayCommandList.Add(new TestControlCommand(100));
+                log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(100, "checkpoint"));
             log.BeginReplay(false, 0);
             using (IEnumerator<IReplayEntry> pending = log.Simulator.ReplayCommandList.GetEnumerator())
             {
@@ -1160,23 +1081,23 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             log.TakeOverReplay();
             Assert.IsEmpty(log.Simulator.ReplayCommandList);
-            TestControlCommand next = new TestControlCommand(100);
+            ReplayEntry<CameraReplayRequest> next = CameraEntry(100, CameraReplayAction.EnterCab);
             log.Simulator.ReplayCommandList.Add(next);
             log.BeginReplay(false, 0);
 
             Assert.AreEqual(ReplayPlaybackState.Complete, Schedule(log, 0, ReplayWaitMode.Accelerated).Status);
-            Assert.AreEqual(1, next.Executions);
+            Assert.IsTrue(log.Simulator.PlayerIsInCab);
             Assert.HasCount(257, log.CommandList);
             Assert.AreSame(next, log.CommandList[^1]);
         }
 
         [TestMethod]
-        public void SkippedCameraBurstAlsoConsumesCommandBudget()
+        public void SuspendedCameraBurstConsumesCommandBudgetAndRetainsHistory()
         {
             CommandLog log = CreateLog();
+            log.Simulator.CameraPresentationRequested += (_, _) => Assert.Fail("Suspended presentation was requested.");
             for (int index = 0; index < 300; index++)
-                log.Simulator.ReplayCommandList.Add(new TestCameraCommand(log, 100));
-            log.CommandList.Clear();
+                log.Simulator.ReplayCommandList.Add(CameraEntry(100, CameraReplayAction.Front));
             log.CameraReplaySuspended = true;
             log.BeginReplay(false, 0);
 
@@ -1184,8 +1105,9 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Assert.HasCount(44, log.Simulator.ReplayCommandList);
             Assert.IsTrue(result.WorkBudgetPending);
-            Assert.IsEmpty(log.CommandList);
+            Assert.HasCount(256, log.CommandList);
             Assert.AreEqual(ReplayPlaybackState.Complete, Schedule(log, 0, ReplayWaitMode.Accelerated).Status);
+            Assert.HasCount(300, log.CommandList);
         }
 
         [TestMethod]
@@ -1193,7 +1115,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             for (int index = 1; index <= 300; index++)
-                log.Simulator.ReplayCommandList.Add(new TestControlCommand(100 + index));
+                log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(100 + index, "checkpoint"));
             log.BeginReplay(false, 0);
 
             ReplayUpdateResult first = Schedule(log, 305, ReplayWaitMode.Accelerated);
@@ -1210,20 +1132,20 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow(103.999, 1)]
-        [DataRow(104d, 0)]
-        [DataRow(104.001, 0)]
-        public void CutoffIsExclusiveAndRetainsPreciselyUnconsumedTime(double commandTime, int executions)
+        [DataRow(103.999, true)]
+        [DataRow(104d, false)]
+        [DataRow(104.001, false)]
+        public void CutoffIsExclusiveAndRetainsPreciselyUnconsumedTime(double commandTime, bool entersCab)
         {
             CommandLog log = CreateLog();
-            TestControlCommand command = new TestControlCommand(commandTime);
+            ReplayEntry<CameraReplayRequest> command = CameraEntry(commandTime, CameraReplayAction.EnterCab);
             log.Simulator.ReplayCommandList.Add(command);
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(105));
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(105, "terminal"));
             log.BeginReplay(true, 1);
 
             ReplayUpdateResult result = Schedule(log, 7, ReplayWaitMode.Accelerated);
 
-            Assert.AreEqual(executions, command.Executions);
+            Assert.AreEqual(entersCab, log.Simulator.PlayerIsInCab);
             Assert.AreEqual(104d, log.Simulator.ClockTime);
             Assert.AreEqual(4d, result.ConsumedClockSeconds, 1e-9);
             Assert.AreEqual(3d, result.PendingClockSeconds, 1e-9);
@@ -1234,46 +1156,39 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow(false, 0d, 105d, 1)]
-        [DataRow(false, 100d, 105d, 1)]
-        [DataRow(true, 0d, 105d, 0)]
-        [DataRow(true, 100d, 100d, 0)]
-        public void DisabledAndClampedCutoffsHaveExplicitBoundaries(bool enabled, double margin, double clock, int executions)
+        [DataRow(false, 0d, 105d, true)]
+        [DataRow(false, 100d, 105d, true)]
+        [DataRow(true, 0d, 105d, false)]
+        [DataRow(true, 100d, 100d, false)]
+        public void DisabledAndClampedCutoffsHaveExplicitBoundaries(bool enabled, double margin, double clock, bool entersCab)
         {
             CommandLog log = CreateLog();
-            TestControlCommand command = new TestControlCommand(105);
+            ReplayEntry<CameraReplayRequest> command = CameraEntry(105, CameraReplayAction.EnterCab);
             log.Simulator.ReplayCommandList.Add(command);
             log.BeginReplay(enabled, margin);
 
             Schedule(log, 5, ReplayWaitMode.Accelerated);
 
             Assert.AreEqual(clock, log.Simulator.ClockTime);
-            Assert.AreEqual(executions, command.Executions);
+            Assert.AreEqual(entersCab, log.Simulator.PlayerIsInCab);
             Assert.AreEqual(enabled, log.ReplayCutoff);
         }
 
         [TestMethod]
         [DoNotParallelize]
-        [DataRow(true, false, false, false)]
-        [DataRow(true, true, false, true)]
-        [DataRow(true, false, true, true)]
-        [DataRow(false, true, false, true)]
-        [DataRow(false, false, false, true)]
-        public void AngleCockCommandTakesOverWithoutReleasingIndependentPause(bool cutoff, bool userPause, bool pendingEvent, bool expectedPause)
+        [DataRow(true, false, false)]
+        [DataRow(true, true, true)]
+        [DataRow(false, true, true)]
+        [DataRow(false, false, true)]
+        public void AngleCockOperationTakesOverWithoutReleasingIndependentPause(bool cutoff, bool userPause, bool expectedPause)
         {
             CommandLog log = CreateLog();
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(101));
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(101, "checkpoint"));
             log.BeginReplay(cutoff, 1);
             Schedule(log, 0, ReplayWaitMode.Accelerated);
             Assert.AreEqual(cutoff, log.ReplayCutoff);
             if (userPause)
                 log.SuspendReplay();
-            if (pendingEvent)
-            {
-                Activity activity = (Activity)RuntimeHelpers.GetUninitializedObject(typeof(Activity));
-                typeof(Activity).GetField("triggeredEvent", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(activity, new EventCategorySystemWrapper("test", "pending"));
-                typeof(Simulation).GetProperty(nameof(Simulation.ActivityRun)).SetValue(log.Simulator, activity);
-            }
             log.Simulator.GamePaused = true;
 
             MSTSWagon wagon = (MSTSWagon)RuntimeHelpers.GetUninitializedObject(typeof(MSTSWagon));
@@ -1295,8 +1210,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             log.CameraReplaySuspended = true;
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(101));
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(102));
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(101, "first"));
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(102, "second"));
             log.BeginReplay(true, 1);
             Schedule(log, 4, ReplayWaitMode.Accelerated);
             log.SuspendReplay();
@@ -1311,7 +1226,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.HasCount(2, log.CommandList);
             Assert.AreEqual(ReplayPlaybackState.Complete, completed.Status);
 
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(105));
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(105, "excluded"));
             log.BeginReplay(true, 0);
             Schedule(log, 4, ReplayWaitMode.Accelerated);
             log.TakeOverReplay();
@@ -1324,127 +1239,17 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public void RealTimeWaitRetainsDebtAndAcceleratedWaitConsumesNoSimulatedTime()
-        {
-            CommandLog log = CreateLog();
-            TestPausedCommand pause = new TestPausedCommand(log, 60) { ClockTime = 101 };
-            log.CommandList.Clear();
-            log.Simulator.ReplayCommandList.Add(pause);
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(102));
-            log.BeginReplay(false, 0);
-
-            ReplayUpdateResult waiting = Schedule(log, 4, ReplayWaitMode.RealTime);
-            Assert.AreEqual(1d, waiting.ConsumedClockSeconds);
-            Assert.AreEqual(3d, waiting.PendingClockSeconds);
-            Assert.AreEqual(ReplayPlaybackState.Waiting, waiting.Status);
-            Assert.AreEqual(3d, Schedule(log, 100, ReplayWaitMode.RealTime).PendingClockSeconds);
-            ReplayUpdateResult completed = Schedule(log, 0, ReplayWaitMode.Accelerated);
-            Assert.AreEqual(3d, completed.ConsumedClockSeconds);
-            Assert.AreEqual(1, pause.Executions);
-            Assert.AreEqual(104d, log.Simulator.ClockTime);
-            Assert.AreEqual(ReplayPlaybackState.Complete, completed.Status);
-        }
-
-        [TestMethod]
-        public void ManualSuspensionPreservesNativePauseAndDoesNotAcceptNewElapsed()
-        {
-            CommandLog log = CreateLog();
-            TestPausedCommand pause = new TestPausedCommand(log, 0) { ClockTime = 101 };
-            log.CommandList.Clear();
-            log.Simulator.ReplayCommandList.Add(pause);
-            log.BeginReplay(false, 0);
-            log.SuspendReplay();
-            log.Simulator.GamePaused = true;
-
-            ReplayUpdateResult suspended = Schedule(log, 5, ReplayWaitMode.Accelerated);
-            Assert.AreEqual(0d, suspended.PendingClockSeconds);
-            Assert.AreEqual(ReplayPlaybackState.Suspended, suspended.Status);
-            log.ResumeReplay();
-            Assert.IsTrue(log.Simulator.GamePaused);
-            Assert.AreEqual(ReplayPlaybackState.Blocked, Schedule(log, 5, ReplayWaitMode.Accelerated).Status);
-            Assert.AreEqual(0, pause.Executions);
-        }
-
-        [TestMethod]
-        [DataRow(100.25, false, 1)]
-        [DataRow(100.51, false, 0)]
-        [DataRow(100.25, true, 0)]
-        public void MatchingNativeAcknowledgmentToleranceCannotBypassCutoffOrFutureHead(double commandTime, bool cutoff, int executions)
-        {
-            CommandLog log = CreateLog();
-            NativeResumeCommand pause = new NativeResumeCommand(log, true) { ClockTime = commandTime };
-            log.CommandList.Clear();
-            log.Simulator.ReplayCommandList.Add(pause);
-            log.BeginReplay(cutoff, cutoff ? 0.1 : 0);
-            log.Simulator.GamePaused = true;
-
-            Schedule(log, 10, ReplayWaitMode.Accelerated);
-
-            Assert.AreEqual(executions, pause.Executions);
-            Assert.AreEqual(100d, log.Simulator.ClockTime);
-            Assert.AreEqual(executions == 0, log.Simulator.GamePaused);
-            Assert.IsFalse(log.ReplayCutoff);
-        }
-
-        [TestMethod]
-        [DataRow(100d, true)]
-        [DataRow(100.1d, false)]
-        public void NativePauseConsumesOnlyDueSuspendedCamerasBeforeAcknowledgment(double cameraTime, bool acknowledged)
-        {
-            CommandLog log = CreateLog();
-            TestCameraCommand camera = new TestCameraCommand(log, cameraTime);
-            NativeResumeCommand resume = new NativeResumeCommand(log, true) { ClockTime = 100.25 };
-            log.CommandList.Clear();
-            log.Simulator.ReplayCommandList.Add(camera);
-            log.Simulator.ReplayCommandList.Add(resume);
-            log.BeginReplay(false, 0);
-            log.CameraReplaySuspended = true;
-            log.Simulator.GamePaused = true;
-
-            ReplayUpdateResult result = Schedule(log, 2, ReplayWaitMode.Accelerated);
-
-            Assert.AreEqual(0, camera.Executions);
-            Assert.AreEqual(acknowledged ? 1 : 0, resume.Executions);
-            Assert.HasCount(acknowledged ? 0 : 2, log.Simulator.ReplayCommandList);
-            Assert.HasCount(acknowledged ? 1 : 0, log.CommandList);
-            Assert.AreEqual(!acknowledged, log.Simulator.GamePaused);
-            Assert.AreEqual(100d, log.Simulator.ClockTime);
-            Assert.AreEqual(0d, result.ConsumedClockSeconds);
-            Assert.AreEqual(0d, result.PendingClockSeconds);
-            Assert.AreEqual(acknowledged ? ReplayPlaybackState.Complete : ReplayPlaybackState.Blocked, result.Status);
-        }
-
-        [TestMethod]
-        public void MatchingAcknowledgmentNeverLeapfrogsEarlierNonAcknowledgment()
-        {
-            CommandLog log = CreateLog();
-            TestControlCommand head = new TestControlCommand(100.1);
-            NativeResumeCommand resume = new NativeResumeCommand(log, true) { ClockTime = 100.2 };
-            log.CommandList.Clear();
-            log.Simulator.ReplayCommandList.Add(head);
-            log.Simulator.ReplayCommandList.Add(resume);
-            log.BeginReplay(false, 0);
-            log.Simulator.GamePaused = true;
-
-            ReplayUpdateResult result = Schedule(log, 2, ReplayWaitMode.Accelerated);
-
-            Assert.AreEqual(ReplayPlaybackState.Blocked, result.Status);
-            Assert.AreEqual(0, head.Executions);
-            Assert.AreEqual(0, resume.Executions);
-            Assert.AreEqual(0d, result.PendingClockSeconds);
-        }
-
-        [TestMethod]
-        public void CommandFailureIsLatchedBeforeRedoAndCannotRetryAutomatically()
+        public void PresentationFailureIsLatchedBeforeDispatchAndCannotRetryAutomatically()
         {
             CommandLog log = CreateLog();
             int attempts = 0;
-            log.Simulator.ReplayCommandList.Add(new CallbackCommand(101, () =>
+            log.Simulator.ReplayCommandList.Add(CameraEntry(101, CameraReplayAction.Front));
+            log.Simulator.CameraPresentationRequested += (_, _) =>
             {
                 attempts++;
                 Assert.AreEqual(ReplayPlaybackState.Failed, log.Status);
                 throw new InvalidOperationException("Expected replay failure.");
-            }));
+            };
             log.BeginReplay(false, 0);
 
             Assert.ThrowsExactly<InvalidOperationException>(() => Schedule(log, 3, ReplayWaitMode.Accelerated));
@@ -1463,7 +1268,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         public void ClockChangingCommandIsRecordedOnceAndBlocksFurtherPhysics()
         {
             CommandLog log = CreateLog();
-            log.Simulator.ReplayCommandList.Add(new CallbackCommand(101, () => log.Simulator.ClockTime = 90));
+            ReplayEntry<CameraReplayRequest> camera = CameraEntry(101, CameraReplayAction.Front);
+            log.Simulator.ReplayCommandList.Add(camera);
+            log.Simulator.CameraPresentationRequested += (_, _) => log.Simulator.ClockTime = 90;
             log.BeginReplay(false, 0);
 
             ReplayUpdateResult result = Schedule(log, 3, ReplayWaitMode.Accelerated);
@@ -1471,33 +1278,41 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(ReplayPlaybackState.Blocked, result.Status);
             Assert.AreEqual(1d, result.ConsumedClockSeconds);
             Assert.AreEqual(2d, result.PendingClockSeconds);
-            Assert.HasCount(1, log.CommandList);
+            Assert.AreSequenceEqual(new IReplayEntry[] { camera }, log.CommandList);
+            Assert.IsEmpty(log.Simulator.ReplayCommandList);
             Assert.AreEqual(0d, Schedule(log, 2, ReplayWaitMode.Accelerated).ConsumedClockSeconds);
         }
 
         [TestMethod]
-        public void LiveControlTakesOverButCameraSaveAndRedoDoNot()
+        public void LiveControlTakesOverButCameraAndRejectedSaveDoNot()
         {
             CommandLog log = CreateLog();
-            log.Simulator.ReplayCommandList.Add(new CallbackCommand(100, () => _ = new TestPausedCommand(log, 0)));
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(101));
+            ReplayEntry<CameraReplayRequest> camera = CameraEntry(100, CameraReplayAction.Front);
+            log.Simulator.ReplayCommandList.Add(camera);
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(101, "queued"));
+            log.Simulator.CameraPresentationRequested += (_, _) => log.RecordAppliedTrainBrakeValue(0.25f);
             log.BeginReplay(false, 0);
             Schedule(log, 0, ReplayWaitMode.Accelerated);
             Assert.IsTrue(log.ReplayActive);
-            Assert.HasCount(2, log.CommandList);
-            _ = new TestCameraCommand(log, 100);
-            log.CommandList.Add(new ReplaySaveMarker(log.Simulator.ClockTime, "marker"));
+            Assert.AreSequenceEqual(new IReplayEntry[] { camera }, log.CommandList);
+            log.RecordCameraActivity();
+            log.RecordCameraOperation(100, new CameraReplayRequest { Action = CameraReplayAction.Rear, X = 0, Y = 0, Z = 0, Duration = 0 });
+            Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave("active.replay", log.Simulator.ClockTime));
             Assert.IsTrue(log.ReplayActive);
+            Assert.HasCount(1, log.Simulator.ReplayCommandList);
+            Assert.HasCount(1, log.CommandList, "A live visual request cannot rewrite active replay history.");
 
-            _ = new TestPausedCommand(log, 0);
+            log.RecordAppliedTrainBrakeValue(0.5f);
 
             Assert.IsFalse(log.ReplayActive);
             Assert.IsEmpty(log.Simulator.ReplayCommandList);
-            Assert.HasCount(5, log.CommandList);
+            Assert.HasCount(2, log.CommandList);
+            ReplayEntry<TrainBrakeValue> live = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(log.CommandList[1]);
+            Assert.AreEqual(0.5f, live.Payload.Value);
         }
 
         [TestMethod]
-        public void EmptyAndPausedOnlyReplaysCompleteOnceWithoutCutoff()
+        public void EmptyReplayCompletesOnceWithoutCutoff()
         {
             CommandLog log = CreateLog();
             log.BeginReplay(true, 100);
@@ -1507,25 +1322,17 @@ namespace Tests.FreeTrainSimulator.Commanding
             log.ReplayComplete = false;
             Schedule(log, 0, ReplayWaitMode.Accelerated);
             Assert.IsFalse(log.ReplayComplete);
-            TestPausedCommand command = new TestPausedCommand(log, 60);
-            log.CommandList.Clear();
-            log.Simulator.ReplayCommandList.Add(command);
-            log.BeginReplay(false, 0);
-            Assert.AreEqual(ReplayPlaybackState.Complete, Schedule(log, 0, ReplayWaitMode.Accelerated).Status);
-            Assert.AreEqual(1, command.Executions);
-            Assert.IsTrue(log.ReplayComplete);
         }
 
         [TestMethod]
         public void FutureOnlyReplayAcceptsNewTimeAndFreezesEndAtBegin()
         {
             CommandLog log = CreateLog();
-            TestControlCommand command = new TestControlCommand(105);
-            log.Simulator.ReplayCommandList.Add(command);
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(105, "initial-end"));
             log.BeginReplay(false, 0);
             Assert.IsFalse(log.PendingReplayWork);
             Assert.AreEqual(105d, log.ReplayEndsAt);
-            command.ClockTime = 106;
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(106, "later-entry"));
             Schedule(log, 1, ReplayWaitMode.Accelerated);
             Assert.AreEqual(105d, log.ReplayEndsAt);
             Assert.AreEqual(101d, log.Simulator.ClockTime);
@@ -1537,7 +1344,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             CommandLog log = CreateLog();
             log.Simulator.ClockTime = 43200;
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(43201));
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(43201, "checkpoint"));
             log.BeginReplay(false, 0);
             for (int index = 0; index < 10; index++)
             {
@@ -1555,22 +1362,24 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public void ReplayOwnedNativeCommandConstructionPreservesSuffix()
+        public void ReplayOwnedNativeRecordingPreservesSuffixWithoutAddingHistory()
         {
             CommandLog log = CreateLog();
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(101));
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(102));
+            ReplaySaveMarker first = new ReplaySaveMarker(101, "first");
+            ReplaySaveMarker second = new ReplaySaveMarker(102, "second");
+            log.Simulator.ReplayCommandList.Add(first);
+            log.Simulator.ReplayCommandList.Add(second);
             log.BeginReplay(false, 0);
 
             ReplayUpdateResult result = Schedule(log, 2, ReplayWaitMode.Accelerated, step =>
             {
-                _ = new TestPausedCommand(log, 0);
+                log.RecordAppliedTrainBrakeValue(0.5f);
                 Assert.IsTrue(log.ReplayActive);
                 Assert.IsNotEmpty(log.Simulator.ReplayCommandList);
             });
 
             Assert.AreEqual(ReplayPlaybackState.Complete, result.Status);
-            Assert.HasCount(4, log.CommandList);
+            Assert.AreSequenceEqual(new IReplayEntry[] { first, second }, log.CommandList);
             Assert.IsEmpty(log.Simulator.ReplayCommandList);
         }
 
@@ -1578,7 +1387,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public void NativeFailureCannotRetryAndManualMenuCannotReactivateCompletedReplay()
         {
             CommandLog log = CreateLog();
-            log.Simulator.ReplayCommandList.Add(new TestControlCommand(101));
+            log.Simulator.ReplayCommandList.Add(new ReplaySaveMarker(101, "checkpoint"));
             log.BeginReplay(false, 0);
             Assert.ThrowsExactly<InvalidOperationException>(() => Schedule(log, 3, ReplayWaitMode.Accelerated, _ => throw new InvalidOperationException("Expected native failure.")));
             Assert.AreEqual(ReplayPlaybackState.Failed, Schedule(log, 10, ReplayWaitMode.Accelerated).Status);
@@ -1642,90 +1451,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        private sealed class CallbackCommand : ICommand
-        {
-            private readonly Action action;
-            public double ClockTime { get; set; }
-
-            public CallbackCommand(double time, Action action)
-            {
-                ClockTime = time;
-                this.action = action;
-            }
-
-            public void Redo() => action();
-            public void Report() { }
-        }
-
-        private sealed class NativeResumeCommand : PausedCommand
-        {
-            private readonly CommandLog log;
-            private readonly bool matches;
-            public int Executions { get; private set; }
-
-            public NativeResumeCommand(CommandLog log, bool matches) : base(log, 0)
-            {
-                this.log = log;
-                this.matches = matches;
-            }
-
-            public override bool CanResumeActivity(Activity activity) => matches;
-
-            public override void Redo()
-            {
-                Executions++;
-                log.Simulator.GamePaused = false;
-            }
-        }
-
-        private sealed class TestControlCommand : ICommand
-        {
-            public double ClockTime { get; set; }
-            public int Executions { get; private set; }
-
-            public TestControlCommand(double time)
-            {
-                ClockTime = time;
-            }
-
-            public void Redo()
-            {
-                Executions++;
-            }
-
-            public void Report()
-            {
-            }
-        }
-
-        private sealed class TestCameraCommand : CameraCommand
-        {
-            public int Executions { get; private set; }
-
-            public TestCameraCommand(CommandLog log, double time) : base(log)
-            {
-                ClockTime = time;
-            }
-
-            public override void Redo()
-            {
-                Executions++;
-            }
-        }
-
-        private sealed class TestPausedCommand : PausedCommand
-        {
-            public int Executions { get; private set; }
-
-            public TestPausedCommand(CommandLog log, double pauseDuration) : base(log, pauseDuration)
-            {
-            }
-
-            public override void Redo()
-            {
-                Executions++;
-            }
-        }
+        private static ReplayEntry<CameraReplayRequest> CameraEntry(double clockTime, CameraReplayAction action)
+            => new ReplayEntry<CameraReplayRequest>(clockTime, new CameraReplayRequest { Action = action, X = 0, Y = 0, Z = 0, Duration = 0 });
 
         public TestContext TestContext { get; set; }
     }

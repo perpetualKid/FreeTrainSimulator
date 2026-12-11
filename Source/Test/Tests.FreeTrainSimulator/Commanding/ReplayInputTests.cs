@@ -5,8 +5,8 @@ using System.Runtime.CompilerServices;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.ActivityRunner.Viewer3D;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Operations;
 
 using Simulation = Orts.Simulation.Simulator;
 
@@ -30,6 +30,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(viewer.Simulator.GamePaused);
             Assert.IsFalse(viewer.Log.ReplayCutoff);
             Assert.IsFalse(viewer.Log.ReplayActive);
+            Assert.IsFalse(viewer.Simulator.PlayerIsInCab);
             Assert.IsEmpty(viewer.Simulator.ReplayCommandList);
             Assert.HasCount(1, viewer.Log.CommandList);
         }
@@ -93,33 +94,17 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
             simulator.ClockTime = 100;
-            ReplayCommandBuffer replay = new ReplayCommandBuffer { new TestControlCommand(commandTime) };
+            ReplayCommandBuffer replay = new ReplayCommandBuffer
+            {
+                new ReplayEntry<CameraReplayRequest>(commandTime, new CameraReplayRequest { Action = CameraReplayAction.EnterCab, X = 0, Y = 0, Z = 0, Duration = 0 }),
+            };
             typeof(Simulation).GetField("<ReplayCommandList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, replay);
             simulator.Log = new CommandLog(simulator);
-            simulator.Log.CommandList.Add(new TestControlCommand(99));
+            simulator.Log.CommandList.Add(new ReplaySaveMarker(99, "checkpoint"));
             simulator.Log.BeginReplay(false, 0);
             Viewer viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
             typeof(Viewer).GetProperty(nameof(Viewer.Simulator)).SetValue(viewer, simulator);
             return viewer;
-        }
-
-        private sealed class TestControlCommand : ICommand
-        {
-            public double ClockTime { get; set; }
-
-            public TestControlCommand(double time)
-            {
-                ClockTime = time;
-            }
-
-            public void Redo()
-            {
-                Assert.Fail("The unapplied replay suffix must not execute during live-input takeover.");
-            }
-
-            public void Report()
-            {
-            }
         }
     }
 }

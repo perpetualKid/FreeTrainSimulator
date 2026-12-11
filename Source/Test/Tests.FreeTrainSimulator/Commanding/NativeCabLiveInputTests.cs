@@ -24,7 +24,6 @@ using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Scripting.Api.PowerSupply;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
@@ -828,7 +827,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             locomotive.SetTrainBrakeValue(0.2f);
             simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));

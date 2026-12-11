@@ -80,7 +80,10 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.HasCount(1, simulator.ReplayCommandList);
 
             if (manual)
+            {
                 simulator.Log.ResumeReplay();
+                Assert.IsTrue(simulator.GamePaused);
+            }
             if (cutoff)
                 simulator.Log.ContinueReplay();
             update = simulator.Update(0, ReplayWaitMode.Accelerated);
@@ -114,15 +117,80 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
             simulator.Log.BeginReplay(false, 0);
 
-            ReplayUpdateResult update = simulator.Update(2, ReplayWaitMode.Accelerated);
+            ReplayUpdateResult waiting = simulator.Update(2, ReplayWaitMode.RealTime);
+            Assert.AreEqual(ReplayPlaybackState.Waiting, waiting.Status);
+            Assert.AreEqual(1d, waiting.ConsumedClockSeconds);
+            Assert.AreEqual(1d, waiting.PendingClockSeconds);
+            Assert.IsTrue(activity.IsPendingEvent(activity.EventList[0]));
+            Assert.AreEqual(1d, simulator.Update(5, ReplayWaitMode.RealTime).PendingClockSeconds);
+
+            ReplayUpdateResult update = simulator.Update(0, ReplayWaitMode.Accelerated);
 
             Assert.AreEqual(ReplayPlaybackState.Complete, update.Status);
-            Assert.AreEqual(2d, update.ConsumedClockSeconds);
+            Assert.AreEqual(1d, update.ConsumedClockSeconds);
+            Assert.AreEqual(0d, update.PendingClockSeconds);
+            Assert.AreEqual(start + 2, simulator.ClockTime);
             Assert.IsFalse(activity.PendingEvent);
             Assert.IsFalse(simulator.GamePaused);
             Assert.AreEqual(1, activity.EventList[0].TimesTriggered);
             Assert.AreEqual(1, activity.EventList[1].TimesTriggered);
             Assert.IsEmpty(simulator.ReplayCommandList);
+        }
+
+        [TestMethod]
+        [DataRow(CameraReplayAction.Front, 0d, true, true)]
+        [DataRow(CameraReplayAction.Front, 0.125d, true, false)]
+        [DataRow(CameraReplayAction.Front, 0d, false, false)]
+        [DataRow(CameraReplayAction.EnterCab, 0d, true, false)]
+        public async Task OnlyDueSuspendedPresentationCanDrainBeforeNativeAcknowledgementAsync(CameraReplayAction action, double offset, bool suspended, bool canDrain)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(OnlyDueSuspendedPresentationCanDrainBeforeNativeAcknowledgementAsync),
+                [action, offset, suspended, canDrain], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            simulator.Update(1);
+            simulator.PlayerIsInCab = false;
+            double clock = simulator.ClockTime;
+            Activity activity = AttachActivityEvents(simulator);
+            activity.Update();
+            Assert.IsTrue(activity.IsPendingEvent(activity.EventList[0]));
+            simulator.Log.CommandList.Clear();
+            simulator.CameraPresentationRequested += (_, _) => Assert.Fail("Presentation was requested while the native activity was paused.");
+            ReplayEntry<CameraReplayRequest> camera = new ReplayEntry<CameraReplayRequest>(clock + offset, new CameraReplayRequest { Action = action, X = 0, Y = 0, Z = 0, Duration = 0 });
+            ReplayEntry<ActivityAcknowledgementRequest> acknowledgement = new ReplayEntry<ActivityAcknowledgementRequest>(clock + 0.25, new ActivityAcknowledgementRequest
+            {
+                EventIndex = 0,
+                EventId = 7,
+                TriggerCount = 1,
+                PauseDurationSeconds = 60,
+            });
+            simulator.ReplayCommandList.Add(camera);
+            simulator.ReplayCommandList.Add(acknowledgement);
+            simulator.Log.BeginReplay(false, 0);
+            simulator.Log.CameraReplaySuspended = suspended;
+
+            ReplayUpdateResult waiting = simulator.Update(2, ReplayWaitMode.RealTime);
+
+            Assert.AreEqual(canDrain ? ReplayPlaybackState.Waiting : ReplayPlaybackState.Blocked, waiting.Status);
+            Assert.AreEqual(0d, waiting.ConsumedClockSeconds);
+            Assert.AreEqual(0d, waiting.PendingClockSeconds);
+            Assert.IsTrue(activity.IsPendingEvent(activity.EventList[0]));
+            Assert.HasCount(canDrain ? 1 : 2, simulator.ReplayCommandList);
+            Assert.AreSame(canDrain ? (IReplayEntry)acknowledgement : camera, simulator.ReplayCommandList[0]);
+            Assert.AreSequenceEqual(canDrain ? new IReplayEntry[] { camera } : Array.Empty<IReplayEntry>(), simulator.Log.CommandList);
+
+            ReplayUpdateResult resumed = simulator.Update(0, ReplayWaitMode.Accelerated);
+
+            Assert.AreEqual(canDrain ? ReplayPlaybackState.Complete : ReplayPlaybackState.Blocked, resumed.Status);
+            Assert.AreEqual(!canDrain, simulator.GamePaused);
+            Assert.AreEqual(!canDrain, activity.PendingEvent);
+            Assert.IsFalse(simulator.PlayerIsInCab);
+            Assert.AreEqual(clock, simulator.ClockTime);
+            Assert.AreEqual(0d, resumed.ConsumedClockSeconds);
+            Assert.HasCount(canDrain ? 0 : 2, simulator.ReplayCommandList);
+            if (canDrain)
+                Assert.AreSequenceEqual(new IReplayEntry[] { camera, acknowledgement }, simulator.Log.CommandList);
         }
 
         [TestMethod]
@@ -177,6 +245,29 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(activity.AcknowledgeEvent(activity.EventList[1]));
             Assert.IsTrue(activity.AcknowledgeEvent(pending));
             Assert.IsFalse(activity.PendingEvent);
+            Assert.IsTrue(simulator.GamePaused);
+        }
+
+        [TestMethod]
+        public async Task TakingOverAtCutoffPreservesPendingActivityPauseAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(TakingOverAtCutoffPreservesPendingActivityPauseAsync),
+                [], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Activity activity = AttachActivityEvents(simulator);
+            activity.Update();
+            simulator.ReplayCommandList.Add(new ReplaySaveMarker(simulator.ClockTime, "cutoff"));
+            simulator.Log.BeginReplay(true, 0);
+            Assert.AreEqual(ReplayPlaybackState.Cutoff, simulator.Update(0).Status);
+
+            simulator.Log.TakeOverReplay();
+
+            Assert.IsFalse(simulator.Log.ReplayActive);
+            Assert.IsFalse(simulator.Log.ReplayCutoff);
+            Assert.IsEmpty(simulator.ReplayCommandList);
+            Assert.IsTrue(activity.IsPendingEvent(activity.EventList[0]));
             Assert.IsTrue(simulator.GamePaused);
         }
 

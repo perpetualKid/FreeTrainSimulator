@@ -47,7 +47,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             WorldFile tile = CreatePickupTile(position.Tile, pickup);
             List<WorldFile> worldFiles = new List<WorldFile> { tile };
             SetRefillScenery(viewer, worldFiles);
-            simulator.Log.ResolveReplayRefillPickup = request => MSTSLocomotiveViewer.ResolveRefillPickup(worldFiles, request);
+            simulator.Log.SetReplayRefillPickupResolver(request => MSTSLocomotiveViewer.ResolveRefillPickup(worldFiles, request));
 
             locomotive.FuelController.SetValue(0.4f);
             double pressClock = simulator.ClockTime;
@@ -79,7 +79,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 tile.PickupList.Add(CreateDieselPickup(58, position));
             }
             if (playback == "headless")
-                simulator.Log.ResolveReplayRefillPickup = null;
+                simulator.Log.SetReplayRefillPickupResolver(null);
 
             simulator.Log.CommandList.Clear();
             simulator.ReplayCommandList.Add(press);

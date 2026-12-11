@@ -141,7 +141,6 @@ namespace Orts.Simulation.Commanding.Logging
                 if (controller == null || !controller.TrainBrakeCaptureSupported || !checkpoint.MatchesBrake(controller.CaptureTrainBrakeState()))
                     throw new InvalidDataException("Brake journal checkpoint does not match the restored brake hold.");
                 Simulator.PlayerLocomotive = locomotive;
-                Simulator.SetCommandReceivers();
             }
 
             if (batches.Count > 0 || checkpoint != null)
@@ -207,7 +206,6 @@ namespace Orts.Simulation.Commanding.Logging
             }
 
             simulator.PlayerLocomotive = locomotive;
-            simulator.SetCommandReceivers();
             simulator.Log.MarkReplayHistoryUnavailable();
             return simulator;
         }

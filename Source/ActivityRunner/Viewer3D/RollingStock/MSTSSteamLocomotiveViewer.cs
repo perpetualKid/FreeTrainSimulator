@@ -25,7 +25,6 @@ using FreeTrainSimulator.Common.Input;
 
 using Microsoft.Xna.Framework;
 
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 

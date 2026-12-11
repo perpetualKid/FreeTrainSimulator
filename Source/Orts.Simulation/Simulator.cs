@@ -50,7 +50,6 @@ using Orts.Formats.OpenRails.Models;
 using Orts.Scripting.Api;
 using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Multiplayer;
@@ -658,13 +657,6 @@ namespace Orts.Simulation
             Train playerTrain = Trains[0];    // we install the player train first
             PlayerLocomotive = SetPlayerLocomotive(playerTrain);
             return PlayerLocomotive;
-        }
-
-        public void SetCommandReceivers()
-        {
-
-
-            //EOT
         }
 
         internal static MSTSLocomotive SetPlayerLocomotive(Train playerTrain)

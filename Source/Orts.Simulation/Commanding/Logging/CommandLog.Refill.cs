@@ -22,6 +22,8 @@ namespace Orts.Simulation.Commanding.Logging
         private RefillRequest liveRefillPress;
         private RefillRequest replayRefillPress;
         private MSTSNotchController replayRefillController;
+        private Func<RefillPickupRequest, PickupObject> resolveReplayRefillPickup;
+        private Action<bool> notifyReplayRefillStarted;
 
         private bool RefillReplayInteractionActive => liveRefillPress != null || replayRefillPress != null;
 
@@ -33,11 +35,13 @@ namespace Orts.Simulation.Commanding.Logging
                 : objectId == pickup.ObjectId && tile.X == pickup.TileX && tile.Z == pickup.TileZ;
         }
 
-        /// <summary>Viewer capability for resolving an exact, unique loaded route pickup.</summary>
-        public Func<RefillPickupRequest, PickupObject> ResolveReplayRefillPickup { private get; set; }
+        /// <summary>Sets the viewer callback for resolving an exact, unique loaded route pickup.</summary>
+        /// <param name="resolver">The viewer callback, or null to remove it.</param>
+        public void SetReplayRefillPickupResolver(Func<RefillPickupRequest, PickupObject> resolver) => resolveReplayRefillPickup = resolver;
 
-        /// <summary>Viewer presentation for native refill operations during replay.</summary>
-        public Action<bool> NotifyReplayRefillStarted { private get; set; }
+        /// <summary>Sets the viewer callback for presenting native refill operations during replay.</summary>
+        /// <param name="notifier">The viewer callback (true for immediate refill), or null to remove it.</param>
+        public void SetReplayRefillStartedNotifier(Action<bool> notifier) => notifyReplayRefillStarted = notifier;
 
         /// <summary>Applies the legacy immediate refill to the eligible locomotives of the specified consist.</summary>
         public void RefillImmediately(MSTSLocomotive player, Action takeOverReplay, Action notify)
@@ -49,6 +53,9 @@ namespace Orts.Simulation.Commanding.Logging
             List<MSTSLocomotive> targets = GetImmediateRefillTargets(player);
             if (targets.Count == 0)
                 return;
+
+            ArgumentNullException.ThrowIfNull(takeOverReplay);
+            ArgumentNullException.ThrowIfNull(notify);
 
             takeOverReplay();
             PrepareManualOnlyInput();
@@ -65,6 +72,11 @@ namespace Orts.Simulation.Commanding.Logging
         public void RecordLocomotiveRefillPress(MSTSLocomotive player, MSTSWagon intakeCar, IntakePoint intake, MSTSLocomotive target,
             PickupObject pickup, in Tile tile, MSTSNotchController controller, bool controllerWasIdle, float initialFraction, double clock)
         {
+            ArgumentNullException.ThrowIfNull(player);
+            ArgumentNullException.ThrowIfNull(intakeCar);
+            ArgumentNullException.ThrowIfNull(pickup);
+            ArgumentNullException.ThrowIfNull(controller);
+
             PrepareManualOnlyInput();
             Train train = player.Train;
             RefillPickupRequest pickupRequest = new RefillPickupRequest()
@@ -83,7 +95,7 @@ namespace Orts.Simulation.Commanding.Logging
             };
             RefillRequest request = resumedFromSnapshot ? null : CaptureRefillRequest(player, true, pickupRequest);
             if (!controllerWasIdle || liveRefillPress != null || request == null
-                || !ReferenceEquals(ResolveReplayRefillPickup?.Invoke(pickupRequest), pickup)
+                || !ReferenceEquals(resolveReplayRefillPickup?.Invoke(pickupRequest), pickup)
                 || !ReferenceEquals(ResolveLocomotiveRefillController(player, pickupRequest, pickup), controller))
             {
                 liveRefillPress = null;
@@ -126,17 +138,17 @@ namespace Orts.Simulation.Commanding.Logging
                 List<MSTSLocomotive> targets = GetImmediateRefillTargets(player);
                 if (targets.Count == 0)
                     throw new InvalidDataException("Immediate refill replay has no eligible locomotive.");
-                ApplyImmediateRefill(targets, () => NotifyReplayRefillStarted?.Invoke(true));
+                ApplyImmediateRefill(targets, () => notifyReplayRefillStarted?.Invoke(true));
                 return;
             }
 
-            if (ResolveReplayRefillPickup == null)
+            if (resolveReplayRefillPickup == null)
                 throw new NotSupportedException("Continuous refill replay requires a viewer that can resolve route pickups.");
             if (replayRefillPress != null)
                 throw new InvalidDataException("Overlapping refill holds are not supported.");
 
             RefillPickupRequest pickupRequest = request.Pickup;
-            PickupObject pickup = ResolveReplayRefillPickup(pickupRequest);
+            PickupObject pickup = resolveReplayRefillPickup(pickupRequest);
             MSTSNotchController controller = ResolveLocomotiveRefillController(player, pickupRequest, pickup);
             if (controller == null || controller.UpdateValue != 0 || controller.MaximumValue != pickupRequest.Maximum.Value)
                 throw new InvalidDataException("Continuous refill replay does not match the recorded pickup or controller.");
@@ -166,7 +178,7 @@ namespace Orts.Simulation.Commanding.Logging
             replayRefillPress = request;
             MSTSWagon.RefillProcess.ActivePickupObjectUID = unchecked((int)pickup.UiD);
             MSTSWagon.RefillProcess.OkToRefill = true;
-            NotifyReplayRefillStarted?.Invoke(false);
+            notifyReplayRefillStarted?.Invoke(false);
         }
 
         private static MSTSNotchController ResolveLocomotiveRefillController(MSTSLocomotive player, RefillPickupRequest request, PickupObject pickup)
@@ -194,6 +206,8 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Resolves the controller locomotive, including the legacy adjacent-steam-locomotive tender rules.</summary>
         public static MSTSLocomotive FindLocomotiveForRefillIntake(MSTSWagon wagon)
         {
+            ArgumentNullException.ThrowIfNull(wagon);
+
             if (wagon.WagonType != WagonType.Tender)
                 return wagon as MSTSLocomotive;
 

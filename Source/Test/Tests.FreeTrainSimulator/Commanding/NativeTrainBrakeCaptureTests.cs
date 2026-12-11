@@ -14,7 +14,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Scripting.Api;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
@@ -256,7 +255,6 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsEmpty(simulator.Log.CommandList, "Passive capture is not an executable projection.");
             FieldInfo active = typeof(ScriptedBrakeController).GetField("trainBrakeStarted", BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.AreSame(first.Started, active.GetValue(locomotive.TrainBrakeController));
-            Assert.IsFalse(typeof(ICommand).IsAssignableFrom(typeof(TrainBrakeCaptureState)));
             locomotive.StopTrainBrakeIncrease();
             TrainBrakeCaptureState ended = await CaptureBrakeAsync(locomotive).ConfigureAwait(false);
             Assert.IsNull(ended.Started);
@@ -366,7 +364,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             locomotive.SetTrainBrakeValue(increase ? 0.35f : 0.8f);
             if (increase)
@@ -398,7 +395,6 @@ namespace Tests.FreeTrainSimulator.Commanding
             simulator.Trains.Add(restoredTrain);
             typeof(Simulation).GetProperty(nameof(Simulation.OriginalPlayerTrain)).SetValue(simulator, restoredTrain);
             simulator.PlayerLocomotive = (MSTSLocomotive)restoredTrain.Cars[0];
-            simulator.SetCommandReceivers();
             simulator.ClockTime = atSave.Current.Header.CaptureClock;
             MSTSLocomotive restoredLocomotive = simulator.PlayerLocomotive;
             TrainBrakeCaptureState restored = await CaptureBrakeAsync(restoredLocomotive).ConfigureAwait(false);
@@ -434,7 +430,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             double clock = simulator.ClockTime;
             simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(clock, new TrainBrakeAdjustment(true, 2)));
             simulator.ReplayCommandList.Add(new ReplaySaveMarker(clock + 10, "terminal"));
@@ -523,7 +518,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 0.2f)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
@@ -549,7 +543,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
@@ -577,7 +570,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);
@@ -607,7 +599,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
             simulator.Log.CommandList.Clear();
             simulator.Log.BeginReplay(false, 0);

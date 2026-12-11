@@ -52,7 +52,6 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 DateTimeOffset startTime = DateTimeOffset.Now;
                 Simulator simulator = await ScenarioSimulatorFactory.CreateAsync(userSettings, saveState.ProfileSelections, cancellationToken).ConfigureAwait(false);
                 simulator.Start(cancellationToken);
-                simulator.SetCommandReceivers();
                 await simulator.Log.LoadLogAsync(Path.ChangeExtension(saveFile, "replay"), saveState.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
 
                 foreach (IReplayEntry item in simulator.Log.CommandList.OrderBy(entry => entry.ClockTime))

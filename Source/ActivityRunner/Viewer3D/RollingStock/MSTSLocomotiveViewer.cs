@@ -39,7 +39,6 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation;
 using Orts.Simulation.Activities;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
@@ -577,21 +576,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private WagonAndMatchingPickup MatchedWagonAndPickup;
 
-
-        /// <summary>
-        /// Holds data for an intake point on a wagon (e.g. tender) or loco and a pickup point which can supply that intake. 
-        /// </summary>
-        public class WagonAndMatchingPickup
-        {
-            public PickupObject Pickup;
-            public MSTSWagon Wagon;
-            public MSTSLocomotive SteamLocomotiveWithTender;
-            public IntakePoint IntakePoint;
-            public Tile Tile;
-            public MSTSNotchController Controller;
-
-        }
-
         /// <summary>
         /// Scans the train's cars for intake points and the world files for pickup refilling points of the same type.
         /// (e.g. "fuelwater").
@@ -654,11 +638,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                                         {
                                             Pickup = pickup,
                                             Wagon = wagon,
+                                            SteamLocomotiveWithTender = wagon.WagonType == WagonType.Tender
+                                                ? CommandLog.FindLocomotiveForRefillIntake(wagon)
+                                                : null,
+                                            IntakePoint = intake,
                                             Tile = worldFile.Tile,
                                         };
-                                        if (wagon.WagonType == WagonType.Tender)
-                                            nearestPickup.SteamLocomotiveWithTender = CommandLog.FindLocomotiveForRefillIntake(wagon);
-                                        nearestPickup.IntakePoint = intake;
                                     }
                                 }
                             }

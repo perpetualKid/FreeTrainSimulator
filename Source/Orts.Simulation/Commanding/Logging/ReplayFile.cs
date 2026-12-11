@@ -81,9 +81,9 @@ namespace Orts.Simulation.Commanding.Logging
             EndOfTrainMountRequest = 49,
         }
 
-        internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
+        internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker)
         {
-            IReplayEntry[] entries = history.Where(entry => entry is not IPresentationCommand || (cameraAffectsAlerter && entry is CameraCommand)).Append(marker).ToArray();
+            IReplayEntry[] entries = history.Append(marker).ToArray();
             ValidateSession(filePath, entries);
 
             foreach (IReplayEntry entry in entries)

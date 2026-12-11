@@ -422,7 +422,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             float initial = increase ? 0.2f : 0.8f;
             float target = increase ? 0.8f : 0.2f;
@@ -460,7 +459,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             locomotive.TrainBrakeController.SetValue(increase ? 0 : 0.9f);
             if (increase)
@@ -495,7 +493,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             locomotive.TrainBrakeController.SetValue(0.1f);
             locomotive.SetTrainBrakeValue(value);
@@ -547,7 +544,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return;
 
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
-            simulator.SetCommandReceivers();
             double start = simulator.ClockTime;
             simulator.PlayerLocomotive.StartTrainBrakeIncrease(null);
             for (int index = 0; index < 250; index++)
@@ -635,7 +631,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             locomotive.FuelController.StartIncrease(1);
             PickupObject pickup = (PickupObject)RuntimeHelpers.GetUninitializedObject(typeof(PickupObject));
             typeof(PickupObject).GetProperty(nameof(PickupObject.PickupType)).SetValue(pickup, container ? PickupType.Container : PickupType.FuelDiesel);
-            MSTSLocomotiveViewer.WagonAndMatchingPickup match = new MSTSLocomotiveViewer.WagonAndMatchingPickup { Wagon = locomotive, Pickup = pickup };
+            WagonAndMatchingPickup match = new WagonAndMatchingPickup { Wagon = locomotive, Pickup = pickup };
             typeof(MSTSLocomotiveViewer).GetField("MatchedWagonAndPickup", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(locomotiveViewer, match);
             locomotiveViewer.StopRefillingOrUnloading();
             locomotiveViewer.StopRefillingOrUnloading();
