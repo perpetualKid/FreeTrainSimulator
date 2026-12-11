@@ -64,6 +64,7 @@ namespace Orts.Simulation.Commanding.Logging
             PlayerPowerRequest = 32,
             CabButtonRequest = 33,
             ThrottleReplayRequest = 34,
+            BrakeHandleRequest = 35,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -134,6 +135,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<PlayerPowerRequest> power => MemoryPackSerializer.Serialize(power),
                             ReplayEntry<CabButtonRequest> cabButton => MemoryPackSerializer.Serialize(cabButton),
                             ReplayEntry<ThrottleReplayRequest> throttleRequest => MemoryPackSerializer.Serialize(throttleRequest),
+                            ReplayEntry<BrakeHandleRequest> brakeHandle => MemoryPackSerializer.Serialize(brakeHandle),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -224,6 +226,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.PlayerPowerRequest => Decode<ReplayEntry<PlayerPowerRequest>>(payload),
                         EntryKind.CabButtonRequest => Decode<ReplayEntry<CabButtonRequest>>(payload),
                         EntryKind.ThrottleReplayRequest => Decode<ReplayEntry<ThrottleReplayRequest>>(payload),
+                        EntryKind.BrakeHandleRequest => Decode<ReplayEntry<BrakeHandleRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -307,6 +310,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<PlayerPowerRequest> => EntryKind.PlayerPowerRequest,
             ReplayEntry<CabButtonRequest> => EntryKind.CabButtonRequest,
             ReplayEntry<ThrottleReplayRequest> => EntryKind.ThrottleReplayRequest,
+            ReplayEntry<BrakeHandleRequest> => EntryKind.BrakeHandleRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -365,6 +369,8 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid cab button request.");
                 if (entry is ReplayEntry<ThrottleReplayRequest> throttle && throttle.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid throttle request.");
+                if (entry is ReplayEntry<BrakeHandleRequest> brakeHandle && brakeHandle.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid brake handle request.");
                 if (entry is ReplayEntry<CameraReplayRequest> camera && (camera.Payload == null || !camera.Payload.IsValid(camera.ClockTime)
                     || camera.ClockTime + camera.Payload.Duration > terminal.ClockTime))
                     throw new InvalidDataException("Replay contains an invalid camera request.");

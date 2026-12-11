@@ -650,9 +650,6 @@ namespace Orts.Simulation
         public void SetCommandReceivers()
         {
             ReverserCommand.Receiver = PlayerLocomotive;
-            EngineBrakeCommand.Receiver = PlayerLocomotive;
-            BrakemanBrakeCommand.Receiver = PlayerLocomotive;
-            DynamicBrakeCommand.Receiver = PlayerLocomotive;
             ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
             EmergencyPushButtonCommand.Receiver = PlayerLocomotive;
             AlerterCommand.Receiver = PlayerLocomotive;

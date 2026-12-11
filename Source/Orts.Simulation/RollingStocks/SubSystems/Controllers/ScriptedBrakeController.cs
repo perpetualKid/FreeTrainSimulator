@@ -56,6 +56,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
 
         internal bool TrainBrakeCaptureSupported => this is ScriptedTrainBrakeController && script is MSTSBrakeController;
         internal bool BuiltInEngineBrake => this is ScriptedEngineBrakeController && script is MSTSBrakeController;
+        internal bool UsesBuiltInBrakeScript => script is MSTSBrakeController;
 
         internal TrainBrakeMotionState CaptureJournalEngineBrakeMotion() => ((MSTSBrakeController)script).NotchController.CaptureBrakeMotion();
 
@@ -543,7 +544,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             return CurrentValue;
         }
 
-        internal bool EngineBrakeValueWouldChange(float value) => script switch
+        internal bool ValueWouldChange(float value) => script switch
         {
             MSTSBrakeController builtIn => builtIn.NotchController.ValueWouldChange(value),
             null => CurrentValue != value,

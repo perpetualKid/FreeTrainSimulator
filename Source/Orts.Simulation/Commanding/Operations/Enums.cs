@@ -1,5 +1,23 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum BrakeHandle
+    {
+        None,
+        Independent,
+        Brakeman,
+        Dynamic,
+    }
+
+    public enum BrakeHandleAction
+    {
+        None,
+        StartIncrease,
+        StopIncrease,
+        StartDecrease,
+        StopDecrease,
+        SetValue,
+    }
+
     public enum ThrottleReplayAction
     {
         None,

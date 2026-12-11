@@ -87,6 +87,7 @@ namespace Orts.Simulation.Commanding.Logging
         /// <summary>Whether playback or a captured replay-origin brake interaction still owns simulation input.</summary>
         public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
             || (replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
+            || (replayBrakemanBrakeMotion != null && replayBrakemanBrakeMotion.UpdateValue != 0)
             || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
             || replayOdometerResetTarget != null || replayPowerButtons.Count != 0 || replayCabButtons.Count != 0
             || ReplaySteamHandleActive || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
@@ -579,6 +580,7 @@ namespace Orts.Simulation.Commanding.Logging
             ValidateCameraReplayCompatibility();
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
+            InterruptReplayBrakemanBrake();
             InterruptReplayDynamicBrake();
             InterruptReplaySteamHandles();
             InterruptReplayPowerButtons();
@@ -625,6 +627,7 @@ namespace Orts.Simulation.Commanding.Logging
         {
             InterruptReplayThrottle();
             InterruptReplayEngineBrake();
+            InterruptReplayBrakemanBrake();
             InterruptReplayDynamicBrake();
             InterruptReplaySteamHandles();
             InterruptReplayPowerButtons();
@@ -1059,6 +1062,9 @@ namespace Orts.Simulation.Commanding.Logging
                             throttleTarget.ApplyManualThrottle(throttleRequest.Payload);
                             replayThrottleMotion = throttleTarget.ThrottleController.UpdateValue != 0 ? throttleTarget.ThrottleController : null;
                             break;
+                        case ReplayEntry<BrakeHandleRequest> brakeHandle:
+                            ApplyManualBrakeHandle(brakeHandle.Payload);
+                            break;
                         case ReplayEntry<CameraReplayRequest> camera:
                             switch (camera.Payload.Action)
                             {
@@ -1113,6 +1119,7 @@ namespace Orts.Simulation.Commanding.Logging
                             MSTSLocomotive brakeTarget = brakeJournalPlayback?.ResolveEngineBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
                             if (!SupportsRecordedEngineBrake(brakeTarget))
                                 throw new InvalidDataException("Independent brake playback requires the original built-in controller without cruise control.");
+                            RequireReplayBrakeMotionTarget(brakeTarget);
                             brakeTarget.ApplyEngineBrakeKey(engineBrake.Increase, engineBrake.Pressed);
                             replayEngineBrakeMotion = brakeTarget.EngineBrakeController.UpdateValue != 0 ? brakeTarget.EngineBrakeController : null;
                             break;
@@ -1120,6 +1127,7 @@ namespace Orts.Simulation.Commanding.Logging
                             MSTSLocomotive dynamicTarget = brakeJournalPlayback?.ResolveDynamicBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
                             if (!SupportsRecordedDynamicBrake(dynamicTarget))
                                 throw new InvalidDataException("Dynamic brake playback requires the original standalone controller.");
+                            RequireReplayBrakeMotionTarget(dynamicTarget);
                             if (dynamicTarget.DynamicBrakeInterventionActive || !dynamicTarget.CanApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed))
                                 throw new InvalidDataException(FormattableString.Invariant($"Dynamic brake cannot apply key edge at {dynamicBrake.ClockTime:R}: increase={dynamicBrake.Increase}, pressed={dynamicBrake.Pressed}, engaged={dynamicTarget.DynamicBrake}, brake={dynamicTarget.DynamicBrakePercent:R}, throttle={dynamicTarget.ThrottlePercent:R}, intervention={dynamicTarget.DynamicBrakeIntervention:R}."));
                             dynamicTarget.ApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed);
@@ -1133,6 +1141,15 @@ namespace Orts.Simulation.Commanding.Logging
                             {
                                 InterruptReplayThrottle();
                                 throw new InvalidDataException("Replay reached a save marker during unfinished throttle movement.");
+                            }
+                            if ((replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
+                                || (replayBrakemanBrakeMotion != null && replayBrakemanBrakeMotion.UpdateValue != 0)
+                                || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0))
+                            {
+                                InterruptReplayEngineBrake();
+                                InterruptReplayBrakemanBrake();
+                                InterruptReplayDynamicBrake();
+                                throw new InvalidDataException("Replay reached a save marker during unfinished brake handle movement.");
                             }
                             break;
                         case ICommand legacy:
@@ -1190,6 +1207,8 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("This replay format cannot publish an unfinished throttle interaction.");
             if (Simulator.PlayerLocomotive?.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.UpdateValue != 0)
                 throw new NotSupportedException("This replay format cannot publish an unfinished independent brake interaction.");
+            if (Simulator.PlayerLocomotive?.BrakemanBrakeController is ScriptedBrakeController brakemanBrake && brakemanBrake.UpdateValue != 0)
+                throw new NotSupportedException("This replay format cannot publish an unfinished brakeman brake interaction.");
             if (Simulator.PlayerLocomotive?.DynamicBrakeController is MSTSNotchController dynamicBrake && dynamicBrake.UpdateValue != 0)
                 throw new NotSupportedException("This replay format cannot publish an unfinished dynamic brake interaction.");
             if (Simulator.PlayerLocomotive?.LocomotivePowerSupply?.MasterKey?.ShutoffTimerRunning == true)
@@ -1297,7 +1316,7 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new InvalidOperationException("The current replay must end before preparing another replay.");
 
             if (startIndex > 0 && RequiresOriginForManualReplay())
-                throw new InvalidDataException("Player power, held cab buttons, and manual throttle inputs require replay from the origin.");
+                throw new InvalidDataException("Player power, held cab buttons, and manual throttle or brake handle inputs require replay from the origin.");
             if (startIndex > 0 && PlayerTrainDoorsMoving())
                 throw new InvalidDataException("Replay cannot start from a checkpoint with moving player train doors.");
             if (startIndex > 0 && (!CanReplayTractionSwitchCheckpoint()
@@ -1320,7 +1339,7 @@ namespace Orts.Simulation.Commanding.Logging
         }
 
         private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
-            or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest>);
+            or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest>);
 
         public static void ReportReplayCommands(ReplayCommandBuffer list)
         {

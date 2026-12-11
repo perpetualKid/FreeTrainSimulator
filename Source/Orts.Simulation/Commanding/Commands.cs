@@ -232,58 +232,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-    // Brakes
-    [Serializable()]
-    public sealed class EngineBrakeCommand : ContinuousCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public EngineBrakeCommand(CommandLog log, bool targetState, float? target, double startTime)
-            : base(log, targetState, target, startTime)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.EngineBrakeChangeTo(targetState, target);
-        }
-    }
-
-    [Serializable()]
-    public sealed class BrakemanBrakeCommand : ContinuousCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-        public BrakemanBrakeCommand(CommandLog log, bool targetState, float? target, double startTime)
-            : base(log, targetState, target, startTime)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.BrakemanBrakeChangeTo(targetState, target);
-            // Report();
-        }
-    }
-
-    [Serializable()]
-    public sealed class DynamicBrakeCommand : ContinuousCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public DynamicBrakeCommand(CommandLog log, bool targetState, float? target, double startTime)
-            : base(log, targetState, target, startTime)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.DynamicBrakeChangeTo(targetState, target);
-        }
-    }
-
     [Serializable()]
     public sealed class ResetOutOfControlModeCommand : Command
     {

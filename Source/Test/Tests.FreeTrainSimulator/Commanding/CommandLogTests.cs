@@ -550,6 +550,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("missing throttle value")]
         [DataRow("nonfinite throttle value")]
         [DataRow("unexpected throttle value")]
+        [DataRow("default brake handle")]
+        [DataRow("unknown brake handle action")]
+        [DataRow("missing brake handle value")]
+        [DataRow("nonfinite brake handle value")]
+        [DataRow("unexpected brake handle value")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -625,8 +630,18 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "missing throttle value":
                     case "nonfinite throttle value":
                     case "unexpected throttle value":
+                    case "default brake handle":
+                    case "unknown brake handle action":
+                    case "missing brake handle value":
+                    case "nonfinite brake handle value":
+                    case "unexpected brake handle value":
                         (byte kind, byte[] payload) = corruption switch
                         {
+                            "default brake handle" => BrakeHandleFrame(BrakeHandle.None, BrakeHandleAction.StartIncrease, null),
+                            "unknown brake handle action" => BrakeHandleFrame(BrakeHandle.Independent, (BrakeHandleAction)100, null),
+                            "missing brake handle value" => BrakeHandleFrame(BrakeHandle.Brakeman, BrakeHandleAction.SetValue, null),
+                            "nonfinite brake handle value" => BrakeHandleFrame(BrakeHandle.Dynamic, BrakeHandleAction.StartDecrease, float.PositiveInfinity),
+                            "unexpected brake handle value" => BrakeHandleFrame(BrakeHandle.Dynamic, BrakeHandleAction.StopIncrease, 0),
                             "default throttle action" => ThrottleFrame(ThrottleReplayAction.None, null),
                             "missing throttle value" => ThrottleFrame(ThrottleReplayAction.SetValue, null),
                             "nonfinite throttle value" => ThrottleFrame(ThrottleReplayAction.SetValue, float.NaN),
@@ -734,6 +749,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("save marker during a cab button hold", failure.Message);
                 if (corruption is "default throttle action" or "missing throttle value" or "nonfinite throttle value" or "unexpected throttle value")
                     Assert.Contains("invalid throttle request", failure.Message);
+                if (corruption.Contains("brake handle", StringComparison.Ordinal))
+                    Assert.Contains("invalid brake handle request", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }
@@ -750,6 +767,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (33, MemoryPackSerializer.Serialize(new ReplayEntry<CabButtonRequest>(100, new CabButtonRequest { Button = button, Pressed = pressed })));
             static (byte, byte[]) ThrottleFrame(ThrottleReplayAction action, float? value) =>
                 (34, MemoryPackSerializer.Serialize(new ReplayEntry<ThrottleReplayRequest>(100, new ThrottleReplayRequest { Action = action, Value = value })));
+            static (byte, byte[]) BrakeHandleFrame(BrakeHandle handle, BrakeHandleAction action, float? value) =>
+                (35, MemoryPackSerializer.Serialize(new ReplayEntry<BrakeHandleRequest>(100, new BrakeHandleRequest { Handle = handle, Action = action, Value = value })));
         }
 
         [TestMethod]
