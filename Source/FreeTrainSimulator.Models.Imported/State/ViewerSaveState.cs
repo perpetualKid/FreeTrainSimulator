@@ -22,5 +22,11 @@ namespace FreeTrainSimulator.Models.Imported.State
         public CabRendererSaveState CabState2D { get; set; }
         public CabRendererSaveState CabState3D { get; set; }
         public WeatherSaveState WeatherState { get; set; }
+        public Collection<CameraSaveState> FreeRoamCameraStates { get; private set; } = new Collection<CameraSaveState>();
+        public int? ActiveFreeRoamCameraIndex { get; set; }
+        public bool? Cab3DEnabled { get; set; }
+        public bool? Cab2DLetterboxed { get; set; }
+        public int? AbovegroundCameraIndex { get; set; }
+        public int? AbovegroundFreeRoamCameraIndex { get; set; }
     }
 }

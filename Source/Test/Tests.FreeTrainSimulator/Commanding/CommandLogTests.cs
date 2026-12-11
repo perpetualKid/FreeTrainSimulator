@@ -311,6 +311,77 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public void ExternalAlerterRejectsUnflaggedHistoryWithoutInitialCabOccupancy()
+        {
+            CommandLog log = CreateLog();
+            typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(log.Simulator, new ProfileUserSettingsModel { Alerter = true, AlerterExternal = true });
+            log.CommandList.Add(new ReplaySaveMarker(102, "terminal"));
+
+            Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(0));
+            Assert.HasCount(1, log.CommandList);
+            Assert.IsEmpty(log.Simulator.ReplayCommandList);
+        }
+
+        [TestMethod]
+        public void ManualReplayCheckpointSkipsSnapshotInsideBackdatedCameraGesture()
+        {
+            CommandLog log = CreateLog();
+            ReplaySaveMarker before = new ReplaySaveMarker(101, "before");
+            ReplaySaveMarker inside = new ReplaySaveMarker(103, "inside");
+            ReplaySaveMarker terminal = new ReplaySaveMarker(105, "terminal");
+            log.CommandList.Add(before);
+            log.CommandList.Add(inside);
+            log.CommandList.Add(new ReplayEntry<CameraReplayRequest>(102, new CameraReplayRequest
+            {
+                Action = CameraReplayAction.TrackY,
+                X = 1,
+                Y = 0,
+                Z = 0,
+                Duration = 2,
+            }));
+            log.CommandList.Add(terminal);
+
+            Assert.AreEqual(0, log.FindReplayCheckpoint(_ => true));
+        }
+
+        [TestMethod]
+        public void ReplayFilePreservesTrackingCameraMotion()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-camera-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "tracking.replay");
+                CommandLog log = CreateLog();
+                log.CommandList.Add(new ReplayEntry<CameraReplayRequest>(96.5, new CameraReplayRequest
+                {
+                    Action = CameraReplayAction.TrackY,
+                    X = 1.5f,
+                    Y = 0,
+                    Z = 0,
+                    Duration = 3.5,
+                }));
+
+                log.CaptureReplaySave(path, 100).Publish();
+                CommandLog loaded = new CommandLog(null);
+                loaded.LoadLog(path, 100);
+
+                Assert.HasCount(2, loaded.CommandList);
+                ReplayEntry<CameraReplayRequest> replay = Assert.IsInstanceOfType<ReplayEntry<CameraReplayRequest>>(loaded.CommandList[0]);
+                Assert.AreEqual(CameraReplayAction.TrackY, replay.Payload.Action);
+                Assert.AreEqual(1.5f, replay.Payload.X);
+                Assert.AreEqual(0f, replay.Payload.Y);
+                Assert.AreEqual(0f, replay.Payload.Z);
+                Assert.AreEqual(96.5, replay.ClockTime);
+                Assert.AreEqual(3.5, replay.Payload.Duration);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         [DataRow(false, true, true)]
         [DataRow(true, false, true)]
         [DataRow(true, true, false)]
@@ -322,14 +393,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string path = Path.Combine(directory.FullName, "current.replay");
                 CommandLog log = CreateLog();
                 typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(log.Simulator, new ProfileUserSettingsModel { Alerter = alerter, AlerterExternal = alerterExternal });
-                TestCameraCommand camera = new TestCameraCommand(log, 100);
+                log.RecordCameraActivity();
+                log.RecordCameraActivity();
+                Assert.IsEmpty(log.CommandList);
                 log.RecordAppliedTrainBrakeValue(0.35f);
 
                 if (canPublish)
                 {
                     log.CaptureReplaySave(path, 100).Publish();
-                    Assert.AreSame(camera, log.CommandList[0]);
-                    Assert.AreEqual(0, camera.Executions);
+                    Assert.HasCount(2, log.CommandList);
                     CommandLog loaded = new CommandLog(null);
                     loaded.LoadLog(path, 100);
                     Assert.HasCount(2, loaded.CommandList);
@@ -363,9 +435,32 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
                     Assert.IsFalse(File.Exists(path));
-                    Assert.AreSame(camera, log.CommandList[0]);
-                    Assert.AreEqual(0, camera.Executions);
+                    Assert.HasCount(1, log.CommandList);
                 }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public void LoadingUnrestrictedHistoryClearsLiveCameraActivity()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-camera-replay-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "unrestricted.replay");
+                CommandLog log = CreateLog();
+                typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(log.Simulator, new ProfileUserSettingsModel { Alerter = true, AlerterExternal = true });
+                log.CaptureReplaySave(path, 100).Publish();
+                log.RecordCameraActivity();
+                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, 100));
+
+                log.LoadLog(path, 100);
+
+                Assert.IsNotNull(log.CaptureReplaySave(path, 100));
             }
             finally
             {
@@ -437,6 +532,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("unexpected steam handle percent")]
         [DataRow("steam handle percent below minimum")]
         [DataRow("steam handle percent above maximum")]
+        [DataRow("cab scroll outside supported range")]
+        [DataRow("trackside pan with unexpected axis")]
+        [DataRow("trackside elevation outside supported range")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -494,8 +592,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "unexpected steam handle percent":
                     case "steam handle percent below minimum":
                     case "steam handle percent above maximum":
+                    case "cab scroll outside supported range":
+                    case "trackside pan with unexpected axis":
+                    case "trackside elevation outside supported range":
                         (byte kind, byte[] payload) = corruption switch
                         {
+                            "cab scroll outside supported range" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.Cab2DScroll, X = float.MaxValue, Y = 0, Z = 0, Duration = 0 }))),
+                            "trackside pan with unexpected axis" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.TracksidePan, X = 1, Y = 1, Z = 0, Duration = 0 }))),
+                            "trackside elevation outside supported range" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.TracksideElevation, X = float.MaxValue, Y = 0, Z = 0, Duration = 0 }))),
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
                             "default odometer edge" => ((byte)16, MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }))),
                             "missing bell value" => ((byte)17, MemoryPackSerializer.Serialize(new ReplayEntry<ManualBellRequest>(100, new ManualBellRequest { Enabled = null }))),

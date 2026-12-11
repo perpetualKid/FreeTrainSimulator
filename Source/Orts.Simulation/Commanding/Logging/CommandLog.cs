@@ -73,8 +73,11 @@ namespace Orts.Simulation.Commanding.Logging
         private bool executingReplay;
         private ManualHistoryState manualHistoryState;
         private bool cameraHistoryOmitted;
+        private bool liveCameraActivity;
 
         private bool CameraAffectsAlerter => Simulator.UserSettings?.Alerter == true && Simulator.UserSettings.AlerterExternal;
+
+        public bool CameraHistoryOmitted => cameraHistoryOmitted || liveCameraActivity;
 
         internal bool ExecutingReplay => executingReplay;
 
@@ -124,6 +127,23 @@ namespace Orts.Simulation.Commanding.Logging
                 PrepareManualOnlyInput();
             command.ClockTime = Simulator.ClockTime;
             AppendManualHistory(command);
+        }
+
+        /// <summary>Notes a live camera operation that the manual replay format does not record.</summary>
+        public void RecordCameraActivity() => liveCameraActivity = true;
+
+        public void RecordCameraOperation(double clockTime, CameraReplayRequest request)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            if (executingReplay || ReplayActive)
+                return;
+            if (!double.IsFinite(clockTime) || clockTime > Simulator.ClockTime || !request.IsValid(clockTime))
+            {
+                Trace.TraceWarning($"Camera replay could not record {request.Action} at {clockTime}.");
+                RecordCameraActivity();
+                return;
+            }
+            AppendManualHistory(new ReplayEntry<CameraReplayRequest>(clockTime, request));
         }
 
         /// <summary>Applies a live wiper request and records it for manual replay.</summary>
@@ -1006,6 +1026,21 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<SteamHandleRequest> handle:
                             ApplySteamHandle(handle.Payload);
                             break;
+                        case ReplayEntry<CameraReplayRequest> camera:
+                            switch (camera.Payload.Action)
+                            {
+                                case CameraReplayAction.EnterCab:
+                                    Simulator.PlayerIsInCab = true;
+                                    break;
+                                case CameraReplayAction.LeaveCab:
+                                    Simulator.PlayerIsInCab = false;
+                                    break;
+                                default:
+                                    if (!CameraReplaySuspended)
+                                        Simulator.ApplyCameraPresentation(camera.Payload, camera.ClockTime);
+                                    break;
+                            }
+                            break;
                         case ReplayEntry<TrainDoorRequest> doors:
                             ResolveTrainSwitchTarget().Train.SetDoors(
                                 doors.Payload.Side ?? throw new InvalidDataException("Door replay requires a train side."),
@@ -1127,8 +1162,10 @@ namespace Orts.Simulation.Commanding.Logging
             ReplaySaveMarker marker = new ReplaySaveMarker(snapshotClock, Path.GetFileNameWithoutExtension(filePath));
             ValidateCameraReplayCompatibility();
             bool cameraAffectsAlerter = CameraAffectsAlerter;
+            if (liveCameraActivity && cameraAffectsAlerter)
+                throw new NotSupportedException("This replay format cannot omit camera history while the external alerter is enabled.");
             IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker, cameraAffectsAlerter);
-            bool cameraOmitted = cameraHistoryOmitted || (!cameraAffectsAlerter && CommandList.Any(entry => entry is CameraCommand));
+            bool cameraOmitted = cameraHistoryOmitted || liveCameraActivity || (!cameraAffectsAlerter && CommandList.Any(entry => entry is CameraCommand));
             // Record the snapshot boundary here, not on the asynchronous file-write continuation.
             // Replay from a previous save ignores markers whose snapshot file does not exist.
             AppendManualHistory(marker);
@@ -1158,12 +1195,14 @@ namespace Orts.Simulation.Commanding.Logging
             CommandList = entries;
             manualHistoryState = ManualHistoryState.Available;
             cameraHistoryOmitted = cameraOmitted;
+            liveCameraActivity = false;
         }
 
         /// <summary>Discards the recorded prefix at an unsupported reset without changing pending playback or recovery artifacts.</summary>
         public void DiscardManualReplayHistory()
         {
             CommandList.Clear();
+            liveCameraActivity = false;
             MarkManualHistoryIncomplete();
         }
 
@@ -1211,6 +1250,9 @@ namespace Orts.Simulation.Commanding.Logging
             if (startIndex > 0 && PlayerTrainDoorsMoving())
                 throw new InvalidDataException("Replay cannot start from a checkpoint with moving player train doors.");
             ValidateCameraReplayCompatibility();
+            if (CameraAffectsAlerter && (startIndex != 0 || !CommandList.Any(entry => entry.ClockTime == Simulator.ClockTime
+                && entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action is CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab)))
+                throw new InvalidDataException("Replay with the external alerter requires an origin recording with initial cab occupancy.");
             Simulator.ReplayCommandList.Clear();
             foreach (IReplayEntry entry in CommandList.Skip(startIndex).OrderBy(entry => entry.ClockTime))
                 Simulator.ReplayCommandList.Add(entry);

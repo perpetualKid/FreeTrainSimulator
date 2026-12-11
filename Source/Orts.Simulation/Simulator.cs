@@ -239,6 +239,10 @@ namespace Orts.Simulation
         public Train OriginalPlayerTrain { get; private set; } // Used in Activity mode
 
         public bool PlayerIsInCab { get; set; }
+        public event Action<Commanding.Operations.CameraReplayRequest, double> CameraPresentationRequested;
+
+        internal void ApplyCameraPresentation(Commanding.Operations.CameraReplayRequest request, double clockTime)
+            => CameraPresentationRequested?.Invoke(request, clockTime);
 
         public MovingTable ActiveMovingTable { get; set; }
 
@@ -473,6 +477,7 @@ namespace Orts.Simulation
             return new SimulatorSaveState()
             {
                 ClockTime = ClockTime,
+                PlayerIsInCab = PlayerIsInCab,
                 Season = Season,
                 Weather = WeatherType,
                 WeatherFile = UserWeatherFile,
@@ -503,6 +508,7 @@ namespace Orts.Simulation
             FreightAnimationDiscrete.FreightAnimNeedsInitialization = false;
 
             ClockTime = saveState.ClockTime;
+            PlayerIsInCab = saveState.PlayerIsInCab.GetValueOrDefault();
             Season = saveState.Season;
             WeatherType = saveState.Weather;
             UserWeatherFile = saveState.WeatherFile;

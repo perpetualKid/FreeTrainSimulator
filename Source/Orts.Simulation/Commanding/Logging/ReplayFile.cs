@@ -59,6 +59,7 @@ namespace Orts.Simulation.Commanding.Logging
             SteamFiremanRequest = 27,
             SteamGearRequest = 28,
             SteamHandleRequest = 29,
+            CameraReplayRequest = 30,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -124,6 +125,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<SteamFiremanRequest> fireman => MemoryPackSerializer.Serialize(fireman),
                             ReplayEntry<SteamGearRequest> gear => MemoryPackSerializer.Serialize(gear),
                             ReplayEntry<SteamHandleRequest> handle => MemoryPackSerializer.Serialize(handle),
+                            ReplayEntry<CameraReplayRequest> camera => MemoryPackSerializer.Serialize(camera),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -209,6 +211,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.SteamFiremanRequest => Decode<ReplayEntry<SteamFiremanRequest>>(payload),
                         EntryKind.SteamGearRequest => Decode<ReplayEntry<SteamGearRequest>>(payload),
                         EntryKind.SteamHandleRequest => Decode<ReplayEntry<SteamHandleRequest>>(payload),
+                        EntryKind.CameraReplayRequest => Decode<ReplayEntry<CameraReplayRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -287,6 +290,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<SteamFiremanRequest> => EntryKind.SteamFiremanRequest,
             ReplayEntry<SteamGearRequest> => EntryKind.SteamGearRequest,
             ReplayEntry<SteamHandleRequest> => EntryKind.SteamHandleRequest,
+            ReplayEntry<CameraReplayRequest> => EntryKind.CameraReplayRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -337,6 +341,9 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid steam gear request.");
                 if (entry is ReplayEntry<SteamHandleRequest> handle && (handle.Payload == null || !handle.Payload.IsValid()))
                     throw new InvalidDataException("Replay contains an invalid steam handle request.");
+                if (entry is ReplayEntry<CameraReplayRequest> camera && (camera.Payload == null || !camera.Payload.IsValid(camera.ClockTime)
+                    || camera.ClockTime + camera.Payload.Duration > terminal.ClockTime))
+                    throw new InvalidDataException("Replay contains an invalid camera request.");
             }
         }
     }

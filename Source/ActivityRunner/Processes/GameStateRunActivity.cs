@@ -447,7 +447,9 @@ namespace Orts.ActivityRunner.Processes
             CommandLog log = new CommandLog(null);
             string logFile = Path.ChangeExtension(profileSelections.GameSaveFile, "replay");
             await LoadReplayLogAsync(log, logFile, targetSave.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-            int checkpoint = log.FindReplayCheckpoint(marker => File.Exists(SnapshotPath(marker)));
+            // Checkpoints do not restore the external vigilance countdown or penalty phase.
+            int checkpoint = Game.UserSettings.Alerter && Game.UserSettings.AlerterExternal
+                ? -1 : log.FindReplayCheckpoint(marker => File.Exists(SnapshotPath(marker)));
             if (checkpoint < 0)
             {
                 // No save file found so just replay from start
@@ -474,6 +476,8 @@ namespace Orts.ActivityRunner.Processes
 
                 InitializeViewer();
                 await Viewer.Restore(saveState.ViewerSaveState).ConfigureAwait(false);
+                if (saveState.SimulatorSaveState.PlayerIsInCab.HasValue)
+                    simulator.PlayerIsInCab = saveState.SimulatorSaveState.PlayerIsInCab.Value;
             }
 
             // Now Simulator exists, link the log to it in both directions

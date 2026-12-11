@@ -242,6 +242,8 @@ namespace Orts.ActivityRunner.Processes
             Exception replayError = null;
             try
             {
+                if (Viewer.Camera.HasActiveCameraGesture)
+                    throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
                 replaySave = simulator.Log.CaptureReplaySave(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + ".replay"), saveState.SimulatorSaveState.ClockTime);
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
