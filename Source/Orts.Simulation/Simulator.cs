@@ -658,7 +658,6 @@ namespace Orts.Simulation
             ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
             EmergencyPushButtonCommand.Receiver = PlayerLocomotive;
             AlerterCommand.Receiver = PlayerLocomotive;
-            HornCommand.Receiver = PlayerLocomotive;
             TCSButtonCommand.Receiver = PlayerLocomotive.TrainControlSystem;
             TCSSwitchCommand.Receiver = PlayerLocomotive.TrainControlSystem;
 

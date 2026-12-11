@@ -26,16 +26,17 @@ namespace Orts.Simulation.Commanding.Operations
         ToggleHelperEngines,
     }
 
-    public enum BrakeButton
+    public enum CabButton
     {
         BailOff = 1,
         QuickRelease,
         Overcharge,
+        Horn,
     }
 
-    public enum BrakeButtonSource
+    public enum CabButtonSource
     {
-        Keyboard,
+        DrivingCommand,
         Cab,
         RailDriver,
     }

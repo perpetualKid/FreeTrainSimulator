@@ -452,7 +452,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 viewer.Log.SetCabPlayerPower(pressed ? press : release, viewer.TakeOverReplayForLiveInput);
             }
 
-            void SetCabBrakeButton(BrakeButton button, bool pressed)
+            void SetCabButton(CabButton button, bool pressed)
             {
                 if (ControlDiscrete.ControlStyle is CabViewControlStyle.While_Pressed or CabViewControlStyle.Pressed
                     && buttonEventType == GenericButtonEventType.Down)
@@ -460,8 +460,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
 
                 bool requested = UpdateCommandValue(pressed ? 1 : 0, buttonEventType, delta) > 0;
                 if (requested != pressed || requested && buttonEventType == GenericButtonEventType.Pressed)
-                    viewer.Log.SetBrakeButton(button, requested,
-                        BrakeButtonSource.Cab, viewer.TakeOverReplayForLiveInput);
+                    viewer.Log.SetCabButton(button, requested,
+                        CabButtonSource.Cab, viewer.TakeOverReplayForLiveInput);
             }
 
             switch (control.ControlType.CabViewControlType)
@@ -514,7 +514,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Whistle:
                 case CabViewControlType.Horn:
-                    _ = new HornCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.Horn ? 1 : 0, buttonEventType, delta) > 0);
+                    SetCabButton(CabButton.Horn, viewer.Log.IsLiveCabButtonHeld(CabButton.Horn, CabButtonSource.Cab));
                     break;
                 case CabViewControlType.Vacuum_Exhauster:
                     BeginCabSimulationCommand().SetVacuumExhauster(UpdateCommandValue(locomotive.VacuumExhausterPressed ? 1 : 0, buttonEventType, delta) > 0);
@@ -607,15 +607,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         _ = new EmergencyPushButtonCommand(BeginCabSimulationCommand(), !locomotive.EmergencyButtonPressed);
                     break;
                 case CabViewControlType.Orts_Bailoff:
-                    SetCabBrakeButton(BrakeButton.BailOff, locomotive.BailOff);
+                    SetCabButton(CabButton.BailOff, locomotive.BailOff);
                     break;
                 case CabViewControlType.Orts_QuickRelease:
                     if (locomotive.TrainBrakeController != null)
-                        SetCabBrakeButton(BrakeButton.QuickRelease, locomotive.TrainBrakeController.QuickReleaseButtonPressed);
+                        SetCabButton(CabButton.QuickRelease, locomotive.TrainBrakeController.QuickReleaseButtonPressed);
                     break;
                 case CabViewControlType.Orts_Overcharge:
                     if (locomotive.TrainBrakeController != null)
-                        SetCabBrakeButton(BrakeButton.Overcharge, locomotive.TrainBrakeController.OverchargeButtonPressed);
+                        SetCabButton(CabButton.Overcharge, locomotive.TrainBrakeController.OverchargeButtonPressed);
                     break;
                 case CabViewControlType.Reset:
                     _ = new AlerterCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.TrainControlSystem.AlerterButtonPressed ? 1 : 0, buttonEventType, delta) > 0);

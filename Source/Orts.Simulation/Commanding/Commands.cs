@@ -492,33 +492,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class HornCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public HornCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.ManualHorn = targetState;
-            if (targetState)
-            {
-                Receiver.AlerterReset(TCSEvent.HornActivated);
-                Simulator.Instance.HazardManager.Horn();
-            }
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "sound" : "off");
-        }
-    }
-
-    [Serializable()]
     public sealed class ToggleBatterySwitchCommand : BooleanCommand
     {
         public static BatterySwitch Receiver { get; set; }

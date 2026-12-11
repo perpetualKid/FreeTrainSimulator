@@ -175,7 +175,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 {
                     if (previous.LocomotivePowerSupply != null)
                         Log.ReleaseLivePowerButtons(previous.LocomotivePowerSupply);
-                    Log.ReleaseLiveBrakeButtons(previous);
+                    Log.ReleaseLiveCabButtons(previous);
                 }
                 playerLocomotiveViewer?.UnregisterUserCommandHandling();
                 playerLocomotiveViewer = value;

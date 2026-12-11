@@ -191,7 +191,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearDown, KeyEventType.KeyReleased, StopGearBoxDecrease, true);
             DrivingKeys.AddSteamHandle(UserCommand.ControlSteamHeatIncrease, SteamHandleControl.SteamHeat, locomotive.StartSteamHeatIncrease, locomotive.StopSteamHeatIncrease);
             DrivingKeys.AddSteamHandle(UserCommand.ControlSteamHeatDecrease, SteamHandleControl.SteamHeat, locomotive.StartSteamHeatDecrease, locomotive.StopSteamHeatDecrease);
-            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlBailOff, (pressed, beforeChange) => Viewer.Log.SetBrakeButton(BrakeButton.BailOff, pressed, BrakeButtonSource.Keyboard, beforeChange));
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlBailOff, (pressed, beforeChange) => Viewer.Log.SetCabButton(CabButton.BailOff, pressed, CabButtonSource.DrivingCommand, beforeChange));
             DrivingKeys.Add(UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed, InitializeBrakes);
             DrivingKeys.Add(UserCommand.ControlHandbrakeNone, KeyEventType.KeyPressed, HandbrakeNoneCommand);
             DrivingKeys.Add(UserCommand.ControlHandbrakeFull, KeyEventType.KeyPressed, HandbrakeFullCommand);
@@ -206,7 +206,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (locomotive is MSTSDieselLocomotive || locomotive.FastVacuumExhausterFitted)
                 DrivingKeys.Add(UserCommand.ControlVacuumExhausterPressed, VacuumExhausterOnCommand, VacuumExhausterOffCommand);
             DrivingKeys.Add(UserCommand.ControlWiper, KeyEventType.KeyPressed, WiperCommand);
-            DrivingKeys.Add(UserCommand.ControlHorn, HornOnCommand, HornOffCommand);
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlHorn, (pressed, beforeChange) =>
+                Viewer.Log.SetCabButton(CabButton.Horn, pressed, CabButtonSource.DrivingCommand, beforeChange));
             DrivingKeys.Add(UserCommand.ControlBell, BellOnCommand, BellOffCommand);
             DrivingKeys.Add(UserCommand.ControlBellToggle, KeyEventType.KeyPressed, BellToggleCommand);
             DrivingKeys.Add(UserCommand.ControlAlerter, AlerterOnCommand, AlerterOffCommand);
@@ -318,8 +319,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.Log.SetWiperState(!locomotive.Wiper);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = locomotive.Wiper ? TrainEvent.WiperOn : TrainEvent.WiperOff });
         }
-        private void HornOnCommand() => _ = new HornCommand(Viewer.Log, true);
-        private void HornOffCommand() => _ = new HornCommand(Viewer.Log, false);
         private void BellOnCommand() => Viewer.Log.SetManualBell(true);
         private void BellOffCommand() => Viewer.Log.SetManualBell(false);
         private void BellToggleCommand() => Viewer.Log.SetManualBell(!locomotive.ManualBell);
@@ -489,8 +488,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void BailOffHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
             if (commandArgs is UserCommandArgs<bool> handleCommandArgs)
-                Viewer.Log.SetBrakeButton(BrakeButton.BailOff, handleCommandArgs.Value,
-                    BrakeButtonSource.RailDriver, Viewer.TakeOverReplayForLiveInput);
+                Viewer.Log.SetCabButton(CabButton.BailOff, handleCommandArgs.Value,
+                    CabButtonSource.RailDriver, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void AlerterResetCommand(UserCommandArgs commandArgs, GameTime gameTime)

@@ -62,7 +62,7 @@ namespace Orts.Simulation.Commanding.Logging
             CameraReplayRequest = 30,
             TractionSwitchRequest = 31,
             PlayerPowerRequest = 32,
-            BrakeButtonRequest = 33,
+            CabButtonRequest = 33,
         }
 
         internal static IReplayEntry[] Capture(string filePath, Collection<IReplayEntry> history, ReplaySaveMarker marker, bool cameraAffectsAlerter)
@@ -131,7 +131,7 @@ namespace Orts.Simulation.Commanding.Logging
                             ReplayEntry<CameraReplayRequest> camera => MemoryPackSerializer.Serialize(camera),
                             ReplayEntry<TractionSwitchRequest> traction => MemoryPackSerializer.Serialize(traction),
                             ReplayEntry<PlayerPowerRequest> power => MemoryPackSerializer.Serialize(power),
-                            ReplayEntry<BrakeButtonRequest> brakeButton => MemoryPackSerializer.Serialize(brakeButton),
+                            ReplayEntry<CabButtonRequest> cabButton => MemoryPackSerializer.Serialize(cabButton),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
                         await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
@@ -220,7 +220,7 @@ namespace Orts.Simulation.Commanding.Logging
                         EntryKind.CameraReplayRequest => Decode<ReplayEntry<CameraReplayRequest>>(payload),
                         EntryKind.TractionSwitchRequest => Decode<ReplayEntry<TractionSwitchRequest>>(payload),
                         EntryKind.PlayerPowerRequest => Decode<ReplayEntry<PlayerPowerRequest>>(payload),
-                        EntryKind.BrakeButtonRequest => Decode<ReplayEntry<BrakeButtonRequest>>(payload),
+                        EntryKind.CabButtonRequest => Decode<ReplayEntry<CabButtonRequest>>(payload),
                         _ => throw new InvalidDataException($"Unsupported replay entry kind {(byte)kind} at entry {index}."),
                     });
                 }
@@ -302,7 +302,7 @@ namespace Orts.Simulation.Commanding.Logging
             ReplayEntry<CameraReplayRequest> => EntryKind.CameraReplayRequest,
             ReplayEntry<TractionSwitchRequest> => EntryKind.TractionSwitchRequest,
             ReplayEntry<PlayerPowerRequest> => EntryKind.PlayerPowerRequest,
-            ReplayEntry<BrakeButtonRequest> => EntryKind.BrakeButtonRequest,
+            ReplayEntry<CabButtonRequest> => EntryKind.CabButtonRequest,
             _ => throw new NotSupportedException($"Unsupported or invalid replay entry: {entry?.GetType().Name}."),
         };
 
@@ -357,8 +357,8 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an invalid traction-switch request.");
                 if (entry is ReplayEntry<PlayerPowerRequest> power && power.Payload?.IsValid() != true)
                     throw new InvalidDataException("Replay contains an invalid player power request.");
-                if (entry is ReplayEntry<BrakeButtonRequest> brakeButton && brakeButton.Payload?.IsValid() != true)
-                    throw new InvalidDataException("Replay contains an invalid brake button request.");
+                if (entry is ReplayEntry<CabButtonRequest> cabButton && cabButton.Payload?.IsValid() != true)
+                    throw new InvalidDataException("Replay contains an invalid cab button request.");
                 if (entry is ReplayEntry<CameraReplayRequest> camera && (camera.Payload == null || !camera.Payload.IsValid(camera.ClockTime)
                     || camera.ClockTime + camera.Payload.Duration > terminal.ClockTime))
                     throw new InvalidDataException("Replay contains an invalid camera request.");
@@ -369,18 +369,18 @@ namespace Orts.Simulation.Commanding.Logging
 
             HashSet<(TractionSwitchDevice Device, TractionSwitchAction Release)> held = new();
             HashSet<PlayerPowerAction> heldPower = new();
-            HashSet<BrakeButton> heldBrakes = new();
+            HashSet<CabButton> heldCabButtons = new();
             foreach (IReplayEntry entry in entries.Where(entry => entry is ReplaySaveMarker || IsHeldButtonEntry(entry)).OrderBy(entry => entry.ClockTime))
             {
                 if (entry is ReplaySaveMarker && held.Count != 0)
                     throw new InvalidDataException("Replay contains a save marker during a traction-switch button hold.");
                 if (entry is ReplaySaveMarker && heldPower.Count != 0)
                     throw new InvalidDataException("Replay contains a save marker during a player power button hold.");
-                if (entry is ReplaySaveMarker && heldBrakes.Count != 0)
-                    throw new InvalidDataException("Replay contains a save marker during a brake button hold.");
-                if (entry is ReplayEntry<BrakeButtonRequest> brake && !(brake.Payload.Pressed == true
-                    ? heldBrakes.Add(brake.Payload.Button) : heldBrakes.Remove(brake.Payload.Button)))
-                    throw new InvalidDataException("Replay contains an unmatched brake button edge.");
+                if (entry is ReplaySaveMarker && heldCabButtons.Count != 0)
+                    throw new InvalidDataException("Replay contains a save marker during a cab button hold.");
+                if (entry is ReplayEntry<CabButtonRequest> cab && !(cab.Payload.Pressed == true
+                    ? heldCabButtons.Add(cab.Payload.Button) : heldCabButtons.Remove(cab.Payload.Button)))
+                    throw new InvalidDataException("Replay contains an unmatched cab button edge.");
                 if (entry is ReplayEntry<PlayerPowerRequest> power)
                 {
                     PlayerPowerAction edge = power.Payload.ButtonRelease;
@@ -397,7 +397,7 @@ namespace Orts.Simulation.Commanding.Logging
                     throw new InvalidDataException("Replay contains an unmatched traction-switch button edge.");
             }
 
-            static bool IsHeldButtonEntry(IReplayEntry entry) => entry is ReplayEntry<TractionSwitchRequest> or ReplayEntry<PlayerPowerRequest> or ReplayEntry<BrakeButtonRequest>;
+            static bool IsHeldButtonEntry(IReplayEntry entry) => entry is ReplayEntry<TractionSwitchRequest> or ReplayEntry<PlayerPowerRequest> or ReplayEntry<CabButtonRequest>;
         }
     }
 }
