@@ -555,6 +555,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("missing brake handle value")]
         [DataRow("nonfinite brake handle value")]
         [DataRow("unexpected brake handle value")]
+        [DataRow("unknown safety control")]
+        [DataRow("missing safety control state")]
+        [DataRow("alerter hold at save marker")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -635,8 +638,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "missing brake handle value":
                     case "nonfinite brake handle value":
                     case "unexpected brake handle value":
+                    case "unknown safety control":
+                    case "missing safety control state":
+                    case "alerter hold at save marker":
                         (byte kind, byte[] payload) = corruption switch
                         {
+                            "unknown safety control" => SafetyControlFrame((SafetyControl)99, true),
+                            "missing safety control state" => SafetyControlFrame(SafetyControl.EmergencyPushButton, null),
+                            "alerter hold at save marker" => SafetyControlFrame(SafetyControl.Alerter, true),
                             "default brake handle" => BrakeHandleFrame(BrakeHandle.None, BrakeHandleAction.StartIncrease, null),
                             "unknown brake handle action" => BrakeHandleFrame(BrakeHandle.Independent, (BrakeHandleAction)100, null),
                             "missing brake handle value" => BrakeHandleFrame(BrakeHandle.Brakeman, BrakeHandleAction.SetValue, null),
@@ -751,6 +760,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid throttle request", failure.Message);
                 if (corruption.Contains("brake handle", StringComparison.Ordinal))
                     Assert.Contains("invalid brake handle request", failure.Message);
+                if (corruption is "unknown safety control" or "missing safety control state")
+                    Assert.Contains("invalid safety control request", failure.Message);
+                if (corruption == "alerter hold at save marker")
+                    Assert.Contains("save marker during an alerter button hold", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }
@@ -769,6 +782,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (34, MemoryPackSerializer.Serialize(new ReplayEntry<ThrottleReplayRequest>(100, new ThrottleReplayRequest { Action = action, Value = value })));
             static (byte, byte[]) BrakeHandleFrame(BrakeHandle handle, BrakeHandleAction action, float? value) =>
                 (35, MemoryPackSerializer.Serialize(new ReplayEntry<BrakeHandleRequest>(100, new BrakeHandleRequest { Handle = handle, Action = action, Value = value })));
+            static (byte, byte[]) SafetyControlFrame(SafetyControl control, bool? pressed) =>
+                (36, MemoryPackSerializer.Serialize(new ReplayEntry<SafetyControlRequest>(100, new SafetyControlRequest { Control = control, Pressed = pressed })));
         }
 
         [TestMethod]

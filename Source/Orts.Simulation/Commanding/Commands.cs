@@ -249,24 +249,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class EmergencyPushButtonCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public EmergencyPushButtonCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.EmergencyButtonPressed = targetState;
-            Receiver.TrainBrakeController.EmergencyBrakingPushButton = targetState;
-        }
-    }
-
-    [Serializable()]
     public sealed class WagonHandbrakeCommand : BooleanCommand
     {
         public static MSTSWagon Receiver { get; set; }
@@ -379,25 +361,6 @@ namespace Orts.Simulation.Commanding
         public override string ToString()
         {
             return ToString(targetState ? "open" : "close");
-        }
-    }
-
-    [Serializable()]
-    public sealed class AlerterCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public AlerterCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (targetState)
-                Receiver.SignalEvent(TrainEvent.VigilanceAlarmReset); // There is no Event.VigilanceAlarmResetReleased
-            Receiver.AlerterPressed(targetState);
         }
     }
 

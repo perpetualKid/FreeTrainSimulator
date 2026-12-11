@@ -71,6 +71,12 @@ namespace Orts.Simulation.Commanding.Logging
         {
             ArgumentNullException.ThrowIfNull(target);
 
+            if (target.TrainControlSystem.AlerterButtonPressed && !ReferenceEquals(target, replayAlerterTarget))
+            {
+                MarkReplayHistoryUnavailable();
+                ApplyAlerterButton(target, false);
+            }
+
             if (liveCabButtons.Count == 0)
                 return;
 

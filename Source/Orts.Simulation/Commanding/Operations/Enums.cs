@@ -1,5 +1,12 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum SafetyControl
+    {
+        None,
+        Alerter,
+        EmergencyPushButton,
+    }
+
     public enum BrakeHandle
     {
         None,

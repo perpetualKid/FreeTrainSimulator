@@ -1344,6 +1344,7 @@ namespace Orts.Simulation.RollingStocks
                 Bell = Bell,
                 ManualBell = ManualBell,
                 BellState = BellState,
+                EmergencyPushButtonLatched = EmergencyButtonPressed,
                 Sander = Sander,
                 Wiper = Wiper,
                 VacuumExhauster = VacuumExhausterPressed,
@@ -1398,6 +1399,7 @@ namespace Orts.Simulation.RollingStocks
             LocomotiveSaveState locomotiveSaveState = saveState.LocomotiveSaveState;
 
             ManualBell = locomotiveSaveState.ManualBell;
+            EmergencyButtonPressed = locomotiveSaveState.EmergencyPushButtonLatched;
             if (locomotiveSaveState.BellState.HasValue)
             {
                 BellState = locomotiveSaveState.BellState.Value;

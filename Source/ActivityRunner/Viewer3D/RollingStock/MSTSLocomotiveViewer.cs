@@ -300,7 +300,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void RetainersOnCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.AdvanceRetainers);
         private void BrakeHoseConnectCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ConnectHoses);
         private void BrakeHoseDisconnectCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.DisconnectHoses);
-        private void EmergencyPushButtonCommand() => _ = new EmergencyPushButtonCommand(Viewer.Log, !locomotive.EmergencyButtonPressed);
+        private void EmergencyPushButtonCommand() => Viewer.Log.ToggleEmergencyPushButton();
         private void EOTEmergencyBrakeCommand()
         {
             if (locomotive.Train.EndOfTrainDevice?.State != EndOfTrainState.ArmedTwoWay)
@@ -322,8 +322,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void BellOnCommand() => Viewer.Log.SetManualBell(true);
         private void BellOffCommand() => Viewer.Log.SetManualBell(false);
         private void BellToggleCommand() => Viewer.Log.SetManualBell(!locomotive.ManualBell);
-        private void AlerterOnCommand() => _ = new AlerterCommand(Viewer.Log, true);
-        private void AlerterOffCommand() => _ = new AlerterCommand(Viewer.Log, false);
+        private void AlerterOnCommand() => Viewer.Log.SetAlerterButton(true);
+        private void AlerterOffCommand() => Viewer.Log.SetAlerterButton(false);
         private void HeadlightIncreaseCommand()
         {
             Viewer.Log.ChangeHeadlight(HeadlightAction.Increase);

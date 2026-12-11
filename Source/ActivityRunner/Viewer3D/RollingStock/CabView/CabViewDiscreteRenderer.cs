@@ -605,7 +605,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Emergency_Brake:
                     if ((locomotive.EmergencyButtonPressed ? 1 : 0) != UpdateCommandValue(locomotive.EmergencyButtonPressed ? 1 : 0, buttonEventType, delta))
-                        _ = new EmergencyPushButtonCommand(BeginCabSimulationCommand(), !locomotive.EmergencyButtonPressed);
+                        BeginCabSimulationCommand().ToggleEmergencyPushButton();
                     break;
                 case CabViewControlType.Orts_Bailoff:
                     SetCabButton(CabButton.BailOff, locomotive.BailOff);
@@ -619,7 +619,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         SetCabButton(CabButton.Overcharge, locomotive.TrainBrakeController.OverchargeButtonPressed);
                     break;
                 case CabViewControlType.Reset:
-                    _ = new AlerterCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.TrainControlSystem.AlerterButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    BeginCabSimulationCommand().SetAlerterButton(UpdateCommandValue(locomotive.TrainControlSystem.AlerterButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Cp_Handle:
                     if (locomotive.CruiseControl?.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto
