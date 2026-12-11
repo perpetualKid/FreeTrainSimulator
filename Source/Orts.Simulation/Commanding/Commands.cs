@@ -27,7 +27,6 @@ using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
-using Orts.Simulation.RollingStocks.SubSystems.ControlSystems;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.World;
 
@@ -626,73 +625,6 @@ namespace Orts.Simulation.Commanding
         public override string ToString()
         {
             return ToString("Counterclockwise with target");
-        }
-    }
-    #endregion
-
-    #region TCS
-    /// <summary>
-    /// This is the list of commands available for TCS scripts; they are generic commands, whose action will specified by the active script
-    /// All commands record the time when the command is created, but a continuous command backdates the time to when the key
-    /// was pressed.
-    /// </summary>
-
-    // Generic TCS button command
-    [Serializable()]
-    public sealed class TCSButtonCommand : BooleanCommand
-    {
-        public int CommandIndex { get; private set; }
-        public static ScriptedTrainControlSystem Receiver { get; set; }
-
-        public TCSButtonCommand(CommandLog log, bool toState, int commandIndex)
-            : base(log, toState)
-        {
-            CommandIndex = commandIndex;
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver != null)
-            {
-                Receiver.TCSCommandButtonDown[CommandIndex] = targetState;
-                Receiver.HandleEvent(targetState ? TCSEvent.GenericTCSButtonPressed : TCSEvent.GenericTCSButtonReleased, CommandIndex);
-            }
-
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "on" : "off");
-        }
-    }
-
-    // Generic TCS switch command
-    [Serializable()]
-    public sealed class TCSSwitchCommand : BooleanCommand
-    {
-        public int CommandIndex { get; private set; }
-        public static ScriptedTrainControlSystem Receiver { get; set; }
-
-        public TCSSwitchCommand(CommandLog log, bool toState, int commandIndex)
-            : base(log, toState)
-        {
-            CommandIndex = commandIndex;
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            if (Receiver != null)
-            {
-                Receiver.TCSCommandSwitchOn[CommandIndex] = targetState;
-                Receiver.HandleEvent(targetState ? TCSEvent.GenericTCSSwitchOn : TCSEvent.GenericTCSSwitchOff, CommandIndex);
-            }
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "on" : "off");
         }
     }
     #endregion

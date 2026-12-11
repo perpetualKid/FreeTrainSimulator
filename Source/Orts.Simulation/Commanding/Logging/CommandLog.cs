@@ -35,6 +35,7 @@ using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.RollingStocks.SubSystems.ControlSystems;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.Simulation.Commanding.Logging
@@ -90,7 +91,7 @@ namespace Orts.Simulation.Commanding.Logging
             || (replayBrakemanBrakeMotion != null && replayBrakemanBrakeMotion.UpdateValue != 0)
             || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
             || replayOdometerResetTarget != null || replayAlerterTarget != null || replayPowerButtons.Count != 0 || replayCabButtons.Count != 0
-            || ReplaySteamHandleActive || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
+            || replayTcsButtons.Count != 0 || ReplaySteamHandleActive || EnumerateTrainBrakeControllers().Any(controller => controller.ReplayTrainBrakeActive);
 
         private MSTSNotchController replayThrottleMotion;
         private ScriptedBrakeController replayEngineBrakeMotion;
@@ -586,6 +587,8 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayPowerButtons();
             InterruptReplayCabButtons();
             InterruptReplayAlerter();
+            InterruptReplayTcsButtons();
+            replayTcsTarget = Simulator.PlayerLocomotive?.TrainControlSystem;
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
@@ -634,6 +637,7 @@ namespace Orts.Simulation.Commanding.Logging
             InterruptReplayPowerButtons();
             InterruptReplayCabButtons();
             InterruptReplayAlerter();
+            InterruptReplayTcsButtons();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalPlayback = null;
@@ -1060,6 +1064,9 @@ namespace Orts.Simulation.Commanding.Logging
                         case ReplayEntry<SafetyControlRequest> safetyControl:
                             ApplyReplaySafetyControl(safetyControl.Payload);
                             break;
+                        case ReplayEntry<TcsControlRequest> tcsControl:
+                            ApplyReplayTcsControl(tcsControl.Payload);
+                            break;
                         case ReplayEntry<ThrottleReplayRequest> throttleRequest:
                             MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
                             if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.IsValid() != true)
@@ -1142,6 +1149,11 @@ namespace Orts.Simulation.Commanding.Logging
                             _ = brakeJournalPlayback.ResolveController(Simulator);
                             break;
                         case ReplaySaveMarker:
+                            if (replayTcsButtons.Count != 0)
+                            {
+                                InterruptReplayTcsButtons();
+                                throw new InvalidDataException("Replay reached a save marker while holding an indexed TCS button.");
+                            }
                             if (replayAlerterTarget != null)
                             {
                                 InterruptReplayAlerter();
@@ -1213,8 +1225,11 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new NotSupportedException("This replay format cannot publish while a power-supply button is held.");
             if (liveCabButtons.Count != 0)
                 throw new NotSupportedException("This replay format cannot publish while a cab button is held.");
-            if (Simulator.PlayerLocomotive?.TrainControlSystem.AlerterButtonPressed == true)
+            ScriptedTrainControlSystem trainControlSystem = Simulator.PlayerLocomotive?.TrainControlSystem;
+            if (trainControlSystem?.AlerterButtonPressed == true)
                 throw new NotSupportedException("This replay format cannot publish while the alerter button is held.");
+            if (trainControlSystem?.IndexedTcsButtonHeld == true)
+                throw new NotSupportedException("This replay format cannot publish while an indexed TCS button is held.");
             if (Simulator.PlayerLocomotive?.ThrottleController is MSTSNotchController throttle && throttle.UpdateValue != 0)
                 throw new NotSupportedException("This replay format cannot publish an unfinished throttle interaction.");
             if (Simulator.PlayerLocomotive?.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.UpdateValue != 0)
@@ -1351,7 +1366,8 @@ namespace Orts.Simulation.Commanding.Logging
         }
 
         private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
-            or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest> or ReplayEntry<SafetyControlRequest>);
+            or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest> or ReplayEntry<SafetyControlRequest>
+            or ReplayEntry<TcsControlRequest>);
 
         public static void ReportReplayCommands(ReplayCommandBuffer list)
         {

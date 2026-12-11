@@ -1,5 +1,13 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum TcsControl
+    {
+        None,
+        MomentaryButton,
+        LatchedButton,
+        Switch,
+    }
+
     public enum SafetyControl
     {
         None,

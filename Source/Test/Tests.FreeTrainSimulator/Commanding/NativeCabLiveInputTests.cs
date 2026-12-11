@@ -102,9 +102,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                     ThrottleReplayAction[] expected = notched
                         ? [ThrottleReplayAction.IncreasePressed, ThrottleReplayAction.IncreaseReleased]
                         : [ThrottleReplayAction.IncreasePressed, ThrottleReplayAction.IncreaseReleased, ThrottleReplayAction.SetValue, ThrottleReplayAction.ToZero];
-                    CollectionAssert.AreEqual(expected, entries.Select(entry => entry.Payload.Action).ToArray());
+                    Assert.AreSequenceEqual(expected, entries.Select(entry => entry.Payload.Action).ToArray());
                     double[] expectedClocks = notched ? [pressClock, releaseClock] : [pressClock, releaseClock, releaseClock, zeroClock];
-                    CollectionAssert.AreEqual(expectedClocks, entries.Select(entry => entry.ClockTime).ToArray());
+                    Assert.AreSequenceEqual(expectedClocks, entries.Select(entry => entry.ClockTime).ToArray());
 
                     locomotive.SetThrottlePercent(0);
                     simulator.ClockTime = origin;
@@ -197,7 +197,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
                     CabButtonRequest[] requests = log.CommandList.OfType<ReplayEntry<CabButtonRequest>>().Select(entry => entry.Payload).ToArray();
-                    CollectionAssert.AreEqual(new bool?[] { true, false }, requests.Select(request => request.Pressed).ToArray());
+                    Assert.AreSequenceEqual(new bool?[] { true, false }, requests.Select(request => request.Pressed).ToArray());
                     Assert.IsTrue(requests.All(request => request.Button == CabButton.Horn));
                     Assert.DoesNotContain(entry => entry is ReplayEntry<ManualBellRequest>, log.CommandList);
 

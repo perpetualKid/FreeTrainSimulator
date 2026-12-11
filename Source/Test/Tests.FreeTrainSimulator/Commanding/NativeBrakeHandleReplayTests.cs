@@ -58,8 +58,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ReplayEntry<BrakeHandleRequest>[] entries = live.Log.CommandList.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
                 Assert.HasCount(3, entries);
                 Assert.IsTrue(entries.All(entry => entry.Payload.Handle == (brakeman ? BrakeHandle.Brakeman : BrakeHandle.Independent)));
-                CollectionAssert.AreEqual(new[] { BrakeHandleAction.StartIncrease, BrakeHandleAction.StopIncrease, BrakeHandleAction.SetValue }, entries.Select(entry => entry.Payload.Action).ToArray());
-                CollectionAssert.AreEqual(new[] { start, start + 0.25, start + 0.5 }, entries.Select(entry => entry.ClockTime).ToArray());
+                Assert.AreSequenceEqual(new[] { BrakeHandleAction.StartIncrease, BrakeHandleAction.StopIncrease, BrakeHandleAction.SetValue }, entries.Select(entry => entry.Payload.Action).ToArray());
+                Assert.AreSequenceEqual(new[] { start, start + 0.25, start + 0.5 }, entries.Select(entry => entry.ClockTime).ToArray());
                 await live.Log.CaptureReplaySave(path, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
 
                 Simulation replay = await CreateBrakeJournalExploreAsync(false, brakeman, false, token).ConfigureAwait(false);
@@ -117,7 +117,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             live.Update(0.25);
 
             ReplayEntry<BrakeHandleRequest>[] entries = live.Log.CommandList.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
-            CollectionAssert.AreEqual(new[] { BrakeHandleAction.StartIncrease, BrakeHandleAction.StartIncrease, BrakeHandleAction.StopIncrease }, entries.Select(entry => entry.Payload.Action).ToArray());
+            Assert.AreSequenceEqual(new[] { BrakeHandleAction.StartIncrease, BrakeHandleAction.StartIncrease, BrakeHandleAction.StopIncrease }, entries.Select(entry => entry.Payload.Action).ToArray());
             Simulation replay = await CreateBrakeJournalExploreAsync(true, false, true, token).ConfigureAwait(false);
             foreach (ReplayEntry<BrakeHandleRequest> entry in entries)
                 replay.ReplayCommandList.Add(entry);
@@ -159,7 +159,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ReplayEntry<BrakeHandleRequest>[] entries = live.Log.CommandList.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
                 Assert.HasCount(4, entries);
                 Assert.IsTrue(entries.All(entry => entry.Payload.Handle == BrakeHandle.Dynamic && entry.Payload.Action == BrakeHandleAction.SetValue));
-                CollectionAssert.AreEqual(new[] { start, start + 0.375, start + 0.5, start + 0.5 }, entries.Select(entry => entry.ClockTime).ToArray());
+                Assert.AreSequenceEqual(new[] { start, start + 0.375, start + 0.5, start + 0.5 }, entries.Select(entry => entry.ClockTime).ToArray());
                 await live.Log.CaptureReplaySave(path, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
 
                 Simulation replay = await CreateBrakeJournalExploreAsync(true, token).ConfigureAwait(false);

@@ -73,8 +73,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
                     ReplayEntry<SafetyControlRequest>[] entries = log.CommandList.OfType<ReplayEntry<SafetyControlRequest>>().ToArray();
-                    CollectionAssert.AreEqual(new bool?[] { true, true, false, true, false, false }, entries.Select(entry => entry.Payload.Pressed).ToArray());
-                    CollectionAssert.AreEqual(new[] { origin, origin + 0.125, origin + 0.25, origin + 0.25, origin + 0.25, origin + 0.25 }, entries.Select(entry => entry.ClockTime).ToArray());
+                    Assert.AreSequenceEqual(new bool?[] { true, true, false, true, false, false }, entries.Select(entry => entry.Payload.Pressed).ToArray());
+                    Assert.AreSequenceEqual(new[] { origin, origin + 0.125, origin + 0.25, origin + 0.25, origin + 0.25, origin + 0.25 }, entries.Select(entry => entry.ClockTime).ToArray());
 
                     simulator.ClockTime = origin;
                     log.PrepareManualReplay(0);

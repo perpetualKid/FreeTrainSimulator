@@ -558,6 +558,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("unknown safety control")]
         [DataRow("missing safety control state")]
         [DataRow("alerter hold at save marker")]
+        [DataRow("missing indexed TCS index")]
+        [DataRow("negative indexed TCS index")]
+        [DataRow("missing indexed TCS selector")]
+        [DataRow("missing indexed TCS state")]
+        [DataRow("indexed TCS hold at save marker")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -641,11 +646,21 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "unknown safety control":
                     case "missing safety control state":
                     case "alerter hold at save marker":
+                    case "missing indexed TCS index":
+                    case "negative indexed TCS index":
+                    case "missing indexed TCS selector":
+                    case "missing indexed TCS state":
+                    case "indexed TCS hold at save marker":
                         (byte kind, byte[] payload) = corruption switch
                         {
                             "unknown safety control" => SafetyControlFrame((SafetyControl)99, true),
                             "missing safety control state" => SafetyControlFrame(SafetyControl.EmergencyPushButton, null),
                             "alerter hold at save marker" => SafetyControlFrame(SafetyControl.Alerter, true),
+                            "missing indexed TCS index" => TcsControlFrame(null, TcsControl.Switch, true),
+                            "negative indexed TCS index" => TcsControlFrame(-1, TcsControl.Switch, true),
+                            "missing indexed TCS selector" => TcsControlFrame(0, TcsControl.None, false),
+                            "missing indexed TCS state" => TcsControlFrame(0, TcsControl.Switch, null),
+                            "indexed TCS hold at save marker" => TcsControlFrame(0, TcsControl.MomentaryButton, true),
                             "default brake handle" => BrakeHandleFrame(BrakeHandle.None, BrakeHandleAction.StartIncrease, null),
                             "unknown brake handle action" => BrakeHandleFrame(BrakeHandle.Independent, (BrakeHandleAction)100, null),
                             "missing brake handle value" => BrakeHandleFrame(BrakeHandle.Brakeman, BrakeHandleAction.SetValue, null),
@@ -718,6 +733,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 InvalidDataException failure = Assert.ThrowsExactly<InvalidDataException>(() => log.LoadLog(path, 100));
                 if (corruption == "future version")
                     Assert.Contains("requires FreeTrainSimulator 999999.0.0 or newer", failure.Message);
+                if (corruption.StartsWith("missing indexed TCS", StringComparison.Ordinal) || corruption == "negative indexed TCS index")
+                    Assert.Contains("invalid indexed TCS request", failure.Message);
+                if (corruption == "indexed TCS hold at save marker")
+                    Assert.Contains("save marker during an indexed TCS button hold", failure.Message);
                 if (corruption == "default headlight action")
                     Assert.Contains("invalid headlight request", failure.Message);
                 if (corruption == "default odometer edge")
@@ -782,6 +801,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (34, MemoryPackSerializer.Serialize(new ReplayEntry<ThrottleReplayRequest>(100, new ThrottleReplayRequest { Action = action, Value = value })));
             static (byte, byte[]) BrakeHandleFrame(BrakeHandle handle, BrakeHandleAction action, float? value) =>
                 (35, MemoryPackSerializer.Serialize(new ReplayEntry<BrakeHandleRequest>(100, new BrakeHandleRequest { Handle = handle, Action = action, Value = value })));
+            static (byte, byte[]) TcsControlFrame(int? index, TcsControl control, bool? enabled) =>
+                (37, MemoryPackSerializer.Serialize(new ReplayEntry<TcsControlRequest>(100, new TcsControlRequest { Index = index, Control = control, Enabled = enabled })));
+
             static (byte, byte[]) SafetyControlFrame(SafetyControl control, bool? pressed) =>
                 (36, MemoryPackSerializer.Serialize(new ReplayEntry<SafetyControlRequest>(100, new SafetyControlRequest { Control = control, Pressed = pressed })));
         }

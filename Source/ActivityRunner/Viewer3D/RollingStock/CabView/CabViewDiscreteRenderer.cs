@@ -827,12 +827,16 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 // Train Control System controls
                 case CabViewControlType.Orts_TCS:
+                    if (!ReferenceEquals(locomotive, viewer.Simulator.PlayerLocomotive))
+                        break;
                     int commandIndex = control.ControlType.Id - 1;
+                    CommandLog tcsLog = BeginCabSimulationCommand();
                     locomotive.TrainControlSystem.TCSCommandButtonDown.TryGetValue(commandIndex, out bool currentValue);
-                    if (UpdateCommandValue(1, buttonEventType, delta) > 0 ^ currentValue)
-                        _ = new TCSButtonCommand(BeginCabSimulationCommand(), !currentValue, commandIndex);
+                    bool buttonDown = UpdateCommandValue(1, buttonEventType, delta) > 0;
+                    if (buttonDown != currentValue)
+                        tcsLog.SetTcsButton(commandIndex, buttonDown, ControlDiscrete.ControlStyle is CabViewControlStyle.While_Pressed or CabViewControlStyle.Pressed);
                     locomotive.TrainControlSystem.TCSCommandSwitchOn.TryGetValue(commandIndex, out bool currentSwitchValue);
-                    _ = new TCSSwitchCommand(BeginCabSimulationCommand(), UpdateCommandValue(currentSwitchValue ? 1 : 0, buttonEventType, delta) > 0, commandIndex);
+                    tcsLog.SetTcsSwitch(commandIndex, UpdateCommandValue(currentSwitchValue ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 // Jindrich
                 case CabViewControlType.Orts_CC_Selected_Speed:

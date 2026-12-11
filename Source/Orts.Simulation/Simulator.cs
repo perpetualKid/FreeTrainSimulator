@@ -225,7 +225,20 @@ namespace Orts.Simulation
         public Poolholder PoolHolder { get; private set; }
 
         // player locomotive
-        public MSTSLocomotive PlayerLocomotive { get; set; }    // Set by the Viewer - TODO there could be more than one player so eliminate this.
+        private MSTSLocomotive playerLocomotive;
+        public MSTSLocomotive PlayerLocomotive
+        {
+            get => playerLocomotive;
+            set
+            {
+                if (ReferenceEquals(playerLocomotive, value))
+                    return;
+                MSTSLocomotive previous = playerLocomotive;
+                playerLocomotive = value;
+                if (previous?.TrainControlSystem != null)
+                    Log?.OnPlayerTcsDeparted(previous.TrainControlSystem);
+            }
+        }
 
         // <CJComment> Works but not entirely happy about this arrangement. 
         // Confirmer should be part of the Viewer, rather than the Simulator, as it is part of the user interface.
@@ -651,8 +664,6 @@ namespace Orts.Simulation
         {
             ReverserCommand.Receiver = PlayerLocomotive;
             ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
-            TCSButtonCommand.Receiver = PlayerLocomotive.TrainControlSystem;
-            TCSSwitchCommand.Receiver = PlayerLocomotive.TrainControlSystem;
 
             //Distributed power
             DistributedPowerMoveToFrontCommand.Receiver = PlayerLocomotive;

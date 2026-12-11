@@ -358,25 +358,27 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void ToggleCabLight() => Viewer.Log.ToggleCabLight();
         private void ToggleGenericCommand1() => Viewer.Log.ToggleGenericCabItem(GenericCabItem.Item1);
         private void ToggleGenericCommand2() => Viewer.Log.ToggleGenericCabItem(GenericCabItem.Item2);
-        private void TCSGenericCommand1On()
+        private void TCSGenericCommand1On() => PressGenericTcsControl(0);
+        private void TCSGenericCommand1Off() => ReleaseGenericTcsControl(0);
+        private void TCSGenericCommand2On() => PressGenericTcsControl(1);
+        private void TCSGenericCommand2Off() => ReleaseGenericTcsControl(1);
+
+        private void PressGenericTcsControl(int index)
         {
-            _ = new TCSButtonCommand(Viewer.Log, true, 0);
-            locomotive.TrainControlSystem.TCSCommandSwitchOn.TryGetValue(0, out bool pressed);
-            _ = new TCSSwitchCommand(Viewer.Log, !pressed, 0);
+            if (!ReferenceEquals(locomotive, Viewer.Simulator.PlayerLocomotive))
+                return;
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.SetTcsButton(index, true, momentary: true);
+            locomotive.TrainControlSystem.TCSCommandSwitchOn.TryGetValue(index, out bool enabled);
+            Viewer.Log.SetTcsSwitch(index, !enabled);
         }
-        private void TCSGenericCommand1Off()
+
+        private void ReleaseGenericTcsControl(int index)
         {
-            _ = new TCSButtonCommand(Viewer.Log, false, 0);
-        }
-        private void TCSGenericCommand2On()
-        {
-            _ = new TCSButtonCommand(Viewer.Log, true, 1);
-            locomotive.TrainControlSystem.TCSCommandSwitchOn.TryGetValue(1, out bool pressed);
-            _ = new TCSSwitchCommand(Viewer.Log, !pressed, 1);
-        }
-        private void TCSGenericCommand2Off()
-        {
-            _ = new TCSButtonCommand(Viewer.Log, false, 1);
+            if (!ReferenceEquals(locomotive, Viewer.Simulator.PlayerLocomotive))
+                return;
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.SetTcsButton(index, false, momentary: true);
         }
         private void DistributedPowerMoveToFront()
         {
