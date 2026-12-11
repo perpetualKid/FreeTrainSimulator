@@ -357,74 +357,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class BailOffCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public BailOffCommand(CommandLog log, bool targetState)
-            : base(log, targetState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.SetBailOff(targetState);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "disengage" : "engage");
-        }
-    }
-
-    [Serializable()]
-    public sealed class QuickReleaseCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public QuickReleaseCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.TrainBrakeController.QuickReleaseButtonPressed = targetState;
-            // Report();
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "off" : "on");
-        }
-    }
-
-    [Serializable()]
-    public sealed class BrakeOverchargeCommand : BooleanCommand
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public BrakeOverchargeCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver.TrainBrakeController.OverchargeButtonPressed = targetState;
-            // Report();
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "off" : "on");
-        }
-    }
-
-    [Serializable()]
     public sealed class WagonHandbrakeCommand : BooleanCommand
     {
         public static MSTSWagon Receiver { get; set; }
@@ -614,28 +546,6 @@ namespace Orts.Simulation.Commanding
     }
 
     [Serializable()]
-    public sealed class ElectricTrainSupplyCommand : BooleanCommand
-    {
-        public static ILocomotivePowerSupply Receiver { get; set; }
-
-        public ElectricTrainSupplyCommand(CommandLog log, bool toState)
-            : base(log, toState)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.HandleEvent(targetState ? PowerSupplyEvent.SwitchOnElectricTrainSupply : PowerSupplyEvent.SwitchOffElectricTrainSupply);
-        }
-
-        public override string ToString()
-        {
-            return ToString(targetState ? "switched on" : "switched off");
-        }
-    }
-
-    [Serializable()]
     public sealed class ConnectElectricTrainSupplyCableCommand : BooleanCommand
     {
         public static MSTSWagon Receiver { get; set; }
@@ -785,24 +695,6 @@ namespace Orts.Simulation.Commanding
         }
     }
 
-
-    // Diesel helpers engine on / off command
-    [Serializable()]
-    public sealed class ToggleHelpersEngineCommand : Command
-    {
-        public static MSTSLocomotive Receiver { get; set; }
-
-        public ToggleHelpersEngineCommand(CommandLog log)
-            : base(log)
-        {
-            Redo();
-        }
-
-        public override void Redo()
-        {
-            Receiver?.LocomotivePowerSupply.HandleEvent(PowerSupplyEvent.ToggleHelperEngine);
-        }
-    }
 
     #region TurnTable
     [Serializable()]

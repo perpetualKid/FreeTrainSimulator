@@ -58,7 +58,11 @@ namespace Orts.Simulation.Commanding.Logging
             MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
             if (action == PlayerPowerAction.ToggleDieselEngine && locomotive is not MSTSDieselLocomotive)
                 return null;
+
             ILocomotivePowerSupply target = locomotive?.LocomotivePowerSupply;
+            
+            if (action is PlayerPowerAction.SwitchOnElectricTrainSupply or PlayerPowerAction.SwitchOffElectricTrainSupply)
+                return target?.ElectricTrainSupplySwitch != null ? target : null;
             return (action is >= PlayerPowerAction.CloseBatterySwitch and <= PlayerPowerAction.ReleaseBatteryOpen) && target?.BatterySwitch == null
                 ? null : target;
         }
@@ -117,6 +121,8 @@ namespace Orts.Simulation.Commanding.Logging
 
         public void ReleaseLivePowerButtons(ILocomotivePowerSupply target)
         {
+            ArgumentNullException.ThrowIfNull(target);
+
             if (livePowerButtons.Count == 0)
                 return;
 

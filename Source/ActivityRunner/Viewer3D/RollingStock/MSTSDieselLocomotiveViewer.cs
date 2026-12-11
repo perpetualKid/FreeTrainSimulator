@@ -26,17 +26,17 @@ using FreeTrainSimulator.Common.Input;
 
 using Microsoft.Xna.Framework;
 
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
 {
     public class MSTSDieselLocomotiveViewer : MSTSLocomotiveViewer
     {
-        private MSTSDieselLocomotive dieselLocomotive;
+        private readonly MSTSDieselLocomotive dieselLocomotive;
 
-        private List<ParticleEmitterViewer> Exhaust = new List<ParticleEmitterViewer>();
+        private readonly List<ParticleEmitterViewer> exhaust = new List<ParticleEmitterViewer>();
 
         public MSTSDieselLocomotiveViewer(Viewer viewer, MSTSDieselLocomotive car)
             : base(viewer, car)
@@ -47,14 +47,14 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             string dieselTexture = viewer.Simulator.RouteFolder.ContentFolder.TextureFile("dieselsmoke.ace");
 
 
-            // Diesel Exhaust
-            foreach (var drawers in from drawer in ParticleDrawers
+            // Diesel exhaust
+            foreach (List<ParticleEmitterViewer> drawers in from drawer in ParticleDrawers
                                     where drawer.Key.StartsWith("exhaust", StringComparison.OrdinalIgnoreCase)
                                     select drawer.Value)
             {
-                Exhaust.AddRange(drawers);
+                exhaust.AddRange(drawers);
             }
-            foreach (var drawer in Exhaust)
+            foreach (var drawer in exhaust)
                 drawer.Initialize(dieselTexture);
 
             if (dieselLocomotive.Train != null && (dieselLocomotive.Train.TrainType == TrainType.Ai ||
@@ -160,8 +160,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void ElectricTrainSupplyButtonCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ElectricTrainSupplyCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch);
+            ElectricTrainSupplySwitch supplySwitch = dieselLocomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch;
+            if (supplySwitch != null)
+                Viewer.Log.SetKeyboardPlayerPower(supplySwitch.CommandSwitch ? PlayerPowerAction.SwitchOffElectricTrainSupply : PlayerPowerAction.SwitchOnElectricTrainSupply, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayClosingOnCommand()
@@ -199,15 +200,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public override void PrepareFrame(RenderFrame frame, in ElapsedTime elapsedTime)
         {
-            var car = this.Car as MSTSDieselLocomotive;
+            MSTSDieselLocomotive car = this.Car as MSTSDieselLocomotive;
 
             // Diesel exhaust
-            var exhaustParticles = car.Train != null && car.Train.TrainType == TrainType.Static ? 0 : car.ExhaustParticles.SmoothedValue;
-            foreach (var drawer in Exhaust)
+            double exhaustParticles = car.Train != null && car.Train.TrainType == TrainType.Static ? 0 : car.ExhaustParticles.SmoothedValue;
+            foreach (ParticleEmitterViewer drawer in exhaust)
             {
-                var colorR = car.ExhaustColorR.SmoothedValue / 255f;
-                var colorG = car.ExhaustColorG.SmoothedValue / 255f;
-                var colorB = car.ExhaustColorB.SmoothedValue / 255f;
+                double colorR = car.ExhaustColorR.SmoothedValue / 255f;
+                double colorG = car.ExhaustColorG.SmoothedValue / 255f;
+                double colorB = car.ExhaustColorB.SmoothedValue / 255f;
                 drawer.SetOutput((float)exhaustParticles, (float)car.ExhaustMagnitude.SmoothedValue, new Color((byte)car.ExhaustColorR.SmoothedValue, (byte)car.ExhaustColorG.SmoothedValue, (byte)car.ExhaustColorB.SmoothedValue));
             }
 

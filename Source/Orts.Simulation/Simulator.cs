@@ -657,13 +657,8 @@ namespace Orts.Simulation
             DynamicBrakeCommand.Receiver = PlayerLocomotive;
             ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
             EmergencyPushButtonCommand.Receiver = PlayerLocomotive;
-            BailOffCommand.Receiver = PlayerLocomotive;
-            QuickReleaseCommand.Receiver = PlayerLocomotive;
-            BrakeOverchargeCommand.Receiver = PlayerLocomotive;
             AlerterCommand.Receiver = PlayerLocomotive;
             HornCommand.Receiver = PlayerLocomotive;
-            ToggleHelpersEngineCommand.Receiver = PlayerLocomotive;
-            ElectricTrainSupplyCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
             TCSButtonCommand.Receiver = PlayerLocomotive.TrainControlSystem;
             TCSSwitchCommand.Receiver = PlayerLocomotive.TrainControlSystem;
 

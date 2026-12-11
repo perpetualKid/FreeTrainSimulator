@@ -122,7 +122,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             foreach (KeyValuePair<string, List<ParticleEmitterViewer>> emitter in ParticleDrawers)
             {
 
-                // Exhaust for steam heating boiler
+                // exhaust for steam heating boiler
                 if (emitter.Key.Equals("heatingsteamboilerfx", StringComparison.OrdinalIgnoreCase))
                 {
                     heatingSteamBoiler.AddRange(emitter.Value);
@@ -134,7 +134,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                     drawer.Initialize(dieselTexture);
                 }
 
-                // Exhaust for HEP/Power Generator
+                // exhaust for HEP/Power Generator
                 if (emitter.Key.Equals("wagongeneratorfx", StringComparison.OrdinalIgnoreCase))
                     wagonGenerator.AddRange(emitter.Value);
 
@@ -685,13 +685,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 drawer.SetOutput(car.HeatingMainPipeSteamTrapVelocityMpS, car.HeatingMainPipeSteamTrapVolumeM3pS, car.HeatingMainPipeSteamTrapDurationS);
             }
 
-            // Heating Steam Boiler Exhaust
+            // Heating Steam Boiler exhaust
             foreach (var drawer in heatingSteamBoiler)
             {
                 drawer.SetOutput(car.HeatingSteamBoilerVolumeM3pS, car.HeatingSteamBoilerDurationS, car.HeatingSteamBoilerSteadyColor);
             }
 
-            // Exhaust for HEP/Electrical Generator
+            // exhaust for HEP/Electrical Generator
             foreach (var drawer in wagonGenerator)
             {
                 drawer.SetOutput(car.WagonGeneratorVolumeM3pS, car.WagonGeneratorDurationS, car.WagonGeneratorSteadyColor);

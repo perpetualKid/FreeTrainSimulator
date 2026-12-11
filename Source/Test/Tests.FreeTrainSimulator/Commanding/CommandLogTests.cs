@@ -542,6 +542,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("default player power action")]
         [DataRow("orphan player power release")]
         [DataRow("player power hold at save marker")]
+        [DataRow("default brake button")]
+        [DataRow("missing brake button state")]
+        [DataRow("orphan brake button release")]
+        [DataRow("brake button hold at save marker")]
         [DataRow("length")]
         [DataRow("truncated")]
         [DataRow("trailing")]
@@ -609,8 +613,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "default player power action":
                     case "orphan player power release":
                     case "player power hold at save marker":
+                    case "default brake button":
+                    case "missing brake button state":
+                    case "orphan brake button release":
+                    case "brake button hold at save marker":
                         (byte kind, byte[] payload) = corruption switch
                         {
+                            "default brake button" => BrakeButtonFrame(default, pressed: true),
+                            "missing brake button state" => BrakeButtonFrame(BrakeButton.BailOff, pressed: null),
+                            "orphan brake button release" => BrakeButtonFrame(BrakeButton.BailOff, pressed: false),
+                            "brake button hold at save marker" => BrakeButtonFrame(BrakeButton.QuickRelease, pressed: true),
                             "default player power action" => PlayerPowerFrame(PlayerPowerAction.None),
                             "orphan player power release" => PlayerPowerFrame(PlayerPowerAction.ReleaseServiceRetention),
                             "player power hold at save marker" => PlayerPowerFrame(PlayerPowerAction.PressBatteryOpen),
@@ -702,6 +714,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("unmatched player power button edge", failure.Message);
                 if (corruption == "player power hold at save marker")
                     Assert.Contains("save marker during a player power button hold", failure.Message);
+                if (corruption is "default brake button" or "missing brake button state")
+                    Assert.Contains("invalid brake button request", failure.Message);
+                if (corruption == "orphan brake button release")
+                    Assert.Contains("unmatched brake button edge", failure.Message);
+                if (corruption == "brake button hold at save marker")
+                    Assert.Contains("save marker during a brake button hold", failure.Message);
                 Assert.HasCount(1, log.CommandList);
                 Assert.AreSame(published, log.CommandList[0]);
             }
@@ -714,6 +732,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (31, MemoryPackSerializer.Serialize(new ReplayEntry<TractionSwitchRequest>(100, new TractionSwitchRequest { Device = device, Action = action })));
             static (byte, byte[]) PlayerPowerFrame(PlayerPowerAction action) =>
                 (32, MemoryPackSerializer.Serialize(new ReplayEntry<PlayerPowerRequest>(100, new PlayerPowerRequest { Action = action })));
+            static (byte, byte[]) BrakeButtonFrame(BrakeButton button, bool? pressed) =>
+                (33, MemoryPackSerializer.Serialize(new ReplayEntry<BrakeButtonRequest>(100, new BrakeButtonRequest { Button = button, Pressed = pressed })));
         }
 
         [TestMethod]

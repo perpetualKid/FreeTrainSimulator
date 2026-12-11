@@ -26,6 +26,9 @@ namespace Orts.Simulation.Commanding.Operations
             PlayerPowerAction.PressServiceRetentionCancellation => PowerSupplyEvent.ServiceRetentionCancellationButtonPressed,
             PlayerPowerAction.ReleaseServiceRetentionCancellation => PowerSupplyEvent.ServiceRetentionCancellationButtonReleased,
             PlayerPowerAction.ToggleDieselEngine => PowerSupplyEvent.TogglePlayerEngine,
+            PlayerPowerAction.SwitchOnElectricTrainSupply => PowerSupplyEvent.SwitchOnElectricTrainSupply,
+            PlayerPowerAction.SwitchOffElectricTrainSupply => PowerSupplyEvent.SwitchOffElectricTrainSupply,
+            PlayerPowerAction.ToggleHelperEngines => PowerSupplyEvent.ToggleHelperEngine,
             _ => throw new ArgumentOutOfRangeException(nameof(Action)),
         };
 

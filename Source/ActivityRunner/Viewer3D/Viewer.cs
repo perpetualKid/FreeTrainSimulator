@@ -172,7 +172,11 @@ namespace Orts.ActivityRunner.Viewer3D
             private set
             {
                 if (playerLocomotiveViewer?.Car is MSTSLocomotive previous && !ReferenceEquals(previous, value?.Car))
-                    Log.ReleaseLivePowerButtons(previous.LocomotivePowerSupply);
+                {
+                    if (previous.LocomotivePowerSupply != null)
+                        Log.ReleaseLivePowerButtons(previous.LocomotivePowerSupply);
+                    Log.ReleaseLiveBrakeButtons(previous);
+                }
                 playerLocomotiveViewer?.UnregisterUserCommandHandling();
                 playerLocomotiveViewer = value;
                 playerLocomotiveViewer?.RegisterUserCommandHandling();

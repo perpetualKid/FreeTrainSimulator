@@ -452,6 +452,18 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 viewer.Log.SetCabPlayerPower(pressed ? press : release, viewer.TakeOverReplayForLiveInput);
             }
 
+            void SetCabBrakeButton(BrakeButton button, bool pressed)
+            {
+                if (ControlDiscrete.ControlStyle is CabViewControlStyle.While_Pressed or CabViewControlStyle.Pressed
+                    && buttonEventType == GenericButtonEventType.Down)
+                    return;
+
+                bool requested = UpdateCommandValue(pressed ? 1 : 0, buttonEventType, delta) > 0;
+                if (requested != pressed || requested && buttonEventType == GenericButtonEventType.Pressed)
+                    viewer.Log.SetBrakeButton(button, requested,
+                        BrakeButtonSource.Cab, viewer.TakeOverReplayForLiveInput);
+            }
+
             switch (control.ControlType.CabViewControlType)
             {
                 case CabViewControlType.Regulator:
@@ -595,13 +607,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         _ = new EmergencyPushButtonCommand(BeginCabSimulationCommand(), !locomotive.EmergencyButtonPressed);
                     break;
                 case CabViewControlType.Orts_Bailoff:
-                    _ = new BailOffCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.BailOff ? 1 : 0, buttonEventType, delta) > 0);
+                    SetCabBrakeButton(BrakeButton.BailOff, locomotive.BailOff);
                     break;
                 case CabViewControlType.Orts_QuickRelease:
-                    _ = new QuickReleaseCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.TrainBrakeController.QuickReleaseButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    if (locomotive.TrainBrakeController != null)
+                        SetCabBrakeButton(BrakeButton.QuickRelease, locomotive.TrainBrakeController.QuickReleaseButtonPressed);
                     break;
                 case CabViewControlType.Orts_Overcharge:
-                    _ = new BrakeOverchargeCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.TrainBrakeController.OverchargeButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
+                    if (locomotive.TrainBrakeController != null)
+                        SetCabBrakeButton(BrakeButton.Overcharge, locomotive.TrainBrakeController.OverchargeButtonPressed);
                     break;
                 case CabViewControlType.Reset:
                     _ = new AlerterCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.TrainControlSystem.AlerterButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
@@ -705,7 +719,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                                 if ((dieselLoco.DieselEngines[1].State == DieselEngineState.Running ||
                                             dieselLoco.DieselEngines[1].State == DieselEngineState.Stopped) &&
                                             UpdateCommandValue(1, buttonEventType, delta) == 0)
-                                    _ = new ToggleHelpersEngineCommand(BeginCabSimulationCommand());
+                                    viewer.Log.SetCabPlayerPower(PlayerPowerAction.ToggleHelperEngines, viewer.TakeOverReplayForLiveInput);
                                 break;
                             }
                             else if (car != viewer.Simulator.PlayerLocomotive && dieselLoco.RemoteControlGroup >= 0)
@@ -713,7 +727,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                                 if ((dieselLoco.DieselEngines[0].State == DieselEngineState.Running ||
                                             dieselLoco.DieselEngines[0].State == DieselEngineState.Stopped) &&
                                             UpdateCommandValue(1, buttonEventType, delta) == 0)
-                                    _ = new ToggleHelpersEngineCommand(BeginCabSimulationCommand());
+                                    viewer.Log.SetCabPlayerPower(PlayerPowerAction.ToggleHelperEngines, viewer.TakeOverReplayForLiveInput);
                                 break;
                             }
                         }
@@ -774,7 +788,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     SetPowerButton(PlayerPowerAction.PressServiceRetentionCancellation, PlayerPowerAction.ReleaseServiceRetentionCancellation);
                     break;
                 case CabViewControlType.Orts_Electric_Train_Supply_Command_Switch:
-                    _ = new ElectricTrainSupplyCommand(BeginCabSimulationCommand(), UpdateCommandValue(locomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0);
+                    if (locomotive.LocomotivePowerSupply?.ElectricTrainSupplySwitch is ElectricTrainSupplySwitch supplySwitch)
+                    {
+                        bool enabled = UpdateCommandValue(supplySwitch.CommandSwitch ? 1 : 0, buttonEventType, delta) > 0;
+                        viewer.Log.SetCabPlayerPower(enabled ? PlayerPowerAction.SwitchOnElectricTrainSupply : PlayerPowerAction.SwitchOffElectricTrainSupply,
+                            viewer.TakeOverReplayForLiveInput);
+                    }
                     break;
                 case CabViewControlType.Orts_Odometer_Direction:
                     if (UpdateCommandValue(1, buttonEventType, delta) == 0)

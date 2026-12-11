@@ -191,7 +191,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             Viewer.UserCommandController.AddEvent(UserCommand.ControlGearDown, KeyEventType.KeyReleased, StopGearBoxDecrease, true);
             DrivingKeys.AddSteamHandle(UserCommand.ControlSteamHeatIncrease, SteamHandleControl.SteamHeat, locomotive.StartSteamHeatIncrease, locomotive.StopSteamHeatIncrease);
             DrivingKeys.AddSteamHandle(UserCommand.ControlSteamHeatDecrease, SteamHandleControl.SteamHeat, locomotive.StartSteamHeatDecrease, locomotive.StopSteamHeatDecrease);
-            DrivingKeys.Add(UserCommand.ControlBailOff, BailOffOnCommand, BailOffOffCommand);
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlBailOff, (pressed, beforeChange) => Viewer.Log.SetBrakeButton(BrakeButton.BailOff, pressed, BrakeButtonSource.Keyboard, beforeChange));
             DrivingKeys.Add(UserCommand.ControlInitializeBrakes, KeyEventType.KeyPressed, InitializeBrakes);
             DrivingKeys.Add(UserCommand.ControlHandbrakeNone, KeyEventType.KeyPressed, HandbrakeNoneCommand);
             DrivingKeys.Add(UserCommand.ControlHandbrakeFull, KeyEventType.KeyPressed, HandbrakeFullCommand);
@@ -222,7 +222,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             DrivingKeys.Add(UserCommand.ControlOdoMeterReset, ResetOdometerOnCommand, ResetOdometerOffCommand);
             DrivingKeys.Add(UserCommand.ControlOdoMeterDirection, KeyEventType.KeyPressed, ToggleOdometerDirectionCommand);
             DrivingKeys.AddPresentation(UserCommand.ControlCabRadio, KeyEventType.KeyPressed, ToggleCabRadio);
-            DrivingKeys.Add(UserCommand.ControlDieselHelper, KeyEventType.KeyPressed, ToggleHelpersEngineCommand);
+            DrivingKeys.AddWithDeferredTakeover(UserCommand.ControlDieselHelper, KeyEventType.KeyPressed, beforeChange => Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ToggleHelperEngines, beforeChange));
             DrivingKeys.Add(UserCommand.ControlGenericItem1, KeyEventType.KeyPressed, ToggleGenericCommand1);
             DrivingKeys.Add(UserCommand.ControlGenericItem2, KeyEventType.KeyPressed, ToggleGenericCommand2);
             DrivingKeys.Add(UserCommand.ControlTCSGeneric1, TCSGenericCommand1On, TCSGenericCommand1Off);
@@ -292,8 +292,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             locomotive.Train.SignalEvent(TrainEvent.ResetWheelSlip);
             Viewer.UserSettings.AdvancedAdhesion = !Viewer.UserSettings.AdvancedAdhesion;
         }
-        private void BailOffOnCommand() => _ = new BailOffCommand(Viewer.Log, true);
-        private void BailOffOffCommand() => _ = new BailOffCommand(Viewer.Log, false);
         private void InitializeBrakes() => Viewer.Log.RequestBrakeInitialization();
         private void HandbrakeNoneCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ReleaseHandbrakes);
         private void HandbrakeFullCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ApplyHandbrakes);
@@ -359,7 +357,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private void ToggleOdometerDirectionCommand() => Viewer.Log.ToggleOdometerDirection();
         private void ToggleCabRadio() => locomotive.ToggleCabRadio(!locomotive.CabRadioOn);
         private void ToggleCabLight() => Viewer.Log.ToggleCabLight();
-        private void ToggleHelpersEngineCommand() => _ = new ToggleHelpersEngineCommand(Viewer.Log);
         private void ToggleGenericCommand1() => Viewer.Log.ToggleGenericCabItem(GenericCabItem.Item1);
         private void ToggleGenericCommand2() => Viewer.Log.ToggleGenericCabItem(GenericCabItem.Item2);
         private void TCSGenericCommand1On()
@@ -491,11 +488,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void BailOffHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
         {
-            if (commandArgs is UserCommandArgs<bool> handleCommandArgs && locomotive.BailOff != handleCommandArgs.Value)
-            {
-                Viewer.TakeOverReplayForLiveInput();
-                locomotive.SetBailOff(handleCommandArgs.Value);
-            }
+            if (commandArgs is UserCommandArgs<bool> handleCommandArgs)
+                Viewer.Log.SetBrakeButton(BrakeButton.BailOff, handleCommandArgs.Value,
+                    BrakeButtonSource.RailDriver, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void AlerterResetCommand(UserCommandArgs commandArgs, GameTime gameTime)

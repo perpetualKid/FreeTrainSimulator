@@ -162,8 +162,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private void ElectricTrainSupplyButtonCommand()
         {
-            Viewer.TakeOverReplayForLiveInput();
-            _ = new ElectricTrainSupplyCommand(Viewer.Log, !electricLocomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch);
+            if (electricLocomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch is ElectricTrainSupplySwitch supplySwitch)
+                Viewer.Log.SetKeyboardPlayerPower(supplySwitch.CommandSwitch ? PlayerPowerAction.SwitchOffElectricTrainSupply : PlayerPowerAction.SwitchOnElectricTrainSupply, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ServiceRetentionOnButtonCommand()

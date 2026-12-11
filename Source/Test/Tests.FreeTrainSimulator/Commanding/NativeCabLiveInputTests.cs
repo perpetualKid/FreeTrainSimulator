@@ -39,6 +39,97 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
+        public async Task BrakeButtonsRoundTripFromOriginAndReleaseOnTakeoverAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(BrakeButtonsRoundTripFromOriginAndReleaseOnTakeoverAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-brake-buttons-");
+            try
+            {
+                Simulation simulator = await CreateExploreAsync(true, false, false, Path.Combine(directory.FullName, "content")).ConfigureAwait(false);
+                MSTSLocomotiveViewer cabViewer = CreateRefillViewer(simulator, out Viewer viewer);
+                cabViewer.RegisterUserCommandHandling();
+                try
+                {
+                    CommandLog log = simulator.Log;
+                    MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+                    double origin = simulator.ClockTime;
+                    string path = Path.Combine(directory.FullName, "target.replay");
+                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier.replay"), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    simulator.Update(0.25);
+                    double pressClock = simulator.ClockTime;
+                    TriggerKey(viewer, UserCommand.ControlBailOff, KeyEventType.KeyPressed);
+                    SendRailDriverBailOff(false);
+                    Assert.IsTrue(locomotive.BailOff);
+                    SendRailDriverBailOff(true);
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, simulator.ClockTime));
+                    simulator.Update(0.25);
+                    TriggerKey(viewer, UserCommand.ControlBailOff, KeyEventType.KeyReleased);
+                    Assert.IsTrue(locomotive.BailOff);
+                    SendRailDriverBailOff(false);
+                    Assert.IsFalse(locomotive.BailOff);
+                    SendRailDriverBailOff(true);
+                    Assert.IsTrue(locomotive.BailOff);
+                    SendRailDriverBailOff(false);
+                    Assert.IsFalse(locomotive.BailOff);
+
+                    CabViewDiscreteRenderer quick = CreateCabPointerControl(viewer, CabViewControlType.Orts_QuickRelease, CabViewControlStyle.While_Pressed, out _);
+                    CabViewDiscreteRenderer overcharge = CreateCabPointerControl(viewer, CabViewControlType.Orts_Overcharge, CabViewControlStyle.While_Pressed, out _);
+                    quick.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    overcharge.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    quick.HandleUserInput(GenericButtonEventType.Down, Point.Zero, Vector2.One);
+                    Assert.IsTrue(locomotive.TrainBrakeController.QuickReleaseButtonPressed);
+                    Assert.IsTrue(locomotive.TrainBrakeController.OverchargeButtonPressed);
+                    double cabClock = simulator.ClockTime;
+                    simulator.Update(0.25);
+                    quick.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    overcharge.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    simulator.Update(0.25);
+                    double endpoint = simulator.ClockTime;
+                    await log.CaptureReplaySave(path, endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
+                    Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
+                    Assert.AreEqual(8, log.CommandList.OfType<ReplayEntry<BrakeButtonRequest>>().Count());
+
+                    simulator.ClockTime = origin;
+                    log.PrepareManualReplay(0);
+                    log.BeginReplay(false, 0);
+                    simulator.Update(pressClock - origin);
+                    TriggerKey(viewer, UserCommand.ControlBailOff, KeyEventType.KeyReleased);
+                    Assert.IsTrue(locomotive.BailOff);
+                    simulator.Update(cabClock - pressClock);
+                    Assert.IsFalse(locomotive.BailOff);
+                    Assert.IsTrue(locomotive.TrainBrakeController.QuickReleaseButtonPressed);
+                    Assert.IsTrue(locomotive.TrainBrakeController.OverchargeButtonPressed);
+                    quick.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    Assert.IsFalse(log.ReplayOwnsInput);
+                    Assert.IsTrue(locomotive.TrainBrakeController.QuickReleaseButtonPressed);
+                    Assert.IsFalse(locomotive.TrainBrakeController.OverchargeButtonPressed);
+                    quick.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    Assert.IsFalse(locomotive.TrainBrakeController.QuickReleaseButtonPressed);
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, simulator.ClockTime));
+
+                    void SendRailDriverBailOff(bool pressed)
+                    {
+                        UserCommandArgs<bool> args = new();
+                        typeof(UserCommandArgs<bool>).GetProperty(nameof(args.Value)).SetValue(args, pressed);
+                        TriggerAnalog(viewer, AnalogUserCommand.BailOff, args);
+                    }
+                }
+                finally
+                {
+                    cabViewer.UnregisterUserCommandHandling();
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
         [DataRow(true)]
         [DataRow(false)]
         public async Task PlayerPowerControlsRoundTripFromOriginAsync(bool electric)
@@ -50,7 +141,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 Simulation simulator = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "content"),
-                    electric ? TractionSwitchDevice.CircuitBreaker : TractionSwitchDevice.None, batteryPushButtons: true).ConfigureAwait(false);
+                    electric ? TractionSwitchDevice.CircuitBreaker : TractionSwitchDevice.None, fitPlayerPowerControls: true).ConfigureAwait(false);
                 CreateRefillViewer(simulator, out Viewer viewer);
                 MSTSLocomotive locomotive = simulator.PlayerLocomotive;
                 MSTSLocomotiveViewer cabViewer = CreatePowerKeyboardViewer(locomotive, electric);
@@ -67,6 +158,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     List<PowerSupplyEvent> events = new();
                     Action<PowerSupplyEvent> forward = script.SignalEventToBatterySwitch;
                     script.SignalEventToBatterySwitch = evt => { events.Add(evt); forward(evt); };
+                    script.CurrentHelperEnginesState = () => DieselEngineState.Running;
+                    script.SignalEventToHelperEngines = events.Add;
                     if (script is DefaultDieselPowerSupply diesel)
                     {
                         diesel.CurrentDieselEngineState = _ => DieselEngineState.Stopped;
@@ -110,6 +203,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsFalse(battery.CommandButtonOff);
                     if (!electric)
                         TriggerKey(viewer, UserCommand.ControlDieselPlayer, KeyEventType.KeyPressed);
+                    ElectricTrainSupplySwitch supplySwitch = locomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch;
+                    Assert.AreEqual(ElectricTrainSupplySwitch.ModeType.Switch, supplySwitch.Mode);
+                    bool etsInitiallyOn = supplySwitch.CommandSwitch;
+                    TriggerKey(viewer, UserCommand.ControlElectricTrainSupply, KeyEventType.KeyPressed);
+                    Assert.AreEqual(!etsInitiallyOn, supplySwitch.CommandSwitch);
+                    CabViewDiscreteRenderer supplyControl = CreateCabPointerControl(viewer, CabViewControlType.Orts_Electric_Train_Supply_Command_Switch,
+                        CabViewControlStyle.OnOff, out _);
+                    supplyControl.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                    Assert.AreEqual(etsInitiallyOn, supplySwitch.CommandSwitch);
+                    TriggerKey(viewer, UserCommand.ControlDieselHelper, KeyEventType.KeyPressed);
 
                     List<PowerSupplyEvent> expected = [PowerSupplyEvent.CloseBatterySwitchButtonPressed, order, PowerSupplyEvent.CloseBatterySwitchButtonReleased,
                         PowerSupplyEvent.ServiceRetentionButtonPressed];
@@ -119,6 +222,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                         PowerSupplyEvent.ServiceRetentionCancellationButtonReleased, PowerSupplyEvent.OpenBatterySwitchButtonPressed, PowerSupplyEvent.OpenBatterySwitchButtonReleased]);
                     if (!electric)
                         expected.Add(PowerSupplyEvent.StartEngine);
+                    expected.Add(etsInitiallyOn ? PowerSupplyEvent.SwitchOffElectricTrainSupply : PowerSupplyEvent.SwitchOnElectricTrainSupply);
+                    expected.Add(etsInitiallyOn ? PowerSupplyEvent.SwitchOnElectricTrainSupply : PowerSupplyEvent.SwitchOffElectricTrainSupply);
+                    expected.Add(PowerSupplyEvent.StopEngine);
                     Assert.AreSequenceEqual(expected, events);
 
                     simulator.Update(0.25);
