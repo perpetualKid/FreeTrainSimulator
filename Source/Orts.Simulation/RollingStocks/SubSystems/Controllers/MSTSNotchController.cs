@@ -239,10 +239,41 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         public int NotchIndex { get; set; }
         public bool ToZero { get; private set; } // true if controller zero command;
 
-        //Does not need to persist
-        //this indicates if the controller is increasing or decreasing, 0 no changes
+        // Built-in train-brake checkpoints preserve this movement through TrainBrakeMotionState.
+        // Other scalar notch-controller snapshots still omit it.
         public float UpdateValue { get; set; }
         public double CommandStartTime { get; set; }
+
+        internal float? MovementTarget => controllerTarget;
+
+        internal TrainBrakeMotionState CaptureBrakeMotion()
+        {
+            return new TrainBrakeMotionState(CurrentValue, IntermediateValue, NotchIndex, UpdateValue, controllerTarget, ToZero);
+        }
+
+        internal void ValidateBrakeMotion(TrainBrakeMotionState state)
+        {
+            ArgumentNullException.ThrowIfNull(state);
+            if (!float.IsFinite(state.CurrentValue) || !float.IsFinite(state.IntermediateValue)
+                || (state.Target.HasValue && !float.IsFinite(state.Target.Value))
+                || state.CurrentValue < MinimumValue || state.CurrentValue > MaximumValue
+                || state.IntermediateValue < MinimumValue || state.IntermediateValue > MaximumValue
+                || state.Direction is not -1 and not 0 and not 1
+                || (Notches.Count == 0 ? state.NotchIndex != -1 : state.NotchIndex < 0 || state.NotchIndex >= Notches.Count))
+                throw new ArgumentException($"Brake motion ({state.CurrentValue}, {state.IntermediateValue}, notch {state.NotchIndex}) is incompatible with controller range [{MinimumValue}, {MaximumValue}] and {Notches.Count} notches.", nameof(state));
+        }
+
+        internal void RestoreBrakeMotion(TrainBrakeMotionState state)
+        {
+            ValidateBrakeMotion(state);
+            CurrentValue = state.CurrentValue;
+            IntermediateValue = state.IntermediateValue;
+            NotchIndex = state.NotchIndex;
+            UpdateValue = state.Direction;
+            controllerTarget = state.Target;
+            ToZero = state.ToZero;
+            previousValue = CurrentValue;
+        }
 
         #region .ctor
 
@@ -353,6 +384,25 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             Notches.Add(new MSTSNotch(value, false, (int)ControllerState.Dummy));
         }
 
+        internal bool ValueWouldChange(float value)
+        {
+            (float current, float intermediate, int notch) = ResolveSetValue(value);
+            return current != CurrentValue || intermediate != IntermediateValue || notch != NotchIndex;
+        }
+
+        private (float Current, float Intermediate, int Notch) ResolveSetValue(float value)
+        {
+            float intermediate = MathHelper.Clamp(value, MinimumValue, MaximumValue);
+            int notch;
+            for (notch = Notches.Count - 1; notch > 0; notch--)
+            {
+                if (Notches[notch].Value <= intermediate)
+                    break;
+            }
+            float current = notch >= 0 && !Notches[notch].Smooth ? Notches[notch].Value : intermediate;
+            return (current, intermediate, notch);
+        }
+
         /// <summary>
         /// Sets the actual value of the controller, and adjusts the actual notch to match.
         /// </summary>
@@ -362,17 +412,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         /// Sign is indicating the direction of change, being displayed by confirmer text.</returns>
         public int SetValue(float value)
         {
-            CurrentValue = IntermediateValue = MathHelper.Clamp(value, MinimumValue, MaximumValue);
             var oldNotch = NotchIndex;
-
-            for (NotchIndex = Notches.Count - 1; NotchIndex > 0; NotchIndex--)
-            {
-                if (Notches[NotchIndex].Value <= CurrentValue)
-                    break;
-            }
-
-            if (NotchIndex >= 0 && !Notches[NotchIndex].Smooth)
-                CurrentValue = Notches[NotchIndex].Value;
+            (CurrentValue, IntermediateValue, NotchIndex) = ResolveSetValue(value);
 
             var change = NotchIndex > oldNotch || CurrentValue > previousValue + 0.1f || CurrentValue == 1 && previousValue < 1
                 ? 1 : NotchIndex < oldNotch || CurrentValue < previousValue - 0.1f || CurrentValue == 0 && previousValue > 0 ? -1 : 0;
@@ -387,7 +428,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             float v = (MinimumValue < 0 && percent < 0 ? -MinimumValue : MaximumValue) * percent / 100;
             CurrentValue = MathHelper.Clamp(v, MinimumValue, MaximumValue);
 
-            if (NotchIndex >= 0)
+            if (Notches.Count > 0 && NotchIndex >= 0)
             {
                 if (Notches[^1].NotchStateType == ControllerState.Emergency)
                 {

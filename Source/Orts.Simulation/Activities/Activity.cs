@@ -39,6 +39,7 @@ using Microsoft.Xna.Framework;
 using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.AIs;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 
 using ActivityEvent = Orts.Formats.Msts.Models.ActivityEvent;
@@ -60,7 +61,40 @@ namespace Orts.Simulation.Activities
         private readonly Simulator simulator;
         private bool reloadedActivityEvent;
         private EventWrapper triggeredEvent;
+        private EventWrapper completionEvent;
         private EventHandler<ActivityEventArgs> onActivityEventTriggered;
+
+        /// <summary>Whether a native activity event still owns the simulator pause.</summary>
+        public bool PendingEvent => triggeredEvent != null;
+
+        /// <summary>Tests the identity of the actual pending event without acknowledging it.</summary>
+        public bool IsPendingEvent(EventWrapper activityEvent) => activityEvent != null && ReferenceEquals(triggeredEvent, activityEvent);
+
+        internal ActivityAcknowledgementRequest CaptureAcknowledgement(EventWrapper activityEvent, double pauseDurationSeconds)
+        {
+            // Runtime-generated system messages do not have a stable authored event identity.
+            if (!IsPendingEvent(activityEvent) || activityEvent is EventCategorySystemWrapper)
+                return null;
+
+            return new ActivityAcknowledgementRequest
+            {
+                EventIndex = EventList.IndexOf(activityEvent),
+                EventId = activityEvent.ActivityEvent.ID,
+                TriggerCount = activityEvent.TimesTriggered,
+                PauseDurationSeconds = pauseDurationSeconds,
+            };
+        }
+
+        internal bool MatchesPendingAcknowledgement(ActivityAcknowledgementRequest request) =>
+            request?.IsValid() == true
+            && request.EventIndex.Value < EventList.Count
+            && triggeredEvent != null && triggeredEvent is not EventCategorySystemWrapper
+            && ReferenceEquals(triggeredEvent, EventList[request.EventIndex.Value])
+            && triggeredEvent.ActivityEvent.ID == request.EventId
+            && triggeredEvent.TimesTriggered == request.TriggerCount;
+
+        internal bool AcknowledgeReplayEvent(ActivityAcknowledgementRequest request) =>
+            MatchesPendingAcknowledgement(request) && AcknowledgeEvent(triggeredEvent);
 
         // station stop logging flags - these are saved to resume correct logging after save
         private string stationStopLogFile;   // logfile name
@@ -182,10 +216,11 @@ namespace Orts.Simulation.Activities
                             {
                                 item.TimesTriggered += 1;
                                 if (item.CompletesActivity(this))
+                                {
                                     Completed = true;
-                                triggeredEvent = item;
-                                onActivityEventTriggered?.Invoke(this, new ActivityEventArgs(triggeredEvent));
-                                simulator.GamePaused = true;
+                                    completionEvent = item;
+                                }
+                                PresentEvent(item);
                                 break;
                             }
                         }
@@ -201,15 +236,14 @@ namespace Orts.Simulation.Activities
             else if (reloadedActivityEvent && triggeredEvent != null) //should happen first time only
             {
                 reloadedActivityEvent = false;
-                onActivityEventTriggered?.Invoke(this, new ActivityEventArgs(triggeredEvent));
-                simulator.GamePaused = true;
+                PresentEvent(triggeredEvent);
             }
-            else if (Completed && triggeredEvent == null)
+            else if (completionEvent != null && triggeredEvent == null)
             {
-                triggeredEvent = new EventCategorySystemWrapper(triggeredEvent.ActivityEvent.Name, Simulator.Catalog.GetString($"This activity has ended {(Succeeded ? Simulator.Catalog.GetString("successfully") : Simulator.Catalog.GetString("without success"))}.\nFor a detailed evaluation, see the Help Window (F1)."));
-                EventList.Add(triggeredEvent);
-                onActivityEventTriggered?.Invoke(this, new ActivityEventArgs(triggeredEvent));
-                simulator.GamePaused = true;
+                EventWrapper message = new EventCategorySystemWrapper(completionEvent.ActivityEvent.Name, Simulator.Catalog.GetString($"This activity has ended {(Succeeded ? Simulator.Catalog.GetString("successfully") : Simulator.Catalog.GetString("without success"))}.\nFor a detailed evaluation, see the Help Window (F1)."));
+                completionEvent = null;
+                EventList.Add(message);
+                PresentEvent(message);
             }
 
             // Update passenger tasks
@@ -268,20 +302,24 @@ namespace Orts.Simulation.Activities
             }
         }
 
-        public void AcknowledgeEvent(EventWrapper activityEvent)
+        private void PresentEvent(EventWrapper activityEvent)
         {
-            simulator.GamePaused = false;
-
-            if (activityEvent == null)
-                return;
-
-            if (triggeredEvent != activityEvent)
+            if (!string.IsNullOrEmpty(activityEvent.ActivityEvent.Outcomes?.DisplayMessage))
             {
-                Trace.TraceError($"Failed to acknowledge Activity Event {activityEvent.ActivityEvent.Name}{activityEvent.ActivityEvent.ID}. Excepted {triggeredEvent?.ActivityEvent.Name}{triggeredEvent?.ActivityEvent.ID}");
-                return;
+                triggeredEvent = activityEvent;
+                simulator.GamePaused = true;
             }
+            onActivityEventTriggered?.Invoke(this, new ActivityEventArgs(activityEvent));
+        }
+
+        public bool AcknowledgeEvent(EventWrapper activityEvent)
+        {
+            if (!IsPendingEvent(activityEvent))
+                return false;
 
             triggeredEvent = null;
+            simulator.GamePaused = simulator.Log?.ManuallySuspended == true || simulator.Log?.ReplayCutoff == true;
+            return true;
         }
 
         public void SendActivityMessage(string header, string text)
@@ -304,6 +342,7 @@ namespace Orts.Simulation.Activities
                 TriggeredEvent = EventList.IndexOf(triggeredEvent),
                 LogStationStops = stationStopLogActive,
                 StationStopFile = stationStopLogFile,
+                DeferredCompletionEvent = completionEvent == null ? null : EventList.IndexOf(completionEvent),
             };
         }
 
@@ -337,6 +376,8 @@ namespace Orts.Simulation.Activities
             await EventList.RestoreCollectionOnExistingInstances(saveState.Events).ConfigureAwait(false);
             if (saveState.TriggeredEvent > -1 && saveState.TriggeredEvent < EventList.Count)
                 triggeredEvent = EventList[saveState.TriggeredEvent];
+            if (saveState.DeferredCompletionEvent >= 0 && saveState.DeferredCompletionEvent < EventList.Count)
+                completionEvent = EventList[saveState.DeferredCompletionEvent.Value];
             // restore logging info
             stationStopLogActive = saveState.LogStationStops;
             if (stationStopLogActive)

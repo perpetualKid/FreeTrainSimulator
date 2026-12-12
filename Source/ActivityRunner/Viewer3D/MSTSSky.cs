@@ -145,11 +145,11 @@ namespace Orts.ActivityRunner.Viewer3D
                 // Shift the clock forwards or backwards at 1h-per-second.
                 viewer.UserCommandController.AddEvent(UserCommand.DebugClockForwards, KeyEventType.KeyDown, (GameTime gameTIme) =>
                 {
-                    MSTSSkyViewer.Simulator.ClockTime += gameTIme.ElapsedGameTime.TotalSeconds * 3600;
+                    viewer.ShiftClockForLiveInput(gameTIme.ElapsedGameTime.TotalSeconds * 3600);
                 });
                 viewer.UserCommandController.AddEvent(UserCommand.DebugClockBackwards, KeyEventType.KeyDown, (GameTime gameTIme) =>
                 {
-                    MSTSSkyViewer.Simulator.ClockTime -= gameTIme.ElapsedGameTime.TotalSeconds * 3600;
+                    viewer.ShiftClockForLiveInput(-gameTIme.ElapsedGameTime.TotalSeconds * 3600);
                 });
             }
             // Server needs to notify clients of weather changes.
@@ -571,7 +571,7 @@ namespace Orts.ActivityRunner.Viewer3D
             shader.Overcast = viewer.World.MSTSSky.mstsskyovercastFactor;
             shader.SetFog(viewer.World.MSTSSky.mstsskyfogDistance, ref SharedMaterialManager.FogColor);
             shader.WindSpeed = viewer.World.MSTSSky.mstsskywindSpeed;
-            shader.WindDirection = viewer.World.MSTSSky.mstsskywindDirection; // Keep setting this after Time and Windspeed. Calculating displacement here.
+            shader.WindDirection = viewer.World.MSTSSky.mstsskywindDirection; // Keep setting this after ClockTime and Windspeed. Calculating displacement here.
 
             for (var i = 0; i < 5; i++)
                 graphicsDevice.SamplerStates[i] = SamplerState.LinearWrap;

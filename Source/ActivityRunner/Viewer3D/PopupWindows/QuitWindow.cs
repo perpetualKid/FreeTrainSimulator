@@ -10,6 +10,7 @@ using GetText;
 using Microsoft.Xna.Framework;
 
 using Orts.ActivityRunner.Processes;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 
 namespace Orts.ActivityRunner.Viewer3D.PopupWindows
@@ -18,6 +19,8 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
     {
         private readonly UserCommandController<UserCommand> userCommandController;
         private readonly Viewer viewer;
+        private bool replayCutoffChoice;
+        private bool recoverySegmentChoice;
 
         public QuitWindow(WindowManager owner, Point relativeLocation, Viewer viewer, Catalog catalog = null) :
             base(owner, (catalog ??= CatalogManager.Catalog).GetString("Pause Menu"), relativeLocation, new Point(320, 112), catalog)
@@ -47,6 +50,22 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                 buttonLine.Add(saveLabel);
                 layout.AddHorizontalSeparator();
             }
+            if (replayCutoffChoice)
+            {
+                buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
+                Label replayLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString("Continue replay"), HorizontalAlignment.Center);
+                replayLabel.OnClick += ContinueReplayLabel_OnClick;
+                buttonLine.Add(replayLabel);
+                layout.AddHorizontalSeparator();
+            }
+            if (recoverySegmentChoice)
+            {
+                buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
+                Label segmentLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString("Start a new recovery segment"), HorizontalAlignment.Center);
+                segmentLabel.OnClick += RecoverySegmentLabel_OnClick;
+                buttonLine.Add(segmentLabel);
+                layout.AddHorizontalSeparator();
+            }
             buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
             Label continueLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString($"Continue playing ({viewer.UserSettings.KeyboardSettings.UserCommands[UserCommand.GamePauseMenu]})"), HorizontalAlignment.Center);
             continueLabel.OnClick += ContinueLabel_OnClick;
@@ -56,6 +75,12 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         private void ContinueLabel_OnClick(object sender, MouseClickEventArgs e)
         {
+            _ = Close();
+        }
+
+        private void ContinueReplayLabel_OnClick(object sender, MouseClickEventArgs e)
+        {
+            viewer.ContinueReplay();
             _ = Close();
         }
 
@@ -69,8 +94,28 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
             (Owner.Game as GameHost).PopState();
         }
 
+        private void RecoverySegmentLabel_OnClick(object sender, MouseClickEventArgs e)
+        {
+            if (viewer.CanRequestRecoverySegment)
+                viewer.RequestRecoverySegment();
+        }
+
+        private void RefreshRecoverySegmentChoice()
+        {
+            bool atCutoff = viewer.Log.ReplayCutoff && !viewer.AwaitingCommandJournalTakeover;
+            bool offerSegment = viewer.CanRequestRecoverySegment;
+            if (replayCutoffChoice != atCutoff || recoverySegmentChoice != offerSegment)
+            {
+                replayCutoffChoice = atCutoff;
+                recoverySegmentChoice = offerSegment;
+                Resize(new Point(320, MultiPlayerManager.IsMultiPlayer() ? 95 : 112 + (atCutoff ? 32 : 0) + (offerSegment ? 32 : 0)));
+            }
+        }
+
         public override bool Open()
         {
+            if (!Visible)
+                RefreshRecoverySegmentChoice();
             bool result = base.Open();
             if (result)
             {
@@ -84,7 +129,13 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         {
             userCommandController.RemoveEvent(UserCommand.GamePauseMenu, KeyEventType.KeyPressed, QuitGame);
             userCommandController.RemoveEvent(UserCommand.GameSave, KeyEventType.KeyPressed, SaveGame);
-            Program.Viewer.ResumeReplaying();
+            if (!viewer.AwaitingCommandJournalTakeover && (viewer.Log.ReplayCutoff || viewer.Log.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed))
+            {
+                viewer.TakeOverReplay();
+                viewer.ResumeReplaying();
+            }
+            else
+                viewer.ResumeReplaying();
             return base.Close();
         }
 

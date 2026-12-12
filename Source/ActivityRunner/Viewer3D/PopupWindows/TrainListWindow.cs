@@ -116,7 +116,6 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                     Simulator.Instance.Confirmer.Information(Catalog.GetString("Player train can't be switched when in turntable not aligned to a track"));
                     return;
                 }
-                Simulator.Instance.TrainSwitcher.SuspendOldPlayer = false;
                 if (train != viewer.SelectedTrain)
                 {
                     //Ask for change of viewed train
@@ -128,8 +127,8 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                     aiTrain.IncorporatingTrain.IsPathless && aiTrain.IncorporatingTrain == viewer.SelectedTrain)) && !train.IsActualPlayerTrain &&
                     Simulator.Instance.IsAutopilotMode && train.IsPlayable)
                 {
-                    if (e.KeyModifiers.HasFlag(viewer.UserSettings.KeyboardSettings.GameSuspendOldPlayerModifier))
-                        Simulator.Instance.TrainSwitcher.SuspendOldPlayer = true;
+                    viewer.TakeOverReplayForLiveInput();
+                    Simulator.Instance.TrainSwitcher.SuspendOldPlayer = e.KeyModifiers.HasFlag(viewer.UserSettings.KeyboardSettings.GameSuspendOldPlayerModifier);
                     //Ask for change of driven train
                     Simulator.Instance.TrainSwitcher.SelectedAsPlayer = train;
                     Simulator.Instance.TrainSwitcher.ClickedSelectedAsPlayer = true;

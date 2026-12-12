@@ -235,7 +235,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerTransmissions
         public float PreviousGearThrottleSetting { get; set; }
 
         public float ManualGearTimerResetS { get; set; } = 2;  // Allow gear change to take 2 seconds
-        public float ManualGearTimerS { get; set; } // Time for gears to change
+        public float ManualGearTimerS { get; set; } // ClockTime for gears to change
         public bool ManualGearBoxChangeOn { get; set; }
         public bool ManualGearUp { get; set; }
         public bool ManualGearDown { get; set; }

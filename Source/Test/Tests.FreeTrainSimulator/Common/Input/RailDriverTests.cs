@@ -15,9 +15,11 @@ using Microsoft.Xna.Framework;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Scripting.Api;
+using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
-using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.RollingStocks;
 
 using Simulation = Orts.Simulation.Simulator;
 
@@ -248,28 +250,28 @@ namespace Tests.FreeTrainSimulator.Common.Input
             MSTSLocomotiveViewer locomotiveViewer = (MSTSLocomotiveViewer)RuntimeHelpers.GetUninitializedObject(typeof(MSTSLocomotiveViewer));
             SetField(locomotiveViewer, "locomotive", locomotive);
             Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
+            simulator.PlayerLocomotive = locomotive;
             simulator.Log = new CommandLog(simulator);
             Viewer viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
             SetField(viewer, "<Simulator>k__BackingField", simulator);
             FieldInfo viewerField = typeof(TrainCarViewer).GetField("Viewer", BindingFlags.Static | BindingFlags.NonPublic);
             object previousViewer = viewerField.GetValue(null);
-            MSTSLocomotive previousReceiver = BellCommand.Receiver;
             try
             {
                 viewerField.SetValue(null, viewer);
-                BellCommand.Receiver = locomotive;
 
                 _ = typeof(MSTSLocomotiveViewer).GetMethod("BellToggleCommand", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(locomotiveViewer, null);
                 Assert.IsTrue(locomotive.ManualBell);
                 Assert.IsTrue(locomotive.Bell);
                 typeof(MSTSLocomotiveViewer).GetMethod("BellToggleCommand", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(locomotiveViewer, null);
                 Assert.IsFalse(locomotive.ManualBell);
-                Assert.HasCount(2, simulator.Log.CommandList);
+                Assert.HasCount(2, simulator.Log.ReplayHistory);
+                Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(simulator.Log.ReplayHistory[0]).Payload.Enabled);
+                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(simulator.Log.ReplayHistory[1]).Payload.Enabled);
             }
             finally
             {
                 viewerField.SetValue(null, previousViewer);
-                BellCommand.Receiver = previousReceiver;
             }
         }
 
@@ -285,6 +287,11 @@ namespace Tests.FreeTrainSimulator.Common.Input
 
         private static Action<float> BindTrainBrake(ScriptedBrakeController brake)
         {
+            Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
+            simulator.Log = new CommandLog(simulator);
+            Viewer activityViewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
+            SetField(activityViewer, "<Simulator>k__BackingField", simulator);
+            FieldInfo viewerField = typeof(TrainCarViewer).GetField("Viewer", BindingFlags.Static | BindingFlags.NonPublic);
             RailDriverInputGameComponent component = (RailDriverInputGameComponent)RuntimeHelpers.GetUninitializedObject(typeof(RailDriverInputGameComponent));
             UserCommandController<UserCommand> controller = Bind(component);
             MSTSLocomotive locomotive = (MSTSLocomotive)RuntimeHelpers.GetUninitializedObject(typeof(MSTSDieselLocomotive));
@@ -300,8 +307,17 @@ namespace Tests.FreeTrainSimulator.Common.Input
             return percent =>
             {
                 UserCommandArgs<float> args = new UserCommandArgs<float>();
-                typeof(UserCommandArgs<float>).GetProperty(nameof(UserCommandArgs<float>.Value)).SetValue(args, percent);
-                input(RailDriverHandleEventType.TrainBrake, new GameTime(), args);
+                typeof(UserCommandArgs<float>).GetProperty(nameof(UserCommandArgs<>.Value)).SetValue(args, percent);
+                object previousViewer = viewerField.GetValue(null);
+                try
+                {
+                    viewerField.SetValue(null, activityViewer);
+                    input(RailDriverHandleEventType.TrainBrake, new GameTime(), args);
+                }
+                finally
+                {
+                    viewerField.SetValue(null, previousViewer);
+                }
             };
         }
 

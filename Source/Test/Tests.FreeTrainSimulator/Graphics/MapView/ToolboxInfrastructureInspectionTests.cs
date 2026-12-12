@@ -178,7 +178,7 @@ namespace Tests.FreeTrainSimulator.Graphics.MapView
             using (ToolboxInspectionFixture fixture = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
             {
                 fixture.Content.NavigateToTrackNode(2, false);
-                var previous = fixture.Content.PinnedNavigationInfo.DetailInfo;
+                InformationDictionary previous = fixture.Content.PinnedNavigationInfo.DetailInfo;
                 KeyValuePair<string, string>[] expected = previous.ToArray();
 
                 fixture.Content.NavigateToTrackNode(2, true);
@@ -205,7 +205,7 @@ namespace Tests.FreeTrainSimulator.Graphics.MapView
             using (ToolboxInspectionFixture fixture = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
             {
                 fixture.Content.NavigateToTrackNode(1, false);
-                var previous = fixture.Content.PinnedNavigationInfo.DetailInfo;
+                InformationDictionary previous = fixture.Content.PinnedNavigationInfo.DetailInfo;
                 PointD center = fixture.Camera.State.CenterPoint;
                 ITileCoordinate selected = fixture.Highlights[MapContentType.Tracks];
 
@@ -280,7 +280,7 @@ namespace Tests.FreeTrainSimulator.Graphics.MapView
             using (ToolboxInspectionFixture fixture = await ToolboxInspectionFixture.CreateDefaultAsync().ConfigureAwait(false))
             {
                 fixture.Content.NavigateToTrackItem(0, false);
-                var previous = fixture.Content.PinnedNavigationInfo.DetailInfo;
+                InformationDictionary previous = fixture.Content.PinnedNavigationInfo.DetailInfo;
                 PointD center = fixture.Camera.State.CenterPoint;
 
                 fixture.Content.NavigateToTrackItem(index, road);

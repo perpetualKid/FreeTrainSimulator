@@ -1,4 +1,5 @@
-﻿using FreeTrainSimulator.Common.Api;
+﻿using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
@@ -58,9 +59,16 @@ namespace FreeTrainSimulator.Models.Imported.State
         public double Evaporation { get; set; }
         public double FireMass { get; set; }
         public double FlueTemp { get; set; }
-        public float SteamGearPosition { get; set; }
+        public SteamGearPosition SteamGearPosition { get; set; }
         public double FuelBurnRateSmoothed { get; set; }
         public double BoilerHeatSmoothed { get; set; }
         public double FuelRateSmoothed { get; set; }
+        public bool CylinderCocksOpen { get; set; }
+        public bool CompoundBypassOpen { get; set; }
+        public bool BlowdownValveOpen { get; set; }
+        public bool ManualFiring { get; set; }
+        public AiFiringOrder AiFiringOrder { get; set; }
+        public bool AiFiringOverride { get; set; }
+        public SteamGearingSaveState Gearing { get; set; }
     }
 }

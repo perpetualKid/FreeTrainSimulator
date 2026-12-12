@@ -56,12 +56,13 @@ using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.ActivityRunner.Viewer3D.Shapes;
 using Orts.ActivityRunner.Viewer3D.Sound;
-using Orts.Formats.Msts;
 using Orts.Formats.Msts.Files;
-using Orts.Formats.Msts.Models;
 using Orts.Simulation;
-using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
+using Orts.Simulation.Activities;
+using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
@@ -89,8 +90,15 @@ namespace Orts.ActivityRunner.Viewer3D
         DispatcherDetails,
     }
 
-    public class Viewer : IDisposable, ISaveStateApi<ViewerSaveState>
+
+    public partial class Viewer : IDisposable, ISaveStateApi<ViewerSaveState>
     {
+        private CommandJournalSession commandJournalSession;
+        private bool commandJournalStartFailed;
+        private bool recoverySegmentRequested;
+        internal bool CanRequestRecoverySegment => commandJournalSession?.CanStartSuccessor == true;
+        internal bool AwaitingCommandJournalTakeover { get; private set; }
+
         private bool pauseWindow;
 
         public static ICatalog Catalog { get; private set; }
@@ -121,7 +129,7 @@ namespace Orts.ActivityRunner.Viewer3D
         /// </summary>
         public double RealTime { get; private set; }
 
-        private Thread dispatcherThread;
+        private volatile Thread dispatcherThread;
         private Dispatcher.DispatcherWindow dispatcherWindow;
 
 #pragma warning disable CA2213 // Disposable fields should be disposed
@@ -152,7 +160,7 @@ namespace Orts.ActivityRunner.Viewer3D
         public FreeRoamCamera FreeRoamCamera { get { return FreeRoamCameraList[0]; } } // Camera 8
         public CabCamera3D ThreeDimCabCamera { get; } //Camera 0
 
-        private List<Camera> WellKnownCameras; // Providing Camera save functionality by GeorgeS
+        private readonly List<Camera> WellKnownCameras; // Providing Camera save functionality by GeorgeS
 
         private TrainCarViewer playerLocomotiveViewer;
 
@@ -166,6 +174,12 @@ namespace Orts.ActivityRunner.Viewer3D
             get => playerLocomotiveViewer;
             private set
             {
+                if (playerLocomotiveViewer?.Car is MSTSLocomotive previous && !ReferenceEquals(previous, value?.Car))
+                {
+                    if (previous.LocomotivePowerSupply != null)
+                        Log.ReleaseLivePowerButtons(previous.LocomotivePowerSupply);
+                    Log.ReleaseLiveCabButtons(previous);
+                }
                 playerLocomotiveViewer?.UnregisterUserCommandHandling();
                 playerLocomotiveViewer = value;
                 playerLocomotiveViewer?.RegisterUserCommandHandling();
@@ -241,29 +255,36 @@ namespace Orts.ActivityRunner.Viewer3D
         public bool TryLoadingNightTextures { get; set; }
         public bool TryLoadingDayTextures { get; set; }
 
-        public Camera SuspendedCamera { get; private set; }
-
         private bool lockShadows;
         private bool logRenderFrame;
         private bool uncoupleWithMouseActive;
 
-        /// <summary>
-        /// Finds time of last entry to set ReplayEndsAt and provide the Replay started message.
-        /// </summary>
-        private void InitReplay()
+        private void BindReplayOperations()
         {
-            if (Simulator.ReplayCommandList != null)
+            Log.SetMovingTableReplayAnimator(World.Scenery.TryAnimateMovingTable);
+            Log.SetReplayRefillPickupResolver(request => MSTSLocomotiveViewer.ResolveRefillPickup(World.Scenery.WorldFiles, request));
+            Log.SetReplayRefillStartedNotifier(immediate => MSTSLocomotiveViewer.NotifyRefillStarted(Simulator, immediate));
+            Log.SetCabChangedNotifier(PresentCabChange);
+            Log.SetReplayUncoupledNotifier(PresentUncouple);
+        }
+
+        /// <summary>
+        /// Announces replay after the owning session has loaded and begun its command stream.
+        /// </summary>
+        internal void InitReplay()
+        {
+            BindReplayOperations();
+            replayHasTracksidePlacements = Log.ReplayHistory.Any(IsTracksidePlacement) || Simulator.PendingReplayEntries.Any(IsTracksidePlacement);
+            Simulator.CameraPresentationRequested -= ApplyCameraPresentation;
+            Simulator.CameraPresentationRequested += ApplyCameraPresentation;
+            if (Log.ReplayActive)
             {
-                // Get time of last entry
-                int lastEntry = Simulator.ReplayCommandList.Count - 1;
-                if (lastEntry >= 0)
-                {
-                    double lastTime = Simulator.ReplayCommandList[lastEntry].Time;
-                    Log.ReplayEndsAt = lastTime;
-                    double duration = lastTime - Simulator.ClockTime;
-                    Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, $"Replay started: ending at {FormatStrings.FormatApproximateTime(lastTime)} after {FormatStrings.FormatTime(duration)}", 3.0);
-                }
+                double duration = Log.ReplayEndsAt - Simulator.ClockTime;
+                Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, $"Replay started: ending at {FormatStrings.FormatApproximateTime(Log.ReplayEndsAt)} after {FormatStrings.FormatTime(duration)}", 3.0);
             }
+
+            static bool IsTracksidePlacement(IReplayEntry entry) => entry is ReplayEntry<CameraReplayRequest> camera
+                && camera.Payload.Action == CameraReplayAction.TracksidePlacement;
         }
 
         /// <summary>
@@ -287,18 +308,20 @@ namespace Orts.ActivityRunner.Viewer3D
 
             UserCommandController = new UserCommandController<UserCommand>();
 
-            WellKnownCameras = new List<Camera>();
-            WellKnownCameras.Add(CabCamera = new CabCamera(this));
-            WellKnownCameras.Add(FrontCamera = new TrackingCamera(this, true));
-            WellKnownCameras.Add(BackCamera = new TrackingCamera(this, false));
-            WellKnownCameras.Add(PassengerCamera = new PassengerCamera(this));
-            WellKnownCameras.Add(BrakemanCamera = new BrakemanCamera(this));
-            WellKnownCameras.Add(HeadOutForwardCamera = new HeadOutCamera(this, true));
-            WellKnownCameras.Add(HeadOutBackCamera = new HeadOutCamera(this, false));
-            WellKnownCameras.Add(TracksideCamera = new TracksideCamera(this));
-            WellKnownCameras.Add(SpecialTracksideCamera = new SpecialTracksideCamera(this));
-            WellKnownCameras.Add(new FreeRoamCamera(this, FrontCamera)); // Any existing camera will suffice to satisfy .Save() and .Restore()
-            WellKnownCameras.Add(ThreeDimCabCamera = new CabCamera3D(this));
+            WellKnownCameras = new List<Camera>
+            {
+                (CabCamera = new CabCamera(this)),
+                (FrontCamera = new TrackingCamera(this, true)),
+                (BackCamera = new TrackingCamera(this, false)),
+                (PassengerCamera = new PassengerCamera(this)),
+                (BrakemanCamera = new BrakemanCamera(this)),
+                (HeadOutForwardCamera = new HeadOutCamera(this, true)),
+                (HeadOutBackCamera = new HeadOutCamera(this, false)),
+                (TracksideCamera = new TracksideCamera(this)),
+                (SpecialTracksideCamera = new SpecialTracksideCamera(this)),
+                new FreeRoamCamera(this, FrontCamera), // Any existing camera will suffice to satisfy .Save() and .Restore()
+                (ThreeDimCabCamera = new CabCamera3D(this))
+            };
 
             ContentPath = RuntimeInfo.ContentFolder;
             Trace.Write(" ENV");
@@ -313,8 +336,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
             Simulator.AllowedSpeedRaised += (object sender, EventArgs e) =>
             {
-                var train = sender as Train;
-                if (Simulator.Confirmer != null && train != null)
+                if (Simulator.Confirmer != null && sender is Train train)
                 {
                     var message = Catalog.GetString("Allowed speed raised to {0}", FormatStrings.FormatSpeedDisplay(train.AllowedMaxSpeedMpS, MilepostUnitsMetric));
                     Simulator.Confirmer.Message(ConfirmLevel.Information, message);
@@ -357,7 +379,8 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private void ActivityRun_OnEventTriggered(object sender, ActivityEventArgs e)
         {
-            (windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow).OpenFromEvent(e.TriggeredEvent);
+            if (Simulator.ActivityRun?.IsPendingEvent(e.TriggeredEvent) == true)
+                (windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow).OpenFromEvent(e.TriggeredEvent);
         }
 
         private void SaveSettings()
@@ -394,8 +417,7 @@ namespace Orts.ActivityRunner.Viewer3D
             railDriverInput.Initialize(UserSettings.RailDriverSettings.UserCommands, railDriverInputGameComponent, UserCommandController);
             #endregion
 
-            if (PlayerLocomotive == null)
-                PlayerLocomotive = Simulator.InitialPlayerLocomotive();
+            PlayerLocomotive ??= Simulator.InitialPlayerLocomotive();
             SelectedTrain = PlayerTrain;
             PlayerTrain.InitializePlayerTrainData();
             if (PlayerTrain.TrainType == TrainType.AiPlayerHosting)
@@ -435,7 +457,7 @@ namespace Orts.ActivityRunner.Viewer3D
             }));
             windowManager.SetLazyWindows(ViewerWindowType.SwitchWindow, new Lazy<FormBase>(() =>
             {
-                return new SwitchWindow(windowManager, UserSettings.PopupLocations[ViewerWindowType.SwitchWindow].ToPoint());
+                return new SwitchWindow(windowManager, UserSettings.PopupLocations[ViewerWindowType.SwitchWindow].ToPoint(), ToggleRelativeJunction);
             }));
             windowManager.SetLazyWindows(ViewerWindowType.EndOfTrainDeviceWindow, new Lazy<FormBase>(() =>
             {
@@ -511,6 +533,7 @@ namespace Orts.ActivityRunner.Viewer3D
             dataDump = new InfoDisplay(this);
 
             World = new World(this, Simulator.ClockTime);
+            BindReplayOperations();
 
             ViewerSounds = new SoundSource(soundSource => (new[]
             {
@@ -522,8 +545,7 @@ namespace Orts.ActivityRunner.Viewer3D
             SoundProcess.AddSoundSource(this, ViewerSounds);
             Simulator.Confirmer.PlayErrorSound += (s, e) =>
             {
-                if (World.GameSounds != null)
-                    World.GameSounds.HandleEvent(TrainEvent.ControlError);
+                World.GameSounds?.HandleEvent(TrainEvent.ControlError);
             };
             Simulator.Confirmer.DisplayMessage += (s, e) => (windowManager[ViewerWindowType.NotificationOverlay] as NotificationOverlay).AddMessage(e.Key, e.Text, e.Duration);
 
@@ -561,9 +583,9 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 UserCommandController.AddEvent(UserCommand.GamePauseMenu, KeyEventType.KeyPressed, () =>
                 {
-                    Pause(!Simulator.GamePaused);
+                    Pause(!windowManager[ViewerWindowType.QuitWindow].Visible);
                 });
-                UserCommandController.AddEvent(UserCommand.GamePause, KeyEventType.KeyPressed, () => Simulator.GamePaused = !Simulator.GamePaused);
+                UserCommandController.AddEvent(UserCommand.GamePause, KeyEventType.KeyPressed, ToggleGamePause);
                 UserCommandController.AddEvent(UserCommand.DebugSpeedUp, KeyEventType.KeyPressed, () =>
                 {
                     Simulator.GameSpeed *= 1.5f;
@@ -593,11 +615,10 @@ namespace Orts.ActivityRunner.Viewer3D
                     windowManager[ViewerWindowType.DebugOverlay].ToggleVisibility();
             });
             UserCommandController.AddEvent(UserCommand.GameFullscreen, KeyEventType.KeyPressed, RenderProcess.ToggleFullScreen);
-            //            UserCommandController.AddEvent(UserCommand.GameSave, KeyEventType.KeyPressed, async delegate (UserCommandArgs userCommandArgs) { await Game.State.Save().ConfigureAwait(false); userCommandArgs.Handled = true; });
             UserCommandController.AddEvent(UserCommand.GameSave, KeyEventType.KeyPressed, async delegate (UserCommandArgs userCommandArgs)
-            { 
-                await Game.State.Save().ConfigureAwait(true); 
-                userCommandArgs.Handled = true; 
+            {
+                userCommandArgs.Handled = true;
+                await Game.State.Save().ConfigureAwait(false);
             });
             UserCommandController.AddEvent(UserCommand.DisplayHelpWindow, KeyEventType.KeyPressed, (UserCommandArgs userCommandArgs) =>
             {
@@ -662,23 +683,23 @@ namespace Orts.ActivityRunner.Viewer3D
                 if (userCommandArgs is not ModifiableKeyCommandArgs)
                     windowManager[ViewerWindowType.CarIdentifierOverlay].ToggleVisibility();
             });
-            UserCommandController.AddEvent(UserCommand.GameChangeCab, KeyEventType.KeyPressed, () =>
+            UserCommandController.AddEvent(UserCommand.GameChangeCab, KeyEventType.KeyPressed, () => Log.RequestCabChange(TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.CameraReset, KeyEventType.KeyPressed, () =>
             {
-                if (PlayerLocomotive.ThrottlePercent >= 1 || PlayerLocomotive.AbsSpeedMpS > 1 || !IsReverserInNeutral(PlayerLocomotive))
-                {
-                    Simulator.Confirmer.Warning(CabControl.ChangeCab, CabSetting.Warn2);
-                }
-                else
-                {
-                    _ = new ChangeCabCommand(Log);
-                }
+                CheckReplaying();
+                Camera.InvalidateLiveCameraGesture();
+                RecordCameraSelection(CameraReplayAction.Reset);
+                Camera.Reset();
             });
-            UserCommandController.AddEvent(UserCommand.CameraReset, KeyEventType.KeyPressed, Camera.Reset);
             UserCommandController.AddEvent(UserCommand.CameraCab, KeyEventType.KeyPressed, () =>
             {
                 if (CabCamera.IsAvailable || ThreeDimCabCamera.IsAvailable)
                 {
-                    _ = new UseCabCameraCommand(Log);
+                    CheckReplaying();
+                    if (ThreeDimCabCamera.Enabled)
+                        ThreeDimCabCamera.Activate();
+                    else
+                        CabCamera.Activate();
                 }
                 else
                 {
@@ -697,18 +718,20 @@ namespace Orts.ActivityRunner.Viewer3D
                 }
                 else
                 {
-                    _ = new ToggleThreeDimensionalCabCameraCommand(Log);
+                    CheckReplaying();
+                    ThreeDimCabCamera.Enabled = !ThreeDimCabCamera.Enabled;
+                    RecordCameraSelection(ThreeDimCabCamera.Enabled ? CameraReplayAction.EnableCab3D : CameraReplayAction.DisableCab3D);
+                    if (ThreeDimCabCamera.Enabled && Camera == CabCamera)
+                        ThreeDimCabCamera.Activate();
+                    else if (!ThreeDimCabCamera.Enabled && Camera == ThreeDimCabCamera)
+                        CabCamera.Activate();
                 }
             });
-            UserCommandController.AddEvent(UserCommand.CameraOutsideFront, KeyEventType.KeyPressed, () =>
-            {
-                CheckReplaying();
-                _ = new UseFrontCameraCommand(Log);
-            });
+            UserCommandController.AddEvent(UserCommand.CameraOutsideFront, KeyEventType.KeyPressed, UseFrontCamera);
             UserCommandController.AddEvent(UserCommand.CameraOutsideRear, KeyEventType.KeyPressed, () =>
             {
                 CheckReplaying();
-                _ = new UseBackCameraCommand(Log);
+                BackCamera.Activate();
             });
             UserCommandController.AddEvent(UserCommand.CameraJumpingTrains, KeyEventType.KeyPressed, RandomSelectTrain);
             UserCommandController.AddEvent(UserCommand.CameraVibrate, KeyEventType.KeyPressed, () =>
@@ -723,36 +746,36 @@ namespace Orts.ActivityRunner.Viewer3D
             });
             UserCommandController.AddEvent(UserCommand.CameraJumpBackPlayer, KeyEventType.KeyPressed, () =>
             {
-                SelectedTrain = PlayerTrain;
+                ChangeSelectedTrain(PlayerTrain);
                 CameraActivate();
             });
             UserCommandController.AddEvent(UserCommand.CameraTrackside, KeyEventType.KeyPressed, () =>
             {
                 CheckReplaying();
-                _ = new UseTracksideCameraCommand(Log);
+                TracksideCamera.Activate();
             });
             UserCommandController.AddEvent(UserCommand.CameraSpecialTracksidePoint, KeyEventType.KeyPressed, () =>
             {
                 CheckReplaying();
-                _ = new UseSpecialTracksideCameraCommand(Log);
+                SpecialTracksideCamera.Activate();
             });
             UserCommandController.AddEvent(UserCommand.CameraPassenger, KeyEventType.KeyPressed, () =>
             {
                 if (PassengerCamera.IsAvailable)
                 {
                     CheckReplaying();
-                    _ = new UsePassengerCameraCommand(Log);
+                    PassengerCamera.Activate();
                 }
             });
             UserCommandController.AddEvent(UserCommand.CameraBrakeman, KeyEventType.KeyPressed, () =>
             {
                 CheckReplaying();
-                _ = new UseBrakemanCameraCommand(Log);
+                BrakemanCamera.Activate();
             });
             UserCommandController.AddEvent(UserCommand.CameraFree, KeyEventType.KeyPressed, () =>
             {
                 CheckReplaying();
-                _ = new UseFreeRoamCameraCommand(Log);
+                CreateFreeRoamViewpoint();
                 Simulator.Confirmer.Message(ConfirmLevel.None, Catalog.GetPluralString(
                     "{0} viewpoint stored. Use Shift+8 to restore viewpoints.", "{0} viewpoints stored. Use Shift+8 to restore viewpoints.", FreeRoamCameraList.Count - 1));
             });
@@ -761,7 +784,8 @@ namespace Orts.ActivityRunner.Viewer3D
                 if (FreeRoamCameraList.Count > 0)
                 {
                     CheckReplaying();
-                    _ = new UsePreviousFreeRoamCameraCommand(Log);
+                    RecordCameraSelection(CameraReplayAction.RecallFreeRoam);
+                    ChangeToPreviousFreeRoamCamera();
                 }
             });
             UserCommandController.AddEvent(UserCommand.CameraHeadOutForward, KeyEventType.KeyPressed, () =>
@@ -769,7 +793,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 if (HeadOutForwardCamera.IsAvailable)
                 {
                     CheckReplaying();
-                    _ = new UseHeadOutForwardCameraCommand(Log);
+                    HeadOutForwardCamera.Activate();
                 }
             });
             UserCommandController.AddEvent(UserCommand.CameraHeadOutBackward, KeyEventType.KeyPressed, () =>
@@ -777,30 +801,11 @@ namespace Orts.ActivityRunner.Viewer3D
                 if (HeadOutBackCamera.IsAvailable)
                 {
                     CheckReplaying();
-                    _ = new UseHeadOutBackCameraCommand(Log);
+                    HeadOutBackCamera.Activate();
                 }
             });
             UserCommandController.AddEvent(UserCommand.GameExternalCabController, KeyEventType.KeyPressed, () => UserCommandController.Send(CommandControllerInput.Activate));
-            UserCommandController.AddEvent(UserCommand.GameSwitchAhead, KeyEventType.KeyPressed, () =>
-            {
-                if (PlayerTrain.ControlMode == TrainControlMode.Manual || PlayerTrain.ControlMode == TrainControlMode.Explorer)
-                    _ = new ToggleSwitchAheadCommand(Log);
-                else
-                    Simulator.Confirmer.Warning(CabControl.SwitchAhead, CabSetting.Warn1);
-            });
-            UserCommandController.AddEvent(UserCommand.GameSwitchBehind, KeyEventType.KeyPressed, () =>
-            {
-                if (PlayerTrain.ControlMode == TrainControlMode.Manual || PlayerTrain.ControlMode == TrainControlMode.Explorer)
-                    _ = new ToggleSwitchBehindCommand(Log);
-                else
-                    Simulator.Confirmer.Warning(CabControl.SwitchBehind, CabSetting.Warn1);
-            });
-            UserCommandController.AddEvent(UserCommand.GameClearSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Forward));
-            UserCommandController.AddEvent(UserCommand.GameClearSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Backward));
-            UserCommandController.AddEvent(UserCommand.GameResetSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Forward));
-            UserCommandController.AddEvent(UserCommand.GameResetSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Backward));
-            UserCommandController.AddEvent(UserCommand.GameSwitchManualMode, KeyEventType.KeyPressed, PlayerTrain.RequestToggleManualMode);
-            UserCommandController.AddEvent(UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed, () => _ = new ResetOutOfControlModeCommand(Log));
+            RegisterTrainRequestBindings();
 
             UserCommandController.AddEvent(UserCommand.GameMultiPlayerDispatcher, KeyEventType.KeyPressed, ToggleDispatcherView);
             UserCommandController.AddEvent(UserCommand.DebugSoundForm, KeyEventType.KeyPressed, () => SoundDebugFormEnabled = !SoundDebugFormEnabled);
@@ -811,7 +816,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 //{
                 //    WorldLocation location = Program.DebugViewer.SwitchPickedItem?.Item != null ? Program.DebugViewer.SwitchPickedItem.Item.UiD.Location.ChangeElevation(8) : Program.DebugViewer.SignalPickedItem.Item.Location.ChangeElevation(8);
                 //    if (FreeRoamCameraList.Count == 0)
-                //        _ = new UseFreeRoamCameraCommand(Log);
+                //        CreateFreeRoamViewpoint();
                 //    FreeRoamCamera.SetLocation(location);
                 //    //FreeRoamCamera
                 //    FreeRoamCamera.Activate();
@@ -837,46 +842,19 @@ namespace Orts.ActivityRunner.Viewer3D
             // Turntable commands
             if (Simulator.MovingTables.Count != 0)
             {
-                UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyPressed, () =>
-                {
-                    Simulator.ActiveMovingTable = FindActiveMovingTable();
-                    if (Simulator.ActiveMovingTable != null)
-                    {
-                        TurntableClockwiseCommand.Receiver = Simulator.ActiveMovingTable;
-                        _ = new TurntableClockwiseCommand(Log);
-                    }
-                });
-                UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyReleased, () =>
-                {
-                    if (Simulator.ActiveMovingTable != null)
-                    {
-                        TurntableClockwiseTargetCommand.Receiver = Simulator.ActiveMovingTable;
-                        _ = new TurntableClockwiseTargetCommand(Log);
-                    }
-                });
-                UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyPressed, () =>
-                {
-                    Simulator.ActiveMovingTable = FindActiveMovingTable();
-                    if (Simulator.ActiveMovingTable != null)
-                    {
-                        TurntableCounterclockwiseCommand.Receiver = Simulator.ActiveMovingTable;
-                        _ = new TurntableCounterclockwiseCommand(Log);
-                    }
-                });
-                UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyReleased, () =>
-                {
-                    if (Simulator.ActiveMovingTable != null)
-                    {
-                        TurntableCounterclockwiseTargetCommand.Receiver = Simulator.ActiveMovingTable;
-                        _ = new TurntableCounterclockwiseTargetCommand(Log);
-                    }
-                });
+                UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyPressed, () => PressMovingTableKey(true));
+                UserCommandController.AddEvent(UserCommand.ControlTurntableClockwise, KeyEventType.KeyReleased,
+                    () => Log.HandleMovingTableInput(Simulator.ActiveMovingTable, false, true, TakeOverReplayForLiveInput));
+                UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyPressed, () => PressMovingTableKey(false));
+                UserCommandController.AddEvent(UserCommand.ControlTurntableCounterclockwise, KeyEventType.KeyReleased,
+                    () => Log.HandleMovingTableInput(Simulator.ActiveMovingTable, false, false, TakeOverReplayForLiveInput));
             }
             UserCommandController.AddEvent(UserCommand.GameAutopilotMode, KeyEventType.KeyPressed, () =>
             {
                 switch (PlayerLocomotive.Train.TrainType)
                 {
                     case TrainType.AiPlayerHosting:
+                        TakeOverReplayForLiveInput();
                         if (((AITrain)PlayerLocomotive.Train).SwitchToPlayerControl())
                         {
                             Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Switched to player control"));
@@ -888,6 +866,7 @@ namespace Orts.ActivityRunner.Viewer3D
                             Simulator.Confirmer.Message(ConfirmLevel.Warning, Catalog.GetString("You can't switch from manual to autopilot mode"));
                         else
                         {
+                            TakeOverReplayForLiveInput();
                             if (((AITrain)PlayerLocomotive.Train).SwitchToAutopilotControl())
                             {
                                 Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Switched to autopilot"));
@@ -900,7 +879,7 @@ namespace Orts.ActivityRunner.Viewer3D
             UserCommandController.AddEvent(UserCommand.GameScreenshot, KeyEventType.KeyPressed, () =>
             {
                 if (Visibility == VisibilityState.Visible) // Ensure we only get one screenshot.
-                    _ = new SaveScreenshotCommand(Log);
+                    SaveScreenshot = true;
             });
             #endregion
 
@@ -945,8 +924,6 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 mouseVisibleTillRealTime = RealTime + 1;
             });
-            SetCommandReceivers();
-            InitReplay();
 
             //only add here at the end, so they do not fire during load process already
             Game.Components.Add(keyboardInputGameComponent);
@@ -964,8 +941,7 @@ namespace Orts.ActivityRunner.Viewer3D
                     windowManager[windowType].Open();
             }
             windowManager[ViewerWindowType.NotificationOverlay].Open();
-            if (Simulator.ActivityRun != null)
-                Simulator.ActivityRun.OnEventTriggered += ActivityRun_OnEventTriggered;
+            Simulator.ActivityRun?.OnEventTriggered += ActivityRun_OnEventTriggered;
         }
 
         private void WindowManager_OnModalWindow(object sender, ModalWindowEventArgs e)
@@ -998,26 +974,20 @@ namespace Orts.ActivityRunner.Viewer3D
             dispatcherWindow = null;
         }
 
-        /// <summary>
-        /// Each Command needs to know its Receiver so it can call a method of the Receiver to action the command.
-        /// The Receiver is a static property as all commands of the same class share the same Receiver
-        /// and it needs to be set before the command is used.
-        /// </summary>
-        public void SetCommandReceivers()
+        internal void UseFrontCamera()
         {
-            Simulator.SetCommandReceivers();
-            ImmediateRefillCommand.Receiver = (MSTSLocomotiveViewer)PlayerLocomotiveViewer;
-            RefillCommand.Receiver = (MSTSLocomotiveViewer)PlayerLocomotiveViewer;
-            SelectScreenCommand.Receiver = this;
-            ChangeCabCommand.Receiver = this;
-            ToggleSwitchAheadCommand.Receiver = this;
-            ToggleSwitchBehindCommand.Receiver = this;
-            ToggleAnySwitchCommand.Receiver = this;
-            UncoupleCommand.Receiver = this;
-            SaveScreenshotCommand.Receiver = this;
-            ActivityCommand.Receiver = windowManager[ViewerWindowType.ActivityWindow] as PopupWindows.ActivityWindow;
-            UseCameraCommand.Receiver = this;
-            MoveCameraCommand.Receiver = this;
+            CheckReplaying();
+            FrontCamera.Activate();
+        }
+
+        private void CreateFreeRoamViewpoint()
+        {
+            RecordCameraSelection(CameraReplayAction.CreateFreeRoam);
+            // Index 0 is the active viewpoint. Keep a second copy on first use so there is a viewpoint to restore.
+            if (FreeRoamCameraList.Count == 0)
+                FreeRoamCameraList.Insert(0, new FreeRoamCamera(this, Camera));
+            FreeRoamCameraList.Insert(0, new FreeRoamCamera(this, Camera));
+            FreeRoamCamera.Activate();
         }
 
         public void ChangeToPreviousFreeRoamCamera()
@@ -1044,6 +1014,12 @@ namespace Orts.ActivityRunner.Viewer3D
 
         public void ChangeSelectedTrain(Train selectedTrain)
         {
+            if (selectedTrain != SelectedTrain)
+            {
+                CheckReplaying();
+                Camera?.InvalidateLiveCameraGesture();
+                Log.RecordCameraActivity();
+            }
             SelectedTrain = selectedTrain;
         }
 
@@ -1132,13 +1108,22 @@ namespace Orts.ActivityRunner.Viewer3D
             ElapsedTime elapsedTime = new ElapsedTime(Simulator.GetElapsedClockSeconds(elapsedRealTime), elapsedRealTime);
 
             HandleUserInput(elapsedTime);
+            StartRequestedRecoverySegment();
+            commandJournalSession?.NotifyFailure();
             // We need to do it also here, because passing from manual to auto a ReverseFormation may be needed
             if (Camera is TrackingCamera && Camera.AttachedCar != null && Camera.AttachedCar.Train != null && Camera.AttachedCar.Train.FormationReversed)
             {
                 Camera.AttachedCar.Train.FormationReversed = false;
                 (Camera as TrackingCamera).SwapCameras();
             }
-            Simulator.Update(elapsedTime.ClockSeconds);
+            ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
+            elapsedTime = new ElapsedTime(updateResult.ConsumedClockSeconds, elapsedRealTime);
+            Camera.AdvanceCameraReplay(Simulator.ClockTime);
+            if (updateResult.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed && !Simulator.GamePaused)
+            {
+                Simulator.Confirmer.Warning(Catalog.GetString("Replay cannot continue at the current simulation state. Continue playing to take control."));
+                Pause(true);
+            }
             if (PlayerLocomotive.Train.BrakingTime == -2) // We just had a wagon with stuck brakes
             {
                 LoadDefectCarSound(PlayerLocomotive.Train.Cars[-(int)PlayerLocomotive.Train.ContinuousBrakingTime], "BrakesStuck.sms");
@@ -1158,27 +1143,14 @@ namespace Orts.ActivityRunner.Viewer3D
             foreach (var car in cars)
                 car.Value.UpdateSoundPosition();
 
-            if (Simulator.ReplayCommandList != null)
+            if (Log.PauseState == ReplayPauseState.Due)
             {
-                Log.Update(Simulator.ReplayCommandList);
-
-                if (Log.PauseState == ReplayPauseState.Due)
-                {
-                    if (Simulator.UserSettings.ReplayPause)
-                    {
-                        // Reveal Quit Menu
-                        //QuitWindow.Visible = Simulator.GamePaused = !QuitWindow.Visible;
-                        Pause(true);
-                        Log.PauseState = ReplayPauseState.During;
-                    }
-                    else
-                    {
-                        Log.PauseState = ReplayPauseState.Done;
-                    }
-                }
+                OpenPauseMenu();
+                Log.PauseState = ReplayPauseState.During;
             }
             if (Log.ReplayComplete)
             {
+                FinishCameraReplayOverride();
                 Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, "Replay complete", 2);
                 Log.ReplayComplete = false;
             }
@@ -1198,7 +1170,7 @@ namespace Orts.ActivityRunner.Viewer3D
             // Update camera first...
             Camera.Update(elapsedTime);
             // No above camera means we're allowed to auto-switch to cab view.
-            if ((AbovegroundCamera == null) && Camera.IsUnderground)
+            if ((!Log.ReplayActive || Log.CameraReplaySuspended) && AbovegroundCamera == null && Camera.IsUnderground)
             {
                 AbovegroundCamera = Camera;
                 bool ViewingPlayer = true;
@@ -1219,7 +1191,7 @@ namespace Orts.ActivityRunner.Viewer3D
                     Simulator.Confirmer.Warning(Catalog.GetString("Cab view not available"));
                 }
             }
-            else if (AbovegroundCamera != null
+            else if ((!Log.ReplayActive || Log.CameraReplaySuspended) && AbovegroundCamera != null
                 && Camera.AttachedCar != null
                 && Camera.AttachedCar.Train == Simulator.PlayerLocomotive.Train)
             {
@@ -1236,12 +1208,15 @@ namespace Orts.ActivityRunner.Viewer3D
                 }
             }
 
-            Simulator.ActiveMovingTable = FindActiveMovingTable();
+            if (!Log.ReplayControlsMovingTable)
+                Simulator.ActiveMovingTable = FindActiveMovingTable();
+            Log.ObserveMovingTableFrame();
 
             frame.PrepareFrame(this);
             Camera.PrepareFrame(frame, elapsedTime);
             frame.PrepareFrame(elapsedTime, lockShadows, logRenderFrame);
             World.PrepareFrame(frame, elapsedTime);
+            Log.ObserveMovingTableFrame();
             dataDump.PrepareFrame(frame, elapsedTime);
 
             logRenderFrame = false;
@@ -1281,8 +1256,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private void HandleUserInput(in ElapsedTime elapsedTime)
         {
-            if (PlayerLocomotiveViewer != null)
-                PlayerLocomotiveViewer.HandleUserInput(elapsedTime);
+            PlayerLocomotiveViewer?.HandleUserInput(elapsedTime);
 
             // TODO 2024-01-14 remove legacy code
             ////in the dispatcher window, when one clicks a train and "See in Game", will jump to see that train
@@ -1305,9 +1279,10 @@ namespace Orts.ActivityRunner.Viewer3D
             if (Simulator.TrainSwitcher.ClickedTrainFromList == true)
             {
                 Simulator.TrainSwitcher.ClickedTrainFromList = false;
-                if (SelectedTrain != Simulator.TrainSwitcher.PickedTrainFromList && SelectedTrain.Cars != null || SelectedTrain.Cars.Count != 0)
+                Train pickedTrain = Simulator.TrainSwitcher.PickedTrainFromList;
+                if (pickedTrain != SelectedTrain && pickedTrain?.Cars?.Count > 0)
                 {
-                    SelectedTrain = Simulator.TrainSwitcher.PickedTrainFromList;
+                    ChangeSelectedTrain(pickedTrain);
                     Simulator.AI.TrainListChanged = true;
 
                     CameraActivate();
@@ -1321,18 +1296,8 @@ namespace Orts.ActivityRunner.Viewer3D
             RenderProcess.IsMouseVisible = forceMouseVisible || RealTime < mouseVisibleTillRealTime;
         }
 
-        private static bool IsReverserInNeutral(TrainCar car)
-        {
-            // Diesel and electric locos have a Reverser lever and,
-            // in the neutral position, direction == N
-            return car.Direction == MidpointDirection.N
-            // Steam locos never have direction == N, so check for setting close to zero.
-            || Math.Abs(car.Train.MUReverserPercent) <= 1;
-        }
-
         /// <summary>
         /// If the player changes the camera during replay, then further replay of the camera is suspended.
-        /// The player's camera commands will be recorded instead of the replay camera commands.
         /// Replay and recording of non-camera commands such as controls continues.
         /// </summary>
         public void CheckReplaying()
@@ -1341,47 +1306,234 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 if (!Log.CameraReplaySuspended)
                 {
+                    Camera.CancelCameraReplayMotion();
                     Log.CameraReplaySuspended = true;
-                    SuspendedCamera = Camera;
                     Simulator.Confirmer.Confirm(CabControl.Replay, CabSetting.Warn1);
                 }
             }
         }
 
         /// <summary>
-        /// Replay of the camera is not resumed until the player opens the Quit Menu and then presses Esc to unpause the simulator.
+        /// Resume simulation replay. Keep the live view until replay ends because recorded camera selections may have been skipped.
         /// </summary>
         public void ResumeReplaying()
         {
-            Simulator.GamePaused = false;
-            if (Log.PauseState == ReplayPauseState.During)
-                Log.PauseState = ReplayPauseState.Done;
+            Log.ResumeReplay();
+            Simulator.GamePaused = AwaitingCommandJournalTakeover || Simulator.ActivityRun?.PendingEvent == true;
+        }
 
-            Log.CameraReplaySuspended = false;
-            if (SuspendedCamera != null)
-                SuspendedCamera.Activate();
+        /// <summary>
+        /// Continues the retained replay suffix after the recovery cutoff, rather than taking live control.
+        /// </summary>
+        public void ContinueReplay()
+        {
+            if (AwaitingCommandJournalTakeover)
+                return;
+            Log.ContinueReplay();
+            ResumeReplaying();
+        }
+
+        /// <summary>
+        /// Abandons queued replay operations and elapsed debt before a live control changes simulation state.
+        /// </summary>
+        public void TakeOverReplay()
+        {
+            AwaitingCommandJournalTakeover = false;
+            bool interruptedCameraMotion = Camera?.HasCameraReplayMotion == true;
+            Camera?.CancelCameraReplayMotion();
+            Log.TakeOverReplay();
+            if (interruptedCameraMotion)
+                Log.RecordCameraActivity();
+            if (Log.CameraReplaySuspended)
+                FinishCameraReplayOverride();
+            else if (Camera != null)
+                UpdateLiveCabOccupancy(Camera);
+        }
+
+        internal void PrepareCommandJournalTakeover()
+        {
+            if (!Log.ReplayCutoff)
+                throw new InvalidOperationException("Command journal recovery has not reached its cutoff.");
+            AwaitingCommandJournalTakeover = true;
+            Simulator.GamePaused = true;
+            Log.PauseState = ReplayPauseState.During;
+            UserCommandController<UserCommand> recoveryInput = UserCommandController.AddTopLayerController();
+            foreach (UserCommand command in Enum.GetValues<UserCommand>())
+            {
+                if (command is UserCommand.ControlTrainBrakeIncrease or UserCommand.ControlTrainBrakeDecrease or UserCommand.ControlTrainBrakeZero
+                    or UserCommand.ControlThrottleIncrease or UserCommand.ControlThrottleDecrease
+                    or UserCommand.DisplayHUD or UserCommand.DisplayHUDScrollUp or UserCommand.DisplayHUDScrollDown
+                    or UserCommand.DisplayHUDScrollLeft or UserCommand.DisplayHUDScrollRight or UserCommand.DisplayHUDPageUp or UserCommand.DisplayHUDPageDown
+                    or UserCommand.GamePauseMenu or UserCommand.GameQuit or UserCommand.GameSave)
+                    continue;
+                foreach (KeyEventType edge in Enum.GetValues<KeyEventType>())
+                    recoveryInput.AddEvent(command, edge, (UserCommandArgs args) =>
+                    {
+                        if (AwaitingCommandJournalTakeover)
+                            args.Handled = true;
+                    });
+            }
+            foreach (AnalogUserCommand command in Enum.GetValues<AnalogUserCommand>())
+            {
+                recoveryInput.AddEvent(command, (UserCommandArgs args, GameTime gameTime) =>
+                {
+                    if (AwaitingCommandJournalTakeover)
+                        args.Handled = true;
+                });
+            }
+            foreach (CommonUserCommand command in Enum.GetValues<CommonUserCommand>())
+            {
+                recoveryInput.AddEvent(command, (UserCommandArgs args) =>
+                {
+                    if (AwaitingCommandJournalTakeover)
+                        args.Handled = true;
+                });
+            }
+            Trace.TraceInformation(FormattableString.Invariant($"Command journal recovery cutoff: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
+            Simulator.Confirmer.Message(ConfirmLevel.Information,
+                UserSettings.RecoveryRecording
+                    ? Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording.")
+                    : Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control without recording."));
+        }
+
+        internal string RecoveryRecordingStatus => AwaitingCommandJournalTakeover ? Catalog.GetString("Recovery: paused for takeover")
+            : commandJournalSession != null ? (commandJournalSession.RecordingActive
+                ? Catalog.GetString("Recovery: recording") : Catalog.GetString("Recovery: recording stopped early"))
+            : commandJournalStartFailed ? Catalog.GetString("Recovery: recording failed to start")
+            : !UserSettings.RecoveryRecording ? Catalog.GetString("Recovery: recording disabled by profile")
+            : Catalog.GetString("Recovery: recording unavailable for this session");
+
+        internal void BeginCommandJournalSession(CommandJournalRecording recording, string sessionFolder)
+        {
+            commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionFolder);
+            Game.FinishSessionShutdown = commandJournalSession.DrainOnShutdown;
+            Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Recovery recording started."));
+        }
+
+        internal void NotifyCommandJournalStartFailure()
+        {
+            commandJournalStartFailed = true;
+            Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                Catalog.GetString("Recovery recording could not start. You can still save the game manually."));
+        }
+
+        internal void RequestRecoverySegment() => recoverySegmentRequested = true;
+
+        private void StartRequestedRecoverySegment()
+        {
+            if (!recoverySegmentRequested)
+                return;
+
+            recoverySegmentRequested = false;
+            if (Game.SessionExitRequested || Game.UpdaterProcess.StopRequested)
+                return;
+
+            QuitWindow pauseMenu = (QuitWindow)windowManager[ViewerWindowType.QuitWindow];
+            if (!pauseMenu.Visible || !Simulator.GamePaused || !CanRequestRecoverySegment || dispatcherThread != null
+                || Game.State is not GameStateViewer3D state || state.SaveInProgress)
+            {
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("Cannot start a recovery segment now. Keep the pause menu open, close the dispatcher, and wait for any save to finish."));
+            }
+            else
+            {
+                commandJournalSession.StartSuccessor(Log);
+            }
+        }
+
+        internal void TakeOverRecoveredCommandJournal()
+        {
+            AwaitingCommandJournalTakeover = false;
+            if (!UserSettings.RecoveryRecording)
+            {
+                Log.TakeOverReplay();
+                Simulator.Confirmer.Message(ConfirmLevel.Information,
+                    Catalog.GetString("You have control. Recovery recording is disabled in this profile."));
+                return;
+            }
+
+            try
+            {
+                Guid sessionId = Guid.NewGuid();
+                string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
+                Directory.CreateDirectory(sessionFolder);
+                string journalPath = Path.Combine(sessionFolder, "0001.journal");
+                // Input and physics share the updater. Complete publication before releasing the triggering input.
+                CommandJournalRecording recording = Log.BranchRecoveredCommandJournalAsync(journalPath,
+                    Path.ChangeExtension(journalPath, ".baseline"), sessionId, CancellationToken.None).GetAwaiter().GetResult();
+                Trace.TraceInformation($"Command journal branch started: {journalPath}");
+                BeginCommandJournalSession(recording, sessionFolder);
+            }
+            catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
+            {
+                Log.TakeOverReplay();
+                Trace.TraceWarning($"Command journal branch could not start: {error}");
+                NotifyCommandJournalStartFailure();
+            }
+        }
+
+        private void ToggleGamePause()
+        {
+            if (Simulator.GamePaused)
+            {
+                Log.ResumeReplay();
+                Simulator.GamePaused = Log.ReplayCutoff || Simulator.ActivityRun?.PendingEvent == true;
+            }
+            else
+            {
+                Log.SuspendReplay();
+                Simulator.GamePaused = true;
+            }
+        }
+
+        internal void TakeOverReplayForLiveInput()
+        {
+            if (Log.ReplayOwnsInput)
+                TakeOverReplay();
+        }
+
+        private void RegisterTrainRequestBindings()
+        {
+            UserCommandController.AddEvent(UserCommand.GameSwitchAhead, KeyEventType.KeyPressed, () => ToggleRelativeJunctionFromKey(Direction.Forward));
+            UserCommandController.AddEvent(UserCommand.GameSwitchBehind, KeyEventType.KeyPressed, () => ToggleRelativeJunctionFromKey(Direction.Backward));
+            UserCommandController.AddEvent(UserCommand.GameClearSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Forward, TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameClearSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestSignalPermission(Direction.Backward, TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameResetSignalForward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Forward, TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameResetSignalBackward, KeyEventType.KeyPressed, () => PlayerTrain.RequestResetSignal(Direction.Backward, TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameSwitchManualMode, KeyEventType.KeyPressed, () => PlayerTrain.RequestToggleManualMode(TakeOverReplayForLiveInput));
+            UserCommandController.AddEvent(UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed, () => Log.RequestOutOfControlReset(TakeOverReplayForLiveInput));
+        }
+
+        internal void ShiftClockForLiveInput(double seconds)
+        {
+            if (seconds != 0)
+            {
+                TakeOverReplayForLiveInput();
+                Simulator.ClockTime += seconds;
+            }
         }
 
         public void Pause(bool pause)
         {
             if (pause)
             {
-                Simulator.GamePaused = true;
-                _ = windowManager[ViewerWindowType.QuitWindow].Open();
+                Log.SuspendReplay();
+                OpenPauseMenu();
             }
             else
             {
-                Simulator.GamePaused = false;
                 _ = windowManager[ViewerWindowType.QuitWindow].Close();
             }
         }
 
-        public void ChangeCab()
+        private void OpenPauseMenu()
         {
-            if (!Simulator.PlayerLocomotive.Train.IsChangeCabAvailable())
-                return;
+            Simulator.GamePaused = true;
+            _ = windowManager[ViewerWindowType.QuitWindow].Open();
+        }
 
-            Simulator.PlayerLocomotive = Simulator.PlayerLocomotive.Train.GetNextCab();
+        private void PresentCabChange()
+        {
             PlayerLocomotiveViewer = World.Trains.GetViewer(Simulator.PlayerLocomotive);
             if (PlayerLocomotiveViewer is MSTSLocomotiveViewer && (PlayerLocomotiveViewer as MSTSLocomotiveViewer).HasCabRenderer)
                 AdjustCabHeight(DisplaySize.X, DisplaySize.Y);
@@ -1390,14 +1542,15 @@ namespace Orts.ActivityRunner.Viewer3D
             HeadOutForwardCamera.ChangeCab(Simulator.PlayerLocomotive);
             HeadOutBackCamera.ChangeCab(Simulator.PlayerLocomotive);
 
-            if (!Simulator.PlayerLocomotive.HasFront3DCab && !Simulator.PlayerLocomotive.HasRear3DCab)
-                CabCamera.Activate(); // If you need anything else here the cameras should check for it.
-            else
-                ThreeDimCabCamera.Activate();
-            SetCommandReceivers();
-            if (MultiPlayerManager.IsMultiPlayer())
-                MultiPlayerManager.LocoChange(Simulator.PlayerLocomotive);
-            Simulator.Confirmer.Confirm(CabControl.ChangeCab, CabSetting.On);
+            // Live activation is recorded as a separate camera selection. During replay that entry owns
+            // selection (and can be suspended), but the cameras still follow the new cab.
+            if (!Log.ReplayActive)
+            {
+                if (!Simulator.PlayerLocomotive.HasFront3DCab && !Simulator.PlayerLocomotive.HasRear3DCab)
+                    CabCamera.Activate();
+                else
+                    ThreeDimCabCamera.Activate();
+            }
         }
 
         /// <summary>
@@ -1407,7 +1560,6 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             PlayerLocomotiveViewer = World.Trains.GetViewer(Simulator.PlayerLocomotive);
             CabCamera.Activate(); // If you need anything else here the cameras should check for it.
-            SetCommandReceivers();
             ThreeDimCabCamera.ChangeCab(Simulator.PlayerLocomotive);
             HeadOutForwardCamera.ChangeCab(Simulator.PlayerLocomotive);
             HeadOutBackCamera.ChangeCab(Simulator.PlayerLocomotive);
@@ -1417,16 +1569,22 @@ namespace Orts.ActivityRunner.Viewer3D
         private void PlayerTrainChanged(object sender, PlayerTrainChangedEventArgs e)
         {
             if (SelectedTrain == e.PreviousTrain)
-            {
                 SelectedTrain = e.CurrentTrain;
-                SetCommandReceivers();
-            }
         }
 
         // display window for Timetable Player train detach actions
         private void RequestTimetableDetachWindow(object sender, EventArgs e)
         {
             windowManager[ViewerWindowType.DetachTimetableTrainWindow].Open();
+        }
+
+        private void PressMovingTableKey(bool clockwise)
+        {
+            MovingTable table = FindActiveMovingTable();
+            if (table != null)
+                Log.HandleMovingTableInput(table, true, clockwise, TakeOverReplayForLiveInput);
+            else if (!Log.ReplayOwnsInput)
+                Simulator.ActiveMovingTable = null;
         }
 
         // Finds the Turntable or Transfertable nearest to the viewing point
@@ -1476,9 +1634,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 if (trainCount >= users.Count)
                     trainCount = 0;
 
-                SelectedTrain = users.ElementAt(trainCount).Value;
-                if (SelectedTrain.Cars == null || SelectedTrain.Cars.Count == 0)
-                    SelectedTrain = PlayerTrain;
+                ChangeSelectedTrain(users.ElementAt(trainCount).Value);
 
                 //if (SelectedTrain.LeadLocomotive == null) SelectedTrain.LeadNextLocomotive();
                 //if (SelectedTrain.LeadLocomotive != null) { PlayerLocomotive = SelectedTrain.LeadLocomotive; PlayerLocomotiveViewer = World.Trains.GetViewer(Simulator.PlayerLocomotive); }
@@ -1486,7 +1642,7 @@ namespace Orts.ActivityRunner.Viewer3D
             }
             catch
             {
-                SelectedTrain = PlayerTrain;
+                ChangeSelectedTrain(PlayerTrain);
             }
             Simulator.AI.TrainListChanged = true;
             CameraActivate();
@@ -1517,7 +1673,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
                 if (null != pickRay.Intersects(boundingSphere))
                 {
-                    _ = new UncoupleCommand(Log, carNo);
+                    UncoupleBehind(car, carNo < PlayerTrain.Cars.Count - 1 ? PlayerTrain.Cars[carNo + 1] : null);
                     break;
                 }
                 traveller = traveller.Move(d);
@@ -1547,47 +1703,27 @@ namespace Orts.ActivityRunner.Viewer3D
                 }
             }
             if (bestJunction != null)
-            {
-                TrackCircuitSection switchSection = Simulator.SignalEnvironment.GetJunctionSection(bestJunction.NodeIndex);
-                if (switchSection != null)
-                    _ = new ToggleAnySwitchCommand(Log, switchSection.Index);
-            }
+                Log.ToggleSelectedJunction(bestJunction.NodeIndex, TakeOverReplayForLiveInput);
         }
 
-        public void ToggleAnySwitch(int index)
+        private void ToggleRelativeJunction(Direction direction) => Log.ToggleRelativeJunction(direction, TakeOverReplayForLiveInput);
+
+        private void ToggleRelativeJunctionFromKey(Direction direction)
         {
-            Simulator.SignalEnvironment.RequestSetSwitch(index);
+            if (PlayerTrain?.ControlMode is TrainControlMode.Manual or TrainControlMode.Explorer)
+                ToggleRelativeJunction(direction);
+            else
+                Simulator.Confirmer.Warning(direction == Direction.Forward ? CabControl.SwitchAhead : CabControl.SwitchBehind, CabSetting.Warn1);
         }
 
-        public void ToggleSwitchAhead()
+        internal void UncoupleBehind(TrainCar front, TrainCar rear)
         {
-            SignalEnvironment.RequestSetSwitch(PlayerTrain, Direction.Forward);
-            //if (PlayerTrain.ControlMode == TrainControlMode.Manual)
-            //{
-            //    PlayerTrain.ProcessRequestManualSetSwitch(Direction.Forward);
-            //}
-            //else if (PlayerTrain.ControlMode == TrainControlMode.Explorer)
-            //{
-            //    PlayerTrain.ProcessRequestExplorerSetSwitch(Direction.Forward);
-            //}
+            if (Log.RequestUncouple(front, rear, TakeOverReplayForLiveInput))
+                PresentUncouple();
         }
 
-        public void ToggleSwitchBehind()
+        private void PresentUncouple()
         {
-            SignalEnvironment.RequestSetSwitch(PlayerTrain, Direction.Backward);
-            //if (PlayerTrain.ControlMode == TrainControlMode.Manual)
-            //{
-            //    PlayerTrain.ProcessRequestManualSetSwitch(Direction.Backward);
-            //}
-            //else if (PlayerTrain.ControlMode == TrainControlMode.Explorer)
-            //{
-            //    PlayerTrain.ProcessRequestExplorerSetSwitch(Direction.Backward);
-            //}
-        }
-
-        internal void UncoupleBehind(int carPosition)
-        {
-            Simulator.UncoupleBehind(carPosition);
             //make the camera train to be the player train
             if (PlayerLocomotive != null && PlayerLocomotive.Train != null)
                 this.SelectedTrain = PlayerLocomotive.Train;
@@ -1625,11 +1761,6 @@ namespace Orts.ActivityRunner.Viewer3D
                 // Audible confirmation that screenshot taken
                 ViewerSounds.HandleEvent(TrainEvent.TakeScreenshot);
             }
-
-            //// Use IsDown() not IsPressed() so users can take multiple screenshots as fast as possible by holding down the key.
-            //if (UserInput.IsDown(UserCommand.GameScreenshot)
-            //    && Visibility == VisibilityState.Visible) // Ensure we only get one screenshot.
-            //    new SaveScreenshotCommand(Log);
 
             // SaveActivityThumbnail and FileStem set by Viewer3D
             // <CJComment> Intended to save a thumbnail-sized image but can't find a way to do this.
@@ -1687,6 +1818,13 @@ namespace Orts.ActivityRunner.Viewer3D
 
         protected virtual void Dispose(bool disposing)
         {
+            if (disposing && Simulator != null)
+            {
+                Simulator.CameraPresentationRequested -= ApplyCameraPresentation;
+                Log.SetMovingTableReplayAnimator(null);
+                Log.SetCabChangedNotifier(null);
+                Log.SetReplayUncoupledNotifier(null);
+            }
             if (!disposedValue)
             {
                 if (disposing)
@@ -1729,11 +1867,18 @@ namespace Orts.ActivityRunner.Viewer3D
                 CabState3D = (PlayerLocomotiveViewer as MSTSLocomotiveViewer).CabRenderer3D is CabRenderer cabRenderer3d ? await cabRenderer3d.Snapshot().ConfigureAwait(false) : null,
                 WeatherState = await World.WeatherControl.Snapshot().ConfigureAwait(false),
                 CurrentCamera = await Camera.Snapshot().ConfigureAwait(false),
+                ActiveFreeRoamCameraIndex = Camera is FreeRoamCamera freeRoam ? FreeRoamCameraList.IndexOf(freeRoam) : null,
+                Cab3DEnabled = ThreeDimCabCamera.Enabled,
+                Cab2DLetterboxed = Letterbox2DCab,
+                AbovegroundCameraIndex = AbovegroundCamera != null ? WellKnownCameras.IndexOf(AbovegroundCamera) : null,
+                AbovegroundFreeRoamCameraIndex = AbovegroundCamera is FreeRoamCamera abovegroundFreeRoam ? FreeRoamCameraList.IndexOf(abovegroundFreeRoam) : null,
             };
             foreach (Camera camera in WellKnownCameras)
             {
                 viewerState.CameraStates.Add(await camera.Snapshot().ConfigureAwait(false));
             }
+            foreach (FreeRoamCamera camera in FreeRoamCameraList)
+                viewerState.FreeRoamCameraStates.Add(await camera.Snapshot().ConfigureAwait(false));
             return viewerState;
         }
 
@@ -1752,15 +1897,49 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 SelectedTrain = Simulator.Trains[0];
             }
+            if (saveState.Cab2DLetterboxed is bool letterboxed && letterboxed != Letterbox2DCab)
+            {
+                Letterbox2DCab = letterboxed;
+                AdjustCabHeight(DisplaySize.X, DisplaySize.Y);
+            }
+            CabXOffsetPixels = saveState.CabOffset.X;
+            CabYOffsetPixels = saveState.CabOffset.Y;
             for (int i = 0; i < WellKnownCameras.Count && i < saveState.CameraStates.Count; i++)
             {
                 await WellKnownCameras[i].Restore(saveState.CameraStates[i]).ConfigureAwait(false);
             }
-            if (saveState.SelectedCameraIndex == -1)
-                new FreeRoamCamera(this, Camera).Activate();
-            else
-                WellKnownCameras[saveState.SelectedCameraIndex].Activate();
+            FreeRoamCameraList.Clear();
+            if (saveState.FreeRoamCameraStates != null)
+            {
+                foreach (CameraSaveState cameraState in saveState.FreeRoamCameraStates)
+                {
+                    FreeRoamCamera camera = new FreeRoamCamera(this, Camera);
+                    await camera.Restore(cameraState).ConfigureAwait(false);
+                    FreeRoamCameraList.Add(camera);
+                }
+            }
+            if (saveState.Cab3DEnabled.HasValue)
+                ThreeDimCabCamera.Enabled = saveState.Cab3DEnabled.Value;
+            restoringCamera = true;
+            try
+            {
+                if (saveState.ActiveFreeRoamCameraIndex is int index && index >= 0 && index < FreeRoamCameraList.Count)
+                    FreeRoamCameraList[index].Activate();
+                else if (saveState.SelectedCameraIndex == -1)
+                    new FreeRoamCamera(this, Camera).Activate();
+                else
+                    WellKnownCameras[saveState.SelectedCameraIndex].Activate();
+                Simulator.PlayerIsInCab = Camera.Style is CameraStyle.Cab or CameraStyle.Cab3D;
+            }
+            finally
+            {
+                restoringCamera = false;
+            }
             await Camera.Restore(saveState.CurrentCamera).ConfigureAwait(false);
+
+            AbovegroundCamera = saveState.AbovegroundCameraIndex is int known && known >= 0 && known < WellKnownCameras.Count
+                ? WellKnownCameras[known]
+                : saveState.AbovegroundFreeRoamCameraIndex is int free && free >= 0 && free < FreeRoamCameraList.Count ? FreeRoamCameraList[free] : null;
 
             CabXOffsetPixels = saveState.CabOffset.X;
             CabYOffsetPixels = saveState.CabOffset.Y;

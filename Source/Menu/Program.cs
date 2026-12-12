@@ -22,6 +22,7 @@ using System.Windows.Forms;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 
 [assembly: CLSCompliant(false)]
@@ -60,7 +61,8 @@ namespace FreeTrainSimulator.Menu
             {
                 while (MainForm.ShowDialog() == DialogResult.OK)
                 {
-                    if ((Control.ModifierKeys & Keys.Alt) == Keys.Alt)
+                    (RecoveryCandidate recovery, string recoveryProfile) = MainForm.TakeRecoverySelection();
+                    if (recovery == null && (Control.ModifierKeys & Keys.Alt) == Keys.Alt)
                     {
                         string joinedParameters = ResolveParameters(MainForm.ProfileSelections);
                         Clipboard.SetText(joinedParameters);
@@ -77,8 +79,16 @@ namespace FreeTrainSimulator.Menu
                             WindowStyle = ProcessWindowStyle.Normal,
                             WorkingDirectory = Application.StartupPath
                         };
-                        Process process = Process.Start(processStartInfo);
-                        process.WaitForExit();
+                        if (recovery != null)
+                        {
+                            foreach (string argument in ActivityRunnerLaunchArguments.CreateRecoveryArguments(recoveryProfile, recovery.FolderPath))
+                                processStartInfo.ArgumentList.Add(argument);
+                        }
+
+                        using (Process process = Process.Start(processStartInfo))
+                        {
+                            process.WaitForExit();
+                        }
                     }
                 }
             }

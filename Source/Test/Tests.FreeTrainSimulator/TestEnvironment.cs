@@ -22,7 +22,12 @@ namespace Tests.FreeTrainSimulator
         {
             ArgumentNullException.ThrowIfNull(context, nameof(context));
 
-            isolatedContentRoot = Path.Combine(Path.GetTempPath(), "FreeTrainSimulator", "Tests", Guid.NewGuid().ToString("N"));
+            InitializeContentRoot(Path.Combine(Path.GetTempPath(), "FreeTrainSimulator", "Tests", Guid.NewGuid().ToString("N")));
+        }
+
+        internal static void InitializeContentRoot(string directory)
+        {
+            isolatedContentRoot = directory;
             _ = Directory.CreateDirectory(isolatedContentRoot);
             ModelStore.RedirectContentRoot(isolatedContentRoot);
         }

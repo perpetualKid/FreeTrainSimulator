@@ -40,10 +40,14 @@ namespace Tests.FreeTrainSimulator.Simulator
         /// <summary>The generated consist filename resolved by the public explore workflow.</summary>
         public string ConsistFile { get; }
 
-        public SyntheticPathFixture(TestContext context)
+        public SyntheticPathFixture(TestContext context) : this(context, Path.Combine(Path.GetTempPath(), "FreeTrainSimulator", "SimulatorPathTests"))
+        {
+        }
+
+        public SyntheticPathFixture(TestContext context, string contentBaseRoot)
         {
             string identity = Guid.NewGuid().ToString("N");
-            ContentRoot = Path.Combine(Path.GetTempPath(), "FreeTrainSimulator", "SimulatorPathTests", identity);
+            ContentRoot = Path.Combine(contentBaseRoot, identity);
             context.WriteLine("Synthetic content retained at: {0}", ContentRoot);
             string routeName = "Synthetic" + identity;
             Directory.CreateDirectory(Path.Combine(ContentRoot, "Routes", routeName, "World"));
@@ -166,6 +170,18 @@ namespace Tests.FreeTrainSimulator.Simulator
                         Node(PathNodeType.End, 2, 150, 0, -1, -1)),
             };
             return GeneratePathAsync(source, 0, selectedVector, cancellationToken);
+        }
+
+        public Task<PathModel> GenerateJunctionApproachFromMainAsync(CancellationToken cancellationToken)
+        {
+            PathModel source = new PathModel
+            {
+                Id = "JunctionApproach" + Guid.NewGuid().ToString("N"),
+                Name = "Synthetic approach from between junctions",
+                PathNodes = ImmutableArray.Create(Node(PathNodeType.Start, 4, 50, 0, 1, -1),
+                    Node(PathNodeType.End, 2, 150, 0, -1, -1)),
+            };
+            return GeneratePathAsync(source, 0, 4, cancellationToken);
         }
 
         /// <summary>Builds a passing graph with authored boundaries on vectors or physical switches.</summary>

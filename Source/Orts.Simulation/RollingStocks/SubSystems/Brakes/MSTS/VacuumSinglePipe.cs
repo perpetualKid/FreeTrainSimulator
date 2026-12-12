@@ -205,6 +205,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
                 BrakeLine3Pressure = BrakeLine3PressurePSI,
                 CylinderPressure = CylPressurePSIA,
                 VacuumReservoirPressure = VacResPressurePSIA,
+                HandBrake = handbrakePercent,
                 FrontBrakeHoseConnected = FrontBrakeHoseConnected,
                 AngleCockAOpen = AngleCockAOpen,
                 AngleCockBOpen = AngleCockBOpen,
@@ -221,6 +222,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
             BrakeLine3PressurePSI = saveState.BrakeLine3Pressure;
             CylPressurePSIA = saveState.CylinderPressure;
             VacResPressurePSIA = saveState.VacuumReservoirPressure;
+            handbrakePercent = saveState.HandBrake;
             FrontBrakeHoseConnected = saveState.FrontBrakeHoseConnected;
             AngleCockAOpen = saveState.AngleCockAOpen;
             AngleCockBOpen = saveState.AngleCockBOpen;
@@ -1190,7 +1192,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
                     // If positioned at front of train
                     if (car0.BrakeSystem.AngleCockAOpen && car == train.Cars[0])
                     {
-                        //           Trace.TraceInformation("Front Car (A) - Carid {0} Car BP {1} Time Factor {2} Variation {3} p1 {4}", car.CarID, car.BrakeSystem.BrakeLine1PressurePSI, AdjbrakePipeTimeFactorS, TrainPipeTimeVariationS, p1);
+                        //           Trace.TraceInformation("Front Car (A) - Carid {0} Car BP {1} ClockTime Factor {2} Variation {3} p1 {4}", car.CarID, car.BrakeSystem.BrakeLine1PressurePSI, AdjbrakePipeTimeFactorS, TrainPipeTimeVariationS, p1);
 
                         // release vacuum pressure if train brake pipe is "open". Make sure that we stay within bound
                         if ((car0.BrakeSystem.BrakeLine1PressurePSI + (TrainPipeTimeVariationS * (p0) / AdjbrakePipeTimeFactorS)) > Const.OneAtmospherePSI)

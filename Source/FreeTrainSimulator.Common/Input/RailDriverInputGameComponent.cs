@@ -250,7 +250,14 @@ namespace FreeTrainSimulator.Common.Input
                     InitializeSync();
                 }
                 else
+                {
+                    if (bailOff)
+                    {
+                        bailOff = false;
+                        handleActionHandler?.Invoke(RailDriverHandleEventType.BailOff, new GameTime(), new UserCommandArgs<bool> { Value = false });
+                    }
                     railDriverInstance.SetLeds(RailDriverDisplaySign.Hyphen, RailDriverDisplaySign.Hyphen, RailDriverDisplaySign.Hyphen);
+                }
             }
         }
 

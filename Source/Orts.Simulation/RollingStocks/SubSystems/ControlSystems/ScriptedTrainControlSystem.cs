@@ -107,6 +107,9 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
         // generic TCS commands
         public Dictionary<int, bool> TCSCommandButtonDown { get; } = new Dictionary<int, bool>();
         public Dictionary<int, bool> TCSCommandSwitchOn { get; } = new Dictionary<int, bool>();
+        private readonly HashSet<int> indexedMomentaryButtons = new HashSet<int>();
+
+        internal bool IndexedTcsButtonHeld => indexedMomentaryButtons.Count != 0;
 
         public ETCSStatus ETCSStatus { get { return script?.ETCSStatus; } }
 
@@ -742,6 +745,28 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
             _ = activated; //just to satisfy the code analyzer
         }
 
+        internal void SetIndexedTcsButton(int index, bool pressed, bool momentary)
+        {
+            if (momentary && pressed)
+                indexedMomentaryButtons.Add(index);
+            else
+                indexedMomentaryButtons.Remove(index);
+
+            TCSCommandButtonDown[index] = pressed;
+            HandleEvent(pressed ? TCSEvent.GenericTCSButtonPressed : TCSEvent.GenericTCSButtonReleased, index);
+        }
+
+        internal void ReleaseIndexedTcsButtons() => ReleaseIndexedTcsButtons(indexedMomentaryButtons.Order().ToArray());
+
+        internal void ReleaseIndexedTcsButtons(int[] indices)
+        {
+            foreach (int index in indices)
+            {
+                if (indexedMomentaryButtons.Contains(index))
+                    SetIndexedTcsButton(index, false, true);
+            }
+        }
+
         public void AlerterPressed(bool pressed)
         {
             AlerterButtonPressed = pressed;
@@ -833,12 +858,28 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
             {
                 ScriptName = scriptName,
                 ScriptState = string.IsNullOrEmpty(scriptName) ? ReadOnlySequence<byte>.Empty : await script.Snapshot().ConfigureAwait(false),
+                IndexedSwitches = TCSCommandSwitchOn.Count == 0 ? null : TCSCommandSwitchOn.ToImmutableDictionary(),
+                IndexedLatchedButtons = TCSCommandButtonDown.Count == 0 ? null
+                    : TCSCommandButtonDown.Where(button => !indexedMomentaryButtons.Contains(button.Key)).ToImmutableDictionary(),
             };
         }
 
         public async ValueTask Restore(ScriptedTrainControlSystemSaveState saveState)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
+            indexedMomentaryButtons.Clear();
+            TCSCommandSwitchOn.Clear();
+            TCSCommandButtonDown.Clear();
+            if (saveState.IndexedSwitches != null)
+            {
+                foreach (KeyValuePair<int, bool> state in saveState.IndexedSwitches)
+                    TCSCommandSwitchOn.Add(state.Key, state.Value);
+            }
+            if (saveState.IndexedLatchedButtons != null)
+            {
+                foreach (KeyValuePair<int, bool> state in saveState.IndexedLatchedButtons)
+                    TCSCommandButtonDown.Add(state.Key, state.Value);
+            }
             scriptName = saveState.ScriptName;
             if (!string.IsNullOrEmpty(scriptName))
             {

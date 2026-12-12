@@ -73,7 +73,7 @@ namespace Orts.Simulation.World
         /// <param name="position">Position of the level crossing object for error reporting.</param>
         /// <param name="trackIDs">List of TrItem IDs (from the track database) for the track crossing items.</param>
         /// <param name="roadIDs">List of TrItem IDs (from the road database) for the road crossing items.</param>
-        /// <param name="warningTime">Time that gates should be closed prior to a train arriving (seconds).</param>
+        /// <param name="warningTime">ClockTime that gates should be closed prior to a train arriving (seconds).</param>
         /// <param name="minimumDistance">Minimum distance from the gates that a train is allowed to stop and have the gates open (meters).</param>
         /// <returns>The level crossing object comprising of the specified track and road items plus warning and distance configuration.</returns>
         public LevelCrossing CreateLevelCrossing(in WorldPosition position, IEnumerable<int> trackIDs, IEnumerable<int> roadIDs, float warningTime, float minimumDistance)

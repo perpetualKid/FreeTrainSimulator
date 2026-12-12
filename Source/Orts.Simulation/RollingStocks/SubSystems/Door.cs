@@ -184,6 +184,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                     if (!Locked && open)
                     {
                         closingTimer.Stop();
+                        // Anchor the delay to the request, not the next native update's time step.
+                        openingTimer.Start();
                         State = DoorState.Opening;
                         wagon.SignalEvent(TrainEvent.DoorOpen);
                         bool driverRightSide = (DoorSide == DoorSide.Right) ^ wagon.GetCabFlipped();
@@ -195,6 +197,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                     if (!open)
                     {
                         openingTimer.Stop();
+                        closingTimer.Start();
                         State = DoorState.Closing;
                         wagon.SignalEvent(TrainEvent.DoorClose);
                         bool driverRightSide = (DoorSide == DoorSide.Right) ^ wagon.GetCabFlipped();

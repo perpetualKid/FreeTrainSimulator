@@ -545,6 +545,8 @@ namespace Orts.Formats.Msts.Models
 
             public StackLocationItems(SBR block, PickupObject pickupObject)
             {
+                ArgumentNullException.ThrowIfNull(block, nameof(block));
+                ArgumentNullException.ThrowIfNull(pickupObject, nameof(pickupObject));
                 Locations = new List<StackLocation>();
                 var count = block.ReadUInt();
                 for (var i = 0; i < count; i++)
@@ -570,6 +572,8 @@ namespace Orts.Formats.Msts.Models
 
             public StackLocation(SBR block, PickupObject pickupObject)
             {
+                ArgumentNullException.ThrowIfNull(block, nameof(block));
+                ArgumentNullException.ThrowIfNull(pickupObject, nameof(pickupObject));
                 while (!block.EndOfBlock())
                 {
                     using (var subBlock = block.ReadSubBlock())

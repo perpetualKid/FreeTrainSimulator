@@ -35,7 +35,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 {
     public class EndOfTrainDevice : MSTSWagon
     {
-        private Timer delayTimer;
+        private double? testEndsAt;
         private EndOfTrainLevel level;
 
         public float CommTestDelayS { get; private set; } = 5f;
@@ -50,7 +50,6 @@ namespace Orts.Simulation.RollingStocks.SubSystems
         {
             State = EndOfTrainState.Disarmed;
             ID = StaticRandom.Next(0, 99999);
-            delayTimer = new Timer(simulator);
         }
 
         public override void Initialize()
@@ -89,36 +88,38 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
         private void UpdateState()
         {
+            double now = simulator.GameTime;
             switch (State)
             {
-                case EndOfTrainState.Disarmed:
-                    break;
                 case EndOfTrainState.CommTestOn:
-                    if (delayTimer.Triggered)
+                    if (now >= testEndsAt)
                     {
-                        delayTimer.Stop();
+                        if (level == EndOfTrainLevel.TwoWay)
+                        {
+                            // The local test starts at comm expiry, even if an update arrives late.
+                            testEndsAt += LocalTestDelayS;
+                            State = EndOfTrainState.LocalTestOn;
+                            goto case EndOfTrainState.LocalTestOn;
+                        }
+
+                        testEndsAt = null;
                         State = EndOfTrainState.Armed;
                     }
                     break;
                 case EndOfTrainState.Armed:
+                    // Older snapshots can contain this intermediate state on a two-way device.
                     if (level == EndOfTrainLevel.TwoWay)
                     {
-                        delayTimer ??= new Timer(simulator);
-                        delayTimer.Setup(LocalTestDelayS);
+                        testEndsAt = now + LocalTestDelayS;
                         State = EndOfTrainState.LocalTestOn;
-                        delayTimer.Start();
                     }
                     break;
                 case EndOfTrainState.LocalTestOn:
-                    if (delayTimer.Triggered)
+                    if (now >= testEndsAt)
                     {
-                        delayTimer.Stop();
+                        testEndsAt = null;
                         State = EndOfTrainState.ArmNow;
                     }
-                    break;
-                case EndOfTrainState.ArmNow:
-                    break;
-                case EndOfTrainState.ArmedTwoWay:
                     break;
             }
         }
@@ -161,22 +162,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             ID = saveState.EndOfTrainSaveState.DeviceId;
             State = saveState.EndOfTrainSaveState.EndOfTrainState;
 
-            delayTimer = new Timer(simulator);
-            switch (State)
+            // Snapshots do not carry timer progress, so an active test restarts on Resume.
+            testEndsAt = State switch
             {
-                case EndOfTrainState.CommTestOn:
-                    // restart timer
-                    delayTimer.Setup(CommTestDelayS);
-                    delayTimer.Start();
-                    break;
-                case EndOfTrainState.LocalTestOn:
-                    // restart timer
-                    delayTimer.Setup(LocalTestDelayS);
-                    delayTimer.Start();
-                    break;
-                default:
-                    break;
-            }
+                EndOfTrainState.CommTestOn => simulator.GameTime + CommTestDelayS,
+                EndOfTrainState.LocalTestOn => simulator.GameTime + LocalTestDelayS,
+                _ => null,
+            };
             if (Train != null)
                 Train.EndOfTrainDevice = this;
         }
@@ -206,34 +198,35 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             return data;
         }
 
-        public void CommTest()
+        internal bool CanApplyControl(EndOfTrainControl control) => control switch
         {
-            if (State == EndOfTrainState.Disarmed &&
-                (level == EndOfTrainLevel.OneWay || level == EndOfTrainLevel.TwoWay))
+            EndOfTrainControl.CommTest => State == EndOfTrainState.Disarmed && level is EndOfTrainLevel.OneWay or EndOfTrainLevel.TwoWay,
+            EndOfTrainControl.Disarm => State != EndOfTrainState.Disarmed,
+            EndOfTrainControl.ArmTwoWay => State == EndOfTrainState.ArmNow,
+            EndOfTrainControl.EmergencyBrake => State == EndOfTrainState.ArmedTwoWay,
+            _ => throw new ArgumentOutOfRangeException(nameof(control)),
+        };
+
+        internal void ApplyControl(EndOfTrainControl control, bool? emergencyEnabled)
+        {
+            switch (control)
             {
-                delayTimer ??= new Timer(simulator);
-                delayTimer.Setup(CommTestDelayS);
-                State = EndOfTrainState.CommTestOn;
-                delayTimer.Start();
-            }
-        }
-
-        public void Disarm()
-        {
-            State = EndOfTrainState.Disarmed;
-        }
-
-        public void ArmTwoWay()
-        {
-            if (State == EndOfTrainState.ArmNow)
-                State = EndOfTrainState.ArmedTwoWay;
-        }
-
-        public void EmergencyBrake(bool toState)
-        {
-            if (State == EndOfTrainState.ArmedTwoWay)
-            {
-                EOTEmergencyBrakingOn = toState;
+                case EndOfTrainControl.CommTest:
+                    testEndsAt = simulator.GameTime + CommTestDelayS;
+                    State = EndOfTrainState.CommTestOn;
+                    break;
+                case EndOfTrainControl.Disarm:
+                    testEndsAt = null;
+                    State = EndOfTrainState.Disarmed;
+                    break;
+                case EndOfTrainControl.ArmTwoWay:
+                    State = EndOfTrainState.ArmedTwoWay;
+                    break;
+                case EndOfTrainControl.EmergencyBrake:
+                    EOTEmergencyBrakingOn = emergencyEnabled.Value;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(control));
             }
         }
     }

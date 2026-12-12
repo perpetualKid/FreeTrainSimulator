@@ -12,7 +12,6 @@ using GetText;
 using Microsoft.Xna.Framework;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.RollingStocks;
 
 namespace Orts.ActivityRunner.Viewer3D.PopupWindows
@@ -70,32 +69,28 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         private void DeviceLabel_OnClick(object sender, MouseClickEventArgs e)
         {
-            if (sender is Label currentLabel)
+            if (sender is Label currentLabel && currentLabel.Tag is string filePath)
             {
                 TrainCar playerLocomotive = Simulator.Instance.PlayerLocomotive;
-                if (playerLocomotive == null)
+                if (playerLocomotive?.Train == null)
                     return;
                 if (playerLocomotive.AbsSpeedMpS > Simulator.MaxStoppedMpS)
                 {
                     Simulator.Instance.Confirmer.Information(Catalog.GetString("Can't attach EOT if player train not stopped"));
                     return;
                 }
-                if (!(currentLabel.Tag as string).Equals(playerLocomotive.Train.Cars[^1].WagFilePath, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(filePath, playerLocomotive.Train.EndOfTrainDevice?.WagFilePath, StringComparison.OrdinalIgnoreCase))
                 {
                     if (playerLocomotive.Train?.EndOfTrainDevice != null)
                     {
                         Simulator.Instance.Confirmer.Information(Catalog.GetString("Player train already has a mounted EOT"));
                         return;
                     }
-                    //Ask to mount EOT
-                    _ = new EOTMountCommand(Simulator.Instance.Log, true, currentLabel.Tag as string);
-                    currentLabel.TextColor = Color.OrangeRed;
+                    if (Simulator.Instance.Log.RequestEndOfTrainMount(true, filePath))
+                        currentLabel.TextColor = Color.OrangeRed;
                 }
-                else if ((currentLabel.Tag as string).Equals(playerLocomotive.Train.Cars[^1].WagFilePath, StringComparison.OrdinalIgnoreCase))
-                {
-                    _ = new EOTMountCommand(Simulator.Instance.Log, false, currentLabel.Tag as string);
+                else if (Simulator.Instance.Log.RequestEndOfTrainMount(false, filePath))
                     currentLabel.TextColor = Color.White;
-                }
                 else
                 {
                     Simulator.Instance.Confirmer.Information(Catalog.GetString("Can't mount an EOT if another one is mounted"));

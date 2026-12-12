@@ -26,5 +26,8 @@ namespace FreeTrainSimulator.Models.Imported.State
         public int CurrentViewPoint { get; set; }
         public int PreviousViewPoint { get; set; }
         public string CarId { get; set; }
+        public Vector3 MovementAccumulator { get; set; }
+        public WorldLocation? TracksideAnchor { get; set; }
+        public float TracksideAltitudeOffset { get; set; }
     }
 }

@@ -48,14 +48,17 @@ using Orts.Formats.Msts.Models;
 using Orts.Formats.OpenRails.Files;
 using Orts.Formats.OpenRails.Models;
 using Orts.Scripting.Api;
-using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
+using Orts.Simulation.Activities;
+using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
-using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
+using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
-using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
+using Orts.Simulation.RollingStocks;
 using Orts.Simulation.Signalling;
 using Orts.Simulation.Timetables;
 using Orts.Simulation.Track;
@@ -130,7 +133,7 @@ namespace Orts.Simulation
         /// </summary>
         public double GameTime { get; private set; }
         /// <summary>
-        /// "Time of day" clock value (in seconds) for the simulation. Starts at activity start time and may increase, at <see cref="GameSpeed"/>,
+        /// "ClockTime of day" clock value (in seconds) for the simulation. Starts at activity start time and may increase, at <see cref="GameSpeed"/>,
         /// or jump forwards or jump backwards.
         /// </summary>
         public double ClockTime { get; set; }
@@ -190,6 +193,7 @@ namespace Orts.Simulation
         public string UserWeatherFile { get; private set; } = string.Empty;
 
         public string ConsistFileName { get; private set; }
+        internal string ExploreConsistName { get; private set; }
 
         public LevelCrossings LevelCrossings { get; private set; }
 
@@ -222,7 +226,20 @@ namespace Orts.Simulation
         public Poolholder PoolHolder { get; private set; }
 
         // player locomotive
-        public MSTSLocomotive PlayerLocomotive { get; set; }    // Set by the Viewer - TODO there could be more than one player so eliminate this.
+        private MSTSLocomotive playerLocomotive;
+        public MSTSLocomotive PlayerLocomotive
+        {
+            get => playerLocomotive;
+            set
+            {
+                if (ReferenceEquals(playerLocomotive, value))
+                    return;
+                MSTSLocomotive previous = playerLocomotive;
+                playerLocomotive = value;
+                if (previous?.TrainControlSystem != null)
+                    Log?.OnPlayerTcsDeparted(previous.TrainControlSystem);
+            }
+        }
 
         // <CJComment> Works but not entirely happy about this arrangement. 
         // Confirmer should be part of the Viewer, rather than the Simulator, as it is part of the user interface.
@@ -237,19 +254,24 @@ namespace Orts.Simulation
         public Train OriginalPlayerTrain { get; private set; } // Used in Activity mode
 
         public bool PlayerIsInCab { get; set; }
+        public event EventHandler<CameraPresentationRequestedEventArgs> CameraPresentationRequested;
+
+        internal void ApplyCameraPresentation(CameraReplayRequest request, double clockTime)
+            => CameraPresentationRequested?.Invoke(this, new CameraPresentationRequestedEventArgs(request, clockTime));
 
         public MovingTable ActiveMovingTable { get; set; }
 
         // Replay functionality!
         public CommandLog Log { get; set; }
-        public Collection<ICommand> ReplayCommandList { get; } = new Collection<ICommand>();
+        public ReplayEntryBuffer PendingReplayEntries { get; } = new ReplayEntryBuffer();
+        private readonly Action<double> nativeUpdate;
 
         /// <summary>
         /// True if a replay is in progress.
         /// Used to show some confirmations which are only valuable during replay (e.g. uncouple or resume activity).
         /// Also used to show the replay countdown in the HUD.
         /// </summary>
-        public bool IsReplaying => (ReplayCommandList?.Count > 0);
+        public bool IsReplaying => Log?.ReplayActive == true;
 
         public TrainSwitcherData TrainSwitcher { get; } = new TrainSwitcherData();
 
@@ -275,6 +297,7 @@ namespace Orts.Simulation
 
         private Simulator(ProfileUserSettingsModel userSettings, RouteModel routeModel)
         {
+            nativeUpdate = UpdateNative;
             Instance = this;
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
             Catalog = CatalogManager.Catalog;
@@ -469,6 +492,7 @@ namespace Orts.Simulation
             return new SimulatorSaveState()
             {
                 ClockTime = ClockTime,
+                PlayerIsInCab = PlayerIsInCab,
                 Season = Season,
                 Weather = WeatherType,
                 WeatherFile = UserWeatherFile,
@@ -499,6 +523,7 @@ namespace Orts.Simulation
             FreightAnimationDiscrete.FreightAnimNeedsInitialization = false;
 
             ClockTime = saveState.ClockTime;
+            PlayerIsInCab = saveState.PlayerIsInCab.GetValueOrDefault();
             Season = saveState.Season;
             WeatherType = saveState.Weather;
             UserWeatherFile = saveState.WeatherFile;
@@ -574,9 +599,7 @@ namespace Orts.Simulation
 
                 if (playerIndex > 0)
                 {
-                    Train playerTrain = Trains[playerIndex];
-                    Trains[playerIndex] = Trains[0];
-                    Trains[0] = playerTrain;
+                    (Trains[0], Trains[playerIndex]) = (Trains[playerIndex], Trains[0]);
                 }
 
                 PlayerLocomotive = Trains[0].LeadLocomotive;
@@ -638,108 +661,6 @@ namespace Orts.Simulation
             return PlayerLocomotive;
         }
 
-        public void SetCommandReceivers()
-        {
-            ReverserCommand.Receiver = PlayerLocomotive;
-            NotchedThrottleCommand.Receiver = PlayerLocomotive;
-            ContinuousThrottleCommand.Receiver = PlayerLocomotive;
-            TrainBrakeCommand.Receiver = PlayerLocomotive;
-            EngineBrakeCommand.Receiver = PlayerLocomotive;
-            BrakemanBrakeCommand.Receiver = PlayerLocomotive;
-            DynamicBrakeCommand.Receiver = PlayerLocomotive;
-            InitializeBrakesCommand.Receiver = PlayerLocomotive.Train;
-            ResetOutOfControlModeCommand.Receiver = PlayerLocomotive.Train;
-            EmergencyPushButtonCommand.Receiver = PlayerLocomotive;
-            HandbrakeCommand.Receiver = PlayerLocomotive;
-            BailOffCommand.Receiver = PlayerLocomotive;
-            QuickReleaseCommand.Receiver = PlayerLocomotive;
-            BrakeOverchargeCommand.Receiver = PlayerLocomotive;
-            RetainersCommand.Receiver = PlayerLocomotive;
-            BrakeHoseConnectCommand.Receiver = PlayerLocomotive;
-            ToggleWaterScoopCommand.Receiver = PlayerLocomotive;
-            if (PlayerLocomotive is MSTSSteamLocomotive steamLocomotive)
-            {
-                ContinuousReverserCommand.Receiver = steamLocomotive;
-                ContinuousInjectorCommand.Receiver = steamLocomotive;
-                ContinuousSmallEjectorCommand.Receiver = steamLocomotive;
-                ContinuousLargeEjectorCommand.Receiver = steamLocomotive;
-                ToggleInjectorCommand.Receiver = steamLocomotive;
-                ToggleBlowdownValveCommand.Receiver = steamLocomotive;
-                ContinuousBlowerCommand.Receiver = steamLocomotive;
-                ContinuousDamperCommand.Receiver = steamLocomotive;
-                ContinuousFiringRateCommand.Receiver = steamLocomotive;
-                ToggleManualFiringCommand.Receiver = steamLocomotive;
-                ToggleCylinderCocksCommand.Receiver = steamLocomotive;
-                ToggleCylinderCompoundCommand.Receiver = steamLocomotive;
-                FireShovelfullCommand.Receiver = steamLocomotive;
-                AIFireOnCommand.Receiver = steamLocomotive;
-                AIFireOffCommand.Receiver = steamLocomotive;
-                AIFireResetCommand.Receiver = steamLocomotive;
-            }
-
-            PantographCommand.Receiver = PlayerLocomotive;
-            if (PlayerLocomotive is MSTSElectricLocomotive electricLocomotive)
-            {
-                CircuitBreakerClosingOrderCommand.Receiver = electricLocomotive.LocomotivePowerSupply;
-                CircuitBreakerClosingOrderButtonCommand.Receiver = electricLocomotive.LocomotivePowerSupply;
-                CircuitBreakerOpeningOrderButtonCommand.Receiver = electricLocomotive.LocomotivePowerSupply;
-                CircuitBreakerClosingAuthorizationCommand.Receiver = electricLocomotive.LocomotivePowerSupply;
-            }
-
-            if (PlayerLocomotive is MSTSDieselLocomotive dieselLocomotive)
-            {
-                TractionCutOffRelayClosingOrderCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
-                TractionCutOffRelayClosingOrderButtonCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
-                TractionCutOffRelayOpeningOrderButtonCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
-                TractionCutOffRelayClosingAuthorizationCommand.Receiver = (PlayerLocomotive as MSTSLocomotive).LocomotivePowerSupply;
-                TogglePlayerEngineCommand.Receiver = dieselLocomotive;
-                VacuumExhausterCommand.Receiver = dieselLocomotive;
-            }
-
-            ResetOdometerCommand.Receiver = PlayerLocomotive;
-            ToggleOdometerDirectionCommand.Receiver = PlayerLocomotive;
-            SanderCommand.Receiver = PlayerLocomotive;
-            AlerterCommand.Receiver = PlayerLocomotive;
-            HornCommand.Receiver = PlayerLocomotive;
-            BellCommand.Receiver = PlayerLocomotive;
-            ToggleCabLightCommand.Receiver = PlayerLocomotive;
-            WipersCommand.Receiver = PlayerLocomotive;
-            HeadlightCommand.Receiver = PlayerLocomotive;
-            ToggleDoorsLeftCommand.Receiver = PlayerLocomotive;
-            ToggleDoorsRightCommand.Receiver = PlayerLocomotive;
-            ToggleMirrorsCommand.Receiver = PlayerLocomotive;
-            CabRadioCommand.Receiver = PlayerLocomotive;
-            ToggleHelpersEngineCommand.Receiver = PlayerLocomotive;
-            BatterySwitchCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            BatterySwitchCloseButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            BatterySwitchOpenButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            ToggleMasterKeyCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            ServiceRetentionButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            ServiceRetentionCancellationButtonCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            ElectricTrainSupplyCommand.Receiver = PlayerLocomotive.LocomotivePowerSupply;
-            TCSButtonCommand.Receiver = PlayerLocomotive.TrainControlSystem;
-            TCSSwitchCommand.Receiver = PlayerLocomotive.TrainControlSystem;
-            ToggleGenericItem1Command.Receiver = PlayerLocomotive;
-            ToggleGenericItem2Command.Receiver = PlayerLocomotive;
-
-            //Distributed power
-            DistributedPowerMoveToFrontCommand.Receiver = PlayerLocomotive;
-            DistributedPowerMoveToBackCommand.Receiver = PlayerLocomotive;
-            DistributedPowerTractionCommand.Receiver = PlayerLocomotive;
-            DistributedPowerIdleCommand.Receiver = PlayerLocomotive;
-            DistributedPowerDynamicBrakeCommand.Receiver = PlayerLocomotive;
-            DistributedPowerIncreaseCommand.Receiver = PlayerLocomotive;
-            DistributedPowerDecreaseCommand.Receiver = PlayerLocomotive;
-
-            //EOT
-            EOTCommTestCommand.Receiver = PlayerLocomotive;
-            EOTDisarmCommand.Receiver = PlayerLocomotive;
-            EOTArmTwoWayCommand.Receiver = PlayerLocomotive;
-            EOTEmergencyBrakeCommand.Receiver = PlayerLocomotive;
-            ToggleEOTEmergencyBrakeCommand.Receiver = PlayerLocomotive;
-            EOTMountCommand.Receiver = PlayerLocomotive;
-        }
-
         internal static MSTSLocomotive SetPlayerLocomotive(Train playerTrain)
         {
             MSTSLocomotive playerLocomotive = null;
@@ -779,7 +700,18 @@ namespace Orts.Simulation
         /// elapsedClockSeconds represents the time since the last call to Simulator.Update
         /// Executes in the UpdaterProcess thread.
         /// </summary>
-        public void Update(double elapsedClockSeconds)
+        public ReplayUpdateResult Update(double elapsedClockSeconds)
+        {
+            return Update(elapsedClockSeconds, ReplayWaitMode.Accelerated);
+        }
+
+        /// <summary>Advances native state at replay command boundaries, retaining unconsumed accepted time.</summary>
+        public ReplayUpdateResult Update(double elapsedClockSeconds, ReplayWaitMode waitMode)
+        {
+            return Log.Update(elapsedClockSeconds, waitMode, nativeUpdate);
+        }
+
+        private void UpdateNative(double elapsedClockSeconds)
         {
             // Advance the times.
             GameTime += elapsedClockSeconds;
@@ -972,9 +904,7 @@ namespace Orts.Simulation
                     // doubled check in case of double reverse point.
                     if (ppTCSectionIndex == drivenTrain.TCRoute.TCRouteSubpaths[drivenTrain.TCRoute.ActiveSubPath][^1].TrackCircuitSection.Index)
                         Train.IncrementSubpath(drivenTrain);
-                    Train tempTrain = drivenTrain;
-                    drivenTrain = train;
-                    train = tempTrain;
+                    (train, drivenTrain) = (drivenTrain, train);
                     AI.AITrains.Add(train as AITrain);
                 }
                 else
@@ -1005,8 +935,7 @@ namespace Orts.Simulation
                 if (MultiPlayerManager.IsMultiPlayer())
                     MultiPlayerManager.Broadcast(new TrainCoupleMessage(drivenTrain, train));
             }
-            if (train.UncoupledFrom != null)
-                train.UncoupledFrom.UncoupledFrom = null;
+            train.UncoupledFrom?.UncoupledFrom = null;
 
             if (PlayerLocomotive?.Train == train)
             {
@@ -1279,6 +1208,7 @@ namespace Orts.Simulation
             train.RearTrackTraveller = aiPath.CreateInitialTraveller();
 
             ConsistFile conFile = new ConsistFile(ConsistFileName);
+            ExploreConsistName = conFile.Name;
             CurveDurability = conFile.Train.Durability;   // Finds curve durability of consist based upon the value in consist file
             train.TcsParametersFileName = conFile.Train.TcsParametersFileName;
 
@@ -1592,20 +1522,22 @@ namespace Orts.Simulation
                 UncoupleBehind(PlayerLocomotive.Train.Cars[carPosition], true);
         }
 
-        public void UncoupleBehind(TrainCar car, bool keepFront)
+        public void UncoupleBehind(TrainCar car, bool keepFront) =>
+            TryUncoupleBehind(car, keepFront, static () => true);
+
+        internal bool TryUncoupleBehind(TrainCar car, bool keepFront, Func<bool> beforeSplit)
         {
             Train train = car.Train;
 
             if (MultiPlayerManager.IsMultiPlayer() && !MultiPlayerManager.TrainOK2Decouple(Confirmer, train))
-                return;
-            int i = 0;
-            while (train.Cars[i] != car)
-                ++i;  // it can't happen that car isn't in car.Train
-            if (i == train.Cars.Count - 1)
-                return;  // can't uncouple behind last car
+                return false;
+            int i = train.Cars.IndexOf(car);
+            if (i < 0 || i == train.Cars.Count - 1 || !beforeSplit())
+                return false;
+            Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             ++i;
 
-            TrainCar lead = train.LeadLocomotive;
+//            TrainCar lead = train.LeadLocomotive;
             Train train2;
             if (train.IncorporatedTrainNo == -1)
             {
@@ -1785,14 +1717,13 @@ namespace Orts.Simulation
             }
             if (Confirmer != null && IsReplaying)
                 Confirmer.Confirm(CabControl.Uncouple, train.LastCar.CarID);
-            if (AI != null)
-                AI.TrainListChanged = true;
+            AI?.TrainListChanged = true;
             if (train2.TrainType == TrainType.Static && (train.TrainType == TrainType.Player || train.TrainType == TrainType.AiPlayerDriven))
             {
                 // check if detached on turntable or transfertable
-                if (ActiveMovingTable != null)
-                    ActiveMovingTable.CheckTrainOnMovingTable(train2);
+                ActiveMovingTable?.CheckTrainOnMovingTable(train2);
             }
+            return true;
         }
 
         /// <summary>
@@ -1802,6 +1733,7 @@ namespace Orts.Simulation
         {
             if (TrainSwitcher.SelectedAsPlayer != null && !TrainSwitcher.SelectedAsPlayer.IsActualPlayerTrain)
             {
+                Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.TargetChanged);
                 Train selectedAsPlayer = TrainSwitcher.SelectedAsPlayer;
                 if (PlayerLocomotive.Train is AITrain aiPlayerTrain && !PlayerLocomotive.Train.IsPathless)
                 {
@@ -1964,9 +1896,10 @@ namespace Orts.Simulation
                     Train pathlessPlayerTrain = selectedAsPlayer;
                     pathlessPlayerTrain.IsPathless = true;
                     PlayerLocomotive = SetPlayerLocomotive(pathlessPlayerTrain);
-                    if (oldPlayerTrain != null)
-                        oldPlayerTrain.LeadLocomotiveIndex = -1;
+                    oldPlayerTrain?.LeadLocomotiveIndex = -1;
                 }
+                // This transfer is not in the replay history; subsequent inputs may target a different train.
+                Log?.DiscardManualReplayHistory();
                 playerSwitchOngoing = true;
                 if (MultiPlayerManager.IsMultiPlayer())
                 {

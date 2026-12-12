@@ -22,6 +22,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -41,9 +42,9 @@ using Microsoft.Xna.Framework.Graphics;
 
 using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
-using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.Signalling;
@@ -52,76 +53,83 @@ using Orts.Simulation.World;
 
 namespace Orts.ActivityRunner.Viewer3D
 {
-    public abstract class Camera : ISaveStateApi<CameraSaveState>
+    public abstract partial class Camera : ISaveStateApi<CameraSaveState>
     {
         #region Camera event Handling setup
-        private sealed class CameraEventHandler
+        private sealed partial class CameraEventHandler
         {
-            private static CameraEventHandler instance;
+            private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Viewer, CameraEventHandler> handlers = new ConditionalWeakTable<Viewer, CameraEventHandler>();
+            private Camera cabPointerCamera;
 
             private CameraEventHandler(Viewer viewer)
             {
-                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomIn, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.Zoom(1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomOut, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.Zoom(-1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomIn, KeyEventType.KeyPressed, () => viewer.Camera.ZoomCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomOut, KeyEventType.KeyPressed, () => viewer.Camera.ZoomCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomIn, KeyEventType.KeyReleased, () => viewer.Camera.ZoomCommandEnd());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomOut, KeyEventType.KeyReleased, () => viewer.Camera.ZoomCommandEnd());
+                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomIn, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraZoomIn); viewer.Camera.Zoom(1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomOut, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraZoomOut); viewer.Camera.Zoom(-1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomIn, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraZoomIn); viewer.Camera.ZoomCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomOut, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraZoomOut); viewer.Camera.ZoomCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomIn, KeyEventType.KeyReleased, () => { viewer.Camera.ZoomCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraZoomIn); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraZoomOut, KeyEventType.KeyReleased, () => { viewer.Camera.ZoomCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraZoomOut); });
                 viewer.UserCommandController.AddEvent(UserCommand.CameraToggleLetterboxCab, KeyEventType.KeyPressed, () => viewer.Camera.ToggleLetterboxCab());
                 viewer.UserCommandController.AddEvent(UserCommand.CameraChangePassengerViewPoint, KeyEventType.KeyPressed, () => viewer.Camera.ChangePassengerViewPoint());
                 viewer.UserCommandController.AddEvent(UserCommand.CameraScrollLeft, KeyEventType.KeyDown, (GameTime gameTime) => viewer.Camera.Scroll(false, gameTime));
                 viewer.UserCommandController.AddEvent(UserCommand.CameraScrollRight, KeyEventType.KeyDown, (GameTime gameTime) => viewer.Camera.Scroll(true, gameTime));
 
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateRight, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.RotateHorizontally(1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateLeft, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.RotateHorizontally(-1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateUp, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.RotateVertically(1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateDown, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.RotateVertically(-1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateRight, KeyEventType.KeyPressed, () => viewer.Camera.RotateHorizontallyCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateLeft, KeyEventType.KeyPressed, () => viewer.Camera.RotateHorizontallyCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateUp, KeyEventType.KeyPressed, () => viewer.Camera.RotateVerticallyCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateDown, KeyEventType.KeyPressed, () => viewer.Camera.RotateVerticallyCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateRight, KeyEventType.KeyReleased, () => viewer.Camera.RotateHorizontallyCommandEnd());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateLeft, KeyEventType.KeyReleased, () => viewer.Camera.RotateHorizontallyCommandEnd());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateUp, KeyEventType.KeyReleased, () => viewer.Camera.RotateVerticallyCommandEnd());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateDown, KeyEventType.KeyReleased, () => viewer.Camera.RotateVerticallyCommandEnd());
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateRight, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraRotateRight); viewer.Camera.RotateHorizontally(1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateLeft, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraRotateLeft); viewer.Camera.RotateHorizontally(-1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateUp, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraRotateUp); viewer.Camera.RotateVertically(1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateDown, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraRotateDown); viewer.Camera.RotateVertically(-1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateRight, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraRotateRight); viewer.Camera.RotateHorizontallyCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateLeft, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraRotateLeft); viewer.Camera.RotateHorizontallyCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateUp, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraRotateUp); viewer.Camera.RotateVerticallyCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateDown, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraRotateDown); viewer.Camera.RotateVerticallyCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateRight, KeyEventType.KeyReleased, () => { viewer.Camera.RotateHorizontallyCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraRotateRight); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateLeft, KeyEventType.KeyReleased, () => { viewer.Camera.RotateHorizontallyCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraRotateLeft); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateUp, KeyEventType.KeyReleased, () => { viewer.Camera.RotateVerticallyCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraRotateUp); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraRotateDown, KeyEventType.KeyReleased, () => { viewer.Camera.RotateVerticallyCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraRotateDown); });
 
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanRight, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.PanHorizontally(1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanLeft, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.PanHorizontally(-1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanUp, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.PanVertically(1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanDown, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => viewer.Camera.PanVertically(-1, commandArgs, gameTime));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanRight, KeyEventType.KeyPressed, () => viewer.Camera.PanHorizontallyCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanLeft, KeyEventType.KeyPressed, () => viewer.Camera.PanHorizontallyCommandStart());
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanRight, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraPanRight); viewer.Camera.PanHorizontally(1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanLeft, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraPanLeft); viewer.Camera.PanHorizontally(-1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanUp, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraPanUp); viewer.Camera.PanVertically(1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanDown, KeyEventType.KeyDown, (UserCommandArgs commandArgs, GameTime gameTime) => { ValidateGestureStep(viewer.Camera, UserCommand.CameraPanDown); viewer.Camera.PanVertically(-1, commandArgs, gameTime); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanRight, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraPanRight); viewer.Camera.PanHorizontallyCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanLeft, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraPanLeft); viewer.Camera.PanHorizontallyCommandStart(); });
                 viewer.UserCommandController.AddEvent(UserCommand.CameraPanRight, KeyEventType.KeyPressed, () => viewer.Camera.SwitchCabView(1));
                 viewer.UserCommandController.AddEvent(UserCommand.CameraPanLeft, KeyEventType.KeyPressed, () => viewer.Camera.SwitchCabView(-1));
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanUp, KeyEventType.KeyPressed, () => viewer.Camera.PanVerticallyCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanDown, KeyEventType.KeyPressed, () => viewer.Camera.PanVerticallyCommandStart());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanRight, KeyEventType.KeyReleased, () => viewer.Camera.PanHorizontallyCommandEnd());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanLeft, KeyEventType.KeyReleased, () => viewer.Camera.PanHorizontallyCommandEnd());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanUp, KeyEventType.KeyReleased, () => viewer.Camera.PanVerticallyCommandEnd());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraPanDown, KeyEventType.KeyReleased, () => viewer.Camera.PanVerticallyCommandEnd());
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanUp, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraPanUp); viewer.Camera.PanVerticallyCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanDown, KeyEventType.KeyPressed, () => { BeginGesture(viewer.Camera, UserCommand.CameraPanDown); viewer.Camera.PanVerticallyCommandStart(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanRight, KeyEventType.KeyReleased, () => { viewer.Camera.PanHorizontallyCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraPanRight); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanLeft, KeyEventType.KeyReleased, () => { viewer.Camera.PanHorizontallyCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraPanLeft); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanUp, KeyEventType.KeyReleased, () => { viewer.Camera.PanVerticallyCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraPanUp); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraPanDown, KeyEventType.KeyReleased, () => { viewer.Camera.PanVerticallyCommandEnd(); EndGesture(viewer.Camera, UserCommand.CameraPanDown); });
 
-                viewer.UserCommandController.AddEvent(UserCommand.CameraCarNext, KeyEventType.KeyPressed, () => viewer.Camera.CarNext());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraCarPrevious, KeyEventType.KeyPressed, () => viewer.Camera.CarPrevious());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraCarFirst, KeyEventType.KeyPressed, () => viewer.Camera.CarFirst());
-                viewer.UserCommandController.AddEvent(UserCommand.CameraCarLast, KeyEventType.KeyPressed, () => viewer.Camera.CarLast());
+                viewer.UserCommandController.AddEvent(UserCommand.CameraCarNext, KeyEventType.KeyPressed, () => { if (viewer.Camera is TracksideCamera) viewer.Camera.RecordCameraOperation(CameraReplayAction.NextCar, 0, 0, 0); viewer.Camera.CarNext(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraCarPrevious, KeyEventType.KeyPressed, () => { if (viewer.Camera is TracksideCamera) viewer.Camera.RecordCameraOperation(CameraReplayAction.PreviousCar, 0, 0, 0); viewer.Camera.CarPrevious(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraCarFirst, KeyEventType.KeyPressed, () => { if (viewer.Camera is TracksideCamera) viewer.Camera.RecordCameraOperation(CameraReplayAction.FirstCar, 0, 0, 0); viewer.Camera.CarFirst(); });
+                viewer.UserCommandController.AddEvent(UserCommand.CameraCarLast, KeyEventType.KeyPressed, () => { if (viewer.Camera is TracksideCamera) viewer.Camera.RecordCameraOperation(CameraReplayAction.LastCar, 0, 0, 0); viewer.Camera.CarLast(); });
                 viewer.UserCommandController.AddEvent(UserCommand.CameraBrowseBackwards, KeyEventType.KeyPressed, () => viewer.Camera.BrowseBackwards());
                 viewer.UserCommandController.AddEvent(UserCommand.CameraBrowseForwards, KeyEventType.KeyPressed, () => viewer.Camera.BrowseForwards());
                 viewer.UserCommandController.AddEvent(CommonUserCommand.VerticalScrollChanged, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.ZoomByMouseCommmand(commandArgs, gameTime, modifiers));
-                viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerDragged, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.RotateByMouseCommmand(commandArgs, gameTime, modifiers));
-                viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerPressed, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.RotateByMouseCommmandStart());
-                viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerReleased, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.RotateByMouseCommmandEnd());
-                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerPressed, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.CabControlClickCommand(commandArgs, modifiers));
-                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerReleased, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.CabControlReleaseCommand(commandArgs, modifiers));
+                viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerDragged, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => { ValidateGestureStep(viewer.Camera, null); viewer.Camera.RotateByMouseCommmand(commandArgs, gameTime, modifiers); });
+                viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerPressed, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => { BeginGesture(viewer.Camera, null); viewer.Camera.RotateByMouseCommmandStart(); });
+                viewer.UserCommandController.AddEvent(CommonUserCommand.AlternatePointerReleased, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => { viewer.Camera.RotateByMouseCommmandEnd(); EndGesture(viewer.Camera, null); });
+                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerPressed, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) =>
+                {
+                    cabPointerCamera = viewer.Camera;
+                    cabPointerCamera.CabControlClickCommand(commandArgs, modifiers);
+                });
+                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerReleased, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) =>
+                {
+                    Camera owner = cabPointerCamera;
+                    cabPointerCamera = null;
+                    owner?.CabControlReleaseCommand(commandArgs, modifiers);
+                });
                 viewer.UserCommandController.AddEvent(CommonUserCommand.PointerMoved, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.CabControlPointerMovedCommand(commandArgs, modifiers));
-                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerDragged, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => viewer.Camera.CabControlDraggedCommand(commandArgs, modifiers));
+                viewer.UserCommandController.AddEvent(CommonUserCommand.PointerDragged, (UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers) => cabPointerCamera?.CabControlDraggedCommand(commandArgs, modifiers));
             }
 
             internal static void Initialize(Viewer viewer)
             {
-                if (null == instance)
-                {
-                    instance = new CameraEventHandler(viewer);
-                }
+                _ = handlers.GetValue(viewer, static owner => new CameraEventHandler(owner));
             }
         }
 
@@ -165,8 +173,6 @@ namespace Orts.ActivityRunner.Viewer3D
         private const int SpeedFactorFastSlow = 8;  // Use by GetSpeed
         private protected const int TerrainAltitudeMargin = 2;
         private protected const float SpeedAdjustmentForRotation = 0.1f;
-
-        private protected double commandStartTime;
 
         // 2.1 sets the limit at just under a right angle as get unwanted swivel at the full right angle.
         private protected static CameraAngleClamper VerticalClamper = new CameraAngleClamper(-MathHelper.Pi / 2.1f, MathHelper.Pi / 2.1f);
@@ -255,7 +261,7 @@ namespace Orts.ActivityRunner.Viewer3D
             ScreenChanged();
             OnActivate(viewer.Camera == this);
             viewer.Camera = this;
-            viewer.Simulator.PlayerIsInCab = Style == CameraStyle.Cab || Style == CameraStyle.Cab3D;
+            viewer.CameraActivated(this);
             Update(ElapsedTime.Zero);
             Matrix currentView = xnaView;
             xnaView = GetCameraView();
@@ -399,11 +405,12 @@ namespace Orts.ActivityRunner.Viewer3D
         {
         }
 
-        // TODO: Add a way to record this zoom operation for Replay.
         private protected void ZoomByMouse(UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers, float speedAdjustmentFactor = 1)
         {
             float fieldOfView = MathHelper.Clamp(FieldOfView - GetSpeed(gameTime, commandArgs, modifiers, viewer) * speedAdjustmentFactor / 10, 1, 135);
-            _ = new FieldOfViewCommand(viewer.Log, fieldOfView);
+            RecordCameraOperation(CameraReplayAction.FieldOfView, fieldOfView, 0, 0);
+            viewer.Camera.FieldOfView = fieldOfView;
+            viewer.Camera.ScreenChanged();
         }
 
         /// <summary>
@@ -480,7 +487,7 @@ namespace Orts.ActivityRunner.Viewer3D
         }
     }
 
-    public abstract class RotatingCamera : Camera
+    public abstract partial class RotatingCamera : Camera
     {
         // Current camera values
         private protected float rotationXRadians;
@@ -518,6 +525,7 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
             saveState.TrackingRotation = new System.Numerics.Vector3(rotationXRadians, rotationYRadians, 0);
+            saveState.MovementAccumulator = new System.Numerics.Vector3(xRadians, yRadians, zRadians);
             return saveState;
         }
 
@@ -526,6 +534,9 @@ namespace Orts.ActivityRunner.Viewer3D
             await base.Restore(saveState).ConfigureAwait(true);
             rotationXRadians = saveState.TrackingRotation.X;
             rotationYRadians = saveState.TrackingRotation.Y;
+            xRadians = saveState.MovementAccumulator.X;
+            yRadians = saveState.MovementAccumulator.Y;
+            zRadians = saveState.MovementAccumulator.Z;
         }
 
         public override void Reset()
@@ -566,13 +577,27 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void RotateByMouseCommmandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void RotateByMouseCommmandEnd()
         {
-            var commandEndTime = viewer.Simulator.ClockTime;
-            _ = new CameraMouseRotateCommand(viewer.Log, commandStartTime, commandEndTime, rotationXRadians, rotationYRadians);
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is RotatingCamera rotatingCamera)
+                rotatingCamera.TargetRotateByMouse(rotationXRadians, rotationYRadians, commandEndTime);
+        }
+
+        private protected void FinishHorizontalRotation()
+        {
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is RotatingCamera rotatingCamera)
+                rotatingCamera.TargetRotateLeftRight(rotationYRadians, commandEndTime);
+        }
+
+        private protected void FinishVerticalRotation()
+        {
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is RotatingCamera rotatingCamera)
+                rotatingCamera.TargetRotateUpDown(rotationXRadians, commandEndTime);
         }
 
         protected void UpdateRotation(in ElapsedTime elapsedTime)
@@ -768,7 +793,7 @@ namespace Orts.ActivityRunner.Viewer3D
         }
     }
 
-    public class FreeRoamCamera : RotatingCamera
+    public partial class FreeRoamCamera : RotatingCamera
     {
         private const float ZoomFactor = 2f;
 
@@ -791,12 +816,13 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void ZoomCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void ZoomCommandEnd()
         {
-            _ = new CameraZCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, zRadians);
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is RotatingCamera rotatingCamera)
+                rotatingCamera.TargetMoveZ(zRadians, commandEndTime);
         }
 
         private protected override void Zoom(int zoomSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -808,12 +834,11 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void RotateHorizontallyCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void RotateHorizontallyCommandEnd()
         {
-            _ = new CameraRotateLeftRightCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationYRadians);
+            FinishHorizontalRotation();
         }
 
         private protected override void RotateHorizontally(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -825,12 +850,11 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void RotateVerticallyCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void RotateVerticallyCommandEnd()
         {
-            _ = new CameraRotateUpDownCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationXRadians);
+            FinishVerticalRotation();
         }
 
         private protected override void RotateVertically(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -842,12 +866,13 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void PanHorizontallyCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void PanHorizontallyCommandEnd()
         {
-            _ = new CameraXCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, xRadians);
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is RotatingCamera rotatingCamera)
+                rotatingCamera.TargetMoveX(xRadians, commandEndTime);
         }
 
         private protected override void PanHorizontally(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -859,12 +884,13 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void PanVerticallyCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void PanVerticallyCommandEnd()
         {
-            _ = new CameraYCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, yRadians);
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is RotatingCamera rotatingCamera)
+                rotatingCamera.TargetMoveY(yRadians, commandEndTime);
         }
 
         private protected override void PanVertically(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1098,7 +1124,7 @@ namespace Orts.ActivityRunner.Viewer3D
         }
     }
 
-    public class TrackingCamera : AttachedCamera
+    public partial class TrackingCamera : AttachedCamera
     {
         private const float BrowseSpeedMpS = 4;
         private const float StartPositionDistance = 20;
@@ -1250,12 +1276,13 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void ZoomCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void ZoomCommandEnd()
         {
-            _ = new TrackingCameraZCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, positionDistance);
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is TrackingCamera trackingCamera)
+                trackingCamera.MoveDistanceTarget(positionDistance, commandEndTime);
         }
 
         private protected override void Zoom(int zoomSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1267,12 +1294,11 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void RotateHorizontallyCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void RotateHorizontallyCommandEnd()
         {
-            _ = new CameraRotateLeftRightCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationYRadians);
+            FinishHorizontalRotation();
         }
 
         private protected override void RotateHorizontally(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1284,12 +1310,11 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void RotateVerticallyCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void RotateVerticallyCommandEnd()
         {
-            _ = new CameraRotateUpDownCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationXRadians);
+            FinishVerticalRotation();
         }
 
         private protected override void RotateVertically(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1301,12 +1326,13 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void PanHorizontallyCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void PanHorizontallyCommandEnd()
         {
-            _ = new TrackingCameraXCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, positionXRadians);
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is TrackingCamera trackingCamera)
+                trackingCamera.MoveXTarget(positionXRadians, commandEndTime);
         }
 
         private protected override void PanHorizontally(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1318,12 +1344,13 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected override void PanVerticallyCommandStart()
         {
             viewer.CheckReplaying();
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void PanVerticallyCommandEnd()
         {
-            _ = new TrackingCameraYCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, positionYRadians);
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is TrackingCamera trackingCamera)
+                trackingCamera.MoveYTarget(positionYRadians, commandEndTime);
         }
 
         private protected override void PanVertically(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1334,32 +1361,44 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private protected override void CarFirst()
         {
-            _ = new FirstCarCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.FirstCar, 0, 0, 0);
+            if (viewer.Camera is AttachedCamera attachedCamera)
+                attachedCamera.FirstCar();
         }
 
         private protected override void CarLast()
         {
-            _ = new LastCarCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.LastCar, 0, 0, 0);
+            if (viewer.Camera is AttachedCamera attachedCamera)
+                attachedCamera.LastCar();
         }
 
         private protected override void CarPrevious()
         {
-            _ = new PreviousCarCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.PreviousCar, 0, 0, 0);
+            if (viewer.Camera is AttachedCamera attachedCamera)
+                attachedCamera.PreviousCar();
         }
 
         private protected override void CarNext()
         {
-            _ = new NextCarCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.NextCar, 0, 0, 0);
+            if (viewer.Camera is AttachedCamera attachedCamera)
+                attachedCamera.NextCar();
         }
 
         private protected override void BrowseForwards()
         {
-            _ = new ToggleBrowseForwardsCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.BrowseForward, 0, 0, 0);
+            if (viewer.Camera is TrackingCamera trackingCamera)
+                trackingCamera.ToggleBrowseForwards();
         }
 
         private protected override void BrowseBackwards()
         {
-            _ = new ToggleBrowseBackwardsCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.BrowseBackward, 0, 0, 0);
+            if (viewer.Camera is TrackingCamera trackingCamera)
+                trackingCamera.ToggleBrowseBackwards();
         }
 
         private protected override void ZoomByMouseCommmand(UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers)
@@ -1675,14 +1714,9 @@ namespace Orts.ActivityRunner.Viewer3D
         {
         }
 
-        private protected override void RotateHorizontallyCommandStart()
-        {
-            commandStartTime = viewer.Simulator.ClockTime;
-        }
-
         private protected override void RotateHorizontallyCommandEnd()
         {
-            _ = new CameraRotateLeftRightCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationYRadians);
+            FinishHorizontalRotation();
         }
 
         private protected override void RotateHorizontally(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1691,14 +1725,9 @@ namespace Orts.ActivityRunner.Viewer3D
             RotateRight(rotateSign * speed);
         }
 
-        private protected override void RotateVerticallyCommandStart()
-        {
-            commandStartTime = viewer.Simulator.ClockTime;
-        }
-
         private protected override void RotateVerticallyCommandEnd()
         {
-            _ = new CameraRotateUpDownCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationXRadians);
+            FinishVerticalRotation();
         }
 
         private protected override void RotateVertically(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1707,14 +1736,9 @@ namespace Orts.ActivityRunner.Viewer3D
             RotateDown(-rotateSign * speed);
         }
 
-        private protected override void PanHorizontallyCommandStart()
-        {
-            commandStartTime = viewer.Simulator.ClockTime;
-        }
-
         private protected override void PanHorizontallyCommandEnd()
         {
-            _ = new CameraRotateLeftRightCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationYRadians);
+            FinishHorizontalRotation();
         }
 
         private protected override void PanHorizontally(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1723,14 +1747,9 @@ namespace Orts.ActivityRunner.Viewer3D
             RotateRight(panSign * speed);
         }
 
-        private protected override void PanVerticallyCommandStart()
-        {
-            commandStartTime = viewer.Simulator.ClockTime;
-        }
-
         private protected override void PanVerticallyCommandEnd()
         {
-            _ = new CameraRotateUpDownCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationXRadians);
+            FinishVerticalRotation();
         }
 
         private protected override void PanVertically(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1741,22 +1760,30 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private protected override void CarFirst()
         {
-            _ = new FirstCarCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.FirstCar, 0, 0, 0);
+            if (viewer.Camera is AttachedCamera attachedCamera)
+                attachedCamera.FirstCar();
         }
 
         private protected override void CarLast()
         {
-            _ = new LastCarCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.LastCar, 0, 0, 0);
+            if (viewer.Camera is AttachedCamera attachedCamera)
+                attachedCamera.LastCar();
         }
 
         private protected override void CarPrevious()
         {
-            _ = new PreviousCarCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.PreviousCar, 0, 0, 0);
+            if (viewer.Camera is AttachedCamera attachedCamera)
+                attachedCamera.PreviousCar();
         }
 
         private protected override void CarNext()
         {
-            _ = new NextCarCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.NextCar, 0, 0, 0);
+            if (viewer.Camera is AttachedCamera attachedCamera)
+                attachedCamera.NextCar();
         }
 
         private protected override void ZoomByMouseCommmand(UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers)
@@ -1871,49 +1898,43 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             // Move camera
             z = zoomSign * GetSpeed(gameTime, commandArgs, viewer) * 5;
+            RecordCameraOperation(CameraReplayAction.Translate, 0, 0, z);
             MoveCameraXYZ(0, 0, z);
-        }
-
-        private protected override void RotateHorizontallyCommandStart()
-        {
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void RotateHorizontallyCommandEnd()
         {
-            _ = new CameraMoveXYZCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, x, 0, 0);
+            // The final translation on release applies only to the 3D cab, not the passenger view.
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is CabCamera3D cabCamera)
+            {
+                RecordCameraOperation(CameraReplayAction.Translate, x, 0, 0);
+                cabCamera.MoveCameraXYZ(x, 0, 0, commandEndTime);
+            }
         }
 
         private protected override void RotateHorizontally(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
         {
             x = rotateSign * GetSpeed(gameTime, commandArgs, viewer) * SpeedAdjustmentForRotation * 2;
+            RecordCameraOperation(CameraReplayAction.Translate, x, 0, 0);
             MoveCameraXYZ(x, 0, 0);
-        }
-
-        private protected override void RotateVerticallyCommandStart()
-        {
-            commandStartTime = viewer.Simulator.ClockTime;
         }
 
         private protected override void RotateVerticallyCommandEnd()
         {
-            _ = new CameraMoveXYZCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, 0, y, 0);
+            double commandEndTime = viewer.Simulator.ClockTime;
+            if (viewer.Camera is CabCamera3D cabCamera)
+            {
+                RecordCameraOperation(CameraReplayAction.Translate, 0, y, 0);
+                cabCamera.MoveCameraXYZ(0, y, 0, commandEndTime);
+            }
         }
 
         private protected override void RotateVertically(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
         {
             y = rotateSign * GetSpeed(gameTime, commandArgs, viewer) * SpeedAdjustmentForRotation / 2;
+            RecordCameraOperation(CameraReplayAction.Translate, 0, y, 0);
             MoveCameraXYZ(0, y, 0);
-        }
-
-        private protected override void PanHorizontallyCommandStart()
-        {
-            commandStartTime = viewer.Simulator.ClockTime;
-        }
-
-        private protected override void PanHorizontallyCommandEnd()
-        {
-            _ = new CameraRotateLeftRightCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationYRadians);
         }
 
         private protected override void PanHorizontally(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -1922,40 +1943,10 @@ namespace Orts.ActivityRunner.Viewer3D
             RotateRight(panSign * speed);
         }
 
-        private protected override void PanVerticallyCommandStart()
-        {
-            commandStartTime = viewer.Simulator.ClockTime;
-        }
-
-        private protected override void PanVerticallyCommandEnd()
-        {
-            _ = new CameraRotateUpDownCommand(viewer.Log, commandStartTime, viewer.Simulator.ClockTime, rotationXRadians);
-        }
-
         private protected override void PanVertically(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
         {
             float speed = GetSpeed(gameTime, commandArgs, viewer) * SpeedAdjustmentForRotation;
             RotateDown(-panSign * speed);
-        }
-
-        private protected override void CarFirst()
-        {
-            _ = new FirstCarCommand(viewer.Log);
-        }
-
-        private protected override void CarLast()
-        {
-            _ = new LastCarCommand(viewer.Log);
-        }
-
-        private protected override void CarPrevious()
-        {
-            _ = new PreviousCarCommand(viewer.Log);
-        }
-
-        private protected override void CarNext()
-        {
-            _ = new NextCarCommand(viewer.Log);
         }
 
         private protected override void ZoomByMouseCommmand(UserCommandArgs commandArgs, GameTime gameTime, KeyModifiers modifiers)
@@ -2102,7 +2093,12 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private protected override void ChangePassengerViewPoint()
         {
-            _ = new CameraChangePassengerViewPointCommand(viewer.Log);
+            RecordCameraOperation(CameraReplayAction.PassengerViewpoint, 0, 0, 0);
+            TrainCar car = viewer.Camera.AttachedCar;
+            if (car.PassengerViewpoints?.Count == 1)
+                viewer.PassengerCamera.SwitchSideCameraCar(car);
+            else
+                viewer.PassengerCamera.ChangePassengerViewPoint(car);
         }
 
         public void SwitchSideCameraCar(TrainCar car)
@@ -2580,26 +2576,54 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private protected override void ToggleLetterboxCab()
         {
-            viewer.Letterbox2DCab = !viewer.Letterbox2DCab;
-            viewer.AdjustCabHeight(viewer.DisplaySize.X, viewer.DisplaySize.Y);
-            if (AttachedCar != null)
-                Initialize();
+            RecordCabViewInput(CameraReplayAction.Cab2DLetterbox, 0);
         }
 
         private protected override void Scroll(bool right, GameTime gameTime)
         {
-            ScrollRight(right, (float)(500 * gameTime.ElapsedGameTime.TotalSeconds));
+            RecordCabViewInput(CameraReplayAction.Cab2DScroll, (float)((right ? 500 : -500) * gameTime.ElapsedGameTime.TotalSeconds));
         }
 
         private protected override void SwitchCabView(int direction)
         {
-            ShiftView(-direction);
+            RecordCabViewInput(direction > 0 ? CameraReplayAction.Cab2DShiftRight : CameraReplayAction.Cab2DShiftLeft, 0);
         }
 
         private protected override void PanVertically(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
         {
-            float speed = (float)(500 * gameTime.ElapsedGameTime.TotalSeconds); // Independent of framerate
-            PanUp(panSign > 0, speed);
+            RecordCabViewInput(CameraReplayAction.Cab2DPan, (float)(panSign * 500 * gameTime.ElapsedGameTime.TotalSeconds));
+        }
+
+        private void RecordCabViewInput(CameraReplayAction action, float amount)
+        {
+            int x = viewer.CabXOffsetPixels;
+            int y = viewer.CabYOffsetPixels;
+            int side = SideLocation;
+            float pitch = rotationXRadians;
+            float yaw = rotationYRadians;
+            ApplyCabViewInput(action, amount);
+            if (action == CameraReplayAction.Cab2DLetterbox || x != viewer.CabXOffsetPixels || y != viewer.CabYOffsetPixels
+                || side != SideLocation || pitch != rotationXRadians || yaw != rotationYRadians)
+                RecordCameraOperation(action, amount, 0, 0);
+        }
+
+        internal void ApplyCabViewInput(CameraReplayAction action, float amount)
+        {
+            switch (action)
+            {
+                case CameraReplayAction.Cab2DLetterbox:
+                    viewer.Letterbox2DCab = !viewer.Letterbox2DCab;
+                    viewer.AdjustCabHeight(viewer.DisplaySize.X, viewer.DisplaySize.Y);
+                    if (AttachedCar != null)
+                        Initialize();
+                    ScreenChanged();
+                    break;
+                case CameraReplayAction.Cab2DShiftLeft: ShiftView(1); break;
+                case CameraReplayAction.Cab2DShiftRight: ShiftView(-1); break;
+                case CameraReplayAction.Cab2DScroll: ScrollRight(amount >= 0, Math.Abs(amount)); break;
+                case CameraReplayAction.Cab2DPan: PanUp(amount >= 0, Math.Abs(amount)); break;
+                default: throw new ArgumentOutOfRangeException(nameof(action));
+            }
         }
 
         private protected override void RotateHorizontally(int rotateSign, UserCommandArgs commandArgs, GameTime gameTime)
@@ -2680,6 +2704,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private protected TrainCar lastCheckCar;
         private protected WorldLocation trackCameraLocation;
         private protected float cameraAltitudeOffset;
+        private bool placementPendingAfterActivation;
 
         public override bool IsUnderground
         {
@@ -2703,6 +2728,29 @@ namespace Orts.ActivityRunner.Viewer3D
             Name = Viewer.Catalog.GetString("Trackside");
         }
 
+        public override async ValueTask<CameraSaveState> Snapshot()
+        {
+            CameraSaveState state = await base.Snapshot().ConfigureAwait(false);
+            state.TracksideAnchor = trackCameraLocation;
+            state.TracksideAltitudeOffset = cameraAltitudeOffset;
+            state.AttachedTrainCarIndex = AttachedCar != null ? viewer.SelectedTrain.Cars.IndexOf(AttachedCar) : -1;
+            return state;
+        }
+
+        public override async ValueTask Restore(CameraSaveState saveState)
+        {
+            await base.Restore(saveState).ConfigureAwait(false);
+            if (saveState.TracksideAnchor is WorldLocation anchor)
+            {
+                trackCameraLocation = anchor;
+                cameraAltitudeOffset = saveState.TracksideAltitudeOffset;
+                int index = saveState.AttachedTrainCarIndex;
+                List<TrainCar> cars = viewer.SelectedTrain.Cars;
+                AttachedCar = index >= 0 && index < cars.Count ? cars[index] : null;
+                lastCheckCar = null;
+            }
+        }
+
         public override void Reset()
         {
             base.Reset();
@@ -2712,6 +2760,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
         protected override void OnActivate(bool sameCamera)
         {
+            placementPendingAfterActivation = true;
             if (sameCamera)
             {
                 cameraLocation = new WorldLocation(0, 0, cameraLocation.Location);
@@ -2728,24 +2777,48 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private protected override void Zoom(int zoomSign, UserCommandArgs commandArgs, GameTime gameTime)
         {
-            ZoomIn(zoomSign * GetSpeed(gameTime, commandArgs, viewer) * 2);
+            float amount = zoomSign * GetSpeed(gameTime, commandArgs, viewer) * 2;
+            if (!TryChangeRoadCarSpeed(amount))
+                RecordTracksideViewInput(CameraReplayAction.TracksideZoom, amount, 0);
         }
 
         private protected override void PanHorizontally(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
         {
-            float speed = GetSpeed(gameTime, commandArgs, viewer);
-            PanRight(panSign * speed);
+            RecordTracksideViewInput(CameraReplayAction.TracksidePan, panSign * GetSpeed(gameTime, commandArgs, viewer), 0);
         }
 
         private protected override void PanVertically(int panSign, UserCommandArgs commandArgs, GameTime gameTime)
         {
-            float speed = panSign * GetSpeed(gameTime, commandArgs, viewer);
-            rotationYRadians = -XnaView.MatrixToYAngle();
+            RecordTracksideViewInput(CameraReplayAction.TracksideElevation, panSign * GetSpeed(gameTime, commandArgs, viewer), -XnaView.MatrixToYAngle());
+        }
+
+        private protected virtual bool TryChangeRoadCarSpeed(float amount) => false;
+
+        private void RecordTracksideViewInput(CameraReplayAction action, float amount, float yaw)
+        {
+            RecordCameraOperation(action, amount, yaw, 0);
+            ApplyTracksideViewInput(action, amount, yaw);
+        }
+
+        internal void ApplyTracksideViewInput(CameraReplayAction action, float amount, float yaw)
+        {
+            switch (action)
+            {
+                case CameraReplayAction.TracksidePan: PanRight(amount); break;
+                case CameraReplayAction.TracksideElevation: ChangeTracksideElevation(amount, yaw); break;
+                case CameraReplayAction.TracksideZoom: MoveTracksideDepth(amount); break;
+                default: throw new ArgumentOutOfRangeException(nameof(action));
+            }
+        }
+
+        private void ChangeTracksideElevation(float speed, float yaw)
+        {
+            rotationYRadians = yaw;
 
             cameraAltitudeOffset += speed;
             cameraLocation = cameraLocation.ChangeElevation(speed);
 
-            if (panSign < 0 && cameraAltitudeOffset < 0)
+            if (cameraAltitudeOffset < 0)
             {
                 cameraLocation = cameraLocation.ChangeElevation(-cameraAltitudeOffset);
                 cameraAltitudeOffset = 0;
@@ -2783,6 +2856,15 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             Train train = PrepUpdate(out bool trainForwards);
 
+            bool recordPlacement = placementPendingAfterActivation;
+            placementPendingAfterActivation = false;
+            if (viewer.ReplayDrivesTracksidePlacement)
+            {
+                targetLocation = targetLocation.ChangeElevation(TargetAltitude);
+                UpdateListener();
+                return;
+            }
+
             // Train is close enough if the last car we used is part of the same train and still close enough.
             bool trainClose = (lastCheckCar?.Train == train) && (WorldLocation.GetDistance2D(lastCheckCar.WorldPosition.WorldLocation, cameraLocation).Length() < MaximumDistance);
 
@@ -2811,12 +2893,28 @@ namespace Orts.ActivityRunner.Viewer3D
                 WorldLocation newLocation = newLoc.Normalize();
                 float newLocationElevation = viewer.Tiles.GetElevation(newLocation);
                 cameraLocation = newLocation.SetElevation(Math.Max(trackY, newLocationElevation) + CameraAltitude + cameraAltitudeOffset);
+                recordPlacement = true;
+            }
+            if (recordPlacement && viewer.Camera == this && !viewer.Log.ReplayActive && !viewer.RestoringCamera)
+            {
+                viewer.Log.RecordCameraOperation(viewer.Simulator.ClockTime, new CameraReplayRequest
+                {
+                    Action = CameraReplayAction.TracksidePlacement, X = 0, Y = 0, Z = 0, Duration = 0,
+                    Location = cameraLocation, TracksideAnchor = trackCameraLocation,
+                });
             }
 
             targetLocation = targetLocation.ChangeElevation(TargetAltitude);
 
             UpdateListener();
 
+        }
+
+        internal void ApplyTracksidePlacement(WorldLocation location, WorldLocation anchor)
+        {
+            cameraLocation = location;
+            trackCameraLocation = anchor;
+            lastCheckCar = null;
         }
 
         protected Train PrepUpdate(out bool trainForwards)
@@ -2864,11 +2962,10 @@ namespace Orts.ActivityRunner.Viewer3D
             MoveCamera(movement);
         }
 
-        protected override void ZoomIn(float speed)
+        private void MoveTracksideDepth(float speed)
         {
-            Vector3 movement = new Vector3(0, 0, speed);
-            zRadians += movement.Z;
-            MoveCamera(movement);
+            zRadians += speed;
+            MoveCamera(new Vector3(0, 0, speed));
         }
 
     }
@@ -3200,19 +3297,14 @@ namespace Orts.ActivityRunner.Viewer3D
             UpdateListener();
         }
 
-        protected override void ZoomIn(float speed)
+        private protected override bool TryChangeRoadCarSpeed(float amount)
         {
             if (!roadCarFound)
-            {
-                var movement = new Vector3(0, 0, 0);
-                movement.Z += speed;
-                zRadians += movement.Z;
-                MoveCamera(movement);
-            }
-            else
-            {
-                rearRoadCar.ChangeSpeed(speed);
-            }
+                return false;
+
+            if (rearRoadCar.ChangeSpeed(amount))
+                NoteUnrecordedCameraInput();
+            return true;
         }
     }
 }

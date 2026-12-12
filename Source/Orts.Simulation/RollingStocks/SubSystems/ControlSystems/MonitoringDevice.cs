@@ -26,8 +26,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
 {
     internal class MonitoringDevice
     {
-        public float MonitorTimeS = 66; // Time from alerter reset to applying emergency brake
-        public float AlarmTimeS = 60; // Time from alerter reset to audible and visible alarm
+        public float MonitorTimeS = 66; // ClockTime from alerter reset to applying emergency brake
+        public float AlarmTimeS = 60; // ClockTime from alerter reset to audible and visible alarm
         public float PenaltyTimeS;
         public float CriticalLevelMpS;
         public float ResetLevelMpS;

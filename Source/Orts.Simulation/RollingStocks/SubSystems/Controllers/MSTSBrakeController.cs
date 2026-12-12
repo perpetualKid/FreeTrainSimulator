@@ -312,6 +312,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                     NotchController.StopDecrease();
                     break;
             }
+            SetCurrentValue(NotchController.CurrentValue);
+            SetUpdateValue(NotchController.UpdateValue);
         }
 
         public override void HandleEvent(BrakeControllerEvent evt, float? value)
@@ -346,6 +348,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                     NotchController.StartDecrease(value, true);
                     break;
             }
+            SetCurrentValue(NotchController.CurrentValue);
+            SetUpdateValue(NotchController.UpdateValue);
         }
 
         public override bool IsValid()

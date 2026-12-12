@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
@@ -48,6 +49,9 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(WagonReferenceModel)] = ["Id", "Name", "Version", "Tags", "TrainCarType", "Description", "Uid", "Reverse", "Reference"],
             [typeof(WagonSetModel)] = ["Id", "Name", "Version", "Tags", "MaximumSpeed", "AccelerationFactor", "Durability", "TrainCars"],
             [typeof(WeatherModelHeader)] = ["Id", "Name", "Version", "Tags"],
+
+            [typeof(RecoverySummary).Assembly.GetType("FreeTrainSimulator.Models.Recovery.RecoveryBaselineHeader", throwOnError: true)] = ["SessionId", "Mode", "Summary"],
+            [typeof(RecoverySummary)] = ["ContentFolderName", "RouteName", "PathName", "ConsistName", "StartTime", "Season", "Weather", "ProfileName"],
 
             [typeof(AllProfileSettingsModel)] = ["Id", "Name", "Version", "Tags", "Profile", "UpdateMode"],
             [typeof(ProfileDispatcherSettingsModel)] = ["Id", "Name", "Version", "Tags", "WindowSettings", "WindowScreen"],

@@ -35,7 +35,7 @@ using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Replay;
 
 [assembly: CLSCompliant(false)]
 namespace Orts.SimulatorTester
@@ -119,11 +119,15 @@ namespace Orts.SimulatorTester
             Simulator simulator = await Simulator.CreateAsync(userSettings, routeModel, CancellationToken.None).ConfigureAwait(false);
             simulator.SetActivity(activityModel);
             simulator.Start(CancellationToken.None);
-            simulator.SetCommandReceivers();
-            simulator.Log.LoadLog(Path.ChangeExtension(files[0], "replay"));
-            foreach (ICommand item in simulator.Log.CommandList)
-                simulator.ReplayCommandList.Add(item);
-            simulator.Log.CommandList.Clear();
+            double snapshotClock = saveState.SimulatorSaveState.ClockTime;
+            if (!double.IsFinite(snapshotClock) || snapshotClock < simulator.ClockTime)
+                throw new InvalidDataException("The saved replay clock is invalid.");
+
+            await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(files[0], "replay"), snapshotClock, CancellationToken.None).ConfigureAwait(false);
+            simulator.Log.PrepareManualReplay(0);
+            simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
+            simulator.Log.BeginReplay(false, 0);
+            simulator.Log.CameraReplaySuspended = true;
 
             DateTimeOffset loadTime = DateTimeOffset.Now;
             if (userSettings.LogLevel > TraceEventType.Warning)
@@ -133,12 +137,20 @@ namespace Orts.SimulatorTester
             }
 
             userSettings.ProfilingFps = 10;
-            float step = 1f / userSettings.ProfilingFps;
-            for (float tick = 0f; tick < saveState.GameTime; tick += step)
+            double step = 1d / userSettings.ProfilingFps;
+            do
             {
-                simulator.Update(step);
-                simulator.Log.Update(simulator.ReplayCommandList);
+                double requestedTime = simulator.Log.PendingReplayWork ? 0 : Math.Min(step, snapshotClock - simulator.ClockTime);
+                ReplayUpdateResult result = simulator.Update(requestedTime, ReplayWaitMode.Accelerated);
+                if (result.Status is not (ReplayPlaybackState.Running or ReplayPlaybackState.Complete))
+                    throw new InvalidOperationException($"Replay stopped at {simulator.ClockTime}: {result.Status}.");
+                if (result.ConsumedClockSeconds == 0 && !result.WorkBudgetPending && simulator.ClockTime < snapshotClock)
+                    throw new InvalidOperationException($"Replay made no progress at {simulator.ClockTime}.");
             }
+            while (simulator.ClockTime < snapshotClock || simulator.Log.PendingReplayWork);
+
+            if (simulator.ClockTime != snapshotClock || !simulator.Log.ReplayComplete)
+                throw new InvalidDataException("Replay did not reach the save marker.");
 
             DateTimeOffset endTime = DateTimeOffset.Now;
             WorldLocation actualLocation = simulator.Trains[0].FrontLocation;

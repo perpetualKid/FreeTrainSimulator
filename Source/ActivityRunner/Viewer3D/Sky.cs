@@ -405,7 +405,7 @@ namespace Orts.ActivityRunner.Viewer3D
             skyShader.Overcast = viewer.Simulator.Weather.OvercastFactor;
             skyShader.SetFog(viewer.Simulator.Weather.FogVisibilityDistance, ref SharedMaterialManager.FogColor);
             skyShader.WindSpeed = viewer.World.Sky.WindSpeed;
-            skyShader.WindDirection = viewer.World.Sky.WindDirection; // Keep setting this after Time and Windspeed. Calculating displacement here.
+            skyShader.WindDirection = viewer.World.Sky.WindDirection; // Keep setting this after ClockTime and Windspeed. Calculating displacement here.
             for (int i = 0; i < 5; i++)
                 graphicsDevice.SamplerStates[i] = SamplerState.LinearWrap;
 

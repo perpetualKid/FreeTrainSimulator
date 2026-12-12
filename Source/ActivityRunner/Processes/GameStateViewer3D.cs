@@ -33,7 +33,7 @@ using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.Debugging;
 using Orts.Simulation;
 using Orts.Simulation.Activities;
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.World;
 
@@ -41,8 +41,12 @@ namespace Orts.ActivityRunner.Processes
 {
     internal sealed class GameStateViewer3D : GameState
     {
-        private static GameStateViewer3D instance;
         internal readonly Viewer Viewer;
+        private readonly Lock saveRequestLock = new Lock();
+        private TaskCompletionSource<Task> pendingSave;
+        private bool saveRequestsClosed;
+        private Task activeSave = Task.CompletedTask;
+        internal bool SaveInProgress => !Volatile.Read(ref activeSave).IsCompleted;
         private bool firstFrame = true;
         private int profileFrames;
 
@@ -53,10 +57,17 @@ namespace Orts.ActivityRunner.Processes
 
 
         public GameStateViewer3D(Viewer viewer)
+            : this(viewer, false)
+        {
+        }
+
+        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
-            Viewer.Pause(viewer.UserSettings.PauseAtStart);
-            instance = this;
+            if (recoveredCommandJournal)
+                Viewer.PrepareCommandJournalTakeover();
+            else
+                Viewer.Pause(viewer.UserSettings.PauseAtStart);
         }
 
         internal override void BeginRender(RenderFrame frame)
@@ -129,6 +140,7 @@ namespace Orts.ActivityRunner.Processes
             }
 
             Viewer.Update(frame, elapsedRealTime);
+            StartPendingSave();
         }
 
         internal override Task Load()
@@ -141,14 +153,63 @@ namespace Orts.ActivityRunner.Processes
         {
             if (disposing)
             {
-                Viewer.Terminate();
-                Simulator.Instance.Stop();
-                Program.SoundDebugForm?.Dispose();
+                Task saveToFinish;
+                lock (saveRequestLock)
+                {
+                    saveRequestsClosed = true;
+                    if (pendingSave != null)
+                    {
+                        Trace.TraceWarning("Manual save request was not captured before the game closed.");
+                        pendingSave.SetResult(Task.CompletedTask);
+                        pendingSave = null;
+                    }
+                    saveToFinish = activeSave;
+                }
+                try
+                {
+                    saveToFinish.GetAwaiter().GetResult();
+                }
+                finally
+                {
+                    Viewer.Terminate();
+                    Simulator.Instance.Stop();
+                    Program.SoundDebugForm?.Dispose();
+                }
             }
             base.Dispose(disposing);
         }
 
-        internal override async Task Save()
+        internal override Task Save()
+        {
+            lock (saveRequestLock)
+            {
+                if (saveRequestsClosed)
+                {
+                    Trace.TraceWarning("Manual save request was rejected because the game closed.");
+                    return Task.CompletedTask;
+                }
+
+                pendingSave ??= new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+                return pendingSave.Task.Unwrap();
+            }
+        }
+
+        private void StartPendingSave()
+        {
+            TaskCompletionSource<Task> request;
+            lock (saveRequestLock)
+            {
+                if (saveRequestsClosed || pendingSave == null || SaveInProgress)
+                    return;
+                request = pendingSave;
+                pendingSave = null;
+                Volatile.Write(ref activeSave, request.Task.Unwrap());
+            }
+
+            request.SetResult(SaveGameAsync());
+        }
+
+        private async Task SaveGameAsync()
         {
             Simulator simulator = Simulator.Instance;
             if (MultiPlayerManager.IsMultiPlayer() && !MultiPlayerManager.IsServer())
@@ -165,16 +226,51 @@ namespace Orts.ActivityRunner.Processes
             // that are likely to match the previously chosen route and activity.
             // Append the current date and time, so that each file is unique.
             // This is the "sortable" date format, ISO 8601, but with "." in place of the ":" which are not valid in filenames.
-            string fileStem = simulator.SavePointName();
+            string fileStem = $"{simulator.SavePointName()} {Guid.NewGuid():N}";
 
-            instance.Viewer.PrepareSave(fileStem);
-            GameSaveState saveState = await instance.Snapshot().ConfigureAwait(false);
+            Viewer.PrepareSave(fileStem);
+            // Snapshot providers must not require the updater to resume; the updater holds this boundary until both captures finish.
+            GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
 
-            await GameSaveState.ToFile(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile), saveState, CancellationToken.None).ConfigureAwait(false);
+            PendingReplaySave replaySave = null;
+            Exception replayError = null;
+            try
+            {
+                if (Viewer.Camera.HasActiveCameraGesture)
+                    throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
+                replaySave = simulator.Log.CaptureReplaySave(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + ".replay"), saveState.SimulatorSaveState.ClockTime);
+            }
+            catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
+            {
+                replayError = error;
+            }
 
-            // The Save command is the only command that doesn't take any action. It just serves as a marker.
-            _ = new SaveCommand(simulator.Log, fileStem);
-            simulator.Log.SaveLog(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + ".replay"));
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            try
+            {
+                await GameSaveState.ToFile(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile), saveState, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Game save failed for {fileStem}: {error}");
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Could not save the game."));
+                return;
+            }
+
+            try
+            {
+                if (replaySave != null)
+                    await replaySave.PublishAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+            {
+                replayError = error;
+            }
+            if (replayError != null)
+            {
+                Trace.TraceWarning($"Replay not saved for {fileStem}: {replayError}");
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game saved, but replay is unavailable for this save."));
+            }
 
             // Copy the logfile to the save folder
             string logName = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.TextReport);
@@ -183,11 +279,17 @@ namespace Orts.ActivityRunner.Processes
 
             if (File.Exists(logFileName))
             {
-                Trace.Flush();
-                foreach (TraceListener listener in Trace.Listeners)
-                    listener.Flush();
-                File.Delete(logName);
-                File.Copy(logFileName, logName);
+                try
+                {
+                    Trace.Flush();
+                    foreach (TraceListener listener in Trace.Listeners)
+                        listener.Flush();
+                    File.Copy(logFileName, logName, overwrite: true);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"Could not copy the log for save {fileStem}: {error}");
+                }
             }
         }
 

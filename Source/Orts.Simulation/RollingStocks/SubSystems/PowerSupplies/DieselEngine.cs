@@ -313,7 +313,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         /// <summary>
         /// Updates each auxiliary on the list
         /// </summary>
-        /// <param name="elapsedClockSeconds">Time span within the simulation cycle</param>
+        /// <param name="elapsedClockSeconds">ClockTime span within the simulation cycle</param>
         public void Update(double elapsedClockSeconds)
         {
             foreach (DieselEngine engine in this)
@@ -687,7 +687,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         /// </summary>
         public float DieselMaxTemperatureDeg { get; set; }
         /// <summary>
-        /// Time constant to heat up from zero to 63% of MaxTemperature
+        /// ClockTime constant to heat up from zero to 63% of MaxTemperature
         /// </summary>
         public float DieselTempTimeConstantSec { get; set; } = 720f;
         /// <summary>

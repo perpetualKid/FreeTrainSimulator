@@ -24,6 +24,12 @@ namespace FreeTrainSimulator.Menu
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle4 = new System.Windows.Forms.DataGridViewCellStyle();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(ResumeForm));
             gridSaves = new System.Windows.Forms.DataGridView();
+            realTimeDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            pathNameDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            gameTimeDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            currentTileDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            validDataGridViewCheckBoxColumn = new System.Windows.Forms.DataGridViewCheckBoxColumn();
+            DebriefEvaluation = new System.Windows.Forms.DataGridViewCheckBoxColumn();
             saveBindingSource = new System.Windows.Forms.BindingSource(components);
             buttonResume = new System.Windows.Forms.Button();
             buttonDelete = new System.Windows.Forms.Button();
@@ -43,12 +49,26 @@ namespace FreeTrainSimulator.Menu
             panelScreenshot = new System.Windows.Forms.Panel();
             pictureBoxScreenshot = new System.Windows.Forms.PictureBox();
             openFileDialog1 = new System.Windows.Forms.OpenFileDialog();
-            realTimeDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            pathNameDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            gameTimeDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            currentTileDataGridViewTextBoxColumn = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            validDataGridViewCheckBoxColumn = new System.Windows.Forms.DataGridViewCheckBoxColumn();
-            DebriefEvaluation = new System.Windows.Forms.DataGridViewCheckBoxColumn();
+            resumeTabs = new System.Windows.Forms.TabControl();
+            savesTab = new System.Windows.Forms.TabPage();
+            manualSavesUnavailable = new System.Windows.Forms.Label();
+            recoveryTab = new System.Windows.Forms.TabPage();
+            recoveryLayout = new System.Windows.Forms.TableLayoutPanel();
+            recoveryProfile = new System.Windows.Forms.Label();
+            recoveryFolderLabel = new System.Windows.Forms.Label();
+            recoveryFolderFilter = new System.Windows.Forms.TextBox();
+            recoveryRouteLabel = new System.Windows.Forms.Label();
+            recoveryRouteFilter = new System.Windows.Forms.TextBox();
+            recoveryStatus = new System.Windows.Forms.Label();
+            recoverySessions = new System.Windows.Forms.ListView();
+            recoveryFolderColumn = new System.Windows.Forms.ColumnHeader();
+            recoveryRouteColumn = new System.Windows.Forms.ColumnHeader();
+            recoveryModeColumn = new System.Windows.Forms.ColumnHeader();
+            recoveryPathColumn = new System.Windows.Forms.ColumnHeader();
+            recoveryConsistColumn = new System.Windows.Forms.ColumnHeader();
+            recoveryRecordedColumn = new System.Windows.Forms.ColumnHeader();
+            recoveryDetails = new System.Windows.Forms.Label();
+            recoverSession = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)gridSaves).BeginInit();
             ((System.ComponentModel.ISupportInitialize)saveBindingSource).BeginInit();
             groupBoxInvalid.SuspendLayout();
@@ -57,6 +77,10 @@ namespace FreeTrainSimulator.Menu
             panelSaves.SuspendLayout();
             panelScreenshot.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)pictureBoxScreenshot).BeginInit();
+            resumeTabs.SuspendLayout();
+            savesTab.SuspendLayout();
+            recoveryTab.SuspendLayout();
+            recoveryLayout.SuspendLayout();
             SuspendLayout();
             // 
             // gridSaves
@@ -99,235 +123,10 @@ namespace FreeTrainSimulator.Menu
             gridSaves.RowHeadersWidth = 51;
             gridSaves.RowTemplate.Resizable = System.Windows.Forms.DataGridViewTriState.False;
             gridSaves.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
-            gridSaves.Size = new System.Drawing.Size(499, 411);
+            gridSaves.Size = new System.Drawing.Size(499, 374);
             gridSaves.TabIndex = 0;
             gridSaves.SelectionChanged += GridSaves_SelectionChanged;
             gridSaves.DoubleClick += GridSaves_DoubleClick;
-            // 
-            // saveBindingSource
-            // 
-            saveBindingSource.DataSource = typeof(SavePointModel);
-            // 
-            // buttonResume
-            // 
-            buttonResume.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-            buttonResume.Location = new System.Drawing.Point(971, 528);
-            buttonResume.Margin = new System.Windows.Forms.Padding(4);
-            buttonResume.Name = "buttonResume";
-            buttonResume.Size = new System.Drawing.Size(100, 28);
-            buttonResume.TabIndex = 1;
-            buttonResume.Text = "Resume";
-            buttonResume.UseVisualStyleBackColor = true;
-            buttonResume.Click += ButtonResume_Click;
-            // 
-            // buttonDelete
-            // 
-            buttonDelete.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-            buttonDelete.Location = new System.Drawing.Point(405, 425);
-            buttonDelete.Margin = new System.Windows.Forms.Padding(4);
-            buttonDelete.Name = "buttonDelete";
-            buttonDelete.Size = new System.Drawing.Size(100, 28);
-            buttonDelete.TabIndex = 7;
-            buttonDelete.Text = "Delete";
-            toolTip.SetToolTip(buttonDelete, "Deletes the currently selected save or saves.");
-            buttonDelete.UseVisualStyleBackColor = true;
-            buttonDelete.Click += ButtonDelete_Click;
-            // 
-            // buttonUndelete
-            // 
-            buttonUndelete.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
-            buttonUndelete.Location = new System.Drawing.Point(405, 461);
-            buttonUndelete.Margin = new System.Windows.Forms.Padding(4);
-            buttonUndelete.Name = "buttonUndelete";
-            buttonUndelete.Size = new System.Drawing.Size(100, 28);
-            buttonUndelete.TabIndex = 8;
-            buttonUndelete.Text = "Undelete";
-            toolTip.SetToolTip(buttonUndelete, "Restores all saves deleted in this session.");
-            buttonUndelete.UseVisualStyleBackColor = true;
-            buttonUndelete.Click += ButtonUndelete_Click;
-            // 
-            // labelInvalidSaves
-            // 
-            labelInvalidSaves.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            labelInvalidSaves.Location = new System.Drawing.Point(8, 20);
-            labelInvalidSaves.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
-            labelInvalidSaves.Name = "labelInvalidSaves";
-            labelInvalidSaves.Size = new System.Drawing.Size(377, 76);
-            labelInvalidSaves.TabIndex = 0;
-            // 
-            // buttonDeleteInvalid
-            // 
-            buttonDeleteInvalid.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
-            buttonDeleteInvalid.Location = new System.Drawing.Point(8, 99);
-            buttonDeleteInvalid.Margin = new System.Windows.Forms.Padding(4);
-            buttonDeleteInvalid.Name = "buttonDeleteInvalid";
-            buttonDeleteInvalid.Size = new System.Drawing.Size(259, 28);
-            buttonDeleteInvalid.TabIndex = 1;
-            buttonDeleteInvalid.Text = "Delete all invalid saves";
-            buttonDeleteInvalid.UseVisualStyleBackColor = true;
-            buttonDeleteInvalid.Click += ButtonDeleteInvalid_Click;
-            // 
-            // buttonImportExportSaves
-            // 
-            buttonImportExportSaves.Location = new System.Drawing.Point(405, 497);
-            buttonImportExportSaves.Margin = new System.Windows.Forms.Padding(4);
-            buttonImportExportSaves.Name = "buttonImportExportSaves";
-            tableLayoutPanel.SetRowSpan(buttonImportExportSaves, 2);
-            buttonImportExportSaves.Size = new System.Drawing.Size(100, 60);
-            buttonImportExportSaves.TabIndex = 9;
-            buttonImportExportSaves.Text = "Import/ export";
-            toolTip.SetToolTip(buttonImportExportSaves, "Restores all saves deleted in this session.");
-            buttonImportExportSaves.UseVisualStyleBackColor = true;
-            buttonImportExportSaves.Click += ButtonImportExportSaves_Click;
-            // 
-            // groupBoxInvalid
-            // 
-            groupBoxInvalid.Controls.Add(labelInvalidSaves);
-            groupBoxInvalid.Controls.Add(buttonDeleteInvalid);
-            groupBoxInvalid.Dock = System.Windows.Forms.DockStyle.Fill;
-            groupBoxInvalid.Location = new System.Drawing.Point(4, 425);
-            groupBoxInvalid.Margin = new System.Windows.Forms.Padding(4);
-            groupBoxInvalid.Name = "groupBoxInvalid";
-            groupBoxInvalid.Padding = new System.Windows.Forms.Padding(4);
-            tableLayoutPanel.SetRowSpan(groupBoxInvalid, 4);
-            groupBoxInvalid.Size = new System.Drawing.Size(393, 135);
-            groupBoxInvalid.TabIndex = 10;
-            groupBoxInvalid.TabStop = false;
-            groupBoxInvalid.Text = "Invalid saves";
-            // 
-            // tableLayoutPanel
-            // 
-            tableLayoutPanel.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
-            tableLayoutPanel.ColumnCount = 5;
-            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
-            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
-            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
-            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
-            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 27F));
-            tableLayoutPanel.Controls.Add(groupBoxInvalid, 0, 1);
-            tableLayoutPanel.Controls.Add(buttonImportExportSaves, 1, 3);
-            tableLayoutPanel.Controls.Add(buttonReplayFromPreviousSave, 2, 4);
-            tableLayoutPanel.Controls.Add(buttonReplayFromStart, 3, 4);
-            tableLayoutPanel.Controls.Add(buttonResume, 4, 4);
-            tableLayoutPanel.Controls.Add(checkBoxReplayPauseBeforeEnd, 2, 2);
-            tableLayoutPanel.Controls.Add(label1, 2, 3);
-            tableLayoutPanel.Controls.Add(numericReplayPauseBeforeEnd, 3, 3);
-            tableLayoutPanel.Controls.Add(buttonDelete, 1, 1);
-            tableLayoutPanel.Controls.Add(buttonUndelete, 1, 2);
-            tableLayoutPanel.Controls.Add(panelSaves, 0, 0);
-            tableLayoutPanel.Controls.Add(panelScreenshot, 2, 0);
-            tableLayoutPanel.Location = new System.Drawing.Point(12, 11);
-            tableLayoutPanel.Margin = new System.Windows.Forms.Padding(0);
-            tableLayoutPanel.Name = "tableLayoutPanel";
-            tableLayoutPanel.RowCount = 5;
-            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
-            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20F));
-            tableLayoutPanel.Size = new System.Drawing.Size(1075, 564);
-            tableLayoutPanel.TabIndex = 0;
-            // 
-            // buttonReplayFromPreviousSave
-            // 
-            buttonReplayFromPreviousSave.Location = new System.Drawing.Point(513, 528);
-            buttonReplayFromPreviousSave.Margin = new System.Windows.Forms.Padding(4);
-            buttonReplayFromPreviousSave.Name = "buttonReplayFromPreviousSave";
-            buttonReplayFromPreviousSave.Size = new System.Drawing.Size(200, 28);
-            buttonReplayFromPreviousSave.TabIndex = 2;
-            buttonReplayFromPreviousSave.Text = "Replay from previous save";
-            buttonReplayFromPreviousSave.UseVisualStyleBackColor = true;
-            buttonReplayFromPreviousSave.Click += ButtonReplayFromPreviousSave_Click;
-            // 
-            // buttonReplayFromStart
-            // 
-            buttonReplayFromStart.Location = new System.Drawing.Point(721, 528);
-            buttonReplayFromStart.Margin = new System.Windows.Forms.Padding(4);
-            buttonReplayFromStart.Name = "buttonReplayFromStart";
-            buttonReplayFromStart.Size = new System.Drawing.Size(200, 28);
-            buttonReplayFromStart.TabIndex = 3;
-            buttonReplayFromStart.Text = "Replay from start";
-            buttonReplayFromStart.UseVisualStyleBackColor = true;
-            buttonReplayFromStart.Click += ButtonReplayFromStart_Click;
-            // 
-            // checkBoxReplayPauseBeforeEnd
-            // 
-            checkBoxReplayPauseBeforeEnd.AutoSize = true;
-            checkBoxReplayPauseBeforeEnd.Checked = true;
-            checkBoxReplayPauseBeforeEnd.CheckState = System.Windows.Forms.CheckState.Checked;
-            checkBoxReplayPauseBeforeEnd.Location = new System.Drawing.Point(513, 461);
-            checkBoxReplayPauseBeforeEnd.Margin = new System.Windows.Forms.Padding(4);
-            checkBoxReplayPauseBeforeEnd.Name = "checkBoxReplayPauseBeforeEnd";
-            checkBoxReplayPauseBeforeEnd.Size = new System.Drawing.Size(128, 19);
-            checkBoxReplayPauseBeforeEnd.TabIndex = 4;
-            checkBoxReplayPauseBeforeEnd.Text = "Pause replay at end";
-            checkBoxReplayPauseBeforeEnd.UseVisualStyleBackColor = true;
-            // 
-            // label1
-            // 
-            label1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right;
-            label1.AutoSize = true;
-            label1.Location = new System.Drawing.Point(566, 493);
-            label1.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
-            label1.Name = "label1";
-            label1.Size = new System.Drawing.Size(147, 31);
-            label1.TabIndex = 6;
-            label1.Text = "Pause seconds before end:";
-            label1.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
-            // 
-            // numericReplayPauseBeforeEnd
-            // 
-            numericReplayPauseBeforeEnd.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
-            numericReplayPauseBeforeEnd.Location = new System.Drawing.Point(721, 497);
-            numericReplayPauseBeforeEnd.Margin = new System.Windows.Forms.Padding(4);
-            numericReplayPauseBeforeEnd.Maximum = new decimal(new int[] { 3600, 0, 0, 0 });
-            numericReplayPauseBeforeEnd.Minimum = new decimal(new int[] { 3600, 0, 0, int.MinValue });
-            numericReplayPauseBeforeEnd.Name = "numericReplayPauseBeforeEnd";
-            numericReplayPauseBeforeEnd.Size = new System.Drawing.Size(69, 23);
-            numericReplayPauseBeforeEnd.TabIndex = 5;
-            numericReplayPauseBeforeEnd.TextAlign = System.Windows.Forms.HorizontalAlignment.Right;
-            // 
-            // panelSaves
-            // 
-            panelSaves.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            tableLayoutPanel.SetColumnSpan(panelSaves, 2);
-            panelSaves.Controls.Add(gridSaves);
-            panelSaves.Dock = System.Windows.Forms.DockStyle.Fill;
-            panelSaves.Location = new System.Drawing.Point(4, 4);
-            panelSaves.Margin = new System.Windows.Forms.Padding(4);
-            panelSaves.Name = "panelSaves";
-            panelSaves.Size = new System.Drawing.Size(501, 413);
-            panelSaves.TabIndex = 11;
-            // 
-            // panelScreenshot
-            // 
-            panelScreenshot.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            tableLayoutPanel.SetColumnSpan(panelScreenshot, 3);
-            panelScreenshot.Controls.Add(pictureBoxScreenshot);
-            panelScreenshot.Dock = System.Windows.Forms.DockStyle.Fill;
-            panelScreenshot.Location = new System.Drawing.Point(513, 4);
-            panelScreenshot.Margin = new System.Windows.Forms.Padding(4);
-            panelScreenshot.Name = "panelScreenshot";
-            panelScreenshot.Size = new System.Drawing.Size(558, 413);
-            panelScreenshot.TabIndex = 12;
-            // 
-            // pictureBoxScreenshot
-            // 
-            pictureBoxScreenshot.Dock = System.Windows.Forms.DockStyle.Fill;
-            pictureBoxScreenshot.Location = new System.Drawing.Point(0, 0);
-            pictureBoxScreenshot.Margin = new System.Windows.Forms.Padding(0);
-            pictureBoxScreenshot.Name = "pictureBoxScreenshot";
-            pictureBoxScreenshot.Size = new System.Drawing.Size(556, 411);
-            pictureBoxScreenshot.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
-            pictureBoxScreenshot.TabIndex = 5;
-            pictureBoxScreenshot.TabStop = false;
-            pictureBoxScreenshot.Click += PictureBoxScreenshot_Click;
-            // 
-            // openFileDialog1
-            // 
-            openFileDialog1.FileName = "openFileDialog1";
             // 
             // realTimeDataGridViewTextBoxColumn
             // 
@@ -394,13 +193,433 @@ namespace FreeTrainSimulator.Menu
             DebriefEvaluation.ReadOnly = true;
             DebriefEvaluation.Width = 48;
             // 
+            // saveBindingSource
+            // 
+            saveBindingSource.DataSource = typeof(SavePointModel);
+            // 
+            // buttonResume
+            // 
+            buttonResume.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+            buttonResume.Location = new System.Drawing.Point(971, 491);
+            buttonResume.Margin = new System.Windows.Forms.Padding(4);
+            buttonResume.Name = "buttonResume";
+            buttonResume.Size = new System.Drawing.Size(100, 28);
+            buttonResume.TabIndex = 1;
+            buttonResume.Text = "Resume";
+            buttonResume.UseVisualStyleBackColor = true;
+            buttonResume.Click += ButtonResume_Click;
+            // 
+            // buttonDelete
+            // 
+            buttonDelete.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+            buttonDelete.Location = new System.Drawing.Point(405, 388);
+            buttonDelete.Margin = new System.Windows.Forms.Padding(4);
+            buttonDelete.Name = "buttonDelete";
+            buttonDelete.Size = new System.Drawing.Size(100, 28);
+            buttonDelete.TabIndex = 7;
+            buttonDelete.Text = "Delete";
+            toolTip.SetToolTip(buttonDelete, "Deletes the currently selected save or saves.");
+            buttonDelete.UseVisualStyleBackColor = true;
+            buttonDelete.Click += ButtonDelete_Click;
+            // 
+            // buttonUndelete
+            // 
+            buttonUndelete.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right;
+            buttonUndelete.Location = new System.Drawing.Point(405, 424);
+            buttonUndelete.Margin = new System.Windows.Forms.Padding(4);
+            buttonUndelete.Name = "buttonUndelete";
+            buttonUndelete.Size = new System.Drawing.Size(100, 28);
+            buttonUndelete.TabIndex = 8;
+            buttonUndelete.Text = "Undelete";
+            toolTip.SetToolTip(buttonUndelete, "Restores all saves deleted in this session.");
+            buttonUndelete.UseVisualStyleBackColor = true;
+            buttonUndelete.Click += ButtonUndelete_Click;
+            // 
+            // labelInvalidSaves
+            // 
+            labelInvalidSaves.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            labelInvalidSaves.Location = new System.Drawing.Point(8, 20);
+            labelInvalidSaves.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            labelInvalidSaves.Name = "labelInvalidSaves";
+            labelInvalidSaves.Size = new System.Drawing.Size(377, 76);
+            labelInvalidSaves.TabIndex = 0;
+            // 
+            // buttonDeleteInvalid
+            // 
+            buttonDeleteInvalid.Anchor = System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
+            buttonDeleteInvalid.Location = new System.Drawing.Point(8, 99);
+            buttonDeleteInvalid.Margin = new System.Windows.Forms.Padding(4);
+            buttonDeleteInvalid.Name = "buttonDeleteInvalid";
+            buttonDeleteInvalid.Size = new System.Drawing.Size(259, 28);
+            buttonDeleteInvalid.TabIndex = 1;
+            buttonDeleteInvalid.Text = "Delete all invalid saves";
+            buttonDeleteInvalid.UseVisualStyleBackColor = true;
+            buttonDeleteInvalid.Click += ButtonDeleteInvalid_Click;
+            // 
+            // buttonImportExportSaves
+            // 
+            buttonImportExportSaves.Location = new System.Drawing.Point(405, 460);
+            buttonImportExportSaves.Margin = new System.Windows.Forms.Padding(4);
+            buttonImportExportSaves.Name = "buttonImportExportSaves";
+            tableLayoutPanel.SetRowSpan(buttonImportExportSaves, 2);
+            buttonImportExportSaves.Size = new System.Drawing.Size(100, 60);
+            buttonImportExportSaves.TabIndex = 9;
+            buttonImportExportSaves.Text = "Import/ export";
+            toolTip.SetToolTip(buttonImportExportSaves, "Restores all saves deleted in this session.");
+            buttonImportExportSaves.UseVisualStyleBackColor = true;
+            buttonImportExportSaves.Click += ButtonImportExportSaves_Click;
+            // 
+            // groupBoxInvalid
+            // 
+            groupBoxInvalid.Controls.Add(labelInvalidSaves);
+            groupBoxInvalid.Controls.Add(buttonDeleteInvalid);
+            groupBoxInvalid.Dock = System.Windows.Forms.DockStyle.Fill;
+            groupBoxInvalid.Location = new System.Drawing.Point(4, 388);
+            groupBoxInvalid.Margin = new System.Windows.Forms.Padding(4);
+            groupBoxInvalid.Name = "groupBoxInvalid";
+            groupBoxInvalid.Padding = new System.Windows.Forms.Padding(4);
+            tableLayoutPanel.SetRowSpan(groupBoxInvalid, 4);
+            groupBoxInvalid.Size = new System.Drawing.Size(393, 135);
+            groupBoxInvalid.TabIndex = 10;
+            groupBoxInvalid.TabStop = false;
+            groupBoxInvalid.Text = "Invalid saves";
+            // 
+            // tableLayoutPanel
+            // 
+            tableLayoutPanel.ColumnCount = 5;
+            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            tableLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Absolute, 27F));
+            tableLayoutPanel.Controls.Add(groupBoxInvalid, 0, 1);
+            tableLayoutPanel.Controls.Add(buttonImportExportSaves, 1, 3);
+            tableLayoutPanel.Controls.Add(buttonReplayFromPreviousSave, 2, 4);
+            tableLayoutPanel.Controls.Add(buttonReplayFromStart, 3, 4);
+            tableLayoutPanel.Controls.Add(buttonResume, 4, 4);
+            tableLayoutPanel.Controls.Add(checkBoxReplayPauseBeforeEnd, 2, 2);
+            tableLayoutPanel.Controls.Add(label1, 2, 3);
+            tableLayoutPanel.Controls.Add(numericReplayPauseBeforeEnd, 3, 3);
+            tableLayoutPanel.Controls.Add(buttonDelete, 1, 1);
+            tableLayoutPanel.Controls.Add(buttonUndelete, 1, 2);
+            tableLayoutPanel.Controls.Add(panelSaves, 0, 0);
+            tableLayoutPanel.Controls.Add(panelScreenshot, 2, 0);
+            tableLayoutPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+            tableLayoutPanel.Location = new System.Drawing.Point(8, 23);
+            tableLayoutPanel.Margin = new System.Windows.Forms.Padding(0);
+            tableLayoutPanel.Name = "tableLayoutPanel";
+            tableLayoutPanel.RowCount = 5;
+            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            tableLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20F));
+            tableLayoutPanel.Size = new System.Drawing.Size(1075, 527);
+            tableLayoutPanel.TabIndex = 0;
+            // 
+            // buttonReplayFromPreviousSave
+            // 
+            buttonReplayFromPreviousSave.Location = new System.Drawing.Point(513, 491);
+            buttonReplayFromPreviousSave.Margin = new System.Windows.Forms.Padding(4);
+            buttonReplayFromPreviousSave.Name = "buttonReplayFromPreviousSave";
+            buttonReplayFromPreviousSave.Size = new System.Drawing.Size(200, 28);
+            buttonReplayFromPreviousSave.TabIndex = 2;
+            buttonReplayFromPreviousSave.Text = "Replay from previous save";
+            buttonReplayFromPreviousSave.UseVisualStyleBackColor = true;
+            buttonReplayFromPreviousSave.Click += ButtonReplayFromPreviousSave_Click;
+            // 
+            // buttonReplayFromStart
+            // 
+            buttonReplayFromStart.Location = new System.Drawing.Point(721, 491);
+            buttonReplayFromStart.Margin = new System.Windows.Forms.Padding(4);
+            buttonReplayFromStart.Name = "buttonReplayFromStart";
+            buttonReplayFromStart.Size = new System.Drawing.Size(200, 28);
+            buttonReplayFromStart.TabIndex = 3;
+            buttonReplayFromStart.Text = "Replay from start";
+            buttonReplayFromStart.UseVisualStyleBackColor = true;
+            buttonReplayFromStart.Click += ButtonReplayFromStart_Click;
+            // 
+            // checkBoxReplayPauseBeforeEnd
+            // 
+            checkBoxReplayPauseBeforeEnd.AutoSize = true;
+            checkBoxReplayPauseBeforeEnd.Checked = true;
+            checkBoxReplayPauseBeforeEnd.CheckState = System.Windows.Forms.CheckState.Checked;
+            checkBoxReplayPauseBeforeEnd.Location = new System.Drawing.Point(513, 424);
+            checkBoxReplayPauseBeforeEnd.Margin = new System.Windows.Forms.Padding(4);
+            checkBoxReplayPauseBeforeEnd.Name = "checkBoxReplayPauseBeforeEnd";
+            checkBoxReplayPauseBeforeEnd.Size = new System.Drawing.Size(128, 19);
+            checkBoxReplayPauseBeforeEnd.TabIndex = 4;
+            checkBoxReplayPauseBeforeEnd.Text = "Pause replay at end";
+            checkBoxReplayPauseBeforeEnd.UseVisualStyleBackColor = true;
+            // 
+            // label1
+            // 
+            label1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right;
+            label1.AutoSize = true;
+            label1.Location = new System.Drawing.Point(566, 456);
+            label1.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            label1.Name = "label1";
+            label1.Size = new System.Drawing.Size(147, 31);
+            label1.TabIndex = 6;
+            label1.Text = "Pause seconds before end:";
+            label1.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+            // 
+            // numericReplayPauseBeforeEnd
+            // 
+            numericReplayPauseBeforeEnd.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left;
+            numericReplayPauseBeforeEnd.Location = new System.Drawing.Point(721, 460);
+            numericReplayPauseBeforeEnd.Margin = new System.Windows.Forms.Padding(4);
+            numericReplayPauseBeforeEnd.Maximum = new decimal(new int[] { 3600, 0, 0, 0 });
+            numericReplayPauseBeforeEnd.Minimum = new decimal(new int[] { 3600, 0, 0, int.MinValue });
+            numericReplayPauseBeforeEnd.Name = "numericReplayPauseBeforeEnd";
+            numericReplayPauseBeforeEnd.Size = new System.Drawing.Size(69, 23);
+            numericReplayPauseBeforeEnd.TabIndex = 5;
+            numericReplayPauseBeforeEnd.TextAlign = System.Windows.Forms.HorizontalAlignment.Right;
+            // 
+            // panelSaves
+            // 
+            panelSaves.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            tableLayoutPanel.SetColumnSpan(panelSaves, 2);
+            panelSaves.Controls.Add(gridSaves);
+            panelSaves.Dock = System.Windows.Forms.DockStyle.Fill;
+            panelSaves.Location = new System.Drawing.Point(4, 4);
+            panelSaves.Margin = new System.Windows.Forms.Padding(4);
+            panelSaves.Name = "panelSaves";
+            panelSaves.Size = new System.Drawing.Size(501, 376);
+            panelSaves.TabIndex = 11;
+            // 
+            // panelScreenshot
+            // 
+            panelScreenshot.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            tableLayoutPanel.SetColumnSpan(panelScreenshot, 3);
+            panelScreenshot.Controls.Add(pictureBoxScreenshot);
+            panelScreenshot.Dock = System.Windows.Forms.DockStyle.Fill;
+            panelScreenshot.Location = new System.Drawing.Point(513, 4);
+            panelScreenshot.Margin = new System.Windows.Forms.Padding(4);
+            panelScreenshot.Name = "panelScreenshot";
+            panelScreenshot.Size = new System.Drawing.Size(558, 376);
+            panelScreenshot.TabIndex = 12;
+            // 
+            // pictureBoxScreenshot
+            // 
+            pictureBoxScreenshot.Dock = System.Windows.Forms.DockStyle.Fill;
+            pictureBoxScreenshot.Location = new System.Drawing.Point(0, 0);
+            pictureBoxScreenshot.Margin = new System.Windows.Forms.Padding(0);
+            pictureBoxScreenshot.Name = "pictureBoxScreenshot";
+            pictureBoxScreenshot.Size = new System.Drawing.Size(556, 374);
+            pictureBoxScreenshot.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
+            pictureBoxScreenshot.TabIndex = 5;
+            pictureBoxScreenshot.TabStop = false;
+            pictureBoxScreenshot.Click += PictureBoxScreenshot_Click;
+            // 
+            // openFileDialog1
+            // 
+            openFileDialog1.FileName = "openFileDialog1";
+            // 
+            // resumeTabs
+            // 
+            resumeTabs.Controls.Add(savesTab);
+            resumeTabs.Controls.Add(recoveryTab);
+            resumeTabs.Dock = System.Windows.Forms.DockStyle.Fill;
+            resumeTabs.Location = new System.Drawing.Point(0, 0);
+            resumeTabs.Name = "resumeTabs";
+            resumeTabs.SelectedIndex = 0;
+            resumeTabs.Size = new System.Drawing.Size(1099, 586);
+            resumeTabs.TabIndex = 0;
+            // 
+            // savesTab
+            // 
+            savesTab.Controls.Add(tableLayoutPanel);
+            savesTab.Controls.Add(manualSavesUnavailable);
+            savesTab.Location = new System.Drawing.Point(4, 24);
+            savesTab.Name = "savesTab";
+            savesTab.Padding = new System.Windows.Forms.Padding(8);
+            savesTab.Size = new System.Drawing.Size(1091, 558);
+            savesTab.TabIndex = 0;
+            savesTab.Text = "Saves and replays";
+            // 
+            // manualSavesUnavailable
+            // 
+            manualSavesUnavailable.AutoSize = true;
+            manualSavesUnavailable.Dock = System.Windows.Forms.DockStyle.Top;
+            manualSavesUnavailable.Location = new System.Drawing.Point(8, 8);
+            manualSavesUnavailable.Name = "manualSavesUnavailable";
+            manualSavesUnavailable.Size = new System.Drawing.Size(362, 15);
+            manualSavesUnavailable.TabIndex = 1;
+            manualSavesUnavailable.Text = "Select a route and scenario in the launcher to browse manual saves.";
+            manualSavesUnavailable.Visible = false;
+            // 
+            // recoveryTab
+            // 
+            recoveryTab.Controls.Add(recoveryLayout);
+            recoveryTab.Location = new System.Drawing.Point(4, 24);
+            recoveryTab.Name = "recoveryTab";
+            recoveryTab.Padding = new System.Windows.Forms.Padding(8);
+            recoveryTab.Size = new System.Drawing.Size(1091, 558);
+            recoveryTab.TabIndex = 1;
+            recoveryTab.Text = "Recovery (preview)";
+            // 
+            // recoveryLayout
+            // 
+            recoveryLayout.ColumnCount = 2;
+            recoveryLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            recoveryLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            recoveryLayout.Controls.Add(recoveryProfile, 0, 0);
+            recoveryLayout.Controls.Add(recoveryFolderLabel, 0, 1);
+            recoveryLayout.Controls.Add(recoveryFolderFilter, 1, 1);
+            recoveryLayout.Controls.Add(recoveryRouteLabel, 0, 2);
+            recoveryLayout.Controls.Add(recoveryRouteFilter, 1, 2);
+            recoveryLayout.Controls.Add(recoveryStatus, 0, 3);
+            recoveryLayout.Controls.Add(recoverySessions, 0, 4);
+            recoveryLayout.Controls.Add(recoveryDetails, 0, 5);
+            recoveryLayout.Controls.Add(recoverSession, 0, 6);
+            recoveryLayout.Dock = System.Windows.Forms.DockStyle.Fill;
+            recoveryLayout.Location = new System.Drawing.Point(8, 8);
+            recoveryLayout.Name = "recoveryLayout";
+            recoveryLayout.RowCount = 7;
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            recoveryLayout.Size = new System.Drawing.Size(1075, 542);
+            recoveryLayout.TabIndex = 0;
+            // 
+            // recoveryProfile
+            // 
+            recoveryProfile.AutoSize = true;
+            recoveryLayout.SetColumnSpan(recoveryProfile, 2);
+            recoveryProfile.Location = new System.Drawing.Point(3, 0);
+            recoveryProfile.Name = "recoveryProfile";
+            recoveryProfile.Size = new System.Drawing.Size(207, 15);
+            recoveryProfile.TabIndex = 0;
+            recoveryProfile.Text = "Profile: {0}. Select a session to recover.";
+            // 
+            // recoveryFolderLabel
+            // 
+            recoveryFolderLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            recoveryFolderLabel.AutoSize = true;
+            recoveryFolderLabel.Location = new System.Drawing.Point(3, 22);
+            recoveryFolderLabel.Name = "recoveryFolderLabel";
+            recoveryFolderLabel.Size = new System.Drawing.Size(127, 15);
+            recoveryFolderLabel.TabIndex = 0;
+            recoveryFolderLabel.Text = "Filter by content folder";
+            // 
+            // recoveryFolderFilter
+            // 
+            recoveryFolderFilter.AccessibleName = "Filter by content folder";
+            recoveryFolderFilter.Dock = System.Windows.Forms.DockStyle.Fill;
+            recoveryFolderFilter.Location = new System.Drawing.Point(136, 18);
+            recoveryFolderFilter.Name = "recoveryFolderFilter";
+            recoveryFolderFilter.Size = new System.Drawing.Size(936, 23);
+            recoveryFolderFilter.TabIndex = 1;
+            // 
+            // recoveryRouteLabel
+            // 
+            recoveryRouteLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            recoveryRouteLabel.AutoSize = true;
+            recoveryRouteLabel.Location = new System.Drawing.Point(3, 51);
+            recoveryRouteLabel.Name = "recoveryRouteLabel";
+            recoveryRouteLabel.Size = new System.Drawing.Size(80, 15);
+            recoveryRouteLabel.TabIndex = 2;
+            recoveryRouteLabel.Text = "Filter by route";
+            // 
+            // recoveryRouteFilter
+            // 
+            recoveryRouteFilter.AccessibleName = "Filter by route";
+            recoveryRouteFilter.Dock = System.Windows.Forms.DockStyle.Fill;
+            recoveryRouteFilter.Location = new System.Drawing.Point(136, 47);
+            recoveryRouteFilter.Name = "recoveryRouteFilter";
+            recoveryRouteFilter.Size = new System.Drawing.Size(936, 23);
+            recoveryRouteFilter.TabIndex = 3;
+            // 
+            // recoveryStatus
+            // 
+            recoveryStatus.AutoSize = true;
+            recoveryLayout.SetColumnSpan(recoveryStatus, 2);
+            recoveryStatus.Dock = System.Windows.Forms.DockStyle.Fill;
+            recoveryStatus.Location = new System.Drawing.Point(3, 73);
+            recoveryStatus.Name = "recoveryStatus";
+            recoveryStatus.Size = new System.Drawing.Size(1069, 15);
+            recoveryStatus.TabIndex = 4;
+            // 
+            // recoverySessions
+            // 
+            recoverySessions.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] { recoveryFolderColumn, recoveryRouteColumn, recoveryModeColumn, recoveryPathColumn, recoveryConsistColumn, recoveryRecordedColumn });
+            recoveryLayout.SetColumnSpan(recoverySessions, 2);
+            recoverySessions.Dock = System.Windows.Forms.DockStyle.Fill;
+            recoverySessions.FullRowSelect = true;
+            recoverySessions.Location = new System.Drawing.Point(3, 91);
+            recoverySessions.MultiSelect = false;
+            recoverySessions.Name = "recoverySessions";
+            recoverySessions.Size = new System.Drawing.Size(1069, 402);
+            recoverySessions.TabIndex = 4;
+            recoverySessions.UseCompatibleStateImageBehavior = false;
+            recoverySessions.View = System.Windows.Forms.View.Details;
+            // 
+            // recoveryFolderColumn
+            // 
+            recoveryFolderColumn.Text = "Content folder";
+            recoveryFolderColumn.Width = 160;
+            // 
+            // recoveryRouteColumn
+            // 
+            recoveryRouteColumn.Text = "Route";
+            recoveryRouteColumn.Width = 200;
+            // 
+            // recoveryModeColumn
+            // 
+            recoveryModeColumn.Text = "Mode";
+            recoveryModeColumn.Width = 95;
+            // 
+            // recoveryPathColumn
+            // 
+            recoveryPathColumn.Text = "Path";
+            recoveryPathColumn.Width = 200;
+            // 
+            // recoveryConsistColumn
+            // 
+            recoveryConsistColumn.Text = "Consist";
+            recoveryConsistColumn.Width = 175;
+            // 
+            // recoveryRecordedColumn
+            // 
+            recoveryRecordedColumn.Text = "Last recorded";
+            recoveryRecordedColumn.Width = 150;
+            // 
+            // recoveryDetails
+            // 
+            recoveryDetails.AutoSize = true;
+            recoveryLayout.SetColumnSpan(recoveryDetails, 2);
+            recoveryDetails.Dock = System.Windows.Forms.DockStyle.Fill;
+            recoveryDetails.Location = new System.Drawing.Point(3, 496);
+            recoveryDetails.Name = "recoveryDetails";
+            recoveryDetails.Size = new System.Drawing.Size(1069, 15);
+            recoveryDetails.TabIndex = 5;
+            // 
+            // recoverSession
+            // 
+            recoverSession.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            recoverSession.AutoSize = true;
+            recoveryLayout.SetColumnSpan(recoverSession, 2);
+            recoverSession.Enabled = false;
+            recoverSession.Location = new System.Drawing.Point(997, 514);
+            recoverSession.Name = "recoverSession";
+            recoverSession.Size = new System.Drawing.Size(75, 25);
+            recoverSession.TabIndex = 5;
+            recoverSession.Text = "Recover";
+            // 
             // ResumeForm
             // 
             AcceptButton = buttonResume;
             AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             ClientSize = new System.Drawing.Size(1099, 586);
-            Controls.Add(tableLayoutPanel);
+            Controls.Add(resumeTabs);
             Font = new System.Drawing.Font("Segoe UI", 9F);
             Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
             Margin = new System.Windows.Forms.Padding(4);
@@ -419,6 +638,12 @@ namespace FreeTrainSimulator.Menu
             panelSaves.ResumeLayout(false);
             panelScreenshot.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)pictureBoxScreenshot).EndInit();
+            resumeTabs.ResumeLayout(false);
+            savesTab.ResumeLayout(false);
+            savesTab.PerformLayout();
+            recoveryTab.ResumeLayout(false);
+            recoveryLayout.ResumeLayout(false);
+            recoveryLayout.PerformLayout();
             ResumeLayout(false);
         }
 
@@ -449,6 +674,26 @@ namespace FreeTrainSimulator.Menu
         private System.Windows.Forms.DataGridViewTextBoxColumn gameTimeDataGridViewTextBoxColumn;
         private System.Windows.Forms.DataGridViewTextBoxColumn currentTileDataGridViewTextBoxColumn;
         private System.Windows.Forms.DataGridViewCheckBoxColumn validDataGridViewCheckBoxColumn;
+        private System.Windows.Forms.TabControl resumeTabs;
+        private System.Windows.Forms.TabPage savesTab;
+        private System.Windows.Forms.TabPage recoveryTab;
+        private System.Windows.Forms.Label manualSavesUnavailable;
+        private System.Windows.Forms.TableLayoutPanel recoveryLayout;
+        private System.Windows.Forms.Label recoveryProfile;
+        private System.Windows.Forms.Label recoveryFolderLabel;
+        private System.Windows.Forms.TextBox recoveryFolderFilter;
+        private System.Windows.Forms.Label recoveryRouteLabel;
+        private System.Windows.Forms.TextBox recoveryRouteFilter;
+        private System.Windows.Forms.Label recoveryStatus;
+        private System.Windows.Forms.ListView recoverySessions;
+        private System.Windows.Forms.ColumnHeader recoveryFolderColumn;
+        private System.Windows.Forms.ColumnHeader recoveryRouteColumn;
+        private System.Windows.Forms.ColumnHeader recoveryModeColumn;
+        private System.Windows.Forms.ColumnHeader recoveryPathColumn;
+        private System.Windows.Forms.ColumnHeader recoveryConsistColumn;
+        private System.Windows.Forms.ColumnHeader recoveryRecordedColumn;
+        private System.Windows.Forms.Label recoveryDetails;
+        private System.Windows.Forms.Button recoverSession;
         private System.Windows.Forms.DataGridViewCheckBoxColumn DebriefEvaluation;
     }
 }

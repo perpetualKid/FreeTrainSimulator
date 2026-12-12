@@ -69,13 +69,14 @@ using Microsoft.Xna.Framework;
 
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
-using Orts.Simulation.Activities;
 using Orts.Simulation.AIs;
-using Orts.Simulation.Multiplayer;
+using Orts.Simulation.Activities;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Multiplayer.Messaging;
-using Orts.Simulation.RollingStocks;
-using Orts.Simulation.RollingStocks.SubSystems;
+using Orts.Simulation.Multiplayer;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
+using Orts.Simulation.RollingStocks.SubSystems;
+using Orts.Simulation.RollingStocks;
 using Orts.Simulation.Signalling;
 using Orts.Simulation.Track;
 
@@ -889,6 +890,34 @@ namespace Orts.Simulation.Physics
         /// </summary>
         public MSTSLocomotive GetNextCab()
         {
+            int nextCabIndex = GetNextCabIndex();
+            if (nextCabIndex == 0)
+                throw new InvalidOperationException("Cannot switch cabs on a train without cabs.");
+            MSTSLocomotive oldLead = LeadLocomotive;
+            LeadLocomotiveIndex = Math.Abs(nextCabIndex) - 1;
+            Trace.Assert(LeadLocomotive != null, "Tried to switch to non-existent loco");
+            MSTSLocomotive newLead = LeadLocomotive;  // Changing LeadLocomotiveIndex also changed LeadLocomotive
+            (newLead).UsingRearCab = nextCabIndex < 0;
+
+            if (oldLead != null && newLead != null && oldLead != newLead)
+            {
+                newLead.CopyControllerSettings(oldLead);
+                // TODO :: need to link HeadOut cameras to new lead locomotive
+                // following should do it but cannot be used due to protection level
+                // Program.Viewer.HeadOutBackCamera.SetCameraCar(Cars[LeadLocomotiveIndex]);
+                // seems there is nothing to attach camera to car
+            }
+
+            // If there is a player locomotive, and it is in this train, update it to match the new lead locomotive.
+            if (simulator.PlayerLocomotive?.Train == this)
+                simulator.PlayerLocomotive = newLead;
+
+            return newLead;
+        }
+
+        /// <summary>Finds the next cab without changing the lead. A negative index denotes a rear cab; zero means no cab.</summary>
+        internal int GetNextCabIndex()
+        {
             // negative numbers used if rear cab selected
             // because '0' has no negative, all indices are shifted by 1!!!!
 
@@ -921,33 +950,14 @@ namespace Orts.Simulation.Physics
                 }
             }
 
+            if (cabList.Count == 0)
+                return 0;
+
             int lastIndex = cabList.IndexOf(presentIndex);
             if (lastIndex >= cabList.Count - 1)
                 lastIndex = -1;
 
-            int nextCabIndex = cabList[lastIndex + 1];
-
-            MSTSLocomotive oldLead = LeadLocomotive;
-            LeadLocomotiveIndex = Math.Abs(nextCabIndex) - 1;
-            Trace.Assert(LeadLocomotive != null, "Tried to switch to non-existent loco");
-            MSTSLocomotive newLead = LeadLocomotive;  // Changing LeadLocomotiveIndex also changed LeadLocomotive
-            (newLead).UsingRearCab = nextCabIndex < 0;
-
-            if (oldLead != null && newLead != null && oldLead != newLead)
-            {
-                newLead.CopyControllerSettings(oldLead);
-                // TODO :: need to link HeadOut cameras to new lead locomotive
-                // following should do it but cannot be used due to protection level
-                // Program.Viewer.HeadOutBackCamera.SetCameraCar(Cars[LeadLocomotiveIndex]);
-                // seems there is nothing to attach camera to car
-            }
-
-            // If there is a player locomotive, and it is in this train, update it to match the new lead locomotive.
-            if (simulator.PlayerLocomotive?.Train == this)
-
-                simulator.PlayerLocomotive = newLead;
-
-            return newLead;
+            return cabList[lastIndex + 1];
         }
 
         //this function is needed for Multiplayer games as they do not need to have cabs, but need to know lead locomotives
@@ -2003,7 +2013,7 @@ namespace Orts.Simulation.Physics
         /// Train speed evaluation logging - open file
         protected void CreateLogFile()
         {
-            //Time, Train Speed, Max Speed, Signal Aspect, Elevation, Direction, Control Mode, Distance Travelled, Throttle, Brake, Dyn Brake, Gear
+            //ClockTime, Train Speed, Max Speed, Signal Aspect, Elevation, Direction, Control Mode, Distance Travelled, Throttle, Brake, Dyn Brake, Gear
 
             StringBuilder builder = new StringBuilder();
 
@@ -2104,7 +2114,7 @@ namespace Orts.Simulation.Physics
                 lastLogTime = timeStamp;
 
                 // User settings flag indices :
-                //Time, Train Speed, Max Speed, Signal Aspect, Elevation, Direction, Control Mode, Distance Travelled, Throttle, Brake, Dyn Brake, Gear
+                //ClockTime, Train Speed, Max Speed, Signal Aspect, Elevation, Direction, Control Mode, Distance Travelled, Throttle, Brake, Dyn Brake, Gear
 
                 StringBuilder builder = new StringBuilder();
 
@@ -4429,7 +4439,7 @@ namespace Orts.Simulation.Physics
                         if (signalState == SignalAspectState.Stop && NextSignalObjects[direction].OverridePermission == SignalPermission.Denied)
                         {
                             Trace.TraceWarning($"Train {Name} ({Number}) passing signal {NextSignalObjects[direction].Index} at {DistanceTravelledM:###0.0} at danger at {SpeedMpS:##0.00}");
-                            SetTrainOutOfControl(OutOfControlReason.PassedAtDanger);
+                            SetTrainOutOfControl(OutOfControlReason.PassedAtDanger, passedSignalIndex);
                             break;
                         }
                         else if (ControlMode == TrainControlMode.AutoSignal && NextSignalObjects[direction].Signalfound[SignalFunctionType.Normal] < 0) // no next signal
@@ -4533,7 +4543,7 @@ namespace Orts.Simulation.Physics
                         if (rearSignalObject.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop)
                         {
                             Trace.TraceWarning($"Train {Name} ({Number}) passing rear signal {rearSignalObject.Index} at {DistanceTravelledM:###0.0} at danger at {SpeedMpS:##0.00)}");
-                            SetTrainOutOfControl(OutOfControlReason.RearPassedAtDanger);
+                            SetTrainOutOfControl(OutOfControlReason.RearPassedAtDanger, rearSignalObject.Index);
                             outOfControl = true;
                         }
                         else
@@ -5499,7 +5509,7 @@ namespace Orts.Simulation.Physics
                             misalignedSwitch[direction, TrackDirection.Reverse] = -1;
 
                             // set to out of control
-                            SetTrainOutOfControl(OutOfControlReason.MisalignedSwitch);
+                            SetTrainOutOfControl(OutOfControlReason.MisalignedSwitch, nextSectionIndex);
 
                             // recalculate track position
                             UpdateTrainPosition();
@@ -5865,7 +5875,7 @@ namespace Orts.Simulation.Physics
         }
 
         // Request signal permission in manual mode
-        private void RequestManualSignalPermission(TrackCircuitPartialPathRoute selectedRoute, int routeIndex)
+        private void RequestManualSignalPermission(TrackCircuitPartialPathRoute selectedRoute, int routeIndex, Action onAccepted)
         {
             // check if route ends with signal at danger
             TrackCircuitRouteElement lastElement = selectedRoute[^1];
@@ -5886,6 +5896,7 @@ namespace Orts.Simulation.Physics
                 return;
             }
 
+            onAccepted?.Invoke();
             requestedSignal.EnabledTrain = routeIndex == 0 ? RoutedForward : RoutedBackward;
             requestedSignal.SignalRoute.Clear();
             requestedSignal.HoldState = SignalHoldState.None;
@@ -5942,107 +5953,104 @@ namespace Orts.Simulation.Physics
             }
         }
 
-        /// <summary>
-        /// Process request to set switch in manual mode
-        /// Request may contain direction or actual node
-        /// </summary>
-        internal bool ProcessRequestManualSetSwitch(Direction direction)
+        private TrackCircuitSection FindFirstRelativeSwitch(Direction direction)
         {
-            // find first switch in required direction
+            if (direction != Direction.Forward && direction != Direction.Backward)
+                return null;
 
-            TrackCircuitSection reqSwitch = null;
-            bool switchSet = false;
+            TrackCircuitPartialPathRoute route = ValidRoutes[direction];
+            if (route == null || route.Count == 0)
+                return null;
 
-            for (int i = 0; i < ValidRoutes[direction].Count; i++)
+            for (int i = 0; i < route.Count; i++)
             {
-                TrackCircuitSection section = ValidRoutes[direction][i].TrackCircuitSection;
+                TrackCircuitSection section = route[i]?.TrackCircuitSection;
+                if (section == null)
+                    return null;
                 if (section.CircuitType == TrackCircuitType.Junction)
-                {
-                    reqSwitch = section;
-                    break;
-                }
+                    return section;
             }
 
+            TrackCircuitRouteElement lastElement = route[^1];
+            TrackCircuitSection lastSection = lastElement.TrackCircuitSection;
+            TrackDirection travelDirection = lastElement.Direction;
+            List<TrackCircuitSection> sections = TrackCircuitSection.TrackCircuitList;
+
+            // Continue through normal sections only, using the native pin link and active pin direction.
+            // Bound the walk by the two possible travel directions per section.
+            for (long i = 0; i < 2L * sections.Count && lastSection.CircuitType == TrackCircuitType.Normal; i++)
+            {
+                if (travelDirection != TrackDirection.Ahead && travelDirection != TrackDirection.Reverse)
+                    return null;
+
+                int nextSectionIndex = lastSection.Pins[travelDirection, SignalLocation.NearEnd].Link;
+                if (nextSectionIndex <= 0 || nextSectionIndex >= sections.Count)
+                    return null;
+
+                travelDirection = lastSection.ActivePins[travelDirection, SignalLocation.NearEnd].Direction;
+                lastSection = sections[nextSectionIndex];
+                if (lastSection == null || lastSection.CircuitType == TrackCircuitType.Junction)
+                    return lastSection;
+            }
+
+            return null;
+        }
+
+        internal bool TryToggleRelativeSwitch(Direction direction, Func<TrackCircuitSection, bool> authorize)
+        {
+            bool manual = ControlMode == TrainControlMode.Manual;
+            if (!manual && ControlMode != TrainControlMode.Explorer)
+                return false;
+
+            TrackCircuitSection reqSwitch = FindFirstRelativeSwitch(direction);
             if (reqSwitch == null)
             {
-                // search beyond last section for switch using default pins (continue through normal sections only)
-
-                TrackCircuitRouteElement routeElement = ValidRoutes[direction][^1];
-                TrackCircuitSection lastSection = routeElement.TrackCircuitSection;
-                TrackDirection curDirection = routeElement.Direction;
-                int nextSectionIndex = routeElement.TrackCircuitSection.Index;
-
-                bool validRoute = lastSection.CircuitType == TrackCircuitType.Normal;
-
-                while (reqSwitch == null && validRoute)
-                {
-                    if (lastSection.CircuitType == TrackCircuitType.Crossover)
-                    {
-                        TrackDirection outPinIndex = curDirection.Reverse();
-                        if (lastSection.Pins[curDirection, SignalLocation.NearEnd].Link == nextSectionIndex)
-                        {
-                            nextSectionIndex = lastSection.Pins[outPinIndex, SignalLocation.NearEnd].Link;
-                            curDirection = lastSection.Pins[outPinIndex, SignalLocation.NearEnd].Direction;
-                        }
-                        else if (lastSection.Pins[curDirection, SignalLocation.FarEnd].Link == nextSectionIndex)
-                        {
-                            nextSectionIndex = lastSection.Pins[outPinIndex, SignalLocation.FarEnd].Link;
-                            curDirection = lastSection.Pins[outPinIndex, SignalLocation.FarEnd].Direction;
-                        }
-                    }
-                    else
-                    {
-                        nextSectionIndex = lastSection.Pins[curDirection, SignalLocation.NearEnd].Link;
-                        curDirection = lastSection.ActivePins[curDirection, SignalLocation.NearEnd].Direction;
-                        lastSection = TrackCircuitSection.TrackCircuitList[nextSectionIndex];
-                    }
-
-                    if (lastSection.CircuitType == TrackCircuitType.Junction)
-                    {
-                        reqSwitch = lastSection;
-                    }
-                    else if (lastSection.CircuitType != TrackCircuitType.Normal)
-                    {
-                        validRoute = false;
-                    }
-                }
-            }
-
-            if (reqSwitch != null)
-            {
-                // check if switch is clear
-                if (!reqSwitch.CircuitState.Occupied() && reqSwitch.CircuitState.TrainReserved == null && reqSwitch.CircuitState.SignalReserved < 0)
-                {
-                    reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
-                    Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
-                    switchSet = true;
-                }
-                // check if switch reserved by this train - if so, dealign and breakdown route
-                else if (reqSwitch.CircuitState.TrainReserved?.Train == this)
-                {
-                    Direction requestedRoute = reqSwitch.CircuitState.TrainReserved.Direction;
-                    int routeIndex = ValidRoutes[requestedRoute].GetRouteIndex(reqSwitch.Index, 0);
-                    Simulator.Instance.SignalEnvironment.BreakDownRouteList(ValidRoutes[requestedRoute], routeIndex, reqSwitch.CircuitState.TrainReserved);
-                    if (routeIndex >= 0 && ValidRoutes[requestedRoute].Count > routeIndex)
-                        ValidRoutes[requestedRoute].RemoveRange(routeIndex, ValidRoutes[requestedRoute].Count - routeIndex);
-                    else
-                        Trace.TraceWarning($"Switch index {reqSwitch.Index} could not be found in ValidRoute[{requestedRoute}]; routeDirectionIndex = {(TrackDirection)direction}");
-                    reqSwitch.DeAlignSwitchPins();
-                    reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
-                    Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
-                    switchSet = true;
-                }
-
-                if (switchSet)
-                    ProcessManualSwitch(reqSwitch, direction);
-                simulator.Confirmer?.Confirm((direction == Direction.Forward) ? CabControl.SwitchAhead : CabControl.SwitchBehind, CabSetting.On);
-            }
-            else
-            {
                 simulator.Confirmer?.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("No switch found"));
+                return false;
             }
 
-            return switchSet;
+            TrainRouted reservation = reqSwitch.CircuitState.TrainReserved;
+            bool reservedByThisTrain = reservation?.Train == this;
+            bool switchClear = !reqSwitch.CircuitState.Occupied() && reservation == null && reqSwitch.CircuitState.SignalReserved < 0;
+            TrackCircuitPartialPathRoute reservedRoute = manual && reservedByThisTrain ? ValidRoutes[reservation.Direction] : null;
+            int routeIndex = reservedRoute?.GetRouteIndex(reqSwitch.Index, 0) ?? -1;
+            if (manual && reservedByThisTrain && routeIndex < 0)
+                Trace.TraceWarning($"Switch index {reqSwitch.Index} could not be found in ValidRoute[{reservation.Direction}]; routeDirectionIndex = {(TrackDirection)direction}");
+            bool switchAccepted = switchClear || (reservedByThisTrain && (!manual || routeIndex >= 0));
+            if (switchAccepted)
+            {
+                TrainControlMode controlMode = ControlMode;
+                int lastRoute = reqSwitch.JunctionLastRoute;
+                if (!authorize(reqSwitch) || ControlMode != controlMode || !ReferenceEquals(FindFirstRelativeSwitch(direction), reqSwitch)
+                    || reqSwitch.JunctionLastRoute != lastRoute || !ReferenceEquals(reqSwitch.CircuitState.TrainReserved, reservation)
+                    || (switchClear && (reqSwitch.CircuitState.Occupied() || reqSwitch.CircuitState.SignalReserved >= 0)))
+                    return false;
+
+                if (reservedByThisTrain)
+                {
+                    if (manual)
+                    {
+                        if (!ReferenceEquals(reservedRoute, ValidRoutes[reservation.Direction]) || routeIndex >= reservedRoute.Count
+                            || reservedRoute[routeIndex].TrackCircuitSection != reqSwitch)
+                            return false;
+                        Simulator.Instance.SignalEnvironment.BreakDownRouteList(reservedRoute, routeIndex, reservation);
+                        reservedRoute.RemoveRange(routeIndex, reservedRoute.Count - routeIndex);
+                    }
+                    reqSwitch.DeAlignSwitchPins();
+                }
+
+                reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
+                Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
+                if (manual)
+                    ProcessManualSwitch(reqSwitch, direction);
+                else
+                    ProcessExplorerSwitch(reqSwitch, direction);
+            }
+
+            if (manual)
+                simulator.Confirmer?.Confirm((direction == Direction.Forward) ? CabControl.SwitchAhead : CabControl.SwitchBehind, CabSetting.On);
+
+            return switchAccepted;
         }
 
         internal void ProcessRequestManualSetSwitch(int reqSwitchIndex)
@@ -6153,7 +6161,7 @@ namespace Orts.Simulation.Physics
 
             while (signalsFound.Contains(lastSignal))
             {
-                RequestManualSignalPermission(selectedRoute, routeIndex);
+                RequestManualSignalPermission(selectedRoute, routeIndex, null);
 
                 lastElement = selectedRoute[^1];
                 lastSection = lastElement.TrackCircuitSection;
@@ -6933,19 +6941,19 @@ namespace Orts.Simulation.Physics
                 NextSignalObjects[Direction.Forward] = routeElement.TrackCircuitSection.EndSignals[routeElement.Direction];
             }
 
-            // backward
+            // A startup snapshot can precede the first Explore update that builds the backward route.
             NextSignalObjects[Direction.Backward] = null;
-            for (int i = 0; i < ValidRoutes[Direction.Backward].Count && NextSignalObjects[Direction.Backward] == null; i++)
+            TrackCircuitPartialPathRoute backwardRoute = ValidRoutes[Direction.Backward];
+            for (int i = 0; backwardRoute != null && i < backwardRoute.Count && NextSignalObjects[Direction.Backward] == null; i++)
             {
-                TrackCircuitRouteElement routeElement = ValidRoutes[Direction.Backward][i];
+                TrackCircuitRouteElement routeElement = backwardRoute[i];
                 NextSignalObjects[Direction.Backward] = routeElement.TrackCircuitSection.EndSignals[routeElement.Direction];
             }
         }
 
         // Request signal permission in explorer mode
-        private void RequestExplorerSignalPermission(TrackCircuitPartialPathRoute selectedRoute, Direction routeDirection)
+        private void RequestExplorerSignalPermission(Direction routeDirection, Action onAccepted)
         {
-            _ = selectedRoute;
             // check route for first signal at danger, from present position
 
             Signal reqSignal = null;
@@ -6976,6 +6984,7 @@ namespace Orts.Simulation.Physics
 
             // signal at danger is found - set PERMISSION REQUESTED, and request clear signal
             // if signal has a route, set PERMISSION REQUESTED, and perform signal update
+            onAccepted?.Invoke();
             reqSignal.OverridePermission = SignalPermission.Requested;
 
             TrackCircuitPosition tempPos = new TrackCircuitPosition(PresentPosition[Direction.Backward], routeDirection != Direction.Forward);
@@ -6983,101 +6992,6 @@ namespace Orts.Simulation.Physics
             ValidRoutes[routeDirection] = newRouteR;
             //simulator.SoundNotify = reqSignal.OverridePermission == SignalPermission.Granted ? TrainEvent.PermissionGranted : TrainEvent.PermissionDenied;
             simulator.SoundNotify = TrainEvent.PermissionDenied;
-        }
-
-        /// <summary>
-        /// Process request to set switch in explorer mode
-        /// Request may contain direction or actual node
-        /// </summary>
-        internal bool ProcessRequestExplorerSetSwitch(Direction direction)
-        {
-            // find first switch in required direction
-
-            TrackCircuitSection reqSwitch = null;
-            bool switchSet = false;
-
-            for (int i = 0; i < ValidRoutes[direction].Count; i++)
-            {
-                TrackCircuitSection section = ValidRoutes[direction][i].TrackCircuitSection;
-                if (section.CircuitType == TrackCircuitType.Junction)
-                {
-                    reqSwitch = section;
-                    break;
-                }
-            }
-
-            if (reqSwitch == null)
-            {
-                // search beyond last section for switch using default pins (continue through normal sections only)
-
-                TrackCircuitRouteElement routeElement = ValidRoutes[direction][^1];
-                TrackCircuitSection lastSection = routeElement.TrackCircuitSection;
-                TrackDirection curDirection = routeElement.Direction;
-                int nextSectionIndex = routeElement.TrackCircuitSection.Index;
-
-                bool validRoute = lastSection.CircuitType == TrackCircuitType.Normal;
-
-                while (reqSwitch == null && validRoute)
-                {
-                    if (lastSection.CircuitType == TrackCircuitType.Crossover)
-                    {
-                        TrackDirection outPinIndex = curDirection.Reverse();
-                        if (lastSection.Pins[curDirection, SignalLocation.NearEnd].Link == nextSectionIndex)
-                        {
-                            nextSectionIndex = lastSection.Pins[outPinIndex, SignalLocation.NearEnd].Link;
-                            curDirection = lastSection.Pins[outPinIndex, SignalLocation.NearEnd].Direction;
-                        }
-                        else if (lastSection.Pins[curDirection, SignalLocation.FarEnd].Link == nextSectionIndex)
-                        {
-                            nextSectionIndex = lastSection.Pins[outPinIndex, SignalLocation.FarEnd].Link;
-                            curDirection = lastSection.Pins[outPinIndex, SignalLocation.FarEnd].Direction;
-                        }
-                    }
-                    else
-                    {
-                        nextSectionIndex = lastSection.Pins[curDirection, SignalLocation.NearEnd].Link;
-                        curDirection = lastSection.ActivePins[curDirection, SignalLocation.NearEnd].Direction;
-                        lastSection = TrackCircuitSection.TrackCircuitList[nextSectionIndex];
-                    }
-
-                    if (lastSection.CircuitType == TrackCircuitType.Junction)
-                    {
-                        reqSwitch = lastSection;
-                    }
-                    else if (lastSection.CircuitType != TrackCircuitType.Normal)
-                    {
-                        validRoute = false;
-                    }
-                }
-            }
-
-            if (reqSwitch != null)
-            {
-                // check if switch is clear
-                if (!reqSwitch.CircuitState.Occupied() && reqSwitch.CircuitState.TrainReserved == null && reqSwitch.CircuitState.SignalReserved < 0)
-                {
-                    reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
-                    Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
-                    switchSet = true;
-                }
-                // check if switch reserved by this train - if so, dealign
-                else if (reqSwitch.CircuitState.TrainReserved != null && reqSwitch.CircuitState.TrainReserved.Train == this)
-                {
-                    reqSwitch.DeAlignSwitchPins();
-                    reqSwitch.JunctionSetManual = reqSwitch.JunctionLastRoute == 0 ? 1 : 0;
-                    Simulator.Instance.SignalEnvironment.SetSwitch(reqSwitch.OriginalIndex, reqSwitch.JunctionSetManual, reqSwitch);
-                    switchSet = true;
-                }
-
-                if (switchSet)
-                    ProcessExplorerSwitch(reqSwitch, direction);
-            }
-            else
-            {
-                simulator.Confirmer?.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("No switch found"));
-            }
-
-            return switchSet;
         }
 
         internal void ProcessRequestExplorerSetSwitch(int reqSwitchIndex)
@@ -7390,12 +7304,18 @@ namespace Orts.Simulation.Physics
         /// <summary>
         /// Request to switch to or from manual mode
         /// </summary>
-        public void RequestToggleManualMode()
+        public void RequestToggleManualMode() => RequestToggleManualMode(null);
+
+        public void RequestToggleManualMode(Action onAccepted)
         {
             if (ControlMode == TrainControlMode.OutOfControl && previousControlMode == TrainControlMode.Explorer)
             {
                 Trace.TraceWarning("RequestToggleManualMode() is deprecated for explorer mode. Please use ResetOutOfControlMode() instead");
-                ManualResetOutOfControlMode();
+                if (ValidateOutOfControlReset())
+                {
+                    onAccepted?.Invoke();
+                    ResetOutOfControlMode();
+                }
                 return;
             }
 
@@ -7428,7 +7348,7 @@ namespace Orts.Simulation.Physics
                     }
                     else
                     {
-                        ToggleFromManualMode(routeIndex);
+                        ToggleFromManualMode(routeIndex, onAccepted);
                         simulator.Confirmer.Confirm(CabControl.SignalMode, CabSetting.On);
                     }
                 }
@@ -7443,6 +7363,7 @@ namespace Orts.Simulation.Physics
             }
             else
             {
+                onAccepted?.Invoke();
                 ToggleToManualMode();
                 simulator.Confirmer?.Confirm(CabControl.SignalMode, CabSetting.Off);
             }
@@ -7512,7 +7433,7 @@ namespace Orts.Simulation.Physics
         /// Switch back from manual mode 
         /// </summary>
         /// <param name="routeIndex"></param>
-        private void ToggleFromManualMode(int routeIndex)
+        private void ToggleFromManualMode(int routeIndex, Action onAccepted)
         {
             // extract route at present front position
 
@@ -7527,6 +7448,8 @@ namespace Orts.Simulation.Physics
                 simulator.Confirmer?.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("Reversal required and rear of train not on required route"));
                 return;
             }
+
+            onAccepted?.Invoke();
 
             // breakdown present routes, forward and backward
             Simulator.Instance.SignalEnvironment.BreakDownRouteList(ValidRoutes[Direction.Forward], 0, RoutedForward);
@@ -7744,20 +7667,23 @@ namespace Orts.Simulation.Physics
         //
         // Request permission to pass signal
         //
-        public void RequestSignalPermission(Direction direction)
+        public void RequestSignalPermission(Direction direction) => RequestSignalPermission(direction, null);
+
+        public void RequestSignalPermission(Direction direction, Action onAccepted)
         {
             if (MultiPlayerManager.MultiplayerState == MultiplayerState.Client)
             {
+                onAccepted?.Invoke();
                 MultiPlayerManager.Broadcast(new SignalResetMessage());
                 return;
             }
             if (ControlMode == TrainControlMode.Manual)
             {
-                RequestManualSignalPermission(ValidRoutes[direction], (int)direction);
+                RequestManualSignalPermission(ValidRoutes[direction], (int)direction, () => AcceptSignalRequest(onAccepted));
             }
             else if (ControlMode == TrainControlMode.Explorer)
             {
-                RequestExplorerSignalPermission(ValidRoutes[Direction.Forward], direction);
+                RequestExplorerSignalPermission(direction, () => AcceptSignalRequest(onAccepted));
             }
             else
             {
@@ -7768,6 +7694,7 @@ namespace Orts.Simulation.Physics
                 }
                 else if (NextSignalObjects[Direction.Forward] != null)
                 {
+                    AcceptSignalRequest(onAccepted);
                     NextSignalObjects[Direction.Forward].OverridePermission = SignalPermission.Requested;
                 }
             }
@@ -7776,22 +7703,32 @@ namespace Orts.Simulation.Physics
         //
         // Request reset signal
         //
-        public void RequestResetSignal(Direction direction)
-        {
-            if (!MultiPlayerManager.IsMultiPlayer())
-            {
-                if (ControlMode == TrainControlMode.Manual || ControlMode == TrainControlMode.Explorer)
-                {
-                    if (NextSignalObjects[direction]?.SignalLR(SignalFunctionType.Normal) != SignalAspectState.Stop)
-                    {
-                        int routeIndex = ValidRoutes[direction].GetRouteIndex(NextSignalObjects[direction].TrackCircuitNextIndex, PresentPosition[direction].RouteListIndex);
-                        Simulator.Instance.SignalEnvironment.BreakDownRouteList(ValidRoutes[direction], routeIndex, RoutedForward);
-                        ValidRoutes[direction].RemoveRange(routeIndex, ValidRoutes[direction].Count - routeIndex);
+        public void RequestResetSignal(Direction direction) => RequestResetSignal(direction, null);
 
-                        NextSignalObjects[direction].ResetSignal(true);
-                    }
-                }
-            }
+        public void RequestResetSignal(Direction direction, Action onAccepted)
+        {
+            if (MultiPlayerManager.IsMultiPlayer() || ControlMode is not (TrainControlMode.Manual or TrainControlMode.Explorer))
+                return;
+
+            Signal signal = NextSignalObjects[direction];
+            TrackCircuitPartialPathRoute route = ValidRoutes[direction];
+            if (signal == null || route == null || signal.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop)
+                return;
+
+            int routeIndex = route.GetRouteIndex(signal.TrackCircuitNextIndex, PresentPosition[direction].RouteListIndex);
+            if (routeIndex < 0)
+                return;
+
+            AcceptSignalRequest(onAccepted);
+            Simulator.Instance.SignalEnvironment.BreakDownRouteList(route, routeIndex, RoutedForward);
+            route.RemoveRange(routeIndex, route.Count - routeIndex);
+            signal.ResetSignal(true);
+        }
+
+        private static void AcceptSignalRequest(Action onAccepted)
+        {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            onAccepted?.Invoke();
         }
 
         /// <summary>
@@ -7848,7 +7785,11 @@ namespace Orts.Simulation.Physics
 
         /// Switch train to Out-of-Control
         /// Set mode and apply emergency brake
-        internal void SetTrainOutOfControl(OutOfControlReason reason)
+        internal int? OutOfControlAssetIndex { get; private set; }
+
+        internal void SetTrainOutOfControl(OutOfControlReason reason) => SetTrainOutOfControl(reason, null);
+
+        private void SetTrainOutOfControl(OutOfControlReason reason, int? assetIndex)
         {
 
             if (ControlMode == TrainControlMode.OutOfControl) // allready out of control, so exit
@@ -7885,6 +7826,7 @@ namespace Orts.Simulation.Physics
                 ControlMode = TrainControlMode.OutOfControl;
 
                 OutOfControlReason = reason;
+                OutOfControlAssetIndex = assetIndex;
 
                 StringBuilder report = new StringBuilder($"Train {Number} is out of control and will be stopped. Reason: ");
                 switch (reason)
@@ -7935,48 +7877,46 @@ namespace Orts.Simulation.Physics
 
         public void ManualResetOutOfControlMode()
         {
-            if (LeadLocomotive is MSTSLocomotive locomotive && locomotive.TrainControlSystem.SimulatorEmergencyBraking)
+            if (ValidateOutOfControlReset())
+                ResetOutOfControlMode();
+        }
+
+        public bool ValidateOutOfControlReset()
+        {
+            if (ControlMode != TrainControlMode.OutOfControl || LeadLocomotive is not MSTSLocomotive locomotive || !locomotive.TrainControlSystem.SimulatorEmergencyBraking)
+                return false;
+
+            if (OutOfControlReason is not (OutOfControlReason.PassedAtDanger or OutOfControlReason.RearPassedAtDanger or OutOfControlReason.MisalignedSwitch))
             {
-                if (ControlMode == TrainControlMode.OutOfControl)
-                {
-                    switch (OutOfControlReason)
-                    {
-                        case OutOfControlReason.PassedAtDanger:
-                        case OutOfControlReason.RearPassedAtDanger:
-                        case OutOfControlReason.MisalignedSwitch:
-                            switch (previousControlMode)
-                            {
-                                case TrainControlMode.AutoNode:
-                                    SwitchToNodeControl(PresentPosition[0].TrackCircuitSectionIndex);
-                                    locomotive.TrainControlSystem.HandleEvent(TCSEvent.EmergencyBrakingReleasedBySimulator);
-                                    break;
-
-                                case TrainControlMode.AutoSignal:
-                                    // It is impossible to go back directly to auto signal mode since we are no longer on a valid route, switching to manual mode.
-                                    ToggleToManualMode();
-                                    break;
-
-                                case TrainControlMode.Explorer:
-                                    ToggleToExplorerMode();
-                                    break;
-
-                                case TrainControlMode.Manual:
-                                    ToggleToManualMode();
-                                    break;
-                            }
-
-                            if (ControlMode != TrainControlMode.OutOfControl)
-                            {
-                                simulator.Confirmer?.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Out of control mode reset"));
-                            }
-                            break;
-
-                        default:
-                            simulator.Confirmer.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("You can only reset if you passed a signal at danger or if you passed a misaligned switch."));
-                            break;
-                    }
-                }
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Simulator.Catalog.GetString("You can only reset if you passed a signal at danger or if you passed a misaligned switch."));
+                return false;
             }
+
+            return previousControlMode is TrainControlMode.AutoNode or TrainControlMode.AutoSignal or TrainControlMode.Explorer or TrainControlMode.Manual;
+        }
+
+        internal TrainControlMode ModeBeforeOutOfControl => previousControlMode;
+
+        internal void ResetOutOfControlMode()
+        {
+            switch (previousControlMode)
+            {
+                case TrainControlMode.AutoNode:
+                    SwitchToNodeControl(PresentPosition[0].TrackCircuitSectionIndex);
+                    ((MSTSLocomotive)LeadLocomotive).TrainControlSystem.HandleEvent(TCSEvent.EmergencyBrakingReleasedBySimulator);
+                    break;
+                case TrainControlMode.AutoSignal:
+                case TrainControlMode.Manual:
+                    // There is no longer a valid route for auto signal mode.
+                    ToggleToManualMode();
+                    break;
+                case TrainControlMode.Explorer:
+                    ToggleToExplorerMode();
+                    break;
+            }
+
+            if (ControlMode != TrainControlMode.OutOfControl)
+                simulator.Confirmer?.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Out of control mode reset"));
         }
 
         /// <summary>
@@ -11231,7 +11171,9 @@ namespace Orts.Simulation.Physics
         /// SetDoors
         /// Sets status of doors of a train
         /// </summary>
-        public void SetDoors(DoorSide side, bool open)
+        public void SetDoors(DoorSide side, bool open) => SetDoors(side, open, broadcast: true);
+
+        internal void SetDoors(DoorSide side, bool open, bool broadcast)
         {
             foreach (TrainCar car in Cars)
             {
@@ -11239,7 +11181,7 @@ namespace Orts.Simulation.Physics
                 DoorSide carSide = car.Flipped ? Doors.FlippedDoorSide(side) : side;
                 mstsWagon.Doors[carSide].SetDoor(open);
             }
-            if (simulator.PlayerLocomotive?.Train == this)
+            if (broadcast && simulator.PlayerLocomotive?.Train == this)
             {
                 MultiPlayerManager.Broadcast(new TrainEventMessage()
                 {
@@ -11511,7 +11453,7 @@ namespace Orts.Simulation.Physics
         private Tile expectedTile;
         private int expectedTracIndex;
         private Direction expectedTDir;
-        MidpointDirection expectedDir;
+        private MidpointDirection expectedDir;
         private float expectedX, expectedZ, expectedTravelled, expectedLength;
         internal bool UpdateMSGReceived { get; set; }
         public bool RequestJump { get; internal set; } // set when a train jump has been requested by the server (when player re-enters game in old position
@@ -11569,7 +11511,7 @@ namespace Orts.Simulation.Physics
 
         public void UpdateRemoteTrainPos(double elapsedClockSeconds)
         {
-            float newDistanceTravelledM = DistanceTravelledM;
+            float newDistanceTravelledM;// = DistanceTravelledM;
             //           float xx = 0;
 
             if (UpdateMSGReceived)
@@ -11756,11 +11698,8 @@ namespace Orts.Simulation.Physics
 
         public void ReinitializeEOT()
         {
-            if (EndOfTrainDevice != null)
-            {
-                EndOfTrainDevice.State = EndOfTrainState.Disarmed;
-                EndOfTrainDevice = null;
-            }
+            EndOfTrainDevice?.State = EndOfTrainState.Disarmed;
+            EndOfTrainDevice = null;
             if (simulator.PlayerLocomotive?.Train == this)
             {
                 if (Cars[0] == simulator.PlayerLocomotive && Cars[^1] is EndOfTrainDevice)
@@ -11865,7 +11804,7 @@ namespace Orts.Simulation.Physics
             ///      000&000     : Throttel & Brake in %
             ///                  : for mode INI, BRK, ACC, FOL, RUN or EOP
             ///      HH:mm:ss    : for mode STA or WTP with actualDepart or DepartTime
-            ///                  : for mode STC with Start Time Value
+            ///                  : for mode STC with Start ClockTime Value
             ///      ..:..:..    : For other case
             ///  6   Mode:
             ///          SIGN or Sdelay: Train in AUTO_SIGNAL, with delay if train delayed

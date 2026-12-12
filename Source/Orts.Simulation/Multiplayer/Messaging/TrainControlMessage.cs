@@ -4,7 +4,6 @@ using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Physics;
 
 namespace Orts.Simulation.Multiplayer.Messaging
@@ -23,7 +22,6 @@ namespace Orts.Simulation.Multiplayer.Messaging
                 Train train = Simulator.Instance.PlayerLocomotive.Train;
                 train.TrainType = TrainType.Player;
                 train.LeadLocomotive = Simulator.Instance.PlayerLocomotive;
-                InitializeBrakesCommand.Receiver = Simulator.Instance.PlayerLocomotive.Train;
                 train.InitializeSignals(false);
                 Simulator.Instance.Confirmer?.Information(MultiPlayerManager.Catalog.GetString("You gained back the control of your train"));
                 multiPlayerManager.RemoveUncoupledTrains(train);

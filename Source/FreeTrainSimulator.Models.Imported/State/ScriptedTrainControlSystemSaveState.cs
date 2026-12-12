@@ -1,4 +1,5 @@
 ﻿using System.Buffers;
+using System.Collections.Immutable;
 
 using FreeTrainSimulator.Common.Api;
 
@@ -11,5 +12,11 @@ namespace FreeTrainSimulator.Models.Imported.State
     {
         public string ScriptName { get; set; }
         public ReadOnlySequence<byte> ScriptState { get; set; }
+
+        /// <summary>Last requested switch states, independent of the script's own snapshot.</summary>
+        public ImmutableDictionary<int, bool> IndexedSwitches { get; set; }
+
+        /// <summary>Latched button callback states; transient momentary presses are omitted.</summary>
+        public ImmutableDictionary<int, bool> IndexedLatchedButtons { get; set; }
     }
 }

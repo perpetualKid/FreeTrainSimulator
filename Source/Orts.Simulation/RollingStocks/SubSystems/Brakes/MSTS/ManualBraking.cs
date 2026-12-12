@@ -74,6 +74,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
             return ValueTask.FromResult(new BrakeSystemSaveState()
             {
                 ManualBraking = ManualBrakingCurrentFraction,
+                HandBrake = handbrakePercent,
+                BrakeLine1Pressure = BrakeLine1PressurePSI,
+                FrontBrakeHoseConnected = FrontBrakeHoseConnected,
+                AngleCockAOpen = AngleCockAOpen,
+                AngleCockBOpen = AngleCockBOpen,
+                BleedOffValveOpen = BleedOffValveOpen,
+                ManualBrakePipeStateSaved = true,
             });
         }
 
@@ -82,6 +89,15 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             ManualBrakingCurrentFraction = saveState.ManualBraking;
+            handbrakePercent = saveState.HandBrake;
+            if (saveState.ManualBrakePipeStateSaved)
+            {
+                BrakeLine1PressurePSI = saveState.BrakeLine1Pressure;
+                FrontBrakeHoseConnected = saveState.FrontBrakeHoseConnected;
+                AngleCockAOpen = saveState.AngleCockAOpen;
+                AngleCockBOpen = saveState.AngleCockBOpen;
+                BleedOffValveOpen = saveState.BleedOffValveOpen;
+            }
 
             return ValueTask.CompletedTask;
         }

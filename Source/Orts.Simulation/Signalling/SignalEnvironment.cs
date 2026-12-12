@@ -41,6 +41,7 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Models;
 using Orts.Formats.Msts.Parsers;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
 using Orts.Simulation.Track;
@@ -65,7 +66,7 @@ namespace Orts.Simulation.Signalling
         public int OrtsSignalTypeCount { get; private set; }
 
         private int updateStart;
-        private int updateStep;
+        private readonly int updateStep;
 
         public List<PlatformDetails> PlatformDetailsList { get; } = new List<PlatformDetails>();
         public Dictionary<int, int> PlatformXRefList { get; } = new Dictionary<int, int>();
@@ -89,8 +90,12 @@ namespace Orts.Simulation.Signalling
         /// </summary>
         public TrackCircuitSection GetJunctionSection(int nodeIndex)
         {
-            if (NodeCrossReferences.TryGetValue(nodeIndex, out TrackCircuitCrossReferences crossReferences) && crossReferences.Count > 0)
-                return TrackCircuitSection.TrackCircuitList[crossReferences[0].Index];
+            if (NodeCrossReferences.TryGetValue(nodeIndex, out TrackCircuitCrossReferences crossReferences) && crossReferences != null && crossReferences.Count > 0)
+            {
+                int sectionIndex = crossReferences[0]?.Index ?? -1;
+                if ((uint)sectionIndex < (uint)TrackCircuitSection.TrackCircuitList.Count)
+                    return TrackCircuitSection.TrackCircuitList[sectionIndex];
+            }
 
             return null;
         }
@@ -250,9 +255,11 @@ namespace Orts.Simulation.Signalling
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            if (null != Signals && Signals?.Count == saveState.Signals?.Count)
+            // Snapshot omits the collection for routes with no signals.
+            if (Signals != null && Signals.Count == (saveState.Signals?.Count ?? 0))
             {
-                await Signals.RestoreCollectionOnExistingInstances(saveState.Signals).ConfigureAwait(false);
+                if (Signals.Count > 0)
+                    await Signals.RestoreCollectionOnExistingInstances(saveState.Signals).ConfigureAwait(false);
             }
             else
             {
@@ -260,9 +267,10 @@ namespace Orts.Simulation.Signalling
 
             }
 
-            if (TrackCircuitSection.TrackCircuitList != null && TrackCircuitSection.TrackCircuitList?.Count == saveState.TrackCircuitSections?.Count)
+            if (TrackCircuitSection.TrackCircuitList != null && TrackCircuitSection.TrackCircuitList.Count == (saveState.TrackCircuitSections?.Count ?? 0))
             {
-                await TrackCircuitSection.TrackCircuitList.RestoreCollectionOnExistingInstances(saveState.TrackCircuitSections).ConfigureAwait(false);
+                if (TrackCircuitSection.TrackCircuitList.Count > 0)
+                    await TrackCircuitSection.TrackCircuitList.RestoreCollectionOnExistingInstances(saveState.TrackCircuitSections).ConfigureAwait(false);
             }
             else
             {
@@ -1253,27 +1261,18 @@ namespace Orts.Simulation.Signalling
         /// </summary>
         public static TrackMonitorSignalAspect TranslateToTCSAspect(SignalAspectState state)
         {
-            switch (state)
+            return state switch
             {
-                case SignalAspectState.Stop:
-                    return TrackMonitorSignalAspect.Stop;
-                case SignalAspectState.StopAndProceed:
-                    return TrackMonitorSignalAspect.StopAndProceed;
-                case SignalAspectState.Restricting:
-                    return TrackMonitorSignalAspect.Restricted;
-                case SignalAspectState.Approach1:
-                    return TrackMonitorSignalAspect.Approach1;
-                case SignalAspectState.Approach2:
-                    return TrackMonitorSignalAspect.Approach2;
-                case SignalAspectState.Approach3:
-                    return TrackMonitorSignalAspect.Approach3;
-                case SignalAspectState.Clear1:
-                    return TrackMonitorSignalAspect.Clear1;
-                case SignalAspectState.Clear2:
-                    return TrackMonitorSignalAspect.Clear2;
-                default:
-                    return TrackMonitorSignalAspect.None;
-            }
+                SignalAspectState.Stop => TrackMonitorSignalAspect.Stop,
+                SignalAspectState.StopAndProceed => TrackMonitorSignalAspect.StopAndProceed,
+                SignalAspectState.Restricting => TrackMonitorSignalAspect.Restricted,
+                SignalAspectState.Approach1 => TrackMonitorSignalAspect.Approach1,
+                SignalAspectState.Approach2 => TrackMonitorSignalAspect.Approach2,
+                SignalAspectState.Approach3 => TrackMonitorSignalAspect.Approach3,
+                SignalAspectState.Clear1 => TrackMonitorSignalAspect.Clear1,
+                SignalAspectState.Clear2 => TrackMonitorSignalAspect.Clear2,
+                _ => TrackMonitorSignalAspect.None,
+            };
         } // GetMonitorAspect
 
         /// <summary>
@@ -2839,7 +2838,6 @@ namespace Orts.Simulation.Signalling
         {
             foreach (KeyValuePair<int, int> platformIndex in platformList)
             {
-                int platformDetailsIndex;
 
                 // get platform item
 
@@ -2894,7 +2892,7 @@ namespace Orts.Simulation.Signalling
                 bool splitPlatform = false;
 
                 // get related platform details
-                if (PlatformXRefList.TryGetValue(relatedIndex, out platformDetailsIndex))
+                if (PlatformXRefList.TryGetValue(relatedIndex, out int platformDetailsIndex))
                 {
                     platformDetails = PlatformDetailsList[platformDetailsIndex];
                     PlatformXRefList.Add(index, platformDetailsIndex);
@@ -3047,7 +3045,7 @@ namespace Orts.Simulation.Signalling
                 {
                     float distToSignal = 0.0f;
                     float offset = platformDetails.TrackCircuitOffset[SignalLocation.FarEnd, TrackDirection.Ahead];
-                    int lastSection = platformDetails.TCSectionIndex[platformDetails.TCSectionIndex.Count - 1];
+                    int lastSection = platformDetails.TCSectionIndex[^1];
                     int lastSectionXRef = -1;
 
                     for (int i = 0; i < platformNodeCrossRefs.Count; i++)
@@ -3323,7 +3321,7 @@ namespace Orts.Simulation.Signalling
                 {
                     platformDetails.NodeOffset[SignalLocation.NearEnd] = 0.0f;
                     platformDetails.NodeOffset[SignalLocation.FarEnd] = firstSectionDistance;
-                    platformDetails.TrackCircuitOffset[SignalLocation.NearEnd, TrackDirection.Ahead] = TrackCircuitSection.TrackCircuitList[platformSections[platformSections.Count - 1]].Length - totalLength1;
+                    platformDetails.TrackCircuitOffset[SignalLocation.NearEnd, TrackDirection.Ahead] = TrackCircuitSection.TrackCircuitList[platformSections[^1]].Length - totalLength1;
                     for (int i = 0; i < platformSections.Count - 2; i++)
                     {
                         platformDetails.TrackCircuitOffset[SignalLocation.NearEnd, TrackDirection.Ahead] += TrackCircuitSection.TrackCircuitList[platformSections[i]].Length;
@@ -3351,7 +3349,7 @@ namespace Orts.Simulation.Signalling
                     {
                         platformDetails.TrackCircuitOffset[SignalLocation.NearEnd, TrackDirection.Ahead] -= TrackCircuitSection.TrackCircuitList[platformSections[i]].Length;
                     }
-                    platformDetails.TrackCircuitOffset[SignalLocation.FarEnd, TrackDirection.Reverse] = TrackCircuitSection.TrackCircuitList[platformSections[platformSections.Count - 1]].Length;
+                    platformDetails.TrackCircuitOffset[SignalLocation.FarEnd, TrackDirection.Reverse] = TrackCircuitSection.TrackCircuitList[platformSections[^1]].Length;
                 }
             }
             else
@@ -3391,7 +3389,7 @@ namespace Orts.Simulation.Signalling
                     {
                         platformDetails.TrackCircuitOffset[SignalLocation.NearEnd, TrackDirection.Ahead] -= TrackCircuitSection.TrackCircuitList[platformSectionsStart[i]].Length;
                     }
-                    platformDetails.TrackCircuitOffset[SignalLocation.FarEnd, TrackDirection.Reverse] = TrackCircuitSection.TrackCircuitList[platformSectionsStart[platformSectionsStart.Count - 1]].Length;
+                    platformDetails.TrackCircuitOffset[SignalLocation.FarEnd, TrackDirection.Reverse] = TrackCircuitSection.TrackCircuitList[platformSectionsStart[^1]].Length;
                 }
             }
         }
@@ -3754,41 +3752,59 @@ namespace Orts.Simulation.Signalling
         {
             ArgumentNullException.ThrowIfNull(train);
 
-            switch (train.ControlMode)
-            {
-                case TrainControlMode.Manual:
-                    return train.ProcessRequestManualSetSwitch(direction);
-                case TrainControlMode.Explorer:
-                    return train.ProcessRequestExplorerSetSwitch(direction);
-                default:
-                    return false;
-            }
+            if (train.ControlMode != TrainControlMode.Manual && train.ControlMode != TrainControlMode.Explorer)
+                return false;
+
+            Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            return train.TryToggleRelativeSwitch(direction, static _ => true);
+        }
+
+        internal bool TryTogglePlayerSwitch(Train playerTrain, Direction? direction, int? junctionNodeIndex, Func<TrackCircuitSection, bool> authorize)
+        {
+            ArgumentNullException.ThrowIfNull(authorize);
+
+            if (direction.HasValue)
+                return playerTrain?.TryToggleRelativeSwitch(direction.Value, authorize) == true;
+
+            TrackCircuitSection switchSection = junctionNodeIndex.HasValue ? GetJunctionSection(junctionNodeIndex.Value) : null;
+            return switchSection?.CircuitType == TrackCircuitType.Junction && TryToggleDirectSwitch(switchSection, authorize);
         }
 
         public void RequestSetSwitch(int trackCircuitIndex)
         {
             TrackCircuitSection switchSection = TrackCircuitSection.TrackCircuitList[trackCircuitIndex];
-            Train train = switchSection.CircuitState.TrainReserved?.Train;
-            bool switchReserved = (switchSection.CircuitState.SignalReserved >= 0 || switchSection.CircuitState.TrainClaimed.Count > 0);
-
-            // set physical state
-
-            if (!switchSection.CircuitState.Occupied() && train == null)
+            TryToggleDirectSwitch(switchSection, static _ =>
             {
-                switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                return true;
+            });
+        }
+
+        private bool TryToggleDirectSwitch(TrackCircuitSection switchSection, Func<TrackCircuitSection, bool> authorize)
+        {
+            Train.TrainRouted reservation = switchSection.CircuitState.TrainReserved;
+            Train train = reservation?.Train;
+            TrainControlMode? controlMode = train?.ControlMode;
+            bool setPhysicalSwitch = !switchSection.CircuitState.Occupied() && train == null;
+            if (!setPhysicalSwitch && controlMode != TrainControlMode.Manual && controlMode != TrainControlMode.Explorer)
+                return false;
+
+            int lastRoute = switchSection.JunctionLastRoute;
+            if (!authorize(switchSection) || switchSection.JunctionLastRoute != lastRoute
+                || !ReferenceEquals(switchSection.CircuitState.TrainReserved, reservation) || train?.ControlMode != controlMode
+                || (setPhysicalSwitch && switchSection.CircuitState.Occupied()))
+                return false;
+
+            // Keep the manual setting even if the reserving train does not find the junction in its route.
+            switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
+            if (setPhysicalSwitch)
                 SetSwitch(switchSection.OriginalIndex, switchSection.JunctionSetManual, switchSection);
-            }
-            // if switch reserved by manual train then notify train
-            else if (train != null && train.ControlMode == TrainControlMode.Manual)
-            {
-                switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
+            else if (controlMode == TrainControlMode.Manual)
                 train.ProcessRequestManualSetSwitch(switchSection.Index);
-            }
-            else if (train != null && train.ControlMode == TrainControlMode.Explorer)
-            {
-                switchSection.JunctionSetManual = switchSection.JunctionLastRoute == 0 ? 1 : 0;
+            else
                 train.ProcessRequestExplorerSetSwitch(switchSection.Index);
-            }
+
+            return true;
         }
 
         public bool RequestSetSwitch(IJunction junctionSection, SwitchState targetState)
@@ -3806,6 +3822,9 @@ namespace Orts.Simulation.Signalling
 
             if (!switchSection.CircuitState.Occupied())
             {
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                if (!MultiPlayerManager.IsMultiPlayer())
+                    Simulator.Instance?.Log?.MarkReplayHistoryUnavailable();
                 switchSection.JunctionSetManual = targetState == SwitchState.SideRoute ? 1 - switchSection.JunctionDefaultRoute : switchSection.JunctionDefaultRoute;
                 RuntimeDataResolver.Instance.TrackWorld.SwitchStates[switchSection.OriginalIndex] = switchSection.JunctionSetManual;
                 switchSection.JunctionLastRoute = switchSection.JunctionSetManual;

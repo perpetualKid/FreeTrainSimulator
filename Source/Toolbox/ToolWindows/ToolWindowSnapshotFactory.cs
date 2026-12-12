@@ -83,8 +83,9 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         {
             FormatOption format = null;
             _ = formatting?.TryGetValue(key, out format);
-            Color? color = format?.TextColor is { } textColor
-                ? Color.FromArgb(textColor.A, textColor.R, textColor.G, textColor.B)
+            Microsoft.Xna.Framework.Color? textColor = format?.TextColor;
+            Color? color = textColor.HasValue
+                ? Color.FromArgb(textColor.Value.A, textColor.Value.R, textColor.Value.G, textColor.Value.B)
                 : null;
             bool bold = format?.FontStyle.HasFlag(FontStyle.Bold) ?? false;
             return new ToolWindowRow { Name = key, Value = detail[key], Color = color, Bold = bold };

@@ -39,5 +39,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public bool StateChanged { get; set; }
         public bool TcsEmergencyBrake { get; set; }
         public bool TcsFullServiceBrake { get; set; }
+        /// <summary>Gets or sets bounded built-in train-brake capture; absent in older snapshots.</summary>
+        public TrainBrakeCaptureState TrainBrakeCapture { get; set; }
     }
 }

@@ -427,8 +427,7 @@ namespace Orts.Simulation.Timetables
 
                             newTrain.SetupStationStopHandling();
 
-                            // clear replay commands
-                            Simulator.Instance.Log.CommandList.Clear();
+                            Simulator.Instance.Log.DiscardManualReplayHistory();
 
                             // display messages
                             Simulator.Instance.Confirmer?.Information("Player switched to train : " + newTrain.Name);// As Confirmer may not be created until after a restore.
@@ -597,8 +596,7 @@ namespace Orts.Simulation.Timetables
 
                 newTrain.SetupStationStopHandling();
 
-                // clear replay commands
-                Simulator.Instance.Log.CommandList.Clear();
+                Simulator.Instance.Log.DiscardManualReplayHistory();
 
                 // display messages
                 Simulator.Instance.Confirmer?.Information("Player switched to train : " + newTrain.Name);// As Confirmer may not be created until after a restore.

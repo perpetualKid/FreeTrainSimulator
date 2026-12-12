@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
@@ -52,8 +53,9 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
             scrollbox.Container.OnClick += Scrollbox_OnClick;
             carLabels.Clear();
 
+            List<TrainCar> cars = Simulator.Instance.PlayerLocomotive.Train.Cars;
             int carIndex = 0;
-            foreach (TrainCar car in Simulator.Instance.PlayerLocomotive.Train.Cars)
+            foreach (TrainCar car in cars)
             {
                 ImageControl imageControl;
                 Label carLabel;
@@ -67,10 +69,10 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                 }
                 carLayout.OnClick += CarControl_OnClick;
                 carLayout.Tag = car;
-                if (car != Simulator.Instance.PlayerLocomotive.Train.Cars[^1])
+                if (++carIndex < cars.Count)
                 {
                     scrollbox.Add(imageControl = new ImageControl(this, couplerTexture, 0, 0));
-                    imageControl.Tag = carIndex++;
+                    imageControl.Tag = (car, cars[carIndex]);
                     imageControl.OnClick += CouplerControl_OnClick;
                 }
             }
@@ -94,9 +96,9 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
             {
                 Simulator.Instance.Confirmer.Information(Catalog.GetString("Uncoupling using this window is not allowed in Timetable mode"));
             }
-            else
+            else if ((sender as WindowControl)?.Tag is ValueTuple<TrainCar, TrainCar> edge)
             {
-                _ = new UncoupleCommand(viewer.Log, (int)(sender as WindowControl).Tag);
+                viewer.UncoupleBehind(edge.Item1, edge.Item2);
             }
         }
 

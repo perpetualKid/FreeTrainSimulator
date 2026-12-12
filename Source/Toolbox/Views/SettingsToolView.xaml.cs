@@ -208,7 +208,9 @@ namespace FreeTrainSimulator.Toolbox.Views
 
         private async void ProfilesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
-            if (e.ChangedButton != MouseButton.Left || ItemsControl.ContainerFromElement(ProfilesList, e.OriginalSource as DependencyObject) is not ListBoxItem { DataContext: ProfileRow row })
+            if (e.ChangedButton != MouseButton.Left
+                || ItemsControl.ContainerFromElement(ProfilesList, e.OriginalSource as DependencyObject) is not ListBoxItem item
+                || item.DataContext is not ProfileRow row)
                 return;
             e.Handled = true;
             await UseProfileAsync(row).ConfigureAwait(true);
@@ -224,7 +226,8 @@ namespace FreeTrainSimulator.Toolbox.Views
 
         private async Task UseProfileAsync(ProfileRow row)
         {
-            if (profileOperationInProgress || profileDraftRow != null || ProfileManagement is not { CanCreate: true, UseProfileAsync: not null } profiles || row.IsActive)
+            ManageProfilesViewModel profiles = ProfileManagement;
+            if (profileOperationInProgress || profileDraftRow != null || profiles == null || !profiles.CanCreate || profiles.UseProfileAsync == null || row.IsActive)
                 return;
 
             SetProfileOperationInProgress(true);
@@ -240,8 +243,9 @@ namespace FreeTrainSimulator.Toolbox.Views
 
         private async void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
         {
-            if (profileOperationInProgress || profileDraftRow != null || ProfileManagement is not { CanCreate: true } profiles
-                || ProfilesList.SelectedItem is not ProfileRow { CanDelete: true } row)
+            ManageProfilesViewModel profiles = ProfileManagement;
+            if (profileOperationInProgress || profileDraftRow != null || profiles == null || !profiles.CanCreate
+                || ProfilesList.SelectedItem is not ProfileRow row || !row.CanDelete)
                 return;
 
             SetProfileOperationInProgress(true);

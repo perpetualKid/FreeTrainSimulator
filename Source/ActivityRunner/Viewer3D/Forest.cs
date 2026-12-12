@@ -261,7 +261,8 @@ namespace Orts.ActivityRunner.Viewer3D
                 }
                 if (checkRoads)
                 {
-                    if (RuntimeDataResolver.Instance.TrackWorld.RoadDatabase is { } roadDatabase)
+                    TrackDatabase roadDatabase = RuntimeDataResolver.Instance.TrackWorld.RoadDatabase;
+                    if (roadDatabase != null)
                     {
                         foreach (VectorNode trackVectorNode in roadDatabase.VectorNodes)
                         {

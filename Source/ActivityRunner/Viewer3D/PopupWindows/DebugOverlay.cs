@@ -45,6 +45,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
 #pragma warning disable CA2213 // Disposable fields should be disposed
         private TabLayout<TabSettings> tabLayout;
+        private Label recoveryStatusLabel;
         private readonly System.Drawing.Font textFont = FontManager.Scaled("Arial", System.Drawing.FontStyle.Regular)[13];
 #pragma warning restore CA2213 // Disposable fields should be disposed
 
@@ -92,7 +93,11 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         protected override ControlLayout Layout(ControlLayout layout, float headerScaling = 1)
         {
             layout = base.Layout(layout, headerScaling);
-            tabLayout = new TabLayout<TabSettings>(this, 10, 10, layout.RemainingWidth - 20, layout.RemainingHeight - 20);
+            ControlLayout content = layout.AddLayoutVertical();
+            content.HorizontalChildAlignment = HorizontalAlignment.Left;
+            content.Add(recoveryStatusLabel = new Label(this, content.RemainingWidth, textFont.Height, viewer.RecoveryRecordingStatus,
+                HorizontalAlignment.Center));
+            tabLayout = new TabLayout<TabSettings>(this, 10, 10, content.RemainingWidth - 20, content.RemainingHeight - 20);
             tabLayout.TabLayouts[TabSettings.Common] = (layoutContainer) =>
             {
                 layoutContainer.HorizontalChildAlignment = HorizontalAlignment.Left;
@@ -260,12 +265,13 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                     InformationProvider = viewer.DetailInfo[DetailInfoType.DispatcherDetails],
                 });
             };
-            layout.Add(tabLayout);
+            content.Add(tabLayout);
             return layout;
         }
 
         protected override void Update(GameTime gameTime, bool shouldUpdate)
         {
+            recoveryStatusLabel.Text = viewer.RecoveryRecordingStatus;
             if (shouldUpdate)
             {
                 MSTSLocomotive locomotive = Simulator.Instance.PlayerLocomotive;

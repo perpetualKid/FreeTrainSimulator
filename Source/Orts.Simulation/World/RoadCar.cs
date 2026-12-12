@@ -10,8 +10,6 @@ using FreeTrainSimulator.Runtime.Track;
 
 using Microsoft.Xna.Framework;
 
-using Orts.Formats.Msts;
-
 namespace Orts.Simulation.World
 {
     public class RoadCar : IWorldPosition
@@ -150,8 +148,9 @@ namespace Orts.Simulation.World
             RearTraveller = RearTraveller.Move((float)distance);
         }
 
-        public void ChangeSpeed(float speed)
+        public bool ChangeSpeed(float speed)
         {
+            float previous = speedMax;
             if (speed > 0)
             {
                 if (speedMax < Spawner.CarSpawnerObj.CarAverageSpeed * 1.25f)
@@ -162,6 +161,7 @@ namespace Orts.Simulation.World
                 if (speedMax > Spawner.CarSpawnerObj.CarAverageSpeed * 0.25f)
                     speedMax = Math.Max(speedMax + speed * 2, Spawner.CarSpawnerObj.CarAverageSpeed * 0.25f);
             }
+            return previous != speedMax;
         }
     }
 }

@@ -1769,6 +1769,7 @@ namespace Orts.Simulation.RollingStocks
             DerailExpected = wagonSaveState.DerailExpected;
             derailElapsedTime = wagonSaveState.DerailElapsedTime;
 
+            Pantographs.Clear();
             await Pantographs.RestoreCollectionCreateNewItems(wagonSaveState.PantographSaveStates, Pantographs).ConfigureAwait(false);
             await Doors.RestoreCollectionOnExistingInstances(wagonSaveState.DoorSaveStates).ConfigureAwait(false);
 
@@ -2543,7 +2544,7 @@ namespace Orts.Simulation.RollingStocks
             // Wind resistance is not included at low speeds, as it does not have a significant enough impact
             float speed5 = (float)Speed.MeterPerSecond.FromMpH(5); // 5 mph
             Friction5N = DavisAN * WheelBearingTemperatureResistanceFactor + speed5 * (DavisBNSpM + speed5 * DavisCNSSpMM); // Calculate friction @ 5 mph using "running" Davis values
-            const float ForceDecayFactor = 2.5f; // Multiplier to determine what fraction of force to decay to - ie 2.5 x normal friction at 5mph
+            //const float ForceDecayFactor = 2.5f; // Multiplier to determine what fraction of force to decay to - ie 2.5 x normal friction at 5mph
             FrictionLowSpeedN = ((1.0f - (AbsSpeedMpS / speed5)) * (Friction0N - Friction5N)) + Friction5N; // Calculate friction below 5mph - decreases linearly with speed
             FrictionForceN = FrictionLowSpeedN; // At low speed use this value
 #if DEBUG_FRICTION
@@ -2716,14 +2717,14 @@ namespace Orts.Simulation.RollingStocks
             float MaximumHotBoxBearingTemperatureDegC = 120.0f;
 
             // K values calculated based on data in PRR report
-            float CoolingKConst = -0.0003355569417321907f; // Time = 1380s, amb = -9.4. init = 56.7C, final = 32.2C
-            float HeatingKConst = -0.000790635114477831f;  // Time = 3600s, amb = -9.4. init = 56.7C, final = 12.8C
+            float CoolingKConst = -0.0003355569417321907f; // ClockTime = 1380s, amb = -9.4. init = 56.7C, final = 32.2C
+            float HeatingKConst = -0.000790635114477831f;  // ClockTime = 3600s, amb = -9.4. init = 56.7C, final = 12.8C
 
             // Empty wagons take longer for hot boxes to heat up, this section looks at the load on a wagon, and assigns a K value to suit loading.
             // Guesstimated K values for Hotbox
             float HotBoxKConst = 0;
-            float HotBoxKConstHighLoad = -0.002938026821980944f;  // Time = 600s, amb = -9.4. init = 120.0C, final = 12.8C
-            float HotBoxKConstLowLoad = -0.001469013410990472f;  // Time = 1200s, amb = -9.4. init = 120.0C, final = 12.8C
+            float HotBoxKConstHighLoad = -0.002938026821980944f;  // ClockTime = 600s, amb = -9.4. init = 120.0C, final = 12.8C
+            float HotBoxKConstLowLoad = -0.001469013410990472f;  // ClockTime = 1200s, amb = -9.4. init = 120.0C, final = 12.8C
 
             // Aligns to wagon weights used in friction calculations, ie < 10 tonsUS, and > 100 tonsUS either the low or high value used rspectively. In between these two values KConst scaled.
             if (MassKG < Mass.Kilogram.FromTonsUS(10)) // Lightly loaded wagon
@@ -3841,13 +3842,13 @@ namespace Orts.Simulation.RollingStocks
         /// <summary>
         /// Starts a continuous increase in controlled value.
         /// </summary>
-        public void StartRefillingOrUnloading(PickupObject matchPickup, IntakePoint intakePoint, float fraction, bool unload)
+        public bool StartRefillingOrUnloading(PickupObject matchPickup, IntakePoint intakePoint, float fraction, bool unload)
         {
             var controller = WeightLoadController;
             if (controller == null)
             {
                 simulator.Confirmer.Message(ConfirmLevel.Error, Simulator.Catalog.GetString("Incompatible data"));
-                return;
+                return false;
             }
             controller.SetValue(fraction);
             controller.CommandStartTime = simulator.ClockTime;  // for Replay to use 
@@ -3872,61 +3873,62 @@ namespace Orts.Simulation.RollingStocks
                 if (FreightAnimations.UnloadingStartDelay > 0)
                     simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Preparing for unload"));
             }
+            return true;
+        }
 
+        /// <summary>Stops continuous freight transfer, including an unload still waiting for its animation.</summary>
+        public void StopRefillingOrUnloading()
+        {
+            if (WeightLoadController == null)
+                throw new InvalidOperationException("An accepted freight transfer has no controller.");
+            waitForAnimationReady = false;
+            UnloadingPartsOpen = false;
+            if (WeightLoadController.UpdateValue >= 0)
+                WeightLoadController.StopIncrease();
+            else
+                WeightLoadController.StopDecrease();
         }
 
         /// <summary>
         /// Starts loading or unloading of a discrete load.
         /// </summary>
-        /// <param name="type">Pickup point</param>
-        public void StartLoadingOrUnloading(PickupObject matchPickup, IntakePoint intakePoint, bool unload)
+        public bool TryStartContainerTransfer(ContainerHandlingStation containerStation, FreightAnimationDiscrete animation, bool unload, Action beforeStart)
         {
-            /*           var controller = WeightLoadController;
-                       if (controller == null)
-                       {
-                           Simulator.Confirmer.Message(ConfirmLevel.Error, Simulator.Catalog.GetString("Incompatible data"));
-                           return;
-                       }
-                       controller.CommandStartTime = Simulator.ClockTime;  // for Replay to use */
-
-            FreightAnimations.FreightType = matchPickup.PickupType;
-
-            var containerStation = simulator.ContainerManager.ContainerStations.Where(item => item.Key == matchPickup.TrackItemIds.TrackDbItems[0]).Select(item => item.Value).First();
+            ArgumentNullException.ThrowIfNull(containerStation);
+            ArgumentNullException.ThrowIfNull(animation);
+            ArgumentNullException.ThrowIfNull(beforeStart);
             if (containerStation.Status != ContainerStationStatus.Idle)
             {
                 simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Container station busy with preceding mission"));
-                return;
+                return false;
             }
             if (!unload)
             {
                 if (containerStation.Containers.Count == 0)
                 {
                     simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("No containers to load"));
-                    return;
+                    return false;
                 }
-                //               var container = containerStation.Containers.Last();
+                if (!containerStation.TryPrepareForLoad(animation, beforeStart))
+                    return false;
                 simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Starting load"));
-                // immediate load at the moment
-                //                FreightAnimations.DiscreteLoadedOne.Container = container;
-                containerStation.PrepareForLoad((FreightAnimationDiscrete)intakePoint.LinkedFreightAnim);
-                //               FreightAnimations.DiscreteLoadedOne.Loaded = true;
             }
             else
             {
                 if (containerStation.Containers.Count >= containerStation.MaxStackedContainers * containerStation.StackLocationsCount)
                 {
                     simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Container station full, can't unload"));
-                    return;
+                    return false;
                 }
+                if (!containerStation.TryPrepareForUnload(animation, beforeStart))
+                    return false;
                 waitForAnimationReady = true;
                 UnloadingPartsOpen = true;
                 if (FreightAnimations.UnloadingStartDelay > 0)
                     simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Preparing for unload"));
-                // immediate unload at the moment
-                // switch from freightanimation to container
-                containerStation.PrepareForUnload((FreightAnimationDiscrete)intakePoint.LinkedFreightAnim);
             }
-
+            FreightAnimations.FreightType = PickupType.Container;
+            return true;
         }
 
         protected internal override void UpdateRemotePosition(double elapsedClockSeconds, float speed, float targetSpeed)

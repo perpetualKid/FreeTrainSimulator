@@ -9305,8 +9305,7 @@ namespace Orts.Simulation.Timetables
                         formedTrain.StationStops[0].CalculateDepartTime(this);
                     }
 
-                    // clear replay commands
-                    simulator.Log.CommandList.Clear();
+                    simulator.Log.DiscardManualReplayHistory();
 
                     // display messages
                     if (simulator.Confirmer != null) // As Confirmer may not be created until after a restore.

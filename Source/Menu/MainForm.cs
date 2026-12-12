@@ -551,24 +551,25 @@ namespace FreeTrainSimulator.Menu
 
         private async Task OpenResumeForm(bool multiplayer)
         {
-            ProfileSelections.GamePlayAction = radioButtonModeTimetable.Checked
-                ? GamePlayAction.SinglePlayerTimetableGame
-                : !multiplayer ? GamePlayAction.SingleplayerNewGame : GamePlayAction.MultiplayerClientGame;
-
-            // if timetable mode but no timetable selected - no action
-            if (ProfileSelections.GamePlayAction == GamePlayAction.SinglePlayerTimetableGame && (ProfileSelections.TimetableTrain == null || multiplayer))
-            {
+            if (radioButtonModeTimetable.Checked && multiplayer)
                 return;
-            }
 
-            RouteModelHeader route = await ProfileSelections.SelectedRoute(CancellationToken.None).ConfigureAwait(true);
-            ActivityModelHeader activity = await ProfileSelections.SelectedActivity(CancellationToken.None).ConfigureAwait(true);
-            TimetableModel timetable = await ProfileSelections.SelectedTimetable(CancellationToken.None).ConfigureAwait(true);
+            bool manualSavesAvailable = buttonStart.Enabled;
+            RouteModelHeader route = manualSavesAvailable ? await ProfileSelections.SelectedRoute(CancellationToken.None).ConfigureAwait(true) : null;
+            ActivityModelHeader activity = route == null ? null : await ProfileSelections.SelectedActivity(CancellationToken.None).ConfigureAwait(true);
+            TimetableModel timetable = route == null ? null : await ProfileSelections.SelectedTimetable(CancellationToken.None).ConfigureAwait(true);
 
-            using (ResumeForm form = new ResumeForm(ProfileUserSettings, ProfileSelections, route, activity, timetable))
+            using (ResumeForm form = new ResumeForm(ProfileUserSettings, ProfileSelections, route, activity, timetable, SelectedProfile.Name, multiplayer))
             {
                 if (await form.ShowDialogAsync(this).ConfigureAwait(true) == DialogResult.OK)
                 {
+                    if (form.SelectedRecoveryCandidate != null)
+                    {
+                        selectedRecoveryCandidate = form.SelectedRecoveryCandidate;
+                        selectedRecoveryProfile = form.SelectedRecoveryProfile;
+                        DialogResult = DialogResult.OK;
+                        return;
+                    }
                     ProfileSelections.GamePlayAction = form.SelectedAction;
                     ProfileSelections.GameSaveFile = form.SelectedSaveFile;
                     await SaveOptions().ConfigureAwait(true);
@@ -671,7 +672,8 @@ namespace FreeTrainSimulator.Menu
             comboBoxTimetableTrain.Enabled = comboBoxTimetable.Items.Count > 0;
             comboBoxTimetableWeatherFile.Enabled = comboBoxTimetableWeatherFile.Items.Count > 0;
             //Avoid to Start with a non valid Activity/Locomotive/Consist.
-            buttonResume.Enabled = buttonStart.Enabled = radioButtonModeActivity.Checked &&
+            buttonResume.Enabled = buttonOptions.Enabled && SelectedProfile != null;
+            buttonStart.Enabled = radioButtonModeActivity.Checked &&
                 comboBoxActivity.Text.Length > 0 && comboBoxActivity.Text[0] != '<' && comboBoxLocomotive.Text.Length > 0 && comboBoxLocomotive.Text[0] != '<' ?
                 ProfileSelections?.ActivityType is ActivityType.Activity or ActivityType.Explorer or ActivityType.ExploreActivity :
                 ProfileSelections?.TimetableTrain != null;

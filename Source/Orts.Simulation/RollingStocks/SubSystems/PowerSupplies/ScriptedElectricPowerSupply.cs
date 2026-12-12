@@ -39,6 +39,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         public override PowerSupplyType Type => PowerSupplyType.Electric;
         public bool Activated;
         private ElectricPowerSupply Script => abstractScript as ElectricPowerSupply;
+        internal bool TractionReplayCheckpointIncomplete => Script?.GetType() != typeof(DefaultElectricPowerSupply)
+            || PowerOnDelayS > 0 || AuxPowerOnDelayS > 0 || CircuitBreaker?.ReplayCheckpointIncomplete == true;
 
         public float LineVoltageV => Simulator.RouteModel.RouteConditions.MaxLineVoltage;
         public float PantographVoltageV { get; set; }

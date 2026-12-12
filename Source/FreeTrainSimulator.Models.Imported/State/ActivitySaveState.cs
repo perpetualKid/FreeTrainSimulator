@@ -20,6 +20,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public int TriggeredEvent { get; set; }
         public bool LogStationStops { get; set; }
         public string StationStopFile { get; set; }
+        public int? DeferredCompletionEvent { get; set; }
 #pragma warning restore CA2227 // Collection properties should be read only
     }
 }

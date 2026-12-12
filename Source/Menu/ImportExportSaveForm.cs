@@ -18,10 +18,10 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Windows.Forms;
 
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Imported.ImportHandler;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Settings;
 
@@ -59,7 +59,7 @@ namespace FreeTrainSimulator.Menu
             ofdImportSave.InitialDirectory = RuntimeInfo.SavePackFolder;
             if (ofdImportSave.ShowDialog() == DialogResult.OK)
             {
-                ExtractFilesFromZip(ofdImportSave.FileName, RuntimeInfo.UserDataFolder);
+                SavePackFile.Import(ofdImportSave.FileName, RuntimeInfo.UserDataFolder);
                 UpdateFileList(catalog.GetString("Save Pack '{0}' imported successfully.", Path.GetFileNameWithoutExtension(ofdImportSave.FileName)));
             }
         }
@@ -70,7 +70,7 @@ namespace FreeTrainSimulator.Menu
             // all files with the same stem (i.e. *.save, *.png, *.replay, *.txt)
             // Copy files to new package in folder save_packs
             string fullZipFilePath = Path.Combine(RuntimeInfo.SavePackFolder, savePoint.Name + "." + SavePackFileExtension);
-            AddFileToZip(fullZipFilePath, Directory.GetFiles(Path.GetDirectoryName(savePoint.SourceFile()), savePoint.Name + ".*"));
+            SavePackFile.Export(fullZipFilePath, savePoint.SourceFile());
             UpdateFileList(catalog.GetString("Save Pack '{0}' exported successfully.", Path.GetFileNameWithoutExtension(savePoint.SourceFile())));
         }
 
@@ -101,32 +101,6 @@ namespace FreeTrainSimulator.Menu
             textBoxSavePacks.Text += catalog.GetPluralString("Save Pack folder contains {0} save pack:", "Save Pack folder contains {0} save packs:", files.Length);
             foreach (string s in files)
                 textBoxSavePacks.Text += "\r\n    " + Path.GetFileNameWithoutExtension(s);
-        }
-
-        private static void AddFileToZip(string zipFilename, string[] filesToAdd)
-        {
-            using (FileStream fileStream = new FileStream(zipFilename, FileMode.OpenOrCreate, FileAccess.Write))
-            {
-                using (ZipArchive zipFile = new ZipArchive(fileStream, ZipArchiveMode.Create))
-                {
-                    foreach (string file in filesToAdd)
-                        zipFile.CreateEntryFromFile(file, Path.GetFileName(file));
-                }
-            }
-        }
-
-        private static void ExtractFilesFromZip(string zipFilename, string path)
-        {
-            using (FileStream fileStream = new FileStream(zipFilename, FileMode.Open, FileAccess.Read))
-            {
-                using (ZipArchive zipFile = new ZipArchive(fileStream))
-                {
-                    foreach (ZipArchiveEntry entry in zipFile.Entries)
-                    {
-                        entry.ExtractToFile(Path.Combine(path, entry.Name), true);
-                    }
-                }
-            }
         }
     }
 }

@@ -28,6 +28,7 @@ using Orts.Simulation.RollingStocks;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
 {
+
     public abstract class TrainCarViewer
     {
         // TODO add view location and limits
@@ -35,6 +36,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         public LightViewer LightDrawer { get; }
 
         private protected static Viewer Viewer;
+        private LiveDrivingKeyBindings drivingKeys;
+        private protected LiveDrivingKeyBindings DrivingKeys => drivingKeys ??= new LiveDrivingKeyBindings(Viewer);
 
         protected TrainCarViewer(Viewer viewer, TrainCar car)
         {

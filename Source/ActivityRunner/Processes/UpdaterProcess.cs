@@ -29,6 +29,7 @@ namespace Orts.ActivityRunner.Processes
     internal sealed class UpdaterProcess : ProcessBase
     {
         private RenderFrame CurrentFrame;
+        internal bool StopRequested => cancellationTokenSource.IsCancellationRequested;
 
         public UpdaterProcess(GameHost gameHost): base(gameHost, "Updater")
         {
@@ -52,10 +53,14 @@ namespace Orts.ActivityRunner.Processes
         protected override void Update(GameTime gameTime)
         {
             CurrentFrame.Clear();
-            for (int i = 0; i < gameHost.Components.Count; i++)
+            // The loader can register input before publishing a recovery baseline or arming the takeover gate.
+            if (gameHost.State is GameStateViewer3D)
             {
-                if (gameHost.Components[i] is GameComponent gameComponent && gameComponent.Enabled)
-                    gameComponent.Update(gameTime);
+                for (int i = 0; i < gameHost.Components.Count; i++)
+                {
+                    if (gameHost.Components[i] is GameComponent gameComponent && gameComponent.Enabled)
+                        gameComponent.Update(gameTime);
+                }
             }
             if (gameHost.State != null)
             {

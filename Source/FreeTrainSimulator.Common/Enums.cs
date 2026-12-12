@@ -12,6 +12,13 @@ namespace FreeTrainSimulator.Common
         Msts = Simple,
         Orts = Enhanced,
     }
+
+    public enum SteamGearPosition
+    {
+        Neutral = 0,
+        Low = 1,
+        High = 2,
+    }
     #endregion
 
     [Description("Reverser")]
@@ -662,6 +669,13 @@ namespace FreeTrainSimulator.Common
         [Description("Lowering")] Lowering,
         [Description("Raising")] Raising,
         [Description("Up")] Up
+    }
+
+    public enum AiFiringOrder
+    {
+        None = 0,
+        AddFuel = 1,
+        StopAddingFuel = 2,
     }
 
     [Description("Engine")]

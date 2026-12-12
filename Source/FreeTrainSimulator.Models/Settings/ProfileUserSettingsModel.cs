@@ -228,5 +228,8 @@ namespace FreeTrainSimulator.Models.Settings
         public int ReplayPauseDuration { get; set; }
 
         public bool MultiPlayer { get; set; }
+
+        /// <summary>Records recovery progress in eligible Explore sessions and after recovery takeover.</summary>
+        public bool RecoveryRecording { get; set; } = true;
     }
 }

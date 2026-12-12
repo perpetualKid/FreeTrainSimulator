@@ -42,7 +42,6 @@ using FreeTrainSimulator.Common.Position;
 using GetText;
 
 using Orts.Formats.Msts.Parsers;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
@@ -146,7 +145,6 @@ namespace Orts.Simulation.Multiplayer
             {
                 train.TrainType = TrainType.Player;
                 train.LeadLocomotive = Simulator.Instance.PlayerLocomotive;
-                InitializeBrakesCommand.Receiver = Simulator.Instance.PlayerLocomotive.Train;
                 train.InitializeSignals(false);
                 Simulator.Instance.Confirmer?.Information(Catalog.GetString("You gained back the control of your train"));
                 Broadcast(new TrainControlMessage() { RequestType = TrainControlRequestType.Confirm, TrainMaxSpeed = train.AllowedMaxSpeedMpS, TrainNumber = train.Number });

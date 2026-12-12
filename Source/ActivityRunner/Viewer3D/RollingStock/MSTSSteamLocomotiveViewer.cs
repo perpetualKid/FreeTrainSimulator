@@ -25,7 +25,7 @@ using FreeTrainSimulator.Common.Input;
 
 using Microsoft.Xna.Framework;
 
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
@@ -144,6 +144,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         protected override void ReverserControlForwards()
         {
+            Viewer.TakeOverReplayForLiveInput();
             SteamLocomotive.StartReverseIncrease(null);
         }
 
@@ -153,6 +154,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         protected override void ReverserControlBackwards()
         {
+            Viewer.TakeOverReplayForLiveInput();
             SteamLocomotive.StartReverseDecrease(null);
         }
 
@@ -161,187 +163,142 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         protected override void StartGearBoxIncrease()
         {
-            SteamLocomotive.SteamStartGearBoxIncrease();
+            Viewer.Log.RequestSteamGear(true, Viewer.TakeOverReplayForLiveInput);
         }
 
         protected override void StopGearBoxIncrease()
         {
-            SteamLocomotive.SteamStopGearBoxIncrease();
         }
 
         protected override void StartGearBoxDecrease()
         {
-            SteamLocomotive.SteamStartGearBoxDecrease();
+            Viewer.Log.RequestSteamGear(false, Viewer.TakeOverReplayForLiveInput);
         }
 
         protected override void StopGearBoxDecrease()
         {
-            SteamLocomotive.SteamStopGearBoxDecrease();
         }
 
         public override void RegisterUserCommandHandling()
         {
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserForward, KeyEventType.KeyPressed, ReverserControlForwards, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyPressed, ReverserControlBackwards, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserForward, KeyEventType.KeyReleased, SteamLocomotive.StopReverseIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyReleased, SteamLocomotive.StopReverseDecrease, true);
+            // The base registers the virtual press handlers; steam also has release edges.
+            DrivingKeys.AddSteamHandleRelease(UserCommand.ControlReverserForward, SteamHandleControl.Cutoff, SteamLocomotive.StopReverseIncrease);
+            DrivingKeys.AddSteamHandleRelease(UserCommand.ControlReverserBackward, SteamHandleControl.Cutoff, SteamLocomotive.StopReverseDecrease);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlFiring, KeyEventType.KeyPressed, ToggleManualFiringCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlAIFireOn, KeyEventType.KeyPressed, AIFireOnCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlAIFireOff, KeyEventType.KeyPressed, AIFireOffCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlAIFireReset, KeyEventType.KeyPressed, AIFireResetCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector1Increase, KeyEventType.KeyPressed, SteamLocomotive.StartInjector1Increase, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector1Increase, KeyEventType.KeyReleased, SteamLocomotive.StopInjector1Increase, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector1Decrease, KeyEventType.KeyPressed, SteamLocomotive.StartInjector1Decrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector1Decrease, KeyEventType.KeyReleased, SteamLocomotive.StopInjector1Decrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector2Increase, KeyEventType.KeyPressed, SteamLocomotive.StartInjector2Increase, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector2Increase, KeyEventType.KeyReleased, SteamLocomotive.StopInjector2Increase, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector2Decrease, KeyEventType.KeyPressed, SteamLocomotive.StartInjector2Decrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector2Decrease, KeyEventType.KeyReleased, SteamLocomotive.StopInjector2Decrease, true);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlInjector1Increase, SteamHandleControl.Injector1, SteamLocomotive.StartInjector1Increase, SteamLocomotive.StopInjector1Increase);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlInjector1Decrease, SteamHandleControl.Injector1, SteamLocomotive.StartInjector1Decrease, SteamLocomotive.StopInjector1Decrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlInjector2Increase, SteamHandleControl.Injector2, SteamLocomotive.StartInjector2Increase, SteamLocomotive.StopInjector2Increase);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlInjector2Decrease, SteamHandleControl.Injector2, SteamLocomotive.StartInjector2Decrease, SteamLocomotive.StopInjector2Decrease);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector1, KeyEventType.KeyPressed, ToggleInjector1Command, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlInjector2, KeyEventType.KeyPressed, ToggleInjector2Command, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBlowerIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartBlowerIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBlowerIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopBlowerIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBlowerDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartBlowerDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlBlowerDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopBlowerDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDamperIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartDamperIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDamperIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopDamperIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDamperDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartDamperDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDamperDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopDamperDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlFireboxOpen, KeyEventType.KeyPressed, SteamLocomotive.StartFireboxDoorIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlFireboxOpen, KeyEventType.KeyReleased, SteamLocomotive.StopFireboxDoorIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlFireboxClose, KeyEventType.KeyPressed, SteamLocomotive.StartBlowerDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlFireboxClose, KeyEventType.KeyReleased, SteamLocomotive.StartFireboxDoorDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlFiringRateIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartFiringRateIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlFiringRateIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopFiringRateIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlFiringRateDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartFiringRateDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlFiringRateDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopFiringRateDecrease, true);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlBlowerIncrease, SteamHandleControl.Blower, SteamLocomotive.StartBlowerIncrease, SteamLocomotive.StopBlowerIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlBlowerDecrease, SteamHandleControl.Blower, SteamLocomotive.StartBlowerDecrease, SteamLocomotive.StopBlowerDecrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlDamperIncrease, SteamHandleControl.Damper, SteamLocomotive.StartDamperIncrease, SteamLocomotive.StopDamperIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlDamperDecrease, SteamHandleControl.Damper, SteamLocomotive.StartDamperDecrease, SteamLocomotive.StopDamperDecrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlFireboxOpen, SteamHandleControl.FireboxDoor, SteamLocomotive.StartFireboxDoorIncrease, SteamLocomotive.StopFireboxDoorIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlFireboxClose, SteamHandleControl.FireboxDoor, SteamLocomotive.StartFireboxDoorDecrease, SteamLocomotive.StopFireboxDoorDecrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlFiringRateIncrease, SteamHandleControl.FiringRate, SteamLocomotive.StartFiringRateIncrease, SteamLocomotive.StopFiringRateIncrease);
+            DrivingKeys.AddSteamHandle(UserCommand.ControlFiringRateDecrease, SteamHandleControl.FiringRate, SteamLocomotive.StartFiringRateDecrease, SteamLocomotive.StopFiringRateDecrease);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlFireShovelFull, KeyEventType.KeyPressed, FireShovelfullCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlBlowdownValve, KeyEventType.KeyPressed, ToggleBlowdownValveCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlCylinderCocks, KeyEventType.KeyPressed, ToggleCylinderCocksCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlCylinderCompound, KeyEventType.KeyPressed, ToggleCylinderCompoundCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSmallEjectorIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartSmallEjectorIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSmallEjectorIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopSmallEjectorIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSmallEjectorDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartSmallEjectorDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlSmallEjectorDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopSmallEjectorDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlLargeEjectorIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartLargeEjectorIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlLargeEjectorIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopLargeEjectorIncrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlLargeEjectorDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartLargeEjectorDecrease, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlLargeEjectorDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopLargeEjectorDecrease, true);
+            if (SteamLocomotive.SmallEjectorControllerFitted)
+            {
+                DrivingKeys.AddSteamHandle(UserCommand.ControlSmallEjectorIncrease, SteamHandleControl.SmallEjector, SteamLocomotive.StartSmallEjectorIncrease, SteamLocomotive.StopSmallEjectorIncrease);
+                DrivingKeys.AddSteamHandle(UserCommand.ControlSmallEjectorDecrease, SteamHandleControl.SmallEjector, SteamLocomotive.StartSmallEjectorDecrease, SteamLocomotive.StopSmallEjectorDecrease);
+            }
+            if (SteamLocomotive.LargeEjectorControllerFitted)
+            {
+                DrivingKeys.AddSteamHandle(UserCommand.ControlLargeEjectorIncrease, SteamHandleControl.LargeEjector, SteamLocomotive.StartLargeEjectorIncrease, SteamLocomotive.StopLargeEjectorIncrease);
+                DrivingKeys.AddSteamHandle(UserCommand.ControlLargeEjectorDecrease, SteamHandleControl.LargeEjector, SteamLocomotive.StartLargeEjectorDecrease, SteamLocomotive.StopLargeEjectorDecrease);
+            }
 
             base.RegisterUserCommandHandling();
-            // Steam locomotives handle these differently, so we remove the base class handling
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlReverserForward, KeyEventType.KeyPressed, base.ReverserControlForwards);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyPressed, base.ReverserControlBackwards);
         }
 
         public override void UnregisterUserCommandHandling()
         {
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlReverserForward, KeyEventType.KeyPressed, ReverserControlForwards);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyPressed, ReverserControlBackwards);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlReverserForward, KeyEventType.KeyReleased, SteamLocomotive.StopReverseIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlReverserBackward, KeyEventType.KeyReleased, SteamLocomotive.StopReverseDecrease);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFiring, KeyEventType.KeyPressed, ToggleManualFiringCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlAIFireOn, KeyEventType.KeyPressed, AIFireOnCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlAIFireOff, KeyEventType.KeyPressed, AIFireOffCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlAIFireReset, KeyEventType.KeyPressed, AIFireResetCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector1Increase, KeyEventType.KeyPressed, SteamLocomotive.StartInjector1Increase);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector1Increase, KeyEventType.KeyReleased, SteamLocomotive.StopInjector1Increase);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector1Decrease, KeyEventType.KeyPressed, SteamLocomotive.StartInjector1Decrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector1Decrease, KeyEventType.KeyReleased, SteamLocomotive.StopInjector1Decrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector2Increase, KeyEventType.KeyPressed, SteamLocomotive.StartInjector2Increase);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector2Increase, KeyEventType.KeyReleased, SteamLocomotive.StopInjector2Increase);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector2Decrease, KeyEventType.KeyPressed, SteamLocomotive.StartInjector2Decrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector2Decrease, KeyEventType.KeyReleased, SteamLocomotive.StopInjector2Decrease);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector1, KeyEventType.KeyPressed, ToggleInjector1Command);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlInjector2, KeyEventType.KeyPressed, ToggleInjector2Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBlowerIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartBlowerIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBlowerIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopBlowerIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBlowerDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartBlowerDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBlowerDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopBlowerDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDamperIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartDamperIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDamperIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopDamperIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDamperDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartDamperDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDamperDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopDamperDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFireboxOpen, KeyEventType.KeyPressed, SteamLocomotive.StartFireboxDoorIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFireboxOpen, KeyEventType.KeyReleased, SteamLocomotive.StopFireboxDoorIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFireboxClose, KeyEventType.KeyPressed, SteamLocomotive.StartBlowerDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFireboxClose, KeyEventType.KeyReleased, SteamLocomotive.StartFireboxDoorDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFiringRateIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartFiringRateIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFiringRateIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopFiringRateIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFiringRateDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartFiringRateDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFiringRateDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopFiringRateDecrease);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlFireShovelFull, KeyEventType.KeyPressed, FireShovelfullCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBlowdownValve, KeyEventType.KeyPressed, ToggleBlowdownValveCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlCylinderCocks, KeyEventType.KeyPressed, ToggleCylinderCocksCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlCylinderCompound, KeyEventType.KeyPressed, ToggleCylinderCompoundCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSmallEjectorIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartSmallEjectorIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSmallEjectorIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopSmallEjectorIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSmallEjectorDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartSmallEjectorDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlSmallEjectorDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopSmallEjectorDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlLargeEjectorIncrease, KeyEventType.KeyPressed, SteamLocomotive.StartLargeEjectorIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlLargeEjectorIncrease, KeyEventType.KeyReleased, SteamLocomotive.StopLargeEjectorIncrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlLargeEjectorDecrease, KeyEventType.KeyPressed, SteamLocomotive.StartLargeEjectorDecrease);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlLargeEjectorDecrease, KeyEventType.KeyReleased, SteamLocomotive.StopLargeEjectorDecrease);
 
             base.UnregisterUserCommandHandling();
         }
 
         private void FireShovelfullCommand()
         {
-            _ = new FireShovelfullCommand(Viewer.Log);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.RequestSteamFiremanAction(SteamFiremanAction.ShovelCoal);
         }
 
         private void ToggleBlowdownValveCommand()
         {
-            _ = new ToggleBlowdownValveCommand(Viewer.Log);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.ToggleSteamValve(SteamValve.Blowdown);
         }
 
         private void ToggleCylinderCocksCommand()
         {
-            _ = new ToggleCylinderCocksCommand(Viewer.Log);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.ToggleSteamValve(SteamValve.CylinderCocks);
         }
 
         private void ToggleCylinderCompoundCommand()
         {
-            _ = new ToggleCylinderCompoundCommand(Viewer.Log);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.ToggleSteamValve(SteamValve.CompoundBypass);
         }
         private void ToggleInjector1Command()
         {
-            _ = new ToggleInjectorCommand(Viewer.Log, 1);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.ToggleSteamFiringControl(SteamFiringControl.Injector1);
         }
 
         private void ToggleInjector2Command()
         {
-            _ = new ToggleInjectorCommand(Viewer.Log, 2);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.ToggleSteamFiringControl(SteamFiringControl.Injector2);
         }
 
         private void ToggleManualFiringCommand()
         {
-            _ = new ToggleManualFiringCommand(Viewer.Log);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.ToggleSteamFiringControl(SteamFiringControl.ManualFiring);
         }
 
         private void AIFireOnCommand()
         {
-            _ = new AIFireOnCommand(Viewer.Log);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.RequestSteamFiremanAction(SteamFiremanAction.StartAddingFuel);
         }
 
         private void AIFireOffCommand()
         {
-            _ = new AIFireOffCommand(Viewer.Log);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.RequestSteamFiremanAction(SteamFiremanAction.StopAddingFuel);
         }
 
         private void AIFireResetCommand()
         {
-            _ = new AIFireResetCommand(Viewer.Log);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.RequestSteamFiremanAction(SteamFiremanAction.Reset);
         }
 
-        private protected override void DirectionHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
+        private protected override void ApplyLiveDirectionHandle(float value)
         {
-            if (commandArgs is UserCommandArgs<float> handleCommandArgs)
-            {
-                SteamLocomotive.SetCutoffPercent(handleCommandArgs.Value);
-            }
-            base.DirectionHandleCommand(commandArgs, gameTime);
+            Viewer.TakeOverReplayForLiveInput();
+            SteamLocomotive.SetCutoffPercent(value);
         }
         /// <summary>
         /// We are about to display a video frame.  Calculate positions for 

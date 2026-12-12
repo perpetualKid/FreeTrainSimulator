@@ -1067,7 +1067,7 @@ namespace FreeTrainSimulator.Toolbox
             using (MemoryStream stream = new MemoryStream(layoutBytes, false))
             {
                 // Retire the old flyout before layout replacement detaches its manager and title template.
-                if (DockingManager.AutoHideWindow?.Model is LayoutAnchorable { IsAutoHidden: true } openFlyout)
+                if (DockingManager.AutoHideWindow?.Model is LayoutAnchorable openFlyout && openFlyout.IsAutoHidden)
                     openFlyout.HideAnchorable(false);
 
                 JsonLayoutSerializer serializer = new JsonLayoutSerializer(DockingManager);

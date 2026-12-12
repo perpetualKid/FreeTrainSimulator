@@ -26,16 +26,17 @@ using FreeTrainSimulator.Common.Input;
 
 using Microsoft.Xna.Framework;
 
-using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
 {
     public class MSTSDieselLocomotiveViewer : MSTSLocomotiveViewer
     {
-        private MSTSDieselLocomotive dieselLocomotive;
+        private readonly MSTSDieselLocomotive dieselLocomotive;
 
-        private List<ParticleEmitterViewer> Exhaust = new List<ParticleEmitterViewer>();
+        private readonly List<ParticleEmitterViewer> exhaust = new List<ParticleEmitterViewer>();
 
         public MSTSDieselLocomotiveViewer(Viewer viewer, MSTSDieselLocomotive car)
             : base(viewer, car)
@@ -46,14 +47,14 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             string dieselTexture = viewer.Simulator.RouteFolder.ContentFolder.TextureFile("dieselsmoke.ace");
 
 
-            // Diesel Exhaust
-            foreach (var drawers in from drawer in ParticleDrawers
+            // Diesel exhaust
+            foreach (List<ParticleEmitterViewer> drawers in from drawer in ParticleDrawers
                                     where drawer.Key.StartsWith("exhaust", StringComparison.OrdinalIgnoreCase)
                                     select drawer.Value)
             {
-                Exhaust.AddRange(drawers);
+                exhaust.AddRange(drawers);
             }
-            foreach (var drawer in Exhaust)
+            foreach (var drawer in exhaust)
                 drawer.Initialize(dieselTexture);
 
             if (dieselLocomotive.Train != null && (dieselLocomotive.Train.TrainType == TrainType.Ai ||
@@ -67,8 +68,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         public override void RegisterUserCommandHandling()
         {
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlVacuumExhausterPressed, KeyEventType.KeyPressed, VacuumExhausterOnCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlVacuumExhausterPressed, KeyEventType.KeyReleased, VacuumExhausterOffCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlDieselPlayer, KeyEventType.KeyPressed, TogglePlayerEngineCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlBatterySwitchClose, KeyEventType.KeyPressed, BatterySwitchCloseOnCommand, true);
             Viewer.UserCommandController.AddEvent(UserCommand.ControlBatterySwitchClose, KeyEventType.KeyReleased, BatterySwitchCloseOffCommand, true);
@@ -90,8 +89,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         public override void UnregisterUserCommandHandling()
         {
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlVacuumExhausterPressed, KeyEventType.KeyPressed, VacuumExhausterOnCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlVacuumExhausterPressed, KeyEventType.KeyReleased, VacuumExhausterOffCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDieselPlayer, KeyEventType.KeyPressed, TogglePlayerEngineCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBatterySwitchClose, KeyEventType.KeyPressed, BatterySwitchCloseOnCommand);
             Viewer.UserCommandController.RemoveEvent(UserCommand.ControlBatterySwitchClose, KeyEventType.KeyReleased, BatterySwitchCloseOffCommand);
@@ -111,95 +108,90 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             base.UnregisterUserCommandHandling();
         }
 
-        private void VacuumExhausterOnCommand()
-        {
-            _ = new VacuumExhausterCommand(Viewer.Log, true);
-        }
-
-        private void VacuumExhausterOffCommand()
-        {
-            _ = new VacuumExhausterCommand(Viewer.Log, false);
-        }
-
         private void TogglePlayerEngineCommand()
         {
-            _ = new TogglePlayerEngineCommand(Viewer.Log);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ToggleDieselEngine, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void BatterySwitchCloseOnCommand()
         {
-            _ = new BatterySwitchCloseButtonCommand(Viewer.Log, true);
-            _ = new BatterySwitchCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.BatterySwitch.CommandSwitch);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressBatteryClose, Viewer.TakeOverReplayForLiveInput);
         }
         private void BatterySwitchCloseOffCommand()
         {
-            _ = new BatterySwitchCloseButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseBatteryClose, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void BatterySwitchOpenOnCommand()
         {
-            _ = new BatterySwitchOpenButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressBatteryOpen, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void BatterySwitchOpenOffCommand()
         {
-            _ = new BatterySwitchOpenButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseBatteryOpen, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void MasterKeyCommand()
         {
-            _ = new ToggleMasterKeyCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
+            Viewer.TakeOverReplayForLiveInput();
+            Viewer.Log.SetMasterKey(!dieselLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
         }
 
         private void ServiceRetentionOnCommand()
         {
-            _ = new ServiceRetentionButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressServiceRetention, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ServiceRetentionOffCommand()
         {
-            _ = new ServiceRetentionButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseServiceRetention, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ServiceRetentionCancellationOnCommand()
         {
-            _ = new ServiceRetentionCancellationButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressServiceRetentionCancellation, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ServiceRetentionCancellationOffCommand()
         {
-            _ = new ServiceRetentionCancellationButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseServiceRetentionCancellation, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ElectricTrainSupplyButtonCommand()
         {
-            _ = new ElectricTrainSupplyCommand(Viewer.Log, !dieselLocomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch.CommandSwitch);
+            ElectricTrainSupplySwitch supplySwitch = dieselLocomotive.LocomotivePowerSupply.ElectricTrainSupplySwitch;
+            if (supplySwitch != null)
+                Viewer.Log.SetKeyboardPlayerPower(supplySwitch.CommandSwitch ? PlayerPowerAction.SwitchOffElectricTrainSupply : PlayerPowerAction.SwitchOnElectricTrainSupply, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayClosingOnCommand()
         {
-            _ = new TractionCutOffRelayClosingOrderCommand(Viewer.Log, !dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingOrder);
-            _ = new TractionCutOffRelayClosingOrderButtonCommand(Viewer.Log, true);
+            Viewer.Log.PressTractionSwitchCloseButton(TractionSwitchDevice.TractionCutOffRelay,
+                dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingOrder ? TractionSwitchAction.OpenOrder : TractionSwitchAction.CloseOrder,
+                Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayClosingOffCommand()
         {
-            _ = new TractionCutOffRelayClosingOrderButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.TractionCutOffRelay, TractionSwitchAction.ReleaseCloseButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayOpeningOnCommand()
         {
-            _ = new TractionCutOffRelayOpeningOrderButtonCommand(Viewer.Log, true);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.TractionCutOffRelay, TractionSwitchAction.PressOpenButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayOpeningOffCommand()
         {
-            _ = new TractionCutOffRelayOpeningOrderButtonCommand(Viewer.Log, false);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.TractionCutOffRelay, TractionSwitchAction.ReleaseOpenButton, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void TractionCutOffRelayClosingAuthorizationButtonCommand()
         {
-            _ = new TractionCutOffRelayClosingAuthorizationCommand(Viewer.Log, !dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingAuthorization);
+            Viewer.Log.SetTractionSwitchInput(TractionSwitchDevice.TractionCutOffRelay,
+                dieselLocomotive.DieselPowerSupply.TractionCutOffRelay.DriverClosingAuthorization ? TractionSwitchAction.RemoveClosingAuthorization : TractionSwitchAction.GiveClosingAuthorization,
+                Viewer.TakeOverReplayForLiveInput);
         }
 
         /// <summary>
@@ -208,15 +200,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public override void PrepareFrame(RenderFrame frame, in ElapsedTime elapsedTime)
         {
-            var car = this.Car as MSTSDieselLocomotive;
+            MSTSDieselLocomotive car = this.Car as MSTSDieselLocomotive;
 
             // Diesel exhaust
-            var exhaustParticles = car.Train != null && car.Train.TrainType == TrainType.Static ? 0 : car.ExhaustParticles.SmoothedValue;
-            foreach (var drawer in Exhaust)
+            double exhaustParticles = car.Train != null && car.Train.TrainType == TrainType.Static ? 0 : car.ExhaustParticles.SmoothedValue;
+            foreach (ParticleEmitterViewer drawer in exhaust)
             {
-                var colorR = car.ExhaustColorR.SmoothedValue / 255f;
-                var colorG = car.ExhaustColorG.SmoothedValue / 255f;
-                var colorB = car.ExhaustColorB.SmoothedValue / 255f;
+                double colorR = car.ExhaustColorR.SmoothedValue / 255f;
+                double colorG = car.ExhaustColorG.SmoothedValue / 255f;
+                double colorB = car.ExhaustColorB.SmoothedValue / 255f;
                 drawer.SetOutput((float)exhaustParticles, (float)car.ExhaustMagnitude.SmoothedValue, new Color((byte)car.ExhaustColorR.SmoothedValue, (byte)car.ExhaustColorG.SmoothedValue, (byte)car.ExhaustColorB.SmoothedValue));
             }
 

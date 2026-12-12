@@ -37,7 +37,6 @@ using Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems;
 using Orts.ActivityRunner.Viewer3D.Shapes;
 using Orts.ActivityRunner.Viewer3D.Sound;
 using Orts.Formats.Msts;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.RollingStocks;
@@ -123,7 +122,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             foreach (KeyValuePair<string, List<ParticleEmitterViewer>> emitter in ParticleDrawers)
             {
 
-                // Exhaust for steam heating boiler
+                // exhaust for steam heating boiler
                 if (emitter.Key.Equals("heatingsteamboilerfx", StringComparison.OrdinalIgnoreCase))
                 {
                     heatingSteamBoiler.AddRange(emitter.Value);
@@ -135,7 +134,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                     drawer.Initialize(dieselTexture);
                 }
 
-                // Exhaust for HEP/Power Generator
+                // exhaust for HEP/Power Generator
                 if (emitter.Key.Equals("wagongeneratorfx", StringComparison.OrdinalIgnoreCase))
                     wagonGenerator.AddRange(emitter.Value);
 
@@ -595,66 +594,54 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         public override void RegisterUserCommandHandling()
         {
             if (MSTSWagon.Pantographs.Count > 0)
-                Viewer.UserCommandController.AddEvent(UserCommand.ControlPantograph1, KeyEventType.KeyPressed, Pantograph1Command, true);
+                DrivingKeys.Add(UserCommand.ControlPantograph1, KeyEventType.KeyPressed, Pantograph1Command);
             if (MSTSWagon.Pantographs.Count > 1)
-                Viewer.UserCommandController.AddEvent(UserCommand.ControlPantograph2, KeyEventType.KeyPressed, Pantograph2Command, true);
+                DrivingKeys.Add(UserCommand.ControlPantograph2, KeyEventType.KeyPressed, Pantograph2Command);
             if (MSTSWagon.Pantographs.Count > 2)
-                Viewer.UserCommandController.AddEvent(UserCommand.ControlPantograph3, KeyEventType.KeyPressed, Pantograph3Command, true);
+                DrivingKeys.Add(UserCommand.ControlPantograph3, KeyEventType.KeyPressed, Pantograph3Command);
             if (MSTSWagon.Pantographs.Count > 3)
-                Viewer.UserCommandController.AddEvent(UserCommand.ControlPantograph4, KeyEventType.KeyPressed, Pantograph4Command, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleDoorsLeftCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleDoorsRightCommand, true);
-            Viewer.UserCommandController.AddEvent(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrorsCommand, true);
+                DrivingKeys.Add(UserCommand.ControlPantograph4, KeyEventType.KeyPressed, Pantograph4Command);
+            DrivingKeys.Add(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleLeftDoors);
+            DrivingKeys.Add(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleRightDoors);
+            DrivingKeys.AddPresentation(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrors);
         }
 
         public override void UnregisterUserCommandHandling()
         {
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlPantograph1, KeyEventType.KeyPressed, Pantograph1Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlPantograph2, KeyEventType.KeyPressed, Pantograph2Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlPantograph3, KeyEventType.KeyPressed, Pantograph1Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlPantograph4, KeyEventType.KeyPressed, Pantograph2Command);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDoorLeft, KeyEventType.KeyPressed, ToggleDoorsLeftCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlDoorRight, KeyEventType.KeyPressed, ToggleDoorsRightCommand);
-            Viewer.UserCommandController.RemoveEvent(UserCommand.ControlMirror, KeyEventType.KeyPressed, ToggleMirrorsCommand);
+            DrivingKeys.RemoveAll();
         }
 
         private void Pantograph1Command()
         {
-            _ = new PantographCommand(Viewer.Log, 1, !MSTSWagon.Pantographs[1].CommandUp);
+            Viewer.Log.SetPantograph(1, !MSTSWagon.Pantographs[1].CommandUp);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[1].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph1Up : TrainEvent.Pantograph1Down });
         }
 
         private void Pantograph2Command()
         {
-            _ = new PantographCommand(Viewer.Log, 2, !MSTSWagon.Pantographs[2].CommandUp);
+            Viewer.Log.SetPantograph(2, !MSTSWagon.Pantographs[2].CommandUp);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[2].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph2Up : TrainEvent.Pantograph2Down });
         }
 
         private void Pantograph3Command()
         {
-            _ = new PantographCommand(Viewer.Log, 3, !MSTSWagon.Pantographs[3].CommandUp);
+            Viewer.Log.SetPantograph(3, !MSTSWagon.Pantographs[3].CommandUp);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[3].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph3Up : TrainEvent.Pantograph3Down });
         }
 
         private void Pantograph4Command()
         {
-            _ = new PantographCommand(Viewer.Log, 4, !MSTSWagon.Pantographs[4].CommandUp);
+            Viewer.Log.SetPantograph(4, !MSTSWagon.Pantographs[4].CommandUp);
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.Pantographs[4].State is PantographState.Up or PantographState.Raising ? TrainEvent.Pantograph4Up : TrainEvent.Pantograph4Down });
         }
 
-        private void ToggleDoorsLeftCommand()
-        {
-            _ = new ToggleDoorsLeftCommand(Viewer.Log);
-        }
+        private void ToggleLeftDoors() => Viewer.Log.ToggleTrainDoors(DoorSide.Left);
 
-        private void ToggleDoorsRightCommand()
-        {
-            _ = new ToggleDoorsRightCommand(Viewer.Log);
-        }
+        private void ToggleRightDoors() => Viewer.Log.ToggleTrainDoors(DoorSide.Right);
 
-        private void ToggleMirrorsCommand()
+        private void ToggleMirrors()
         {
-            _ = new ToggleMirrorsCommand(Viewer.Log);
+            MSTSWagon.ToggleMirrors();
             MultiPlayerManager.Broadcast(new TrainEventMessage() { TrainEvent = MSTSWagon.MirrorOpen ? TrainEvent.MirrorOpen : TrainEvent.MirrorClose });
         }
 
@@ -698,13 +685,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 drawer.SetOutput(car.HeatingMainPipeSteamTrapVelocityMpS, car.HeatingMainPipeSteamTrapVolumeM3pS, car.HeatingMainPipeSteamTrapDurationS);
             }
 
-            // Heating Steam Boiler Exhaust
+            // Heating Steam Boiler exhaust
             foreach (var drawer in heatingSteamBoiler)
             {
                 drawer.SetOutput(car.HeatingSteamBoilerVolumeM3pS, car.HeatingSteamBoilerDurationS, car.HeatingSteamBoilerSteadyColor);
             }
 
-            // Exhaust for HEP/Electrical Generator
+            // exhaust for HEP/Electrical Generator
             foreach (var drawer in wagonGenerator)
             {
                 drawer.SetOutput(car.WagonGeneratorVolumeM3pS, car.WagonGeneratorDurationS, car.WagonGeneratorSteadyColor);

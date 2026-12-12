@@ -52,6 +52,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.DebugInfo;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Online.Operations;
 
 using Microsoft.Xna.Framework;
 
@@ -59,17 +60,19 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Models;
 using Orts.Formats.Msts.Parsers;
+using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding;
-using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
+using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
-using Orts.Simulation.RollingStocks.SubSystems;
-using Orts.Simulation.RollingStocks.SubSystems.Brakes;
 using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
-using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.RollingStocks.SubSystems.Brakes;
 using Orts.Simulation.RollingStocks.SubSystems.ControlSystems;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.RollingStocks.SubSystems.PowerTransmissions;
+using Orts.Simulation.RollingStocks.SubSystems;
 
 namespace Orts.Simulation.RollingStocks
 {
@@ -330,7 +333,7 @@ namespace Orts.Simulation.RollingStocks
         public CombinedControl CombinedControlType { get; private set; }
         public float CombinedControlSplitPosition { get; set; }
         public bool HasSmoothStruc { get; set; }
-        private bool controlTrailerBrakeSystemSet { get; set; }
+        private bool ControlTrailerBrakeSystemSet { get; set; }
 
         public float MaxContinuousForceN { get; set; }
         public float SpeedOfMaxContinuousForceMpS { get; set; }  // Speed where maximum tractive effort occurs
@@ -429,6 +432,8 @@ namespace Orts.Simulation.RollingStocks
             set => Train.MUDirection = Flipped ^ UsingRearCab ? (MidpointDirection)((int)value * -1) : value;
         }
 
+        private readonly CommandLog trainBrakeCommandLog = Simulator.Instance?.Log;
+
         protected MSTSLocomotive(string wagPath)
             : base(wagPath)
         {
@@ -516,12 +521,11 @@ namespace Orts.Simulation.RollingStocks
             if (!BrakemanBrakeController.IsValid())
                 BrakemanBrakeController = null;
 
-            if (ThrottleController == null)
+            //If no controller so far, we create a default one
+            ThrottleController ??= new MSTSNotchController
             {
-                //If no controller so far, we create a default one
-                ThrottleController = new MSTSNotchController();
-                ThrottleController.StepSize = 0.1f;
-            }
+                StepSize = 0.1f
+            };
             DistributedPowerThrottleController = (MSTSNotchController)ThrottleController.Clone();
 
             // need to test for Dynamic brake problem on 3DTS and SLI
@@ -699,7 +703,7 @@ namespace Orts.Simulation.RollingStocks
                 return null;
 
             var cvfFile = new CabViewFile(basePath, cvfFileName);
-            var viewPoint = new ViewPoint();
+            ViewPoint viewPoint;// = new ViewPoint();
             if (cvfFile.Locations.Count <= 0)
                 return null; //check for Protrain's dummy cab
             // Set up camera locations for the cab views
@@ -710,9 +714,11 @@ namespace Orts.Simulation.RollingStocks
                     Trace.TraceWarning("Skipped cab view camera {1} missing Position and Direction in {0}", cvfFileName, i);
                     break;
                 }
-                viewPoint = new ViewPoint(cvfFile.Locations[i]);
-                viewPoint.StartDirection = cvfFile.Directions[i];
-                viewPoint.RotationLimit = new Vector3(0, 0, 0);  // cab views have a fixed head position
+                viewPoint = new ViewPoint(cvfFile.Locations[i])
+                {
+                    StartDirection = cvfFile.Directions[i],
+                    RotationLimit = new Vector3(0, 0, 0)  // cab views have a fixed head position
+                };
                 viewPointList.Add(viewPoint);
             }
             CabViewType cabViewType = viewPointList[0].StartDirection.Y >= 90 && viewPointList[0].StartDirection.Y <= 270
@@ -721,7 +727,7 @@ namespace Orts.Simulation.RollingStocks
             var wagFolderSlash = Path.GetDirectoryName(wag.WagFilePath) + @"\";
             string shapeFilePath;
             bool boundingLimitsFound = false;
-            ShapeDescriptorFile shapeFile = new ShapeDescriptorFile();
+            ShapeDescriptorFile shapeFile;// = new ShapeDescriptorFile();
             if (wag.FreightShapeFileName != null)
             {
                 shapeFilePath = wagFolderSlash + wag.FreightShapeFileName;
@@ -1283,9 +1289,9 @@ namespace Orts.Simulation.RollingStocks
 
             ThrottleController = (MSTSNotchController)sourceLocomotive.ThrottleController.Clone();
             SteamHeatController = (MSTSNotchController)sourceLocomotive.SteamHeatController.Clone();
-            TrainBrakeController = ScriptedBrakeController.From(TrainBrakeController, this);
-            EngineBrakeController = ScriptedBrakeController.From(EngineBrakeController, this);
-            BrakemanBrakeController = ScriptedBrakeController.From(BrakemanBrakeController, this);
+            TrainBrakeController = ScriptedBrakeController.From(sourceLocomotive.TrainBrakeController, this);
+            EngineBrakeController = ScriptedBrakeController.From(sourceLocomotive.EngineBrakeController, this);
+            BrakemanBrakeController = ScriptedBrakeController.From(sourceLocomotive.BrakemanBrakeController, this);
             DynamicBrakeController = sourceLocomotive.DynamicBrakeController != null ? (MSTSNotchController)sourceLocomotive.DynamicBrakeController.Clone() : null;
             DistributedPowerThrottleController = (MSTSNotchController)ThrottleController.Clone();
             if (DynamicBrakeController != null)
@@ -1336,6 +1342,9 @@ namespace Orts.Simulation.RollingStocks
             saveState.LocomotiveSaveState = new LocomotiveSaveState()
             {
                 Bell = Bell,
+                ManualBell = ManualBell,
+                BellState = BellState,
+                EmergencyPushButtonLatched = EmergencyButtonPressed,
                 Sander = Sander,
                 Wiper = Wiper,
                 VacuumExhauster = VacuumExhausterPressed,
@@ -1389,7 +1398,16 @@ namespace Orts.Simulation.RollingStocks
 
             LocomotiveSaveState locomotiveSaveState = saveState.LocomotiveSaveState;
 
-            if (locomotiveSaveState.Bell)
+            ManualBell = locomotiveSaveState.ManualBell;
+            EmergencyButtonPressed = locomotiveSaveState.EmergencyPushButtonLatched;
+            if (locomotiveSaveState.BellState.HasValue)
+            {
+                BellState = locomotiveSaveState.BellState.Value;
+                Bell = locomotiveSaveState.Bell;
+                // Let the first update emit BellOn after the viewer has attached its sound triggers.
+                previousBell = false;
+            }
+            else if (locomotiveSaveState.Bell)
                 SignalEvent(TrainEvent.BellOn);
             if (locomotiveSaveState.Sander)
                 SignalEvent(TrainEvent.SanderOn);
@@ -1426,7 +1444,7 @@ namespace Orts.Simulation.RollingStocks
                 await SteamHeatController.Restore(locomotiveSaveState.SteamHeatController).ConfigureAwait(false);
             PowerReduction = locomotiveSaveState.PowerReduction;
             ScoopIsBroken = locomotiveSaveState.ScoopBroken;
-            IsWaterScoopDown = locomotiveSaveState.WaterScoopDown;
+            WaterScoopDown = IsWaterScoopDown = locomotiveSaveState.WaterScoopDown;
             CurrentTrackSandBoxCapacityM3 = locomotiveSaveState.CurrentTrackSandBoxCapacity;
 
             saveAdhesionFilter = locomotiveSaveState.AdhesionFilter;
@@ -1470,7 +1488,7 @@ namespace Orts.Simulation.RollingStocks
             var minValue = stf.ReadFloat(STFReader.Units.None, 0);
             var maxValue = stf.ReadFloat(STFReader.Units.None, 1);
             var split = stf.ReadFloat(STFReader.Units.None, 0.5f);
-            var defaultValue = stf.ReadFloat(STFReader.Units.None, 0.5f);
+            //float defaultValue = stf.ReadFloat(STFReader.Units.None, 0.5f);
 
             string s;
             while ((s = stf.ReadItem()) != ")")
@@ -1508,16 +1526,11 @@ namespace Orts.Simulation.RollingStocks
         {
             ArgumentNullException.ThrowIfNull(source, nameof(source));
             base.CopyControllerSettings(source);
-            if (ThrottleController != null)
-                ThrottleController.SetValue(source.ThrottlePercent / 100);
-            if (DynamicBrakeController != null)
-                DynamicBrakeController.SetValue(source.DynamicBrakePercent / 100);
-            if (TrainBrakeController != null)
-                TrainBrakeController.SetValue(((MSTSLocomotive)source).TrainBrakeController.CurrentValue);
-            if (EngineBrakeController != null)
-                EngineBrakeController.SetValue(0);
-            if (BrakemanBrakeController != null)
-                BrakemanBrakeController.SetValue(0);
+            ThrottleController?.SetValue(source.ThrottlePercent / 100);
+            DynamicBrakeController?.SetValue(source.DynamicBrakePercent / 100);
+            TrainBrakeController?.SetValue(((MSTSLocomotive)source).TrainBrakeController.CurrentValue);
+            EngineBrakeController?.SetValue(0);
+            BrakemanBrakeController?.SetValue(0);
         }
 
         /// <summary>
@@ -1653,10 +1666,10 @@ namespace Orts.Simulation.RollingStocks
                 VacuumPumpResistanceN = 120.0f;
             }
 
-            // Initialise Brake Emergency Time Factor
+            // Initialise Brake Emergency ClockTime Factor
             if (BrakeEmergencyTimeFactorPSIpS == 0) // Check to see if BrakeEmergencyTimeFactorS has been set in the ENG file.
             {
-                // Set Default Brake Emergency Time Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
+                // Set Default Brake Emergency ClockTime Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
                 if ((BrakeSystem is VacuumSinglePipe))
                 {
                     BrakeEmergencyTimeFactorPSIpS = 1.0f; // Vacuum brakes
@@ -1667,10 +1680,10 @@ namespace Orts.Simulation.RollingStocks
                 }
             }
 
-            // Initialise Brake Service Time Factor
+            // Initialise Brake Service ClockTime Factor
             if (BrakeServiceTimeFactorPSIpS == 0) // Check to see if BrakeServiceTimeFactorS has been set in the ENG file.
             {
-                // Set Default Brake Service Time Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
+                // Set Default Brake Service ClockTime Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
                 if ((BrakeSystem is VacuumSinglePipe))
                 {
                     BrakeServiceTimeFactorPSIpS = 10.0f; // Vacuum brakes
@@ -1764,10 +1777,10 @@ namespace Orts.Simulation.RollingStocks
                 }
             }
 
-            // Initialise Brake Time Factor
+            // Initialise Brake ClockTime Factor
             if (BrakePipeTimeFactorS == 0) // Check to see if BrakePipeTimeFactorS has been set in the ENG file.
             {
-                // Set Default Brake Pipe Time Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
+                // Set Default Brake Pipe ClockTime Factor depending upon whether locomotive has Vacuum or air brakes - overwritten by ENG file setting.
                 if ((BrakeSystem is VacuumSinglePipe))
                 {
                     BrakePipeTimeFactorS = 0.02f; // Vacuum brakes
@@ -1890,9 +1903,7 @@ namespace Orts.Simulation.RollingStocks
             {
                 // also exchanging DynamicBrakesMaximumEffectiveSpeed with DynamicBrakesFadingSpeed is a frequent error that upsets operation of
                 // dynamic brakes
-                var temp = DynamicBrakeSpeed2MpS;
-                DynamicBrakeSpeed2MpS = DynamicBrakeSpeed3MpS;
-                DynamicBrakeSpeed3MpS = temp;
+                (DynamicBrakeSpeed3MpS, DynamicBrakeSpeed2MpS) = (DynamicBrakeSpeed2MpS, DynamicBrakeSpeed3MpS);
             }
             if (simulator.UserSettings.ValidateBrakingParams)
             {
@@ -1952,7 +1963,7 @@ namespace Orts.Simulation.RollingStocks
             // Hence whilst users are encouraged to leave these parameters out of the ENG file, they need to be setup for OR to work correctly.
             // Some parameters need to be split across the unpowered and powered car for correct timing and volume calculations.
             // This setup loop is only processed the first time that update is run.
-            if (EngineType == EngineType.Control && !controlTrailerBrakeSystemSet)
+            if (EngineType == EngineType.Control && !ControlTrailerBrakeSystemSet)
             {
                 FindControlActiveLocomotive();
 
@@ -1965,7 +1976,7 @@ namespace Orts.Simulation.RollingStocks
                     MaxMainResPressurePSI = ControlActiveLocomotive.MaxMainResPressurePSI;
                     MainResPressurePSI = MaxMainResPressurePSI;
                     ControlActiveLocomotive.MainResPressurePSI = MainResPressurePSI;
-                    controlTrailerBrakeSystemSet = true; // Ensure this loop is only processes the first time update routine run
+                    ControlTrailerBrakeSystemSet = true; // Ensure this loop is only processes the first time update routine run
                     MaximumMainReservoirPipePressurePSI = ControlActiveLocomotive.MaximumMainReservoirPipePressurePSI;
                     CompressorRestartPressurePSI = ControlActiveLocomotive.CompressorRestartPressurePSI;
                     MainResChargingRatePSIpS = ControlActiveLocomotive.MainResChargingRatePSIpS;
@@ -2095,8 +2106,7 @@ namespace Orts.Simulation.RollingStocks
                         {
                             foreach (DieselEngine de in (this as MSTSDieselLocomotive).DieselEngines)
                             {
-                                if (de.GearBox != null)
-                                    de.GearBox.GearBoxOperation = GearBoxOperation.Automatic;
+                                de.GearBox?.GearBoxOperation = GearBoxOperation.Automatic;
                             }
                         }
                     }
@@ -2270,7 +2280,7 @@ namespace Orts.Simulation.RollingStocks
             {
                 if (!DynamicBrake)
                 {
-                    if (DynamicBrakeCommandStartTime + DynamicBrakeDelayS < simulator.ClockTime /*|| (DynamicBrakeController != null && DynamicBrakeController.CommandStartTime + DynamicBrakeDelayS < Simulator.ClockTime)*/)
+                    if (DynamicBrakeCommandStartTime + DynamicBrakeDelayS < cabControlSimulator.ClockTime)
                     {
                         DynamicBrake = true; // Engage
                         if (IsLeadLocomotive() && DynamicBrakeController != null)
@@ -2307,8 +2317,8 @@ namespace Orts.Simulation.RollingStocks
                     }
                     PreviousFullDynamicBrakingOrder = TrainControlSystem.FullDynamicBrakingOrder;
                 }
-                else if (DynamicBrakeController != null)
-                    DynamicBrakeController.Update(elapsedClockSeconds);
+                else
+                    DynamicBrakeController?.Update(elapsedClockSeconds);
             }
             else if ((DynamicBrakeController != null || DynamicBrakeBlendingEnabled || DynamicBrakeAvailable) && DynamicBrakePercent < 0 && (DynamicBrakeIntervention < 0 || !IsLeadLocomotive()) && DynamicBrake)
             {
@@ -2831,7 +2841,7 @@ namespace Orts.Simulation.RollingStocks
                     max0 *= 0.7f;
             }
             //float max1 = (Sander ? .95f : Adhesion2) * max0;  //Not used this way
-            max1 = MaxForceN;
+            //max1 = MaxForceN;
             //add sander
             if (AbsSpeedMpS < SanderSpeedOfMpS && CurrentTrackSandBoxCapacityM3 > 0.0 && MainResPressurePSI > 80.0)
             {
@@ -3090,7 +3100,6 @@ namespace Orts.Simulation.RollingStocks
         public virtual void UpdateFrictionCoefficient(double elapsedClockSeconds)
         {
             float BaseuMax = (float)(CurtiusKnifflerA / (Speed.MeterPerSecond.ToKpH(AbsSpeedMpS) + CurtiusKnifflerB) + CurtiusKnifflerC); // Base Curtius - Kniffler equation - u = 0.33, all other values are scaled off this formula
-            float SandingFrictionCoefficientFactor = 1.0f;
 
             //Set the friction coeff due to weather - uses the vlaues set in the precipitation module to determine whether clear, rain or snow.
 
@@ -3145,6 +3154,7 @@ namespace Orts.Simulation.RollingStocks
 
             BaseFrictionCoefficientFactor = MathHelper.Clamp(BaseFrictionCoefficientFactor, 0.5f, 1.0f);
 
+            float SandingFrictionCoefficientFactor;
             // Snow covered track
             if (simulator.WeatherType == WeatherType.Snow)
             {
@@ -3309,45 +3319,94 @@ namespace Orts.Simulation.RollingStocks
         {
             if (Direction != direction && ThrottlePercent < 1)
             {
-                Direction = direction;
-                switch (direction)
-                {
-                    case MidpointDirection.Reverse:
-                        SignalEvent(TrainEvent.ReverserToForwardBackward);
-                        break;
-                    case MidpointDirection.N:
-                        SignalEvent(TrainEvent.ReverserToNeutral);
-                        break;
-                    case MidpointDirection.Forward:
-                        SignalEvent(TrainEvent.ReverserToForwardBackward);
-                        break;
-                }
-                // passes event also to other locomotives
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                ApplyDirection(direction);
+            }
+        }
+
+        private protected void ApplyDirection(MidpointDirection direction)
+        {
+            Direction = direction;
+            if (direction is MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward)
+            {
+                TrainEvent positionEvent = direction == MidpointDirection.N ? TrainEvent.ReverserToNeutral : TrainEvent.ReverserToForwardBackward;
+                SignalEvent(positionEvent);
                 foreach (TrainCar car in Train.Cars)
                 {
-                    //                    if (loco != null && car != this && loco.AcceptMUSignals)
                     if (car is MSTSLocomotive loco && car != this && loco.RemoteControlGroup != RemoteControlGroup.Unconnected)
-                        switch (direction)
-                        {
-                            case MidpointDirection.Reverse:
-                                loco.SignalEvent(TrainEvent.ReverserToForwardBackward);
-                                break;
-                            case MidpointDirection.N:
-                                loco.SignalEvent(TrainEvent.ReverserToNeutral);
-                                break;
-                            case MidpointDirection.Forward:
-                                loco.SignalEvent(TrainEvent.ReverserToForwardBackward);
-                                break;
-                        }
-
+                        loco.SignalEvent(positionEvent);
                 }
-                SignalEvent(TrainEvent.ReverserChange);
-                if (direction == MidpointDirection.Forward)
-                    Train.MUReverserPercent = 100;
-                else
-                    Train.MUReverserPercent = -100;
+            }
+            SignalEvent(TrainEvent.ReverserChange);
+            Train.MUReverserPercent = direction == MidpointDirection.Forward ? 100 : -100;
+        }
+
+        /// <summary>Handles a keyboard request using the recorded step path when available.</summary>
+        public void HandleReverserKey(bool forward, Action beforeChange)
+        {
+            if (TryHandleRecordedReverserKey(forward, beforeChange))
+                return;
+
+            if (Direction != (forward ? MidpointDirection.Forward : MidpointDirection.Reverse)
+                && (ThrottlePercent >= 1 || Math.Abs(SpeedMpS) > 1))
+            {
+                simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
+                return;
             }
 
+            beforeChange();
+            simulator.Log.RequestReverserStep(forward);
+        }
+
+        /// <summary>Handles a discrete reverser key when the locomotive supports recorded reverser input.</summary>
+        /// <returns>Whether the input was handled, including a blocked or redundant press.</returns>
+        public bool TryHandleRecordedReverserKey(bool forward, Action beforeChange)
+        {
+            ArgumentNullException.ThrowIfNull(beforeChange);
+            if (simulator.Log?.SupportsRecordedReverser(this) != true)
+                return false;
+
+            MidpointDirection current = Direction;
+            if (current == (forward ? MidpointDirection.Forward : MidpointDirection.Reverse))
+                return true;
+            if (ThrottlePercent >= 1 || Math.Abs(SpeedMpS) > 1)
+            {
+                simulator.Confirmer.Warning(CabControl.Reverser, CabSetting.Warn1);
+                return true;
+            }
+
+            MidpointDirection next = current == MidpointDirection.N
+                ? (forward ? MidpointDirection.Forward : MidpointDirection.Reverse) : MidpointDirection.N;
+            if (!CanApplyReverserStep(next))
+                return true;
+
+            beforeChange();
+            simulator.Log.RecordLiveReverserStep(this, next);
+            ApplyReverserStep(next);
+            return true;
+        }
+
+        internal bool CanApplyReverserStep(MidpointDirection direction) => this.IsLeadLocomotive()
+            && ThrottlePercent < 1 && Math.Abs((int)Direction - (int)direction) == 1;
+
+        internal void ApplyReverserRequest(bool forward)
+        {
+            if (forward)
+                StartReverseIncrease(null);
+            else
+                StartReverseDecrease(null);
+        }
+
+        internal void ApplyReverserStep(MidpointDirection direction)
+        {
+            AlerterReset(TCSEvent.ReverserChanged);
+            ApplyDirection(direction);
+            simulator.Confirmer.Confirm(CabControl.Reverser, direction switch
+            {
+                MidpointDirection.Forward => CabSetting.On,
+                MidpointDirection.Reverse => CabSetting.Off,
+                _ => CabSetting.Neutral,
+            });
         }
 
         public virtual void StartReverseIncrease(float? target)
@@ -3404,6 +3463,7 @@ namespace Orts.Simulation.RollingStocks
         #region ThrottleController
         public void StartThrottleIncrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl != null && target != null)
             {
                 if (CruiseControl.DisableCruiseControlOnThrottleAndZeroSpeed && AbsSpeedMpS == 0 && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
@@ -3437,7 +3497,7 @@ namespace Orts.Simulation.RollingStocks
             if (target != null)
                 ThrottleController.StartIncrease(target);
             else
-                _ = new NotchedThrottleCommand(simulator.Log, true);
+                AdjustNotchedThrottle(true);
 
             SignalEvent(TrainEvent.ThrottleChange);
             AlerterReset(TCSEvent.ThrottleChanged);
@@ -3446,6 +3506,18 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleIncrease()
         {
+            if (cabControlSimulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(true, true, null);
+                return;
+            }
+
+            StartFallbackThrottleIncrease();
+        }
+
+        private void StartFallbackThrottleIncrease()
+        {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
@@ -3494,7 +3566,7 @@ namespace Orts.Simulation.RollingStocks
             //        checkBraking = false;
             //    }
             //}
-            if (DynamicBrakeController != null && DynamicBrakeController.CurrentValue >= 0 && (DynamicBrakePercent >= 0 || !(DynamicBrakePercent == -1 && !DynamicBrake || DynamicBrakePercent >= 0 && DynamicBrake)))
+            if (DynamicBrakeBlocksThrottleIncrease())
             {
                 if (!(CombinedControlType == CombinedControl.ThrottleDynamic
                     || CombinedControlType == CombinedControl.ThrottleAir && TrainBrakeController.CurrentValue > 0))
@@ -3513,6 +3585,17 @@ namespace Orts.Simulation.RollingStocks
         }
 
         public void StopThrottleIncrease()
+        {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(true, false, null);
+                return;
+            }
+
+            StopFallbackThrottleIncrease();
+        }
+
+        private void StopFallbackThrottleIncrease()
         {
             MultiPositionController mpc = MultiPositionControllers.Where(x => x.ControllerBinding == CruiseControllerBinding.Throttle).FirstOrDefault();
             if (mpc != null)
@@ -3548,12 +3631,11 @@ namespace Orts.Simulation.RollingStocks
                 StopDynamicBrakeDecrease();
             else if (CombinedControlType == CombinedControl.ThrottleAir)
                 StopTrainBrakeDecrease();
-            else if (ThrottleController.SmoothMax() != null)
-                _ = new ContinuousThrottleCommand(simulator.Log, true, ThrottleController.CurrentValue, CommandStartTime);
         }
 
         public void StartThrottleDecrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl != null)
             {
                 if (CruiseControl.UseThrottleAsSpeedSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedSpeedMpS > 0)
@@ -3568,7 +3650,7 @@ namespace Orts.Simulation.RollingStocks
             if (target != null)
                 ThrottleController.StartDecrease(target);
             else
-                _ = new NotchedThrottleCommand(simulator.Log, false);
+                AdjustNotchedThrottle(false);
 
             SignalEvent(TrainEvent.ThrottleChange);
             AlerterReset(TCSEvent.ThrottleChanged);
@@ -3577,6 +3659,18 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleDecrease()
         {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(false, true, null);
+                return;
+            }
+
+            StartFallbackThrottleDecrease();
+        }
+
+        private void StartFallbackThrottleDecrease()
+        {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
@@ -3633,6 +3727,17 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopThrottleDecrease()
         {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(false, false, null);
+                return;
+            }
+
+            StopFallbackThrottleDecrease();
+        }
+
+        private void StopFallbackThrottleDecrease()
+        {
             MultiPositionController mpc = MultiPositionControllers.Where(x => x.ControllerBinding == CruiseControllerBinding.Throttle).FirstOrDefault();
             if (mpc != null)
             {
@@ -3674,13 +3779,142 @@ namespace Orts.Simulation.RollingStocks
                 StopDynamicBrakeIncrease();
             else if (CombinedControlType == CombinedControl.ThrottleAir)
                 StopTrainBrakeIncrease();
-            if (ThrottleController.SmoothMin() != null)
-                _ = new ContinuousThrottleCommand(simulator.Log, false, ThrottleController.CurrentValue, CommandStartTime);
+        }
+
+        /// <exception cref="ArgumentNullException"><paramref name="beforeChange"/> is null.</exception>
+        public void HandleLiveThrottleKey(bool increase, bool pressed, Action beforeChange)
+        {
+            ArgumentNullException.ThrowIfNull(beforeChange);
+
+            if (cabControlSimulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                AcceptStandaloneThrottleKey(increase, pressed, beforeChange);
+                return;
+            }
+
+            beforeChange();
+            ThrottleReplayRequest request = new ThrottleReplayRequest()
+            {
+                Action = increase
+                    ? (pressed ? ThrottleReplayAction.IncreasePressed : ThrottleReplayAction.IncreaseReleased)
+                    : (pressed ? ThrottleReplayAction.DecreasePressed : ThrottleReplayAction.DecreaseReleased),
+            };
+            ApplyManualThrottle(request);
+            cabControlSimulator.Log?.RecordManualThrottle(this, request);
+        }
+
+        internal void ApplyManualThrottle(ThrottleReplayRequest request)
+        {
+            switch (request.Action)
+            {
+                case ThrottleReplayAction.IncreasePressed:
+                    StartFallbackThrottleIncrease();
+                    break;
+                case ThrottleReplayAction.IncreaseReleased:
+                    StopFallbackThrottleIncrease();
+                    break;
+                case ThrottleReplayAction.DecreasePressed:
+                    StartFallbackThrottleDecrease();
+                    break;
+                case ThrottleReplayAction.DecreaseReleased:
+                    StopFallbackThrottleDecrease();
+                    break;
+                case ThrottleReplayAction.SetValue when request.Value.HasValue:
+                    SetThrottleValue(request.Value.Value);
+                    break;
+                case ThrottleReplayAction.ToZero:
+                    if (ThrottleController.CurrentValue > ThrottleController.MinimumValue)
+                        ApplyThrottleToZero(0f);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(request));
+            }
+        }
+
+        private bool DynamicBrakeBlocksThrottleIncrease() => DynamicBrakeController != null && DynamicBrakeController.CurrentValue >= 0
+            && (DynamicBrakePercent >= 0 || !(DynamicBrakePercent == -1 && !DynamicBrake || DynamicBrakePercent >= 0 && DynamicBrake));
+
+        /// <summary>Starts recovery takeover only for a supported, accepted throttle press.</summary>
+        public void HandleRecoveryThrottlePress(bool increase, Action beforeChange)
+        {
+            ArgumentNullException.ThrowIfNull(beforeChange);
+            if (cabControlSimulator.Log?.SupportsRecordedThrottle(this) == true)
+                AcceptStandaloneThrottleKey(increase, true, beforeChange);
+        }
+
+        private void AcceptStandaloneThrottleKey(bool increase, bool pressed, Action beforeChange)
+        {
+            if (pressed && increase && DynamicBrakeBlocksThrottleIncrease())
+            {
+                simulator.Confirmer.Warning(CabControl.Throttle, CabSetting.Warn1);
+                return;
+            }
+            if (pressed && (increase ? ThrottleController.CurrentValue >= ThrottleController.MaximumValue
+                : ThrottleController.CurrentValue <= ThrottleController.MinimumValue))
+                return;
+            if (!pressed && ThrottleController.UpdateValue == 0 && cabControlSimulator.Log.ReplayOwnsInput)
+                return;
+
+            beforeChange?.Invoke();
+            cabControlSimulator.Log.RecordLiveThrottleKey(this, increase, pressed);
+            ApplyStandaloneThrottleKey(increase, pressed);
+        }
+
+        internal void ApplyStandaloneThrottleKey(bool increase, bool pressed)
+        {
+            if (!pressed)
+            {
+                AlerterReset(TCSEvent.ThrottleChanged);
+                if (increase)
+                    ThrottleController.StopIncrease();
+                else
+                    ThrottleController.StopDecrease();
+                return;
+            }
+
+            float? target = increase ? ThrottleController.SmoothMax() : ThrottleController.SmoothMin();
+            if (!target.HasValue)
+                AdjustNotchedThrottle(increase);
+            else if (increase)
+                ThrottleController.StartIncrease(target);
+            else
+                ThrottleController.StartDecrease(target);
+
+            SignalEvent(TrainEvent.ThrottleChange);
+            AlerterReset(TCSEvent.ThrottleChanged);
+            CommandStartTime = cabControlSimulator.ClockTime;
         }
 
         //Steam Heat Controller
 
         #region Steam heating controller
+        internal virtual MSTSNotchController ResolveSteamHandle(SteamHandleControl control)
+            => control == SteamHandleControl.SteamHeat ? SteamHeatController : null;
+
+        internal virtual void ApplySteamHandle(SteamHandleControl control, SteamHandleAction action, float? value)
+        {
+            if (control != SteamHandleControl.SteamHeat || SteamHeatController == null)
+                throw new ArgumentOutOfRangeException(nameof(control));
+
+            switch (action)
+            {
+                case SteamHandleAction.Increase:
+                    StartSteamHeatIncrease(value);
+                    break;
+                case SteamHandleAction.Decrease:
+                    StartSteamHeatDecrease(value);
+                    break;
+                case SteamHandleAction.Stop:
+                    StopSteamHeatIncrease();
+                    break;
+                case SteamHandleAction.SetValue when value.HasValue:
+                    SetSteamHeatValue(value.Value);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(action));
+            }
+        }
+
         public void StartSteamHeatIncrease()
         {
             StartSteamHeatIncrease(null);
@@ -3688,6 +3922,9 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartSteamHeatIncrease(float? target)
         {
+            if (SteamHeatController == null)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SteamHeat, SteamHandleAction.Increase, target);
             SteamHeatController.CommandStartTime = simulator.ClockTime;
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamHeat, CabSetting.Increase, SteamHeatController.CurrentValue * 100);
@@ -3697,8 +3934,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopSteamHeatIncrease()
         {
+            if (SteamHeatController == null || SteamHeatController.UpdateValue == 0)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SteamHeat, SteamHandleAction.Stop, null);
             SteamHeatController.StopIncrease();
-            _ = new ContinuousSteamHeatCommand(simulator.Log, 1, true, SteamHeatController.CurrentValue, SteamHeatController.CommandStartTime);
         }
 
         public void StartSteamHeatDecrease()
@@ -3708,6 +3947,9 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartSteamHeatDecrease(float? target)
         {
+            if (SteamHeatController == null)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SteamHeat, SteamHandleAction.Decrease, target);
             if (IsPlayerTrain)
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamHeat, CabSetting.Decrease, SteamHeatController.CurrentValue * 100);
             SteamHeatController.StartDecrease(target);
@@ -3716,96 +3958,39 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopSteamHeatDecrease()
         {
-            SteamHeatController.StopDecrease();
-            if (IsPlayerTrain)
-                _ = new ContinuousSteamHeatCommand(simulator.Log, 1, false, SteamHeatController.CurrentValue, SteamHeatController.CommandStartTime);
-        }
-
-        public void SteamHeatChangeTo(bool increase, float? target)
-        {
-            if (increase)
-            {
-                if (target > SteamHeatController.CurrentValue)
-                {
-                    StartSteamHeatIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < SteamHeatController.CurrentValue)
-                {
-                    StartSteamHeatDecrease(target);
-                }
-            }
+            StopSteamHeatIncrease();
         }
 
         public void SetSteamHeatValue(float value)
         {
-            var controller = SteamHeatController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
-            if (change != 0)
-            {
-                _ = new ContinuousSteamHeatCommand(simulator.Log, 1, change > 0, controller.CurrentValue, simulator.GameTime);
-            }
+            MSTSNotchController controller = SteamHeatController;
+            if (controller == null)
+                return;
+            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.SteamHeat, SteamHandleAction.SetValue, value);
+            float oldValue = controller.IntermediateValue;
+            controller.SetValue(value);
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.SteamHeat, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
-        public void ToggleWaterScoop()
+        internal void SetWaterScoop(bool lowered, Confirmer confirmer)
         {
-            if (simulator.PlayerLocomotive == this)
+            WaterScoopDown = lowered;
+            SignalEvent(TrainEvent.WaterScoopRaiseLower);
+            IsWaterScoopDown = lowered;
+            if (!lowered)
             {
-                WaterScoopDown = !WaterScoopDown;
-                SignalEvent(TrainEvent.WaterScoopRaiseLower);
-                if (WaterScoopDown)
-                {
-                    IsWaterScoopDown = true; // Set flag to potentially fill from water trough
-                }
-                else
-                {
-                    IsWaterScoopDown = false;
-                    WaterScoopOverTroughFlag = false; // Reset flags so that message will come up again
-                    WaterScoopNotFittedFlag = false;
-                    WaterScoopSlowSpeedFlag = false;
-                    WaterScoopDirectionFlag = false;
-                }
-                simulator.Confirmer.Confirm(CabControl.WaterScoop, WaterScoopDown ? CabSetting.On : CabSetting.Off);
+                WaterScoopOverTroughFlag = false;
+                WaterScoopNotFittedFlag = false;
+                WaterScoopSlowSpeedFlag = false;
+                WaterScoopDirectionFlag = false;
             }
+            confirmer.Confirm(CabControl.WaterScoop, lowered ? CabSetting.On : CabSetting.Off);
         }
 
 
 
         #endregion
-
-        /// <summary>
-        /// Used by commands to start a continuous adjustment.
-        /// </summary>
-        public void ThrottleChangeTo(bool increase, float? target)
-        {
-            if ((CruiseControl != null && target != 0 && CruiseControl.SelectedMaxAccelerationPercent <= 0
-                && ThrottleController.CurrentValue == 0 && DynamicBrakeController.CurrentValue == 0) &&
-                (CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && CruiseControl.SelectedSpeedMpS == 0))
-            {
-                if (CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
-                    CruiseControl.SetSpeed(0);
-                CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
-            }
-            if (increase)
-            {
-                if (target > ThrottleController.CurrentValue)
-                {
-                    StartThrottleIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < ThrottleController.CurrentValue)
-                {
-                    StartThrottleDecrease(target);
-                }
-            }
-        }
 
         /// <summary>
         /// Used by commands to make a single adjustment.
@@ -3827,10 +4012,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetThrottleValue(float value)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl != null)
             {
                 if (CruiseControl.UseThrottleAsForceSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                 {
+                    simulator.Log?.MarkReplayHistoryUnavailable();
                     CruiseControl.SetMaxForcePercent((float)Math.Round(value * 100, 0));
                     if (!CruiseControl.UseThrottleInCombinedControl)
                         ThrottleController.SetValue(value);
@@ -3838,16 +4025,19 @@ namespace Orts.Simulation.RollingStocks
                 }
                 if (CruiseControl.UseThrottleAsSpeedSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                 {
+                    simulator.Log?.MarkReplayHistoryUnavailable();
                     CruiseControl.SetSpeed((float)Math.Round((Speed.MeterPerSecond.ToKpH(MaxSpeedMpS) / 100) * value * 100, 0));
                     return;
                 }
             }
-            var controller = ThrottleController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
+            MSTSNotchController controller = ThrottleController;
+            float oldValue = controller.IntermediateValue;
+            float oldCurrent = controller.CurrentValue;
+            int change = controller.SetValue(value);
+            if (change != 0 || oldValue != controller.IntermediateValue || oldCurrent != controller.CurrentValue)
+                simulator.Log?.RecordManualThrottle(this, new ThrottleReplayRequest { Action = ThrottleReplayAction.SetValue, Value = value });
             if (change != 0)
             {
-                _ = new ContinuousThrottleCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.ClockTime);
                 SignalEvent(TrainEvent.ThrottleChange);
                 AlerterReset(TCSEvent.ThrottleChanged);
             }
@@ -3876,7 +4066,19 @@ namespace Orts.Simulation.RollingStocks
                 ThrottleController.SetPercent(percent);
         }
 
+        internal bool StandaloneJournalThrottleAvailable => this is not MSTSSteamLocomotive && ManualThrottleReplayAvailable;
+
+        internal bool ManualThrottleReplayAvailable => ThrottleController != null
+            && CombinedControlType == CombinedControl.None && CruiseControl == null
+            && !MultiPositionControllers.Any(controller => controller.ControllerBinding == CruiseControllerBinding.Throttle);
+
         public void SetThrottlePercentWithSound(float percent)
+        {
+            simulator.Log?.RecordLiveThrottlePercent(this, percent);
+            ApplyThrottlePercentWithSound(percent);
+        }
+
+        internal void ApplyThrottlePercentWithSound(float percent)
         {
             var oldThrottlePercent = ThrottleController.CurrentValue * 100;
             SetThrottlePercent(percent);
@@ -3884,11 +4086,28 @@ namespace Orts.Simulation.RollingStocks
                 SignalEvent(TrainEvent.ThrottleChange);
         }
 
-        public void ThrottleToZero()
+        public void ThrottleToZero() => ThrottleToZero(null);
+
+        public void ThrottleToZero(Action beforeChange)
         {
+            if (simulator.Log?.SupportsRecordedThrottle(this) == true)
+            {
+                if (ThrottleController.CurrentValue <= ThrottleController.MinimumValue)
+                    return;
+
+                beforeChange?.Invoke();
+                simulator.Log.RecordLiveThrottleToZero(this);
+                ApplyThrottleToZero(0f);
+                return;
+            }
+
+            beforeChange?.Invoke();
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
+            if (!ManualThrottleReplayAvailable)
+                simulator.Log?.MarkReplayHistoryUnavailable();
             if ((CruiseControl?.SelectedMaxAccelerationPercent == 0 && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto) &&
                 (CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && CruiseControl.SelectedSpeedMpS == 0))
             {
@@ -3926,14 +4145,26 @@ namespace Orts.Simulation.RollingStocks
             else if (CombinedControlType == CombinedControl.ThrottleAir && ThrottleController.CurrentValue <= 0)
                 StartTrainBrakeIncrease(null);
             else
+            {
+                if (ThrottleController.CurrentValue <= ThrottleController.MinimumValue)
+                    return;
+                if (ManualThrottleReplayAvailable)
+                    simulator.Log?.RecordManualThrottle(this, new ThrottleReplayRequest { Action = ThrottleReplayAction.ToZero });
                 StartThrottleToZero(0.0f);
+            }
         }
 
         public void StartThrottleToZero(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (ThrottleController.CurrentValue <= ThrottleController.MinimumValue)
                 return;
 
+            ApplyThrottleToZero(target);
+        }
+
+        internal void ApplyThrottleToZero(float? target)
+        {
             ThrottleController.StartDecrease(target, true);
             if (ThrottleController.NotchCount() <= 0)
                 SignalEvent(TrainEvent.ThrottleChange);
@@ -3971,12 +4202,16 @@ namespace Orts.Simulation.RollingStocks
         /// </summary>
         public void SetCombinedHandleValue(float value)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             bool ccUseCombinedControl = CruiseControl != null && (CruiseControl.UseThrottleAsForceSelector || CruiseControl.UseThrottleAsSpeedSelector) && CruiseControl.UseThrottleInCombinedControl;
             if (CombinedControlType == CombinedControl.ThrottleDynamic && DynamicBrake && !TrainControlSystem.FullDynamicBrakingOrder &&
                 !(ccUseCombinedControl && !CruiseControl.DynamicBrakePriority && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto))
             {
                 if (DynamicBrakeController.CurrentValue == 0 && value < CombinedControlSplitPosition)
-                    DynamicBrakeChangeActiveState(false);
+                {
+                    if (ApplyDynamicBrakeActiveState(false))
+                        cabControlSimulator.Log?.MarkReplayHistoryUnavailable();
+                }
                 else if (DynamicBrakePercent > -1)
                     SetDynamicBrakeValue((MathHelper.Clamp(value, CombinedControlSplitPosition, 1) - CombinedControlSplitPosition) / (1 - CombinedControlSplitPosition));
             }
@@ -3991,7 +4226,8 @@ namespace Orts.Simulation.RollingStocks
                     canBrake = (CruiseControl.UseThrottleAsForceSelector && CruiseControl.SelectedMaxAccelerationPercent == 0) || (CruiseControl.UseThrottleAsSpeedSelector && CruiseControl.SelectedSpeedMpS == 0);
                 if (CombinedControlType == CombinedControl.ThrottleDynamic && canBrake && value > CombinedControlSplitPosition)
                 {
-                    DynamicBrakeChangeActiveState(true);
+                    if (ApplyDynamicBrakeActiveState(true) || CruiseControl?.DynamicBrakeCommandHasPriorityOverCruiseControl == true)
+                        cabControlSimulator.Log?.MarkReplayHistoryUnavailable();
                     if (CruiseControl != null && CruiseControl.DynamicBrakeCommandHasPriorityOverCruiseControl)
                         CruiseControl.DynamicBrakePriority = true;
                 }
@@ -4116,10 +4352,7 @@ namespace Orts.Simulation.RollingStocks
 
         public virtual void StopGearBoxIncrease()
         {
-            if (GearBoxController != null)
-            {
-                GearBoxController.StopIncrease();
-            }
+            GearBoxController?.StopIncrease();
         }
 
         public virtual void ChangeGearDown()
@@ -4176,10 +4409,7 @@ namespace Orts.Simulation.RollingStocks
 
         public virtual void StopGearBoxDecrease()
         {
-            if (GearBoxController != null)
-            {
-                GearBoxController.StopDecrease();
-            }
+            GearBoxController?.StopDecrease();
         }
 
         /// <summary>
@@ -4240,15 +4470,13 @@ namespace Orts.Simulation.RollingStocks
             if (controller.CurrentValue > oldValue)
             {
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.GearBox, CabSetting.Increase, GearBoxController.NotchIndex);
-                if (dieselloco != null)
-                    dieselloco.DieselEngines[0].GearBox.ManualGearUp = true;
+                dieselloco?.DieselEngines[0].GearBox.ManualGearUp = true;
 
             }
             else if (controller.CurrentValue < oldValue)
             {
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.GearBox, CabSetting.Decrease, GearBoxController.NotchIndex);
-                if (dieselloco != null)
-                    dieselloco.DieselEngines[0].GearBox.ManualGearDown = true;
+                dieselloco?.DieselEngines[0].GearBox.ManualGearDown = true;
             }
         }
         #endregion
@@ -4266,20 +4494,22 @@ namespace Orts.Simulation.RollingStocks
 
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StartIncrease(target);
-            TrainBrakeController.CommandStartTime = simulator.ClockTime;
+            TrainBrakeController.CommandStartTime = trainBrakeCommandLog.Simulator.ClockTime;
             if (CruiseControl != null && CruiseControl.TrainBrakeCommandHasPriorityOverCruiseControl)
             {
                 CruiseControl.TrainBrakePriority = true;
             }
             simulator.Confirmer.Confirm(CabControl.TrainBrake, CabSetting.Increase, GetTrainBrakeStatus());
             SignalEvent(TrainEvent.TrainBrakeChange);
+            trainBrakeCommandLog.RecordJournalBrakeInput(this, JournalBrakeInputKind.StartIncrease, target, false);
         }
 
         public void StopTrainBrakeIncrease()
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StopIncrease();
-            _ = new TrainBrakeCommand(simulator.Log, true, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
+            trainBrakeCommandLog.RecordJournalBrakeInput(this, JournalBrakeInputKind.StopIncrease, null, false);
+            trainBrakeCommandLog.RecordCompletedTrainBrakeAdjustment(true, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
         }
 
         public void StartTrainBrakeZero()
@@ -4296,16 +4526,18 @@ namespace Orts.Simulation.RollingStocks
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StartDecrease(target, toZero);
-            TrainBrakeController.CommandStartTime = simulator.ClockTime;
+            TrainBrakeController.CommandStartTime = trainBrakeCommandLog.Simulator.ClockTime;
             simulator.Confirmer.Confirm(CabControl.TrainBrake, CabSetting.Decrease, GetTrainBrakeStatus());
             SignalEvent(TrainEvent.TrainBrakeChange);
+            trainBrakeCommandLog.RecordJournalBrakeInput(this, JournalBrakeInputKind.StartDecrease, target, toZero);
         }
 
         public void StopTrainBrakeDecrease()
         {
             AlerterReset(TCSEvent.TrainBrakeChanged);
             TrainBrakeController.StopDecrease();
-            _ = new TrainBrakeCommand(simulator.Log, false, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
+            trainBrakeCommandLog.RecordJournalBrakeInput(this, JournalBrakeInputKind.StopDecrease, null, false);
+            trainBrakeCommandLog.RecordCompletedTrainBrakeAdjustment(false, TrainBrakeController.CurrentValue, TrainBrakeController.CommandStartTime);
         }
 
         /// <summary>
@@ -4344,12 +4576,23 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetTrainBrakeValue(float value)
         {
+            if (!float.IsFinite(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            float oldIntermediateValue = TrainBrakeController.IntermediateValue;
+            float oldCurrentValue = TrainBrakeController.CurrentValue;
+            ApplyTrainBrakeValue(value);
+            trainBrakeCommandLog.RecordJournalBrakeInput(this, JournalBrakeInputKind.SetValue, value, false);
+            if (oldIntermediateValue != TrainBrakeController.IntermediateValue || oldCurrentValue != TrainBrakeController.CurrentValue)
+                trainBrakeCommandLog.RecordAppliedTrainBrakeValue(value);
+        }
+
+        internal void ApplyTrainBrakeValue(float value)
+        {
             var controller = TrainBrakeController;
             var oldValue = controller.IntermediateValue;
             var change = controller.SetValue(value);
             if (change != 0)
             {
-                _ = new TrainBrakeCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.ClockTime);
                 if (change > 0 && CruiseControl != null && CruiseControl.TrainBrakeCommandHasPriorityOverCruiseControl)
                     CruiseControl.TrainBrakePriority = true;
                 SignalEvent(TrainEvent.TrainBrakeChange);
@@ -4370,6 +4613,45 @@ namespace Orts.Simulation.RollingStocks
         #endregion
 
         #region EngineBrakeController
+        public void HandleLiveEngineBrakeKey(bool increase, bool pressed, Action beforeChange)
+        {
+            ArgumentNullException.ThrowIfNull(beforeChange);
+            if (EngineBrakeController == null)
+                return;
+
+            CommandLog log = cabControlSimulator.Log;
+            if (log?.SupportsRecordedEngineBrake(this) == true)
+            {
+                if (!pressed && EngineBrakeController.UpdateValue == 0 && log.ReplayOwnsInput)
+                    return;
+                beforeChange();
+                log.RecordLiveEngineBrakeKey(this, increase, pressed);
+                ApplyEngineBrakeKey(increase, pressed);
+                return;
+            }
+
+            beforeChange();
+            if (increase && pressed)
+                StartEngineBrakeIncrease();
+            else if (increase)
+                StopEngineBrakeIncrease();
+            else if (pressed)
+                StartEngineBrakeDecrease();
+            else
+                StopEngineBrakeDecrease();
+        }
+
+        internal void ApplyEngineBrakeKey(bool increase, bool pressed)
+        {
+            AlerterReset(TCSEvent.EngineBrakeChanged);
+            if (pressed)
+                ApplyEngineBrakeStart(increase, null);
+            else if (increase)
+                EngineBrakeController.StopIncrease();
+            else
+                EngineBrakeController.StopDecrease();
+        }
+
         public void StartEngineBrakeIncrease()
         {
             StartEngineBrakeIncrease(null);
@@ -4377,15 +4659,15 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartEngineBrakeIncrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             AlerterReset(TCSEvent.EngineBrakeChanged);
             if (EngineBrakeController == null)
                 return;
 
+            cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Independent, BrakeHandleAction.StartIncrease, target);
             if (CruiseControl != null)
                 CruiseControl.EngineBrakePriority = true;
-            EngineBrakeController.StartIncrease(target);
-            simulator.Confirmer.Confirm(CabControl.EngineBrake, CabSetting.Increase, GetEngineBrakeStatus());
-            SignalEvent(TrainEvent.EngineBrakeChange);
+            ApplyEngineBrakeStart(true, target);
         }
 
         /// <summary>
@@ -4397,8 +4679,8 @@ namespace Orts.Simulation.RollingStocks
                 return;
 
             AlerterReset(TCSEvent.EngineBrakeChanged);
+            cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Independent, BrakeHandleAction.StopIncrease, null);
             EngineBrakeController.StopIncrease();
-            _ = new EngineBrakeCommand(simulator.Log, true, EngineBrakeController.CurrentValue, EngineBrakeController.CommandStartTime);
         }
 
         public void StartEngineBrakeDecrease()
@@ -4408,12 +4690,24 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartEngineBrakeDecrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (EngineBrakeController == null)
                 return;
 
             AlerterReset(TCSEvent.EngineBrakeChanged);
-            EngineBrakeController.StartDecrease(target);
-            EngineBrakeController.CommandStartTime = simulator.ClockTime; // Remember when the command was issued
+            cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Independent, BrakeHandleAction.StartDecrease, target);
+            ApplyEngineBrakeStart(false, target);
+        }
+
+        private void ApplyEngineBrakeStart(bool increase, float? target)
+        {
+            if (increase)
+                EngineBrakeController.StartIncrease(target);
+            else
+            {
+                EngineBrakeController.StartDecrease(target);
+                EngineBrakeController.CommandStartTime = simulator.ClockTime;
+            }
             simulator.Confirmer.Confirm(CabControl.EngineBrake, CabSetting.Increase, GetEngineBrakeStatus());
             SignalEvent(TrainEvent.EngineBrakeChange);
         }
@@ -4427,36 +4721,22 @@ namespace Orts.Simulation.RollingStocks
                 return;
 
             AlerterReset(TCSEvent.EngineBrakeChanged);
+            cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Independent, BrakeHandleAction.StopDecrease, null);
             EngineBrakeController.StopDecrease();
-            _ = new EngineBrakeCommand(simulator.Log, false, EngineBrakeController.CurrentValue, EngineBrakeController.CommandStartTime);
-        }
-
-        public void EngineBrakeChangeTo(bool increase, float? target)
-        {  // Need a better way to express brake as a single number.
-            if (increase)
-            {
-                if (target > EngineBrakeController.CurrentValue)
-                {
-                    StartEngineBrakeIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < EngineBrakeController.CurrentValue)
-                {
-                    StartEngineBrakeDecrease(target);
-                }
-            }
         }
 
         public void SetEngineBrakeValue(float value)
         {
-            var controller = EngineBrakeController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
+            ScriptedBrakeController controller = EngineBrakeController;
+            bool changesValue = controller.ValueWouldChange(value);
+            if (changesValue)
+                cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Independent, BrakeHandleAction.SetValue, value);
+            float oldValue = controller.IntermediateValue;
+            int change = controller.SetValue(value);
             if (change != 0)
             {
-                _ = new EngineBrakeCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.ClockTime);
+                if (!changesValue)
+                    cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Independent, BrakeHandleAction.SetValue, value);
                 SignalEvent(TrainEvent.EngineBrakeChange);
                 AlerterReset(TCSEvent.EngineBrakeChanged);
             }
@@ -4468,7 +4748,13 @@ namespace Orts.Simulation.RollingStocks
         {
             if (EngineBrakeController == null)
                 return;
-            EngineBrakeController.SetPercent(percent);
+            cabControlSimulator.Log?.MarkReplayHistoryUnavailable();
+            ApplyAutomaticEngineBrakePercent(percent);
+        }
+
+        internal void ApplyAutomaticEngineBrakePercent(float percent)
+        {
+            EngineBrakeController?.SetPercent(percent);
         }
 
         public string GetEngineBrakeStatus()
@@ -4519,10 +4805,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBrakemanBrakeIncrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             AlerterReset(TCSEvent.BrakemanBrakeChanged);
             if (BrakemanBrakeController == null)
                 return;
 
+            cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Brakeman, BrakeHandleAction.StartIncrease, target);
             BrakemanBrakeController.StartIncrease(target);
             simulator.Confirmer.Confirm(CabControl.BrakemanBrake, CabSetting.Increase, GetBrakemanBrakeStatus());
             //            SignalEvent(Event.EngineBrakeChange);
@@ -4536,9 +4824,8 @@ namespace Orts.Simulation.RollingStocks
             if (BrakemanBrakeController == null)
                 return;
 
-            //   AlerterReset(TCSEvent.BrakemanBrakeChanged);
+            cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Brakeman, BrakeHandleAction.StopIncrease, null);
             BrakemanBrakeController.StopIncrease();
-            _ = new BrakemanBrakeCommand(simulator.Log, true, BrakemanBrakeController.CurrentValue, BrakemanBrakeController.CommandStartTime);
         }
 
         public void StartBrakemanBrakeDecrease()
@@ -4548,10 +4835,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBrakemanBrakeDecrease(float? target)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (BrakemanBrakeController == null)
                 return;
 
             AlerterReset(TCSEvent.BrakemanBrakeChanged);
+            cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Brakeman, BrakeHandleAction.StartDecrease, target);
             BrakemanBrakeController.StartDecrease(target);
             BrakemanBrakeController.CommandStartTime = simulator.ClockTime; // Remember when the command was issued
             simulator.Confirmer.Confirm(CabControl.BrakemanBrake, CabSetting.Increase, GetBrakemanBrakeStatus());
@@ -4567,37 +4856,22 @@ namespace Orts.Simulation.RollingStocks
                 return;
 
             AlerterReset(TCSEvent.BrakemanBrakeChanged);
+            cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Brakeman, BrakeHandleAction.StopDecrease, null);
             BrakemanBrakeController.StopDecrease();
-            new BrakemanBrakeCommand(simulator.Log, false, BrakemanBrakeController.CurrentValue, BrakemanBrakeController.CommandStartTime);
-        }
-
-        public void BrakemanBrakeChangeTo(bool increase, float? target)
-        {  // Need a better way to express brake as a single number.
-            if (increase)
-            {
-                if (target > BrakemanBrakeController.CurrentValue)
-                {
-                    StartBrakemanBrakeIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < BrakemanBrakeController.CurrentValue)
-                {
-                    StartBrakemanBrakeDecrease(target);
-                }
-            }
         }
 
         public void SetBrakemanBrakeValue(float value)
         {
-            var controller = BrakemanBrakeController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
+            ScriptedBrakeController controller = BrakemanBrakeController;
+            bool changesValue = controller.ValueWouldChange(value);
+            if (changesValue)
+                cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Brakeman, BrakeHandleAction.SetValue, value);
+            float oldValue = controller.IntermediateValue;
+            int change = controller.SetValue(value);
             if (change != 0)
             {
-                _ = new BrakemanBrakeCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.ClockTime);
-                //   SignalEvent(Event.BrakemanBrakeChange);
+                if (!changesValue)
+                    cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Brakeman, BrakeHandleAction.SetValue, value);
                 AlerterReset(TCSEvent.BrakemanBrakeChanged);
             }
             if (oldValue != controller.IntermediateValue)
@@ -4621,12 +4895,98 @@ namespace Orts.Simulation.RollingStocks
         #endregion
 
         #region DynamicBrakeController
+        // TrainCar's static simulator can still refer to the first session after a restore.
+        private readonly Simulator cabControlSimulator = Simulator.Instance;
+
+        internal bool ManualDynamicBrakeAvailable => DynamicBrakeController != null
+            && this is not MSTSSteamLocomotive
+            && CombinedControlType == CombinedControl.None && CruiseControl == null && !DynamicBrakeBlendingEnabled
+            && MultiPositionControllers.Count == 0;
+
+        internal bool StandaloneJournalDynamicBrakeAvailable => ManualDynamicBrakeAvailable && HasSmoothStruc
+            && (DynamicBrakeController.Notches.Count == 0 || DynamicBrakeController.Notches.Count == 1 && DynamicBrakeController.Notches[0].Smooth);
+
+        internal bool DynamicBrakeReadyForJournalBaseline => !DynamicBrake && DynamicBrakePercent == -1
+            && DynamicBrakeIntervention < 0 && !TrainControlSystem.FullDynamicBrakingOrder && DynamicBrakeController.UpdateValue == 0
+            && DynamicBrakeController.CurrentValue == 0 && DynamicBrakeController.IntermediateValue == 0;
+
+        /// <summary>Handles an accepted keyboard edge before applying native dynamic-brake effects.</summary>
+        public void HandleLiveDynamicBrakeKey(bool increase, bool pressed, Action beforeChange)
+        {
+            ArgumentNullException.ThrowIfNull(beforeChange);
+            CommandLog log = cabControlSimulator.Log;
+            if (log?.SupportsRecordedDynamicBrake(this) == true)
+            {
+                if (!pressed && DynamicBrakeInterventionActive && CanApplyDynamicBrakeKey(increase, false))
+                {
+                    beforeChange();
+                    log.MarkReplayHistoryUnavailable();
+                    ApplyDynamicBrakeKey(increase, false);
+                    return;
+                }
+                if (!CanApplyDynamicBrakeKey(increase, pressed))
+                    return;
+                beforeChange();
+                ApplyDynamicBrakeKey(increase, pressed);
+                log.RecordLiveDynamicBrakeKey(this, increase, pressed);
+                return;
+            }
+
+            beforeChange();
+            if (pressed)
+            {
+                if (increase)
+                    StartDynamicBrakeIncrease();
+                else
+                    StartDynamicBrakeDecrease();
+            }
+            else
+            {
+                StopLiveDynamicBrake(increase);
+            }
+        }
+
+        internal bool DynamicBrakeInterventionActive => DynamicBrakeIntervention >= 0 || TrainControlSystem.FullDynamicBrakingOrder;
+
+        internal bool CanApplyDynamicBrakeKey(bool increase, bool pressed)
+        {
+            if (!CanUseDynamicBrake())
+                return false;
+            if (!pressed)
+                return increase ? DynamicBrakeController.UpdateValue > 0 : DynamicBrakeController.UpdateValue < 0;
+            if (DynamicBrakeInterventionActive)
+                return false;
+            if (increase && DynamicBrakePercent < 0)
+                return !DynamicBrake;
+            if (!increase && DynamicBrakePercent <= 0)
+                return DynamicBrake && DynamicBrakePercent > -1;
+            return DynamicBrake && (increase ? DynamicBrakeController.IntermediateValue < DynamicBrakeController.MaximumValue
+                : DynamicBrakeController.IntermediateValue > DynamicBrakeController.MinimumValue);
+        }
+
+        internal void ApplyDynamicBrakeKey(bool increase, bool pressed)
+        {
+            if (!pressed)
+                StopDynamicBrake(increase);
+            else if (increase)
+                ApplyDynamicBrakeIncrease(null);
+            else
+                ApplyDynamicBrakeDecrease(null);
+        }
+
         public void StartDynamicBrakeIncrease()
         {
             StartDynamicBrakeIncrease(null);
         }
 
         public void StartDynamicBrakeIncrease(float? target)
+        {
+            if (DynamicBrakeController != null)
+                cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.StartIncrease, target);
+            ApplyDynamicBrakeIncrease(target);
+        }
+
+        private void ApplyDynamicBrakeIncrease(float? target)
         {
             AlerterReset(TCSEvent.DynamicBrakeChanged);
             if (CruiseControl != null && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto && (CruiseControl.DynamicBrakeCommandHasPriorityOverCruiseControl ||
@@ -4640,7 +5000,7 @@ namespace Orts.Simulation.RollingStocks
 
             if (DynamicBrakePercent < 0)
             {
-                DynamicBrakeChangeActiveState(true);
+                ApplyDynamicBrakeActiveState(true);
             }
             else if (DynamicBrake)
             {
@@ -4648,21 +5008,13 @@ namespace Orts.Simulation.RollingStocks
                 DynamicBrakeController.StartIncrease(target);
                 if (!HasSmoothStruc)
                 {
-                    StopDynamicBrakeIncrease();
+                    StopDynamicBrake(true);
                     simulator.Confirmer.ConfirmWithPerCent(CabControl.DynamicBrake, DynamicBrakeController.CurrentValue * 100);
                 }
             }
         }
 
-        public void StopDynamicBrakeIncrease()
-        {
-            AlerterReset(TCSEvent.DynamicBrakeChanged);
-            if (CanUseDynamicBrake())
-            {
-                DynamicBrakeController.StopIncrease();
-                _ = new DynamicBrakeCommand(simulator.Log, true, DynamicBrakeController.CurrentValue, DynamicBrakeController.CommandStartTime);
-            }
-        }
+        public void StopDynamicBrakeIncrease() => StopLiveDynamicBrake(true);
 
         public void StartDynamicBrakeDecrease()
         {
@@ -4671,13 +5023,20 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartDynamicBrakeDecrease(float? target)
         {
+            if (DynamicBrakeController != null)
+                cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.StartDecrease, target);
+            ApplyDynamicBrakeDecrease(target);
+        }
+
+        private void ApplyDynamicBrakeDecrease(float? target)
+        {
             AlerterReset(TCSEvent.DynamicBrakeChanged);
             if (!CanUseDynamicBrake())
                 return;
 
             if (DynamicBrakePercent <= 0)
             {
-                DynamicBrakeChangeActiveState(false);
+                ApplyDynamicBrakeActiveState(false);
             }
             else if (DynamicBrake)
             {
@@ -4685,45 +5044,45 @@ namespace Orts.Simulation.RollingStocks
                 DynamicBrakeController.StartDecrease(target);
                 if (!HasSmoothStruc)
                 {
-                    StopDynamicBrakeDecrease();
+                    StopDynamicBrake(false);
                     simulator.Confirmer.ConfirmWithPerCent(CabControl.DynamicBrake, DynamicBrakeController.CurrentValue * 100);
                 }
             }
         }
 
-        public void StopDynamicBrakeDecrease()
+        public void StopDynamicBrakeDecrease() => StopLiveDynamicBrake(false);
+
+        private void StopLiveDynamicBrake(bool increase)
+        {
+            if (CanUseDynamicBrake())
+                cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic,
+                    increase ? BrakeHandleAction.StopIncrease : BrakeHandleAction.StopDecrease, null);
+            StopDynamicBrake(increase);
+        }
+
+        private void StopDynamicBrake(bool increase)
         {
             AlerterReset(TCSEvent.DynamicBrakeChanged);
             if (CanUseDynamicBrake())
             {
-                DynamicBrakeController.StopDecrease();
-                _ = new DynamicBrakeCommand(simulator.Log, false, DynamicBrakeController.CurrentValue, DynamicBrakeController.CommandStartTime);
-            }
-        }
-
-        public void DynamicBrakeChangeTo(bool increase, float? target)
-        {  // Need a better way to express brake as a single number.
-            if (increase)
-            {
-                if (target > DynamicBrakeController.CurrentValue)
-                {
-                    StartDynamicBrakeIncrease(target);
-                }
-            }
-            else
-            {
-                if (target < DynamicBrakeController.CurrentValue)
-                {
-                    StartDynamicBrakeDecrease(target);
-                }
+                if (increase)
+                    DynamicBrakeController.StopIncrease();
+                else
+                    DynamicBrakeController.StopDecrease();
             }
         }
 
         public void SetDynamicBrakeValue(float value)
         {
+            if (DynamicBrakeController == null)
+                return;
+
+            CommandLog log = cabControlSimulator.Log;
             if (!DynamicBrake && ThrottleController.CurrentValue == 0 && value > 0.05f)
             {
-                DynamicBrakeChangeActiveState(true);
+                if (DynamicBrakePercent < 0 || CruiseControl != null)
+                    log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
+                ApplyDynamicBrakeActiveState(true);
                 if (CruiseControl != null && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.DynamicBrakeCommandHasPriorityOverCruiseControl)
                 {
                     CruiseControl.DynamicBrakePriority = true;
@@ -4731,18 +5090,24 @@ namespace Orts.Simulation.RollingStocks
             }
             if (DynamicBrake && DynamicBrakeController.CurrentValue == 0 && value < -0.05f)
             {
-                DynamicBrakeChangeActiveState(false);
+                if (DynamicBrakePercent > -1 && DynamicBrakeIntervention < 0)
+                    log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
+                ApplyDynamicBrakeActiveState(false);
                 return;
             }
             if (!DynamicBrake || CruiseControl != null && CruiseControl.UseThrottleAsForceSelector && !CruiseControl.DynamicBrakePriority && !CruiseControl.UseThrottleInCombinedControl)
                 return;
 
-            var controller = DynamicBrakeController;
-            var oldValue = controller.IntermediateValue;
-            var change = controller.SetValue(value);
+            MSTSNotchController controller = DynamicBrakeController;
+            bool changesValue = controller.ValueWouldChange(value);
+            if (changesValue)
+                log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
+            float oldValue = controller.IntermediateValue;
+            int change = controller.SetValue(value);
             if (change != 0)
             {
-                _ = new DynamicBrakeCommand(simulator.Log, change > 0, controller.CurrentValue, simulator.ClockTime);
+                if (!changesValue)
+                    log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
                 SignalEvent(TrainEvent.DynamicBrakeChange);
                 AlerterReset(TCSEvent.DynamicBrakeChanged);
             }
@@ -4762,6 +5127,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (!CanUseDynamicBrake())
                 return;
+            cabControlSimulator.Log?.MarkReplayHistoryUnavailable();
             var oldDynamicBrakePercent = DynamicBrakeController.CurrentValue * 100;
             SetDynamicBrakePercent(percent);
             if (Math.Abs(oldDynamicBrakePercent - DynamicBrakeController.CurrentValue * 100) > 2)
@@ -4770,19 +5136,29 @@ namespace Orts.Simulation.RollingStocks
 
         public void DynamicBrakeChangeActiveState(bool toState)
         {
+            if (ApplyDynamicBrakeActiveState(toState) && CanUseDynamicBrake())
+                cabControlSimulator.Log?.InvalidateBrakeJournalsForAutomaticDynamicBrake();
+        }
+
+        private bool ApplyDynamicBrakeActiveState(bool toState)
+        {
             if (toState && !DynamicBrake && DynamicBrakePercent < 0)
             {
                 DynamicBrakePercent = 0;
-                DynamicBrakeController.CommandStartTime = simulator.ClockTime;
-                StopDynamicBrakeIncrease();
+                DynamicBrakeController.CommandStartTime = cabControlSimulator.ClockTime;
+                DynamicBrakeCommandStartTime = DynamicBrakeController.CommandStartTime;
+                StopDynamicBrake(true);
+                return true;
             }
             else if (!toState && DynamicBrake && DynamicBrakePercent > -1 && DynamicBrakeIntervention < 0)
             {
                 SignalEvent(TrainEvent.DynamicBrakeOff);
                 DynamicBrakePercent = -1;
-                DynamicBrakeController.CommandStartTime = simulator.ClockTime;
-                StopDynamicBrakeIncrease();
+                DynamicBrakeController.CommandStartTime = cabControlSimulator.ClockTime;
+                StopDynamicBrake(true);
+                return true;
             }
+            return false;
         }
 
         protected bool CanUseDynamicBrake()
@@ -4878,12 +5254,14 @@ namespace Orts.Simulation.RollingStocks
             }
         }
 
-        public void ToggleCabLight()
+        public void ToggleCabLight() => SetCabLightState(!CabLightOn);
+
+        internal void SetCabLightState(bool enabled)
         {
             if (this is MSTSSteamLocomotive)
                 return;
 
-            CabLightOn = !CabLightOn;
+            CabLightOn = enabled;
             SignalEvent(TrainEvent.CabLightSwitchToggle);
             simulator.Confirmer.Confirm(CabControl.CabLight, CabLightOn ? CabSetting.On : CabSetting.Off);
         }
@@ -4908,11 +5286,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void ToggleWipers(bool newState)
         {
-            SignalEvent(newState ? TrainEvent.WiperOn : TrainEvent.WiperOff);
+            WiperStateHandler.ApplyWiperState(this, new WiperState(newState));
         }
 
         public void SetBailOff(bool bailOff)
         {
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
             if (bailOff != BailOff)
             {
                 BailOff = bailOff;
@@ -4930,16 +5309,57 @@ namespace Orts.Simulation.RollingStocks
             OdometerVisible = !OdometerVisible;
         }
 
+        internal void StepHeadlight(bool increase)
+        {
+            bool masterKeyControlsOff = LocomotivePowerSupply.MasterKey.HeadlightControl;
+            HeadLightState next = (Headlight, increase) switch
+            {
+                (HeadLightState.HeadlightOff, true) when !masterKeyControlsOff => HeadLightState.HeadlightDimmed,
+                (HeadLightState.HeadlightDimmed, true) => HeadLightState.HeadlightOn,
+                (HeadLightState.HeadlightOn, false) => HeadLightState.HeadlightDimmed,
+                (HeadLightState.HeadlightDimmed, false) when !masterKeyControlsOff => HeadLightState.HeadlightOff,
+                _ => Headlight,
+            };
+            if (Headlight != next)
+            {
+                Headlight = next;
+                simulator.Confirmer.Confirm(CabControl.Headlight, next switch
+                {
+                    HeadLightState.HeadlightOff => CabSetting.Off,
+                    HeadLightState.HeadlightDimmed => CabSetting.Neutral,
+                    _ => CabSetting.On,
+                });
+            }
+            SignalEvent(TrainEvent.LightSwitchToggle);
+        }
+
+        internal void ApplyRailDriverHeadlightSwitch()
+        {
+            // Preserve the existing switch behavior: Off and Dim stay put; Bright steps down to Dim.
+            if (Headlight < HeadLightState.HeadlightOn)
+                Headlight = Headlight.Next();
+            if (Headlight > HeadLightState.HeadlightOff)
+                Headlight = Headlight.Previous();
+            SignalEvent(Headlight switch
+            {
+                HeadLightState.HeadlightOff => TrainEvent.HeadlightOff,
+                HeadLightState.HeadlightDimmed => TrainEvent.HeadlightDim,
+                HeadLightState.HeadlightOn => TrainEvent.HeadlightOn,
+                _ => throw new NotImplementedException(),
+            });
+            SignalEvent(TrainEvent.LightSwitchToggle);
+        }
+
         /// <summary>
         /// Set odometer reference distance to actual travelled distance,
         /// and set measuring direction to the actual direction
         /// </summary>
         public void OdometerReset(bool targetState)
         {
-            if (Train == null)
-                return;
             if (targetState)
             {
+                if (Train == null)
+                    return;
                 if (odometerCountingForwards != odometerCountingUp ^ (Direction == MidpointDirection.Reverse))
                 {
                     odometerCountingForwards = !odometerCountingForwards;
@@ -4959,21 +5379,44 @@ namespace Orts.Simulation.RollingStocks
             if (Train == null)
                 return;
 
-            odometerCountingUp = !odometerCountingUp;
+            SetOdometerDirection(!odometerCountingUp);
+        }
+
+        internal bool OdometerCountingUp => odometerCountingUp;
+
+        internal void SetOdometerDirection(bool countingUp)
+        {
+            odometerCountingUp = countingUp;
 
             simulator.Confirmer.Confirm(CabControl.Odometer, odometerCountingUp ? CabSetting.Increase : CabSetting.Decrease);
         }
 
-        public void GenericItem1Toggle()
-        {
-            GenericItem1 = !GenericItem1;
-            SignalEvent(GenericItem1 ? TrainEvent.GenericItem1On : TrainEvent.GenericItem1Off); // hook for sound trigger
-        }
+        public void GenericItem1Toggle() => SetGenericCabItemState(GenericCabItem.Item1, !GenericItem1);
 
-        public void GenericItem2Toggle()
+        public void GenericItem2Toggle() => SetGenericCabItemState(GenericCabItem.Item2, !GenericItem2);
+
+        internal bool GetGenericCabItemState(GenericCabItem item) => item switch
         {
-            GenericItem2 = !GenericItem2;
-            SignalEvent(GenericItem2 ? TrainEvent.GenericItem2On : TrainEvent.GenericItem2Off); // hook for sound trigger
+            GenericCabItem.Item1 => GenericItem1,
+            GenericCabItem.Item2 => GenericItem2,
+            _ => throw new ArgumentOutOfRangeException(nameof(item)),
+        };
+
+        internal void SetGenericCabItemState(GenericCabItem item, bool enabled)
+        {
+            switch (item)
+            {
+                case GenericCabItem.Item1:
+                    GenericItem1 = enabled;
+                    SignalEvent(enabled ? TrainEvent.GenericItem1On : TrainEvent.GenericItem1Off);
+                    break;
+                case GenericCabItem.Item2:
+                    GenericItem2 = enabled;
+                    SignalEvent(enabled ? TrainEvent.GenericItem2On : TrainEvent.GenericItem2Off);
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(item));
+            }
         }
 
         public override bool GetCabFlipped()
@@ -5278,7 +5721,7 @@ namespace Orts.Simulation.RollingStocks
                                 break;
 
                             case CabViewControlUnit.Kilo_Newtons:
-                                data = data / 1000.0f;
+                                data /= 1000.0f;
                                 break;
 
                             case CabViewControlUnit.Kilo_Lbs:
@@ -5324,7 +5767,7 @@ namespace Orts.Simulation.RollingStocks
                                 break;
 
                             case CabViewControlUnit.Kilo_Newtons:
-                                data = data / 1000.0f;
+                                data /= 1000.0f;
                                 break;
 
                             case CabViewControlUnit.Kilo_Lbs:
@@ -5338,7 +5781,7 @@ namespace Orts.Simulation.RollingStocks
                 // this considers both the dynamic as well as the train braking
                 case CabViewControlType.Orts_Signed_Traction_Total_Braking:
                     {
-                        var direction = 0; // Forwards
+                        int direction = 0; // Forwards
                         if (cvc is CabViewGaugeControl cvcGauge && cvcGauge.Orientation == 0)
                             direction = cvcGauge.Direction;
                         data = 0.0f;
@@ -5354,7 +5797,7 @@ namespace Orts.Simulation.RollingStocks
                                 break;
 
                             case CabViewControlUnit.Kilo_Newtons:
-                                data = data / 1000.0f;
+                                data /= 1000.0f;
                                 break;
 
                             case CabViewControlUnit.Kilo_Lbs:
@@ -5398,7 +5841,7 @@ namespace Orts.Simulation.RollingStocks
                                 break;
 
                             case CabViewControlUnit.Kilo_Newtons:
-                                data = data / 1000.0f;
+                                data /= 1000.0f;
                                 break;
 
                             case CabViewControlUnit.Kilo_Lbs:
@@ -5962,25 +6405,14 @@ namespace Orts.Simulation.RollingStocks
                     break;
 
                 case CabViewControlType.Orts_Odometer:
-                    switch (cvc.ControlUnit)
+                    data = cvc.ControlUnit switch
                     {
-                        case CabViewControlUnit.Kilometres:
-                            data = (float)Size.Length.ToKM(OdometerM);
-                            break;
-                        case CabViewControlUnit.Miles:
-                            data = (float)Size.Length.ToMi(OdometerM);
-                            break;
-                        case CabViewControlUnit.Feet:
-                            data = (float)Size.Length.ToFt(OdometerM);
-                            break;
-                        case CabViewControlUnit.Yards:
-                            data = (float)Size.Length.ToYd(OdometerM);
-                            break;
-                        case CabViewControlUnit.Metres:
-                        default:
-                            data = OdometerM;
-                            break;
-                    }
+                        CabViewControlUnit.Kilometres => (float)Size.Length.ToKM(OdometerM),
+                        CabViewControlUnit.Miles => (float)Size.Length.ToMi(OdometerM),
+                        CabViewControlUnit.Feet => (float)Size.Length.ToFt(OdometerM),
+                        CabViewControlUnit.Yards => (float)Size.Length.ToYd(OdometerM),
+                        _ => OdometerM,
+                    };
                     break;
                 case CabViewControlType.Orts_Odometer_Direction:
                     data = odometerCountingUp ? 1 : 0;
