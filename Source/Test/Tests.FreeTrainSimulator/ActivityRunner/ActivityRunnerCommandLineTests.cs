@@ -75,12 +75,11 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [TestMethod]
         public void PreservesGameplayTokensAndLegacyMultiplayerPresence()
         {
-            ActivityRunnerCommandLine commandLine = Parse("-MultiplayerClient=false", "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear", "--journal");
+            ActivityRunnerCommandLine commandLine = Parse("-MultiplayerClient=false", "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear");
 
             Assert.IsEmpty(commandLine.Result.Errors);
             Assert.IsNull(commandLine.ValidationError);
             Assert.IsTrue(commandLine.MultiplayerClient);
-            Assert.IsTrue(commandLine.RecordCommandJournal);
             Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, commandLine.GameplayArguments);
         }
 
@@ -93,7 +92,6 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             Assert.IsNull(defaultLaunch.ProfileName);
             Assert.IsNull(defaultLaunch.RecoveryFolder);
             Assert.IsEmpty(defaultLaunch.GameplayArguments);
-            Assert.IsFalse(defaultLaunch.RecordCommandJournal);
             Assert.IsFalse(defaultLaunch.MultiplayerClient);
 
             ActivityRunnerCommandLine commandLine = Parse("-SingleplayerResume", "@existing-save");
@@ -127,6 +125,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [DataRow("/RecoverCommandJournal=session")]
         [DataRow("-rcj=session")]
         [DataRow("--command-journal")]
+        [DataRow("--journal")]
         [DataRow("-CommandJournal")]
         [DataRow("/CommandJournal")]
         [DataRow("-cj")]
@@ -135,12 +134,11 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             ActivityRunnerCommandLine commandLine = Parse(option);
 
             Assert.IsNull(commandLine.RecoveryFolder);
-            Assert.IsFalse(commandLine.RecordCommandJournal);
             Assert.AreSequenceEqual(new[] { option }, commandLine.GameplayArguments);
         }
 
         [TestMethod]
-        public void HelpListsCurrentJournalSwitches()
+        public void HelpListsRecoveryWithoutRecordingSwitch()
         {
             ActivityRunnerCommandLine commandLine = Parse("--help");
             using (StringWriter output = new StringWriter())
@@ -150,7 +148,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
                 Assert.AreEqual(0, commandLine.Result.Invoke(new InvocationConfiguration { Output = output }));
                 string help = output.ToString();
                 Assert.Contains("--recover <folder>", help);
-                Assert.Contains("--journal", help);
+                Assert.DoesNotContain("--journal", help);
                 Assert.DoesNotContain("--command-journal", help);
                 Assert.DoesNotContain("-cj", help);
             }

@@ -15,6 +15,7 @@
 - Existing content folder settings are imported from OpenRails
 
 ## Updates
+- Recovery recording is on by default for supported new single-player Explore sessions. Disable it per profile in **Menu → Options → General**. Press **F5** in ActivityRunner to check recording status, and use **Resume / Replay… → Recovery (preview)** in Menu to open a recording. Manual saves remain independent.
 - ActivityRunner now uses MemoryPack for recorded replay files, removing the replay compatibility blocker caused by the removal of `BinaryFormatter` in .NET 9 and later. Old BinaryFormatter `.replay` files are not imported. Compatible `.save` files can still be resumed without a replay; start a fresh run to record a new one. See [Game saves and manual replay](https://github.com/perpetualKid/FreeTrainSimulator/wiki/Content-Storage#game-saves-and-manual-replay).
 - Toolbox
 	- Lazy map startup restores regular docked tool windows with no map document open; automatic restoration or Open Route creates the map on demand. Startup messages appear in the status bar, and manual opening works even when automatic restoration is disabled.

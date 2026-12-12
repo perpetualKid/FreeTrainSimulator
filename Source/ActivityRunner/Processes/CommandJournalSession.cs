@@ -6,6 +6,8 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 
+using MemoryPack;
+
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
 using Orts.Simulation.Commanding.Journaling;
@@ -28,7 +30,12 @@ namespace Orts.ActivityRunner.Processes
             this.sessionFolder = sessionFolder;
         }
 
-        internal bool CanStartSuccessor => !successorStarted && recording.RecordingActive;
+        internal bool RecordingActive => recording.RecordingActive;
+
+        internal bool CanStartSuccessor => !successorStarted && RecordingActive;
+
+        internal static bool IsPublicationFailure(Exception error) => error is IOException or UnauthorizedAccessException
+            or InvalidDataException or InvalidOperationException or ArgumentException or MemoryPackSerializationException;
 
         internal void StartSuccessor(CommandLog log)
         {
@@ -45,12 +52,12 @@ namespace Orts.ActivityRunner.Processes
                 Trace.TraceInformation($"Experimental command journal successor: {journalPath}; handoff clock: {log.Simulator.ClockTime:R}.");
                 confirmer.Message(ConfirmLevel.Information, Viewer.Catalog.GetString("Recovery segment started."));
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+            catch (Exception error) when (IsPublicationFailure(error))
             {
                 Trace.TraceWarning($"Command journal handoff failed for '{journalPath}': {error}");
                 warningShown = !recording.RecordingActive;
                 confirmer.Message(ConfirmLevel.Warning, recording.RetentionLimitReached ? GetRetentionLimitWarning() : warningShown
-                    ? Viewer.Catalog.GetString("The recovery segment could not be started and recording stopped. You can still save the game manually.")
+                    ? Viewer.Catalog.GetString("The recovery segment could not be started and recording stopped. Only the baseline and previously committed progress are available for recovery. You can still save manually.")
                     : Viewer.Catalog.GetString("The recovery segment could not be started. Recording continues. Release the train brake keys and see the log for details."));
             }
         }
@@ -61,7 +68,7 @@ namespace Orts.ActivityRunner.Processes
             {
                 warningShown = true;
                 confirmer.Message(ConfirmLevel.Warning, recording.RetentionLimitReached ? GetRetentionLimitWarning()
-                    : Viewer.Catalog.GetString("Command journal recording stopped. You can still save the game manually."));
+                    : Viewer.Catalog.GetString("Recovery recording stopped. Only the baseline and previously committed progress are available for recovery. You can still save manually."));
             }
         }
 
@@ -84,6 +91,6 @@ namespace Orts.ActivityRunner.Processes
             }
         }
 
-        private static string GetRetentionLimitWarning() => Viewer.Catalog.GetString("Command journal recording stopped at the recovery history limit. You can still save the game manually.");
+        private static string GetRetentionLimitWarning() => Viewer.Catalog.GetString("Recovery recording stopped at the history limit. Only the baseline and previously committed progress are available for recovery. You can still save manually.");
     }
 }

@@ -14,13 +14,11 @@ namespace Orts.ActivityRunner
 
         private readonly Option<string> profile;
         private readonly Option<string> recovery;
-        private readonly Option<bool> journal;
         private readonly Option<bool> multiplayer;
 
         internal ParseResult Result { get; }
         internal string ProfileName => Result.GetValue(profile);
         internal string RecoveryFolder => Result.GetValue(recovery);
-        internal bool RecordCommandJournal => Result.GetValue(journal);
         internal bool MultiplayerClient => Result.GetValue(multiplayer);
         internal ImmutableArray<string> GameplayArguments => [.. Result.UnmatchedTokens];
         internal string ValidationError { get; }
@@ -39,16 +37,11 @@ namespace Orts.ActivityRunner
                 HelpName = "folder",
                 Arity = ArgumentArity.ExactlyOne,
             };
-            journal = new Option<bool>("--journal")
-            {
-                Description = catalog.GetString("Record a command journal for a new single-player Explore session."),
-                Arity = ArgumentArity.Zero,
-            };
             multiplayer = new Option<bool>("--multiplayer-client", "-MultiplayerClient", "/MultiplayerClient")
             {
                 Description = catalog.GetString("Enable the multiplayer client."),
             };
-            Option[] startupOptions = [profile, recovery, journal, multiplayer];
+            Option[] startupOptions = [profile, recovery, multiplayer];
             RootCommand root = new RootCommand(catalog.GetString("Free Train Simulator Activity Runner."))
             {
                 TreatUnmatchedTokensAsErrors = false,
@@ -99,7 +92,7 @@ namespace Orts.ActivityRunner
                 return;
 
             if (Result.GetResult(recovery)?.Implicit == false && (Result.UnmatchedTokens.Count != 0
-                || Result.GetResult(journal)?.Implicit == false || Result.GetResult(multiplayer)?.Implicit == false))
+                || Result.GetResult(multiplayer)?.Implicit == false))
             {
                 ValidationError = catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{recovery.Name} <folder>");
             }

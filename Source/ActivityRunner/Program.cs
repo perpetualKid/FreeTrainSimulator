@@ -134,7 +134,7 @@ namespace Orts.ActivityRunner
             using (GameHost game = new GameHost(userSettings))
             {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                game.PushState(new GameStateRunActivity(commandLine.GameplayArguments.ToArray(), commandLine.RecordCommandJournal, recoveryFolder));
+                game.PushState(new GameStateRunActivity(commandLine.GameplayArguments.ToArray(), recoveryFolder));
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 game.Run();
             }

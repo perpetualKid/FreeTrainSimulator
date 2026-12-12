@@ -27,6 +27,7 @@ namespace FreeTrainSimulator.Menu
             checkGraduatedRelease = new System.Windows.Forms.CheckBox();
             buttonCancel = new System.Windows.Forms.Button();
             checkAlerter = new System.Windows.Forms.CheckBox();
+            checkRecoveryRecording = new System.Windows.Forms.CheckBox();
             checkConfirmations = new System.Windows.Forms.CheckBox();
             tabOptions = new System.Windows.Forms.TabControl();
             tabPageGeneral = new System.Windows.Forms.TabPage();
@@ -363,6 +364,7 @@ namespace FreeTrainSimulator.Menu
             // 
             // tabPageGeneral
             // 
+            tabPageGeneral.Controls.Add(checkRecoveryRecording);
             tabPageGeneral.Controls.Add(pbEnableWebServer);
             tabPageGeneral.Controls.Add(pbEnableTcsScripts);
             tabPageGeneral.Controls.Add(pbOtherUnits);
@@ -400,6 +402,14 @@ namespace FreeTrainSimulator.Menu
             tabPageGeneral.Text = "General";
             tabPageGeneral.UseVisualStyleBackColor = true;
             // 
+            // checkRecoveryRecording
+            //
+            checkRecoveryRecording.AutoSize = true;
+            checkRecoveryRecording.Location = new System.Drawing.Point(31, 350);
+            checkRecoveryRecording.Name = "checkRecoveryRecording";
+            checkRecoveryRecording.TabIndex = 17;
+            checkRecoveryRecording.UseVisualStyleBackColor = true;
+            //
             // pbEnableWebServer
             // 
             pbEnableWebServer.Image = (System.Drawing.Image)resources.GetObject("pbEnableWebServer.Image");
@@ -2548,6 +2558,7 @@ namespace FreeTrainSimulator.Menu
         private System.Windows.Forms.CheckBox checkGraduatedRelease;
         private System.Windows.Forms.Button buttonCancel;
         private System.Windows.Forms.CheckBox checkAlerter;
+        private System.Windows.Forms.CheckBox checkRecoveryRecording;
         private System.Windows.Forms.CheckBox checkConfirmations;
         private System.Windows.Forms.TabControl tabOptions;
         private System.Windows.Forms.TabPage tabPageGeneral;

@@ -108,6 +108,8 @@ namespace FreeTrainSimulator.Menu
             }
 
             // General tab
+            checkRecoveryRecording.Checked = this.userSettings.RecoveryRecording;
+            checkRecoveryRecording.Text = catalog.GetString("Enable recovery recording");
             checkAlerter.Checked = this.userSettings.Alerter;
             checkAlerterExternal.Enabled = this.userSettings.Alerter;
             checkAlerterExternal.Checked = this.userSettings.Alerter && this.userSettings.AlerterExternal;
@@ -290,6 +292,7 @@ namespace FreeTrainSimulator.Menu
             DialogResult = DialogResult.OK;
 
             // General tab
+            userSettings.RecoveryRecording = checkRecoveryRecording.Checked;
             userSettings.Alerter = checkAlerter.Checked;
             userSettings.AlerterExternal = checkAlerterExternal.Checked;
             userSettings.SpeedControl = checkSpeedMonitor.Checked;

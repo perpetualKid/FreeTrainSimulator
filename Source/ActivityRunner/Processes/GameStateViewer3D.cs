@@ -57,19 +57,13 @@ namespace Orts.ActivityRunner.Processes
 
 
         public GameStateViewer3D(Viewer viewer)
-            : this(viewer, null)
+            : this(viewer, false)
         {
         }
 
-        internal GameStateViewer3D(Viewer viewer, CommandJournalSession commandJournalSession)
-            : this(viewer, commandJournalSession, false)
-        {
-        }
-
-        internal GameStateViewer3D(Viewer viewer, CommandJournalSession commandJournalSession, bool recoveredCommandJournal)
+        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
-            Viewer.SetCommandJournalSession(commandJournalSession);
             if (recoveredCommandJournal)
                 Viewer.PrepareCommandJournalTakeover();
             else

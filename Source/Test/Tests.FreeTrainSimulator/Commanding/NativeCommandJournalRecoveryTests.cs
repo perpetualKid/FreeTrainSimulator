@@ -126,11 +126,12 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow(true)]
-        [DataRow(false)]
-        public async Task KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync(bool increase)
+        [DataRow(true, true)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        public async Task KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndTakesOverAsync(bool increase, bool recordingEnabled)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndBranchesAsync), [increase], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndTakesOverAsync), [increase, recordingEnabled], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -189,6 +190,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] originalJournal = await File.ReadAllBytesAsync(source.JournalPath, token).ConfigureAwait(false);
                 byte[] originalBaseline = await File.ReadAllBytesAsync(source.BaselinePath, token).ConfigureAwait(false);
                 Viewer viewer = CreateDrivingViewer(recovered);
+                typeof(Viewer).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .SetValue(viewer, recovered.UserSettings with { RecoveryRecording = recordingEnabled });
                 GameHost game = (GameHost)RuntimeHelpers.GetUninitializedObject(typeof(GameHost));
                 // The native fixture did not construct any resources for the framework finalizer to release.
 #pragma warning disable CA1816 // Dispose methods should call SuppressFinalize
@@ -196,6 +199,9 @@ namespace Tests.FreeTrainSimulator.Commanding
 #pragma warning restore CA1816 // Dispose methods should call SuppressFinalize
                 typeof(Viewer).GetProperty(nameof(Viewer.Game)).SetValue(viewer, game);
                 typeof(Viewer).GetMethod("PrepareCommandJournalTakeover", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(viewer, null);
+                Assert.IsTrue(recovered.GamePaused);
+                viewer.ResumeReplaying();
+                Assert.IsTrue(recovered.GamePaused, "Closing the pause menu must not release the recovery cutoff.");
                 PropertyInfo shutdown = typeof(GameHost).GetProperty("FinishSessionShutdown", BindingFlags.Instance | BindingFlags.NonPublic);
                 UserCommand key = increase ? UserCommand.ControlThrottleIncrease : UserCommand.ControlThrottleDecrease;
 
@@ -205,19 +211,30 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(increase ? 1f : -1f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
 
                 TriggerKey(viewer, key, KeyEventType.KeyPressed);
-                Action drain = Assert.IsInstanceOfType<Action>(shutdown.GetValue(game));
-                continuation = Assert.IsInstanceOfType<CommandJournalRecording>(drain.Target.GetType().GetField("recording", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(drain.Target));
                 Assert.IsFalse(recovered.Log.ReplayCutoff);
-                string sessionFolder = Directory.GetDirectories(RuntimeInfo.RecoveryFolder).Single();
-                string branchJournal = Path.Combine(sessionFolder, "0001.journal");
-                Assert.IsTrue(File.Exists(branchJournal));
-                Assert.IsTrue(File.Exists(Path.ChangeExtension(branchJournal, ".baseline")));
+                Assert.IsFalse(recovered.GamePaused);
+                if (recordingEnabled)
+                {
+                    Action drain = Assert.IsInstanceOfType<Action>(shutdown.GetValue(game));
+                    continuation = Assert.IsInstanceOfType<CommandJournalRecording>(drain.Target.GetType().GetField("recording", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(drain.Target));
+                    string branchJournal = Path.Combine(Directory.GetDirectories(RuntimeInfo.RecoveryFolder).Single(), "0001.journal");
+                    Assert.IsTrue(File.Exists(branchJournal));
+                    Assert.IsTrue(File.Exists(Path.ChangeExtension(branchJournal, ".baseline")));
+                }
+                else
+                {
+                    Assert.IsNull(shutdown.GetValue(game));
+                    Assert.IsFalse(Directory.Exists(RuntimeInfo.RecoveryFolder));
+                }
                 Assert.HasCount(1, recovered.Log.ReplayHistory);
                 recovered.Update(0.25);
                 Assert.IsTrue(increase ? recovered.PlayerLocomotive.ThrottleController.CurrentValue > held : recovered.PlayerLocomotive.ThrottleController.CurrentValue < held);
-                CommandJournalDrainResult branchDrain = await continuation.StopAsync().ConfigureAwait(false);
-                Assert.IsTrue(branchDrain.CompletedCleanly);
-                Assert.AreEqual(1, branchDrain.FinalBatchInputCount);
+                if (continuation != null)
+                {
+                    CommandJournalDrainResult branchDrain = await continuation.StopAsync().ConfigureAwait(false);
+                    Assert.IsTrue(branchDrain.CompletedCleanly);
+                    Assert.AreEqual(1, branchDrain.FinalBatchInputCount);
+                }
                 Assert.AreSequenceEqual(originalJournal, await File.ReadAllBytesAsync(source.JournalPath, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(originalBaseline, await File.ReadAllBytesAsync(source.BaselinePath, token).ConfigureAwait(false));
             }

@@ -94,6 +94,7 @@ namespace Orts.ActivityRunner.Viewer3D
     public partial class Viewer : IDisposable, ISaveStateApi<ViewerSaveState>
     {
         private CommandJournalSession commandJournalSession;
+        private bool commandJournalStartFailed;
         private bool recoverySegmentRequested;
         internal bool CanRequestRecoverySegment => commandJournalSession?.CanStartSuccessor == true;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
@@ -1318,7 +1319,7 @@ namespace Orts.ActivityRunner.Viewer3D
         public void ResumeReplaying()
         {
             Log.ResumeReplay();
-            Simulator.GamePaused = Simulator.ActivityRun?.PendingEvent == true;
+            Simulator.GamePaused = AwaitingCommandJournalTakeover || Simulator.ActivityRun?.PendingEvent == true;
         }
 
         /// <summary>
@@ -1354,12 +1355,15 @@ namespace Orts.ActivityRunner.Viewer3D
             if (!Log.ReplayCutoff)
                 throw new InvalidOperationException("Command journal recovery has not reached its cutoff.");
             AwaitingCommandJournalTakeover = true;
+            Simulator.GamePaused = true;
             Log.PauseState = ReplayPauseState.During;
             UserCommandController<UserCommand> recoveryInput = UserCommandController.AddTopLayerController();
             foreach (UserCommand command in Enum.GetValues<UserCommand>())
             {
                 if (command is UserCommand.ControlTrainBrakeIncrease or UserCommand.ControlTrainBrakeDecrease or UserCommand.ControlTrainBrakeZero
                     or UserCommand.ControlThrottleIncrease or UserCommand.ControlThrottleDecrease
+                    or UserCommand.DisplayHUD or UserCommand.DisplayHUDScrollUp or UserCommand.DisplayHUDScrollDown
+                    or UserCommand.DisplayHUDScrollLeft or UserCommand.DisplayHUDScrollRight or UserCommand.DisplayHUDPageUp or UserCommand.DisplayHUDPageDown
                     or UserCommand.GamePauseMenu or UserCommand.GameQuit or UserCommand.GameSave)
                     continue;
                 foreach (KeyEventType edge in Enum.GetValues<KeyEventType>())
@@ -1387,10 +1391,31 @@ namespace Orts.ActivityRunner.Viewer3D
             }
             Trace.TraceInformation(FormattableString.Invariant($"Command journal recovery cutoff: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
             Simulator.Confirmer.Message(ConfirmLevel.Information,
-                Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording."));
+                UserSettings.RecoveryRecording
+                    ? Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording.")
+                    : Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control without recording."));
         }
 
-        internal void SetCommandJournalSession(CommandJournalSession session) => commandJournalSession = session;
+        internal string RecoveryRecordingStatus => AwaitingCommandJournalTakeover ? Catalog.GetString("Recovery: paused for takeover")
+            : commandJournalSession != null ? (commandJournalSession.RecordingActive
+                ? Catalog.GetString("Recovery: recording") : Catalog.GetString("Recovery: recording stopped early"))
+            : commandJournalStartFailed ? Catalog.GetString("Recovery: recording failed to start")
+            : !UserSettings.RecoveryRecording ? Catalog.GetString("Recovery: recording disabled by profile")
+            : Catalog.GetString("Recovery: recording unavailable for this session");
+
+        internal void BeginCommandJournalSession(CommandJournalRecording recording, string sessionFolder)
+        {
+            commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionFolder);
+            Game.FinishSessionShutdown = commandJournalSession.DrainOnShutdown;
+            Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Recovery recording started."));
+        }
+
+        internal void NotifyCommandJournalStartFailure()
+        {
+            commandJournalStartFailed = true;
+            Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                Catalog.GetString("Recovery recording could not start. You can still save the game manually."));
+        }
 
         internal void RequestRecoverySegment() => recoverySegmentRequested = true;
 
@@ -1419,6 +1444,14 @@ namespace Orts.ActivityRunner.Viewer3D
         internal void TakeOverRecoveredCommandJournal()
         {
             AwaitingCommandJournalTakeover = false;
+            if (!UserSettings.RecoveryRecording)
+            {
+                Log.TakeOverReplay();
+                Simulator.Confirmer.Message(ConfirmLevel.Information,
+                    Catalog.GetString("You have control. Recovery recording is disabled in this profile."));
+                return;
+            }
+
             try
             {
                 Guid sessionId = Guid.NewGuid();
@@ -1428,16 +1461,14 @@ namespace Orts.ActivityRunner.Viewer3D
                 // Input and physics share the updater. Complete publication before releasing the triggering input.
                 CommandJournalRecording recording = Log.BranchRecoveredCommandJournalAsync(journalPath,
                     Path.ChangeExtension(journalPath, ".baseline"), sessionId, CancellationToken.None).GetAwaiter().GetResult();
-                commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionFolder);
-                Game.FinishSessionShutdown = commandJournalSession.DrainOnShutdown;
-                Trace.TraceInformation($"Experimental command journal branch: {journalPath}");
+                Trace.TraceInformation($"Command journal branch started: {journalPath}");
+                BeginCommandJournalSession(recording, sessionFolder);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+            catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
             {
                 Log.TakeOverReplay();
                 Trace.TraceWarning($"Command journal branch could not start: {error}");
-                Simulator.Confirmer.Message(ConfirmLevel.Warning,
-                    Catalog.GetString("Command journal recording could not start. You can still save the game manually."));
+                NotifyCommandJournalStartFailure();
             }
         }
 

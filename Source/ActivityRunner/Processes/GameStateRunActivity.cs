@@ -70,13 +70,11 @@ namespace Orts.ActivityRunner.Processes
         private Matrix loadingMatrix = Matrix.Identity;
 
         private string[] arguments;
-        private readonly bool recordCommandJournal;
         private readonly string recoveryFolder;
 
-        public GameStateRunActivity(string[] args, bool recordCommandJournal, string recoveryFolder)
+        public GameStateRunActivity(string[] args, string recoveryFolder)
         {
             arguments = args;
-            this.recordCommandJournal = recordCommandJournal;
             this.recoveryFolder = recoveryFolder;
         }
 
@@ -143,9 +141,6 @@ namespace Orts.ActivityRunner.Processes
                 profileSelections = await ResolveSelectionsFromCommandLine(arguments).ConfigureAwait(false);
                 arguments = null;
                 await InitLoading(profileSelections).ConfigureAwait(false);
-
-                if (recordCommandJournal && (profileSelections.GamePlayAction != GamePlayAction.SingleplayerNewGame || profileSelections.ActivityType != ActivityType.Explorer))
-                    Trace.TraceWarning("Command journal recording is only available for a new single-player Explore session.");
 
                 switch (profileSelections.GamePlayAction)
                 {
@@ -245,7 +240,7 @@ namespace Orts.ActivityRunner.Processes
         {
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
             Catalog catalog = CatalogManager.Catalog;
-            if (string.IsNullOrWhiteSpace(recoveryFolder) || arguments.Length != 0 || recordCommandJournal)
+            if (string.IsNullOrWhiteSpace(recoveryFolder) || arguments.Length != 0)
             {
                 ExitRecovery(catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{ActivityRunnerLaunchArguments.RecoveryOption} <folder>"));
                 return;
@@ -277,7 +272,7 @@ namespace Orts.ActivityRunner.Processes
             }
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
-            Game.ReplaceState(new GameStateViewer3D(Viewer, commandJournalSession: null, recoveredCommandJournal: true));
+            Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: true));
 #pragma warning restore CA2000 // Dispose objects before losing scope
             if (!cancellationToken.IsCancellationRequested)
                 await UninitLoading().ConfigureAwait(false);
@@ -336,16 +331,16 @@ namespace Orts.ActivityRunner.Processes
             }
 
             InitializeViewer();
-            CommandJournalSession journalSession = null;
-            if (recordCommandJournal && profileSelections.GamePlayAction == GamePlayAction.SingleplayerNewGame && profileSelections.ActivityType == ActivityType.Explorer)
-                journalSession = await StartCommandJournalAsync(profileSelections).ConfigureAwait(false);
+            if (Game.UserSettings.RecoveryRecording && profileSelections.GamePlayAction == GamePlayAction.SingleplayerNewGame
+                && profileSelections.ActivityType == ActivityType.Explorer && !MultiPlayerManager.IsMultiPlayer())
+                await StartCommandJournalAsync(profileSelections).ConfigureAwait(false);
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
-            Game.ReplaceState(new GameStateViewer3D(Viewer, journalSession));
+            Game.ReplaceState(new GameStateViewer3D(Viewer));
 #pragma warning restore CA2000 // Dispose objects before losing scope
         }
 
-        private async Task<CommandJournalSession> StartCommandJournalAsync(ProfileSelectionsModel profileSelections)
+        private async Task StartCommandJournalAsync(ProfileSelectionsModel profileSelections)
         {
             Guid sessionId = Guid.NewGuid();
             try
@@ -355,17 +350,13 @@ namespace Orts.ActivityRunner.Processes
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
                 CommandJournalRecording recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), profileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                CommandJournalSession journalSession = new CommandJournalSession(recording, simulator.Confirmer, sessionFolder);
-                Game.FinishSessionShutdown = journalSession.DrainOnShutdown;
-                Trace.TraceInformation($"Experimental command journal: {journalPath}");
-                return journalSession;
+                Trace.TraceInformation($"Command journal recording started: {journalPath}");
+                Viewer.BeginCommandJournalSession(recording, sessionFolder);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+            catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
             {
                 Trace.TraceWarning($"Command journal could not start: {error}");
-                string warning = Viewer.Catalog.GetString("Command journal recording could not start. You can still save the game manually.");
-                simulator.Confirmer.Message(ConfirmLevel.Warning, warning);
-                return null;
+                Viewer.NotifyCommandJournalStartFailure();
             }
         }
 
