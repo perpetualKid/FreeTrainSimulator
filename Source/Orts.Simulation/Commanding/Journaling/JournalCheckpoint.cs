@@ -8,7 +8,7 @@ namespace Orts.Simulation.Commanding.Journaling
 {
     /// <summary>Identity and brake observation of the journal boundary in a native recovery snapshot.</summary>
     [MemoryPackable]
-    internal sealed partial class ReplayJournalCheckpoint
+    internal sealed partial class JournalCheckpoint
     {
         /// <summary>Gets the identity of the journal session.</summary>
         public Guid SessionId { get; }
@@ -22,7 +22,7 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Gets the passive brake capture at the committed boundary.</summary>
         public TrainBrakeCaptureState Brake { get; }
 
-        public ReplayJournalCheckpoint(Guid sessionId, Guid baselineId, long batchNumber, double clockTime, TrainBrakeCaptureState brake)
+        public JournalCheckpoint(Guid sessionId, Guid baselineId, long batchNumber, double clockTime, TrainBrakeCaptureState brake)
         {
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || batchNumber <= 0 || !double.IsFinite(clockTime) || brake?.Started == null || brake.Current.Motion.Direction == 0 || brake.Current.Header.CaptureClock != clockTime)
                 throw new ArgumentException("Invalid active journal checkpoint.");

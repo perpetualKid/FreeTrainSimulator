@@ -66,7 +66,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(PickupType.None, freight.FreightType);
                 Assert.IsFalse(wagon.UnloadingPartsOpen);
                 Assert.IsTrue(simulator.Log.ReplayOwnsInput);
-                Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
+                Assert.AreSame(suffix, simulator.PendingReplayEntries[0]);
             }
             Assert.IsFalse(wagon.TryStartContainerTransfer(station, animation, unload, () => Assert.Fail("Rejected transfer took over replay.")));
             AssertIdle();
@@ -81,7 +81,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 simulator.Log.TakeOverReplay();
             }));
             Assert.IsFalse(simulator.Log.ReplayOwnsInput);
-            Assert.IsEmpty(simulator.ReplayCommandList);
+            Assert.IsEmpty(simulator.PendingReplayEntries);
             Assert.AreEqual(unload ? ContainerStationStatus.UnloadRaiseToPick : ContainerStationStatus.LoadRaiseToPick, station.Status);
             Assert.IsTrue(ContainerHandlingStation.ActiveOperations);
             Assert.IsTrue(station.Movement[VectorDirection.Y]);

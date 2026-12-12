@@ -9,7 +9,6 @@ using GetText;
 using Microsoft.Xna.Framework;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 

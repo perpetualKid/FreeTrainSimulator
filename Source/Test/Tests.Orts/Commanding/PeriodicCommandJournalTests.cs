@@ -63,8 +63,8 @@ namespace Tests.Orts.Commanding
                     }
                 }
 
-                List<ReplayJournalBatch> committed = new List<ReplayJournalBatch>();
-                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, committed.Add, TestContext.CancellationToken).ConfigureAwait(false);
+                List<JournalBatch> committed = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, committed.Add, TestContext.CancellationToken).ConfigureAwait(false);
                 Assert.IsFalse(scan.IncompleteTail);
                 Assert.IsEmpty(committed);
             }
@@ -93,7 +93,7 @@ namespace Tests.Orts.Commanding
                             journal.Record(BrakeValue(101, 0.4f));
                         await PulseUntilAsync(journal, 101, () => stream.Attempts.Count == 1).ConfigureAwait(false);
 
-                        int followingInputs = overflow ? ReplayJournalFile.MaxInputsPerBatch - threshold : 1;
+                        int followingInputs = overflow ? JournalFile.MaxInputsPerBatch - threshold : 1;
                         for (int i = 0; i < followingInputs; i++)
                             journal.Record(BrakeValue(102, 0.6f));
                         if (overflow)
@@ -115,8 +115,8 @@ namespace Tests.Orts.Commanding
                     }
                 }
 
-                List<ReplayJournalBatch> committed = new List<ReplayJournalBatch>();
-                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, committed.Add, TestContext.CancellationToken).ConfigureAwait(false);
+                List<JournalBatch> committed = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, committed.Add, TestContext.CancellationToken).ConfigureAwait(false);
                 Assert.IsFalse(scan.IncompleteTail);
                 Assert.HasCount(overflow ? 1 : 2, committed);
                 Assert.HasCount(threshold, committed[0].Inputs);
@@ -164,8 +164,8 @@ namespace Tests.Orts.Commanding
                     }
                 }
 
-                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
-                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
                 Assert.IsFalse(scan.IncompleteTail);
                 Assert.HasCount(rejectWrite ? 0 : 1, batches);
                 if (!rejectWrite)
@@ -277,8 +277,8 @@ namespace Tests.Orts.Commanding
                     }
                 }
 
-                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
-                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
                 Assert.IsFalse(scan.IncompleteTail);
                 Assert.HasCount(1, batches);
                 Assert.AreEqual(101d, batches[0].ClockTime);
@@ -303,7 +303,7 @@ namespace Tests.Orts.Commanding
             double clock = 100;
             try
             {
-                (ReplayJournalPredecessor predecessor, RetainedJournalUsage usage) boundary;
+                (JournalPredecessor predecessor, RetainedJournalUsage usage) boundary;
                 using (ControlledFileStream stream = new ControlledFileStream(rootPath))
                 {
                     ManualTimeProvider time = new ManualTimeProvider();
@@ -343,11 +343,11 @@ namespace Tests.Orts.Commanding
                         Assert.AreSequenceEqual(attempts[0], retry);
                 }
 
-                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
-                ReplayJournalScan rootScan = await ReplayJournalFile.ScanAsync(rootPath, batches.Add, token).ConfigureAwait(false);
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult rootScan = await JournalFile.ScanAsync(rootPath, batches.Add, token).ConfigureAwait(false);
                 Assert.IsFalse(rootScan.IncompleteTail);
                 Assert.HasCount(maxBatches - 1, batches);
-                ReplayJournalScan tipScan = await ReplayJournalFile.ScanAsync(tipPath, batches.Add, token).ConfigureAwait(false);
+                JournalScanResult tipScan = await JournalFile.ScanAsync(tipPath, batches.Add, token).ConfigureAwait(false);
                 Assert.IsFalse(tipScan.IncompleteTail);
                 Assert.AreEqual(maxBatches - 1L, tipScan.Header.Predecessor.BatchNumber);
                 Assert.HasCount(maxBatches, batches);
@@ -372,7 +372,7 @@ namespace Tests.Orts.Commanding
             double clock = 100;
             try
             {
-                (ReplayJournalPredecessor predecessor, RetainedJournalUsage usage) boundary;
+                (JournalPredecessor predecessor, RetainedJournalUsage usage) boundary;
                 using (ControlledFileStream stream = new ControlledFileStream(rootPath))
                 {
                     ManualTimeProvider time = new ManualTimeProvider();
@@ -380,7 +380,7 @@ namespace Tests.Orts.Commanding
                     // Leave room in the live buffer if the preceding half-batch is still in flight.
                     for (int remaining = maxInputs - 1, batch = 1; remaining > 0; batch++)
                     {
-                        int size = Math.Min(remaining, ReplayJournalFile.MaxInputsPerBatch / 2);
+                        int size = Math.Min(remaining, JournalFile.MaxInputsPerBatch / 2);
                         for (int index = 0; index < size; index++)
                             journal.Record(BrakeValue(clock, 0.4f));
                         remaining -= size;
@@ -414,9 +414,9 @@ namespace Tests.Orts.Commanding
                     Assert.HasCount(1, stream.Attempts);
                 }
 
-                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
-                await ReplayJournalFile.ScanAsync(rootPath, batches.Add, token).ConfigureAwait(false);
-                ReplayJournalScan tipScan = await ReplayJournalFile.ScanAsync(tipPath, batches.Add, token).ConfigureAwait(false);
+                List<JournalBatch> batches = new List<JournalBatch>();
+                await JournalFile.ScanAsync(rootPath, batches.Add, token).ConfigureAwait(false);
+                JournalScanResult tipScan = await JournalFile.ScanAsync(tipPath, batches.Add, token).ConfigureAwait(false);
                 Assert.IsFalse(tipScan.IncompleteTail);
                 Assert.AreEqual(maxInputs - 1L, tipScan.Header.Predecessor.InputSequence);
                 Assert.AreEqual(maxInputs, batches.Sum(batch => batch.Inputs.Count));
@@ -440,7 +440,7 @@ namespace Tests.Orts.Commanding
             string[] paths = Enumerable.Range(0, maxPairs + 1).Select(_ => $"segment-{Guid.NewGuid():N}.journal").ToArray();
             try
             {
-                (ReplayJournalPredecessor predecessor, RetainedJournalUsage usage) boundary = default;
+                (JournalPredecessor predecessor, RetainedJournalUsage usage) boundary = default;
                 for (int index = 0; index < maxPairs; index++)
                 {
                     using (ControlledFileStream stream = new ControlledFileStream(paths[index]))

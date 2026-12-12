@@ -53,7 +53,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             double pressClock = simulator.ClockTime;
             locomotiveViewer.AttemptToRefillOrUnload();
             Assert.AreEqual(1f, locomotive.FuelController.UpdateValue);
-            ReplayEntry<RefillRequest> press = Assert.IsInstanceOfType<ReplayEntry<RefillRequest>>(simulator.Log.CommandList[0]);
+            ReplayEntry<RefillRequest> press = Assert.IsInstanceOfType<ReplayEntry<RefillRequest>>(simulator.Log.ReplayHistory[0]);
             Assert.AreEqual(pressClock, press.ClockTime);
             Assert.IsTrue(press.Payload.Pressed);
             Assert.AreEqual(57u, press.Payload.Pickup.ObjectId);
@@ -65,8 +65,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             locomotiveViewer.StopRefillingOrUnloading();
             locomotiveViewer.StopRefillingOrUnloading();
             Assert.AreEqual(0f, locomotive.FuelController.UpdateValue);
-            Assert.HasCount(2, simulator.Log.CommandList);
-            ReplayEntry<RefillRequest> release = Assert.IsInstanceOfType<ReplayEntry<RefillRequest>>(simulator.Log.CommandList[1]);
+            Assert.HasCount(2, simulator.Log.ReplayHistory);
+            ReplayEntry<RefillRequest> release = Assert.IsInstanceOfType<ReplayEntry<RefillRequest>>(simulator.Log.ReplayHistory[1]);
             Assert.AreEqual(pressClock + 1, release.ClockTime);
             Assert.AreEqual(press.Payload with { Pressed = false }, release.Payload);
             Assert.IsNotNull(simulator.Log.CaptureReplaySave("released.replay", simulator.ClockTime));
@@ -81,9 +81,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             if (playback == "headless")
                 simulator.Log.SetReplayRefillPickupResolver(null);
 
-            simulator.Log.CommandList.Clear();
-            simulator.ReplayCommandList.Add(press);
-            simulator.ReplayCommandList.Add(release);
+            simulator.Log.ReplayHistory.Clear();
+            simulator.PendingReplayEntries.Add(press);
+            simulator.PendingReplayEntries.Add(release);
             simulator.Log.BeginReplay(false, 0);
             if (playback is "wrong-id" or "headless")
             {
@@ -93,8 +93,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.ThrowsExactly<InvalidDataException>(() => simulator.Update(0, ReplayWaitMode.Accelerated));
                 Assert.AreEqual(ReplayPlaybackState.Failed, simulator.Log.Status);
                 Assert.AreEqual(0f, locomotive.FuelController.UpdateValue);
-                Assert.HasCount(2, simulator.ReplayCommandList);
-                Assert.IsEmpty(simulator.Log.CommandList);
+                Assert.HasCount(2, simulator.PendingReplayEntries);
+                Assert.IsEmpty(simulator.Log.ReplayHistory);
                 return;
             }
 

@@ -2,6 +2,8 @@ using System;
 
 using MemoryPack;
 
+using Orts.Simulation.RollingStocks.SubSystems;
+
 namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>A cab request directed at the original player train's fitted EOT.</summary>

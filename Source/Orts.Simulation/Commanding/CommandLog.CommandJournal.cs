@@ -44,7 +44,7 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, baselineId,
-                CommandJournalStartupBaseline.DetachSelections(profileSelections), null, default, cancellationToken);
+                JournalSegmentBaseline.DetachSelections(profileSelections), null, default, cancellationToken);
         }
 
         /// <summary>Drains a recoverable Explore recording and starts a new segment at the same simulation boundary.</summary>
@@ -77,7 +77,7 @@ namespace Orts.Simulation.Commanding
                 throw new IOException($"The previous journal did not drain cleanly; unacknowledged inputs: {drain.UnacknowledgedInputCount}.");
 
             cancellationToken.ThrowIfCancellationRequested();
-            (ReplayJournalPredecessor predecessor, RetainedJournalUsage usage) = previous.GetDrainedBoundary(clock);
+            (JournalPredecessor predecessor, RetainedJournalUsage usage) = previous.GetDrainedBoundary(clock);
 
             return Simulator.ClockTime != clock
                 ? throw new InvalidOperationException("The simulation moved while the previous journal was being drained.")
@@ -107,27 +107,27 @@ namespace Orts.Simulation.Commanding
         private static (string JournalPath, string BaselinePath) ResolveCommandJournalPair(string journalPath, string baselinePath)
         {
             string fullJournalPath = Path.GetFullPath(journalPath);
-            string fullBaselinePath = CommandJournalStartupBaseline.ResolvePath(baselinePath);
+            string fullBaselinePath = JournalSegmentBaseline.ResolvePath(baselinePath);
             if (string.Equals(fullJournalPath, fullBaselinePath, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("The journal and baseline must use different files.", nameof(baselinePath));
             return (fullJournalPath, fullBaselinePath);
         }
 
         private async Task<CommandJournalRecording> StartCommandJournalRecordingCoreAsync(string journalPath, string baselinePath, Guid sessionId, Guid baselineId, 
-            ProfileSelectionsModel profileSelections, ReplayJournalPredecessor predecessor, RetainedJournalUsage priorUsage, CancellationToken cancellationToken)
+            ProfileSelectionsModel profileSelections, JournalPredecessor predecessor, RetainedJournalUsage priorUsage, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             (Action confirmBaseline, Func<bool> targetsMatch) = PrepareCommandJournalCapture(baselinePath != null);
             double clock = Simulator.ClockTime;
-            CommandJournalStartupBaseline baseline = null;
+            JournalSegmentBaseline baseline = null;
             if (baselinePath != null)
             {
-                if (!CommandJournalStartupBaseline.MatchesExploreSelections(Simulator, profileSelections))
+                if (!JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections))
                     throw new InvalidOperationException("Launch selections do not match the initialized Explore route and path.");
                 ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
                 SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
-                baseline = new CommandJournalStartupBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName,
+                baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName,
                     Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion);
                 ConfirmStartupBoundary();
             }
@@ -220,7 +220,7 @@ namespace Orts.Simulation.Commanding
 
         private void ObservePeriodicJournalInputBoundary() => ObservePeriodicCommandBoundary(periodicNativeClock ?? periodicCommandClock);
 
-        private void RecordPeriodicJournalInput(IReplayJournalInput input) => periodicCommandJournal.Record(input);
+        private void RecordPeriodicJournalInput(IJournalInput input) => periodicCommandJournal.Record(input);
 
         private bool IsOriginalExploreLocomotive(MSTSLocomotive locomotive) => locomotive != null
             && ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
@@ -254,7 +254,7 @@ namespace Orts.Simulation.Commanding
         internal void RecordLiveDynamicBrakeKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
             RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new DynamicBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null);
 
-        private void RecordLiveDiscreteCabInput(MSTSLocomotive locomotive, IReplayJournalInput input)
+        private void RecordLiveDiscreteCabInput(MSTSLocomotive locomotive, IJournalInput input)
         {
             if (executingReplay)
                 return;
@@ -278,14 +278,14 @@ namespace Orts.Simulation.Commanding
             bool supported = CanReplayThrottle(locomotive);
             bool valid = float.IsFinite(percent) && percent is >= 0 and <= 100 && double.IsFinite(Simulator.ClockTime);
             if (supported && valid)
-                RecordAppliedReplayEntry(new ReplayThrottleInput(Simulator.ClockTime, percent));
+                RecordAppliedReplayEntry(new ReplayThrottlePercentInput(Simulator.ClockTime, percent));
             else
                 MarkManualHistoryIncomplete();
             CapturePeriodicCabInput(locomotive, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
-                ? new JournalThrottleInput(Simulator.ClockTime, percent) : null);
+                ? new JournalThrottlePercentInput(Simulator.ClockTime, percent) : null);
         }
 
-        private void CapturePeriodicCabInput(MSTSLocomotive locomotive, bool supported, bool valid, IReplayJournalInput input)
+        private void CapturePeriodicCabInput(MSTSLocomotive locomotive, bool supported, bool valid, IJournalInput input)
         {
             brakeJournalRecording?.Invalidate("The brake-only recorder cannot capture this cab input.");
             if (!PeriodicCommandJournalAcceptingInputs)

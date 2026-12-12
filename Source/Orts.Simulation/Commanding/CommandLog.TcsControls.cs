@@ -90,7 +90,7 @@ namespace Orts.Simulation.Commanding
                 replayTcsTargetChanged = true;
                 ReleaseReplayTcsButtons();
             }
-            if (target.IndexedTcsButtonHeld || recordedTcsInput || CommandList.Any(entry => entry is ReplayEntry<TcsControlRequest>))
+            if (target.IndexedTcsButtonHeld || recordedTcsInput || ReplayHistory.Any(entry => entry is ReplayEntry<TcsControlRequest>))
                 MarkReplayHistoryUnavailable();
             target.ReleaseIndexedTcsButtons();
         }

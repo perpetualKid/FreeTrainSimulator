@@ -23,7 +23,7 @@ namespace Orts.Simulation.Commanding
         private RefillRequest liveRefillPress;
         private RefillRequest replayRefillPress;
         private MSTSNotchController replayRefillController;
-        private Func<RefillPickupRequest, PickupObject> resolveReplayRefillPickup;
+        private Func<RefillPickupState, PickupObject> resolveReplayRefillPickup;
         private Action<bool> notifyReplayRefillStarted;
 
         private bool RefillReplayInteractionActive => liveRefillPress != null || replayRefillPress != null;
@@ -31,14 +31,14 @@ namespace Orts.Simulation.Commanding
         /// <summary>Matches the tile-local pickup used by an active refill, falling back to native UID matching for other live refills.</summary>
         public bool IsActiveRefillPickup(uint objectId, in Tile tile)
         {
-            RefillPickupRequest pickup = (replayRefillPress ?? liveRefillPress)?.Pickup;
+            RefillPickupState pickup = (replayRefillPress ?? liveRefillPress)?.Pickup;
             return pickup == null ? objectId == MSTSWagon.RefillProcess.ActivePickupObjectUID
                 : objectId == pickup.ObjectId && tile.X == pickup.TileX && tile.Z == pickup.TileZ;
         }
 
         /// <summary>Sets the viewer callback for resolving an exact, unique loaded route pickup.</summary>
         /// <param name="resolver">The viewer callback, or null to remove it.</param>
-        public void SetReplayRefillPickupResolver(Func<RefillPickupRequest, PickupObject> resolver) => resolveReplayRefillPickup = resolver;
+        public void SetReplayRefillPickupResolver(Func<RefillPickupState, PickupObject> resolver) => resolveReplayRefillPickup = resolver;
 
         /// <summary>Sets the viewer callback for presenting native refill operations during replay.</summary>
         /// <param name="notifier">The viewer callback (true for immediate refill), or null to remove it.</param>
@@ -80,7 +80,7 @@ namespace Orts.Simulation.Commanding
 
             PrepareManualOnlyInput();
             Train train = player.Train;
-            RefillPickupRequest pickupRequest = new RefillPickupRequest()
+            RefillPickupState pickupRequest = new RefillPickupState()
             {
                 TileX = tile.X,
                 TileZ = tile.Z,
@@ -148,7 +148,7 @@ namespace Orts.Simulation.Commanding
             if (replayRefillPress != null)
                 throw new InvalidDataException("Overlapping refill holds are not supported.");
 
-            RefillPickupRequest pickupRequest = request.Pickup;
+            RefillPickupState pickupRequest = request.Pickup;
             PickupObject pickup = resolveReplayRefillPickup(pickupRequest);
             MSTSNotchController controller = ResolveLocomotiveRefillController(player, pickupRequest, pickup);
             if (controller == null || controller.UpdateValue != 0 || controller.MaximumValue != pickupRequest.Maximum.Value)
@@ -182,7 +182,7 @@ namespace Orts.Simulation.Commanding
             notifyReplayRefillStarted?.Invoke(false);
         }
 
-        private static MSTSNotchController ResolveLocomotiveRefillController(MSTSLocomotive player, RefillPickupRequest request, PickupObject pickup)
+        private static MSTSNotchController ResolveLocomotiveRefillController(MSTSLocomotive player, RefillPickupState request, PickupObject pickup)
         {
             Train train = player.Train;
             if (pickup?.PickupType != request.Type || pickup.UiD != request.ObjectId.Value || pickup.Capacity?.FeedRateKGpS != request.FeedRate
@@ -224,7 +224,7 @@ namespace Orts.Simulation.Commanding
             return previous ?? next;
         }
 
-        private RefillRequest CaptureRefillRequest(MSTSLocomotive player, bool? pressed, RefillPickupRequest pickup)
+        private RefillRequest CaptureRefillRequest(MSTSLocomotive player, bool? pressed, RefillPickupState pickup)
         {
             Train train = player?.Train;
             if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || train == null || !ReferenceEquals(player, train.LeadLocomotive))

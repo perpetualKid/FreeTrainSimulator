@@ -123,7 +123,7 @@ namespace Orts.SimulatorTester
             if (!double.IsFinite(snapshotClock) || snapshotClock < simulator.ClockTime)
                 throw new InvalidDataException("The saved replay clock is invalid.");
 
-            await simulator.Log.LoadLogAsync(Path.ChangeExtension(files[0], "replay"), snapshotClock, CancellationToken.None).ConfigureAwait(false);
+            await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(files[0], "replay"), snapshotClock, CancellationToken.None).ConfigureAwait(false);
             simulator.Log.PrepareManualReplay(0);
             simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
             simulator.Log.BeginReplay(false, 0);

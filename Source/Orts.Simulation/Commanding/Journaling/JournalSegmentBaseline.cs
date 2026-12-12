@@ -14,7 +14,7 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable]
-    internal sealed partial class CommandJournalStartupBaseline
+    internal sealed partial class JournalSegmentBaseline
     {
         /// <summary>Gets the recording session paired with this initial snapshot.</summary>
         public Guid SessionId { get; }
@@ -35,7 +35,7 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Gets the idle built-in independent brake motion, absent in older baselines or when not fitted.</summary>
         public TrainBrakeMotionState EngineBrakeMotion { get; }
 
-        public CommandJournalStartupBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy, string pathName,
+        public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy, string pathName,
             WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, TrainBrakeMotionState engineBrakeMotion)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);
@@ -92,15 +92,15 @@ namespace Orts.Simulation.Commanding.Journaling
         }
 
         internal Task PublishAsync(string path, ReadOnlyMemory<byte> header, CancellationToken cancellationToken) =>
-            ReplayJournalSnapshotFile.PublishAsync(path, header, ReplayJournalSnapshotFile.Freeze(this), false, cancellationToken);
+            JournalSnapshotFile.PublishAsync(path, header, JournalSnapshotFile.Freeze(this), false, cancellationToken);
 
-        internal static async Task<CommandJournalStartupBaseline> ReadAsync(string path, CancellationToken cancellationToken)
+        internal static async Task<JournalSegmentBaseline> ReadAsync(string path, CancellationToken cancellationToken)
         {
             FileStream stream = new FileStream(ResolvePath(path), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous);
             await using (stream.ConfigureAwait(false))
             {
                 await RecoveryBaselineHeaderCodec.SkipAsync(stream, cancellationToken).ConfigureAwait(false);
-                return await ReplayJournalSnapshotFile.ReadPayloadAsync<CommandJournalStartupBaseline>(stream, cancellationToken).ConfigureAwait(false);
+                return await JournalSnapshotFile.ReadPayloadAsync<JournalSegmentBaseline>(stream, cancellationToken).ConfigureAwait(false);
             }
         }
     }

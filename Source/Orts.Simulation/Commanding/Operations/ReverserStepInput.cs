@@ -9,7 +9,7 @@ using Orts.Simulation.Commanding.Journaling;
 namespace Orts.Simulation.Commanding.Operations
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class ReverserStepInput : ReplayJournalInput
+    internal sealed partial class ReverserStepInput : JournalInput
     {
         /// <summary>Gets the direction selected by the step.</summary>
         public MidpointDirection Direction { get; }

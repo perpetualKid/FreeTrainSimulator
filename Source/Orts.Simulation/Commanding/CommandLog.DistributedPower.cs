@@ -17,7 +17,7 @@ namespace Orts.Simulation.Commanding
         public void NoteSnapshotResume()
         {
             resumedFromSnapshot = true;
-            if (CommandList.Any(entry => entry is ReplayEntry<OutOfControlResetRequest> or ReplayEntry<ReverserRequest> or ReplayEntry<JunctionSwitchRequest>
+            if (ReplayHistory.Any(entry => entry is ReplayEntry<OutOfControlResetRequest> or ReplayEntry<ReverserRequest> or ReplayEntry<JunctionSwitchRequest>
                 or ReplayEntry<MovingTableReplayRequest> or ReplayEntry<RefillRequest>
                 or ReplayEntry<ActivityAcknowledgementRequest> or ReplayEntry<CabChangeRequest> or ReplayEntry<UncoupleRequest> or ReplayEntry<EndOfTrainMountRequest>
                 or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest> or ReplayEntry<EndOfTrainControlRequest>))

@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace Orts.Simulation.Commanding.Journaling
 {
 
-    internal static class ReplayJournalRecoveryFile
+    internal static class JournalRecoverySnapshotFile
     {
         private static readonly byte[] signature = "FTSREC01"u8.ToArray();
 
@@ -18,12 +18,12 @@ namespace Orts.Simulation.Commanding.Journaling
                 : fullPath;
         }
 
-        internal static byte[] Freeze(ReplayJournalRecovery recovery) => ReplayJournalSnapshotFile.Freeze(recovery);
+        internal static byte[] Freeze(JournalRecoverySnapshot recovery) => JournalSnapshotFile.Freeze(recovery);
 
         internal static Task PublishAsync(string path, byte[] payload, CancellationToken cancellationToken) =>
-            ReplayJournalSnapshotFile.PublishAsync(path, signature, payload, true, cancellationToken);
+            JournalSnapshotFile.PublishAsync(path, signature, payload, true, cancellationToken);
 
-        internal static Task<ReplayJournalRecovery> ReadAsync(string path, CancellationToken cancellationToken) =>
-            ReplayJournalSnapshotFile.ReadAsync<ReplayJournalRecovery>(path, signature, cancellationToken);
+        internal static Task<JournalRecoverySnapshot> ReadAsync(string path, CancellationToken cancellationToken) =>
+            JournalSnapshotFile.ReadAsync<JournalRecoverySnapshot>(path, signature, cancellationToken);
     }
 }

@@ -147,13 +147,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                     locomotive.Headlight = initial;
                     sounds.Clear();
                     fixture.Confirmations.Clear();
-                    log.LoadLog(path, 12);
+                    log.LoadReplayHistory(path, 12);
                     Assert.AreEqual(initial, locomotive.Headlight);
                     Assert.IsEmpty(sounds);
                     Assert.IsEmpty(fixture.Confirmations);
-                    ReplayEntry<HeadlightRequest> entry = Assert.IsInstanceOfType<ReplayEntry<HeadlightRequest>>(log.CommandList[0]);
+                    ReplayEntry<HeadlightRequest> entry = Assert.IsInstanceOfType<ReplayEntry<HeadlightRequest>>(log.ReplayHistory[0]);
                     Assert.AreEqual(action, entry.Payload.Action);
-                    log.Update(new ReplayCommandBuffer { entry });
+                    log.Update(new ReplayEntryBuffer { entry });
                     AssertHeadlightState();
                 }
                 finally
@@ -192,7 +192,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 MSTSLocomotive locomotive = fixture.Locomotives[0];
                 SetField(locomotive, typeof(MSTSLocomotive), "odometerCountingUp", true);
                 SetField(locomotive, typeof(MSTSLocomotive), "odometerCountingForwards", true);
-                SetField(fixture.Simulator, typeof(Simulation), "<ReplayCommandList>k__BackingField", new ReplayCommandBuffer());
+                SetField(fixture.Simulator, typeof(Simulation), "<PendingReplayEntries>k__BackingField", new ReplayEntryBuffer());
                 CommandLog log = new CommandLog(fixture.Simulator) { PauseState = ReplayPauseState.Done };
                 DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-odometer-replay-");
                 try
@@ -206,7 +206,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsTrue(locomotive.OdometerResetButtonPressed);
                     Assert.AreEqual(0f, locomotive.OdometerM);
                     Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(checkpoint, 12));
-                    Assert.HasCount(1, log.CommandList, "A held reset must not create a checkpoint marker.");
+                    Assert.HasCount(1, log.ReplayHistory, "A held reset must not create a checkpoint marker.");
 
                     distance.SetValue(fixture.Train, 75f);
                     fixture.Simulator.ClockTime = 13;
@@ -219,46 +219,46 @@ namespace Tests.FreeTrainSimulator.Commanding
                     fixture.Simulator.ClockTime = 14;
                     log.CaptureReplaySave(target, 14).Publish();
 
-                    log.LoadLog(target, 14);
-                    Assert.AreEqual(OdometerResetEdge.Press, Assert.IsInstanceOfType<ReplayEntry<OdometerResetRequest>>(log.CommandList[0]).Payload.Edge);
-                    Assert.AreEqual(OdometerResetEdge.Release, Assert.IsInstanceOfType<ReplayEntry<OdometerResetRequest>>(log.CommandList[1]).Payload.Edge);
+                    log.LoadReplayHistory(target, 14);
+                    Assert.AreEqual(OdometerResetEdge.Press, Assert.IsInstanceOfType<ReplayEntry<OdometerResetRequest>>(log.ReplayHistory[0]).Payload.Edge);
+                    Assert.AreEqual(OdometerResetEdge.Release, Assert.IsInstanceOfType<ReplayEntry<OdometerResetRequest>>(log.ReplayHistory[1]).Payload.Edge);
                     fixture.Confirmations.Clear();
                     int index = log.FindReplayCheckpoint(marker => marker.FileStem == "settled");
                     Assert.AreEqual(2, index);
                     log.PrepareManualReplay(index + 1);
-                    Assert.HasCount(1, fixture.Simulator.ReplayCommandList);
-                    log.Update(fixture.Simulator.ReplayCommandList);
+                    Assert.HasCount(1, fixture.Simulator.PendingReplayEntries);
+                    log.Update(fixture.Simulator.PendingReplayEntries);
                     Assert.AreEqual(30f, locomotive.OdometerM);
                     Assert.IsEmpty(fixture.Confirmations);
 
                     log.PrepareManualReplay(0);
                     fixture.Simulator.ClockTime = 12;
                     distance.SetValue(fixture.Train, 100f);
-                    log.Update(fixture.Simulator.ReplayCommandList);
+                    log.Update(fixture.Simulator.PendingReplayEntries);
                     Assert.IsTrue(locomotive.OdometerResetButtonPressed);
                     Assert.AreEqual(0f, locomotive.OdometerM, "A press uses the replay train's distance, not the live distance.");
                     fixture.Simulator.ClockTime = 14;
                     distance.SetValue(fixture.Train, 118f);
-                    log.Update(fixture.Simulator.ReplayCommandList);
+                    log.Update(fixture.Simulator.PendingReplayEntries);
                     Assert.IsFalse(locomotive.OdometerResetButtonPressed);
                     Assert.AreEqual(18f, locomotive.OdometerM);
                     Assert.HasCount(1, fixture.Confirmations);
 
                     log.PrepareManualReplay(0);
                     fixture.Simulator.ClockTime = 12;
-                    log.Update(fixture.Simulator.ReplayCommandList);
+                    log.Update(fixture.Simulator.PendingReplayEntries);
                     Assert.IsTrue(locomotive.OdometerResetButtonPressed);
                     fixture.Simulator.ClockTime = 12.5;
                     distance.SetValue(fixture.Train, 121f);
                     log.TakeOverReplay();
                     Assert.IsFalse(locomotive.OdometerResetButtonPressed);
-                    Assert.IsEmpty(fixture.Simulator.ReplayCommandList);
+                    Assert.IsEmpty(fixture.Simulator.PendingReplayEntries);
                     Assert.AreEqual(3f, locomotive.OdometerM);
                     Assert.HasCount(2, fixture.Confirmations, "Takeover releases the button without another reset confirmation.");
                     log.CaptureReplaySave(target, 12.5).Publish();
-                    log.LoadLog(target, 12.5);
-                    Assert.HasCount(3, log.CommandList);
-                    ReplayEntry<OdometerResetRequest> release = Assert.IsInstanceOfType<ReplayEntry<OdometerResetRequest>>(log.CommandList[1]);
+                    log.LoadReplayHistory(target, 12.5);
+                    Assert.HasCount(3, log.ReplayHistory);
+                    ReplayEntry<OdometerResetRequest> release = Assert.IsInstanceOfType<ReplayEntry<OdometerResetRequest>>(log.ReplayHistory[1]);
                     Assert.AreEqual(OdometerResetEdge.Release, release.Payload.Edge);
                     Assert.AreEqual(12.5, release.ClockTime);
                 }
@@ -282,7 +282,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 fixture.Simulator.PlayerLocomotive = locomotive;
                 SteamPowerSupply supply = new SteamPowerSupply(locomotive);
                 SetField(locomotive, typeof(TrainCar), "<PowerSupply>k__BackingField", supply);
-                SetField(fixture.Simulator, typeof(Simulation), "<ReplayCommandList>k__BackingField", new ReplayCommandBuffer());
+                SetField(fixture.Simulator, typeof(Simulation), "<PendingReplayEntries>k__BackingField", new ReplayEntryBuffer());
                 TestMasterKey key = new TestMasterKey(locomotive);
                 SetField(supply, typeof(SteamPowerSupply), "<MasterKey>k__BackingField", key);
                 List<TrainEvent> sounds = new List<TrainEvent>();
@@ -316,27 +316,27 @@ namespace Tests.FreeTrainSimulator.Commanding
                     sounds.Clear();
                     fixture.Confirmations.Clear();
 
-                    log.LoadLog(last, 13);
+                    log.LoadReplayHistory(last, 13);
                     Assert.IsTrue(key.CommandSwitch);
                     Assert.IsTrue(key.On);
                     Assert.IsEmpty(sounds);
                     Assert.IsEmpty(fixture.Confirmations);
                     Assert.AreEqual(checkpointDirection, (bool)countingUp.GetValue(locomotive));
-                    Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<MasterKeyRequest>>(log.CommandList[0]).Payload.Enabled);
+                    Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<MasterKeyRequest>>(log.ReplayHistory[0]).Payload.Enabled);
                     int index = log.FindReplayCheckpoint(marker => marker.FileStem == "earlier");
                     Assert.AreEqual(1, index);
-                    ReplayEntry<OdometerDirection> direction = Assert.IsInstanceOfType<ReplayEntry<OdometerDirection>>(log.CommandList[index + 1]);
+                    ReplayEntry<OdometerDirectionRequest> direction = Assert.IsInstanceOfType<ReplayEntry<OdometerDirectionRequest>>(log.ReplayHistory[index + 1]);
                     Assert.AreEqual(!checkpointDirection, direction.Payload.CountingUp);
                     log.PrepareManualReplay(index + 1);
-                    log.Update(fixture.Simulator.ReplayCommandList);
-                    Assert.IsEmpty(fixture.Simulator.ReplayCommandList);
+                    log.Update(fixture.Simulator.PendingReplayEntries);
+                    Assert.IsEmpty(fixture.Simulator.PendingReplayEntries);
                     Assert.AreEqual(!checkpointDirection, (bool)countingUp.GetValue(locomotive));
                     Assert.IsTrue(key.CommandSwitch);
                     Assert.IsTrue(key.On);
                     Assert.IsEmpty(sounds, "Replay from the checkpoint must not reapply the master-key request.");
                     Assert.HasCount(1, fixture.Confirmations);
 
-                    log.Update(new ReplayCommandBuffer { direction });
+                    log.Update(new ReplayEntryBuffer { direction });
                     Assert.AreEqual(direction.Payload.CountingUp, (bool)countingUp.GetValue(locomotive), "Playback must set the requested direction, not toggle it.");
 
                     // Play the origin request once against a key that is off.
@@ -345,7 +345,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         BatterySwitchState = checkpoint.BatterySwitchState,
                         MasterKeyState = new CommandSwitchSaveState(),
                     }).ConfigureAwait(false);
-                    log.Update(new ReplayCommandBuffer { log.CommandList[0] });
+                    log.Update(new ReplayEntryBuffer { log.ReplayHistory[0] });
                     Assert.IsTrue(key.CommandSwitch);
                     Assert.IsFalse(key.On);
                     Assert.AreSequenceEqual(new[] { TrainEvent.MasterKeyOn }, sounds);
@@ -423,7 +423,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(enabled, locomotive.CabLightOn);
                 Assert.AreEqual(enabled, locomotive.GenericItem1);
                 Assert.AreEqual(!enabled, locomotive.GenericItem2);
-                Assert.HasCount(4, log.CommandList);
+                Assert.HasCount(4, log.ReplayHistory);
                 Assert.AreSequenceEqual(expectedSounds, fixture.SoundEvents[0]);
                 AssertCabSwitchConfirmations(fixture, enabled);
 
@@ -439,22 +439,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                     fixture.SoundEvents[0].Clear();
                     fixture.Confirmations.Clear();
 
-                    log.LoadLog(path, 12);
+                    log.LoadReplayHistory(path, 12);
 
                     Assert.AreEqual(!enabled, locomotive.Wiper);
                     Assert.AreEqual(!enabled, locomotive.CabLightOn);
                     Assert.AreEqual(!enabled, locomotive.GenericItem1);
                     Assert.AreEqual(enabled, locomotive.GenericItem2);
                     AssertNoDispatch(fixture);
-                    Assert.HasCount(5, log.CommandList);
-                    ReplayEntry<WiperState> wiper = Assert.IsInstanceOfType<ReplayEntry<WiperState>>(log.CommandList[0]);
-                    ReplayEntry<CabLightState> light = Assert.IsInstanceOfType<ReplayEntry<CabLightState>>(log.CommandList[1]);
+                    Assert.HasCount(5, log.ReplayHistory);
+                    ReplayEntry<WiperState> wiper = Assert.IsInstanceOfType<ReplayEntry<WiperState>>(log.ReplayHistory[0]);
+                    ReplayEntry<CabLightState> light = Assert.IsInstanceOfType<ReplayEntry<CabLightState>>(log.ReplayHistory[1]);
                     Assert.AreEqual(enabled, wiper.Payload.Enabled);
                     Assert.AreEqual(enabled, light.Payload.Enabled);
                     Assert.AreEqual(12d, wiper.ClockTime);
                     Assert.AreEqual(12d, light.ClockTime);
-                    ReplayEntry<GenericCabItemState> first = Assert.IsInstanceOfType<ReplayEntry<GenericCabItemState>>(log.CommandList[2]);
-                    ReplayEntry<GenericCabItemState> second = Assert.IsInstanceOfType<ReplayEntry<GenericCabItemState>>(log.CommandList[3]);
+                    ReplayEntry<GenericCabItemState> first = Assert.IsInstanceOfType<ReplayEntry<GenericCabItemState>>(log.ReplayHistory[2]);
+                    ReplayEntry<GenericCabItemState> second = Assert.IsInstanceOfType<ReplayEntry<GenericCabItemState>>(log.ReplayHistory[3]);
                     Assert.AreEqual(GenericCabItem.Item1, first.Payload.Item);
                     Assert.AreEqual(GenericCabItem.Item2, second.Payload.Item);
                     Assert.AreEqual(enabled, first.Payload.Enabled);
@@ -466,14 +466,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     locomotive.CabLightOn = enabled;
                     locomotive.GenericItem1Toggle();
                     fixture.SoundEvents[0].Clear();
-                    ReplayCommandBuffer replay = new ReplayCommandBuffer { wiper, light, first, second, log.CommandList[4] };
-                    log.CommandList.Clear();
+                    ReplayEntryBuffer replay = new ReplayEntryBuffer { wiper, light, first, second, log.ReplayHistory[4] };
+                    log.ReplayHistory.Clear();
                     log.Update(replay);
 
                     Assert.IsEmpty(replay);
-                    Assert.HasCount(5, log.CommandList);
-                    Assert.AreSame(wiper, log.CommandList[0]);
-                    Assert.AreSame(light, log.CommandList[1]);
+                    Assert.HasCount(5, log.ReplayHistory);
+                    Assert.AreSame(wiper, log.ReplayHistory[0]);
+                    Assert.AreSame(light, log.ReplayHistory[1]);
                     Assert.AreEqual(enabled, locomotive.Wiper);
                     Assert.AreEqual(enabled, locomotive.CabLightOn);
                     Assert.AreEqual(enabled, locomotive.GenericItem1);

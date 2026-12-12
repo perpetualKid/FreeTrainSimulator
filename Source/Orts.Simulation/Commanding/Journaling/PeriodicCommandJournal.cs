@@ -36,12 +36,12 @@ namespace Orts.Simulation.Commanding.Journaling
         private const int maxFailedCycles = 3;
 
         private readonly FileStream stream;
-        private readonly ReplayJournalFile writer;
+        private readonly JournalFile writer;
         private readonly TimeProvider timeProvider;
         private readonly Lock submissionGate = new Lock();
         private readonly int retainedPairCount;
-        private List<IReplayJournalInput> pending = new List<IReplayJournalInput>();
-        private List<IReplayJournalInput> frozen;
+        private List<IJournalInput> pending = new List<IJournalInput>();
+        private List<IJournalInput> frozen;
         private Task<Exception> writeCycle;
         private long lastCycleStarted;
         private double frozenClock;
@@ -66,7 +66,7 @@ namespace Orts.Simulation.Commanding.Journaling
         internal Guid SessionId => writer.Header.SessionId;
         internal bool CanAddRetainedPair => retainedPairCount < RecoveryCatalog.MaxRetainedPairs;
 
-        internal (ReplayJournalPredecessor Predecessor, RetainedJournalUsage Usage) GetDrainedBoundary(double clock) => finished && !Failure.HasValue
+        internal (JournalPredecessor Predecessor, RetainedJournalUsage Usage) GetDrainedBoundary(double clock) => finished && !Failure.HasValue
             ? (writer.GetDrainedBoundary(clock), new RetainedJournalUsage(retainedPairCount, acknowledgedBatchCount, acknowledgedInputCount))
             : throw new InvalidOperationException("A predecessor boundary requires a clean journal drain.");
 
@@ -75,16 +75,16 @@ namespace Orts.Simulation.Commanding.Journaling
             TimeProvider timeProvider, CancellationToken cancellationToken) => StartAsync(stream, sessionId, baselineId, clock, null, default, timeProvider, cancellationToken);
 
         internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
-            ReplayJournalPredecessor predecessor, RetainedJournalUsage priorUsage, TimeProvider timeProvider, CancellationToken cancellationToken)
+            JournalPredecessor predecessor, RetainedJournalUsage priorUsage, TimeProvider timeProvider, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(timeProvider);
             if (priorUsage.PairCount >= RecoveryCatalog.MaxRetainedPairs)
                 throw new InvalidOperationException("The retained command journal segment limit has been reached.");
-            ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, cancellationToken).ConfigureAwait(false);
+            JournalFile writer = await JournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, cancellationToken).ConfigureAwait(false);
             return new PeriodicCommandJournal(stream, writer, timeProvider, clock, priorUsage);
         }
 
-        private PeriodicCommandJournal(FileStream stream, ReplayJournalFile writer, TimeProvider timeProvider, double clock, RetainedJournalUsage priorUsage)
+        private PeriodicCommandJournal(FileStream stream, JournalFile writer, TimeProvider timeProvider, double clock, RetainedJournalUsage priorUsage)
         {
             this.stream = stream;
             this.writer = writer;
@@ -96,7 +96,7 @@ namespace Orts.Simulation.Commanding.Journaling
             lastCycleStarted = timeProvider.GetTimestamp();
         }
 
-        internal void Record(IReplayJournalInput input)
+        internal void Record(IJournalInput input)
         {
             lock (submissionGate)
             {
@@ -108,7 +108,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 int bufferedInputs = pending.Count + (frozen?.Count ?? 0);
                 if (!CanFreezeBatch || acknowledgedInputCount + bufferedInputs >= CommandJournalRecovery.MaxRetainedInputs)
                     Invalidate(CommandJournalStopReason.RetentionLimitReached);
-                else if (bufferedInputs >= ReplayJournalFile.MaxInputsPerBatch)
+                else if (bufferedInputs >= JournalFile.MaxInputsPerBatch)
                     Volatile.Write(ref failure, (int)CommandJournalStopReason.Overflow);
                 else
                     pending.Add(input);
@@ -170,14 +170,14 @@ namespace Orts.Simulation.Commanding.Journaling
             }
             frozen = pending;
             frozenClock = clock;
-            pending = new List<IReplayJournalInput>();
+            pending = new List<IJournalInput>();
             return true;
         }
 
         // Called under submissionGate. Only the queued worker touches the stream.
         private void SubmitWriteCycle()
         {
-            IReadOnlyList<IReplayJournalInput> batch = frozen;
+            IReadOnlyList<IJournalInput> batch = frozen;
             double clock = frozenClock;
             writeCycle = Task.Run(async () =>
             {

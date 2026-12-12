@@ -69,11 +69,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsFalse(locomotive.TrainBrakeController.EmergencyBrakingPushButton);
                     simulator.Update(0.125);
                     await log.CaptureReplaySave(path, simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
-                    await log.LoadLogAsync(path, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
 
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
-                    ReplayEntry<SafetyControlRequest>[] entries = log.CommandList.OfType<ReplayEntry<SafetyControlRequest>>().ToArray();
+                    ReplayEntry<SafetyControlRequest>[] entries = log.ReplayHistory.OfType<ReplayEntry<SafetyControlRequest>>().ToArray();
                     Assert.AreSequenceEqual(new bool?[] { true, true, false, true, false, false }, entries.Select(entry => entry.Payload.Pressed).ToArray());
                     Assert.AreSequenceEqual(new[] { origin, origin + 0.125, origin + 0.25, origin + 0.25, origin + 0.25, origin + 0.25 }, entries.Select(entry => entry.ClockTime).ToArray());
 
@@ -92,7 +92,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsFalse(locomotive.EmergencyButtonPressed);
                     Assert.IsFalse(locomotive.TrainBrakeController.EmergencyBrakingPushButton);
 
-                    await log.LoadLogAsync(path, origin + 0.375, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, origin + 0.375, TestContext.CancellationToken).ConfigureAwait(false);
                     simulator.ClockTime = origin;
                     log.PrepareManualReplay(0);
                     log.BeginReplay(false, 0);

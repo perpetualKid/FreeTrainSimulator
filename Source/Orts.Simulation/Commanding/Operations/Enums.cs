@@ -1,33 +1,10 @@
 namespace Orts.Simulation.Commanding.Operations
 {
-    public enum EndOfTrainControl
-    {
-        None,
-        CommTest,
-        Disarm,
-        ArmTwoWay,
-        EmergencyBrake,
-    }
-
     public enum MovingTableReplayKind
     {
         Unknown,
         Turntable,
         TransferTable,
-    }
-
-    public enum CarOperation
-    {
-        None,
-        Handbrake,
-        FrontBrakeHose,
-        FrontAngleCock,
-        RearAngleCock,
-        BleedOffValve,
-        FrontElectricTrainSupplyCable,
-        Battery,
-        MultipleUnitConnection,
-        MainPower,
     }
 
     public enum DistributedPowerAction
@@ -188,31 +165,6 @@ namespace Orts.Simulation.Commanding.Operations
         TracksideElevation,
         TracksideZoom,
         TracksidePlacement,
-    }
-
-    public enum SteamHandleControl
-    {
-        None,
-        Cutoff,
-        Injector1,
-        Injector2,
-        Blower,
-        Damper,
-        FireboxDoor,
-        FiringRate,
-        SmallEjector,
-        LargeEjector,
-        SteamHeat,
-    }
-
-    public enum SteamHandleAction
-    {
-        None,
-        Increase,
-        Decrease,
-        Stop,
-        SetValue,
-        SetPercent,
     }
 
     public enum SteamFiremanAction

@@ -2,6 +2,8 @@ using System;
 
 using MemoryPack;
 
+using Orts.Simulation.RollingStocks;
+
 namespace Orts.Simulation.Commanding.Operations
 {
     [MemoryPackable]

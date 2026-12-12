@@ -81,7 +81,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     ];
                     Assert.AreSequenceEqual(expected, script.Events);
                     await log.CaptureReplaySave(path, simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
-                    await log.LoadLogAsync(path, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
 
@@ -108,7 +108,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual((TCSEvent.GenericTCSSwitchOff, "0"), script.Events[^1]);
                     TriggerKey(viewer, UserCommand.ControlTCSGeneric1, KeyEventType.KeyReleased);
 
-                    await log.LoadLogAsync(path, origin + 0.25, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, origin + 0.25, TestContext.CancellationToken).ConfigureAwait(false);
                     simulator.ClockTime = origin;
                     log.PrepareManualReplay(0);
                     log.BeginReplay(false, 0);
@@ -129,7 +129,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsTrue(tcs.TCSCommandButtonDown[7]);
                     Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, simulator.ClockTime));
 
-                    await log.LoadLogAsync(path, origin + 0.25, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, origin + 0.25, TestContext.CancellationToken).ConfigureAwait(false);
                     simulator.ClockTime = origin;
                     log.PrepareManualReplay(0);
                     log.BeginReplay(false, 0);

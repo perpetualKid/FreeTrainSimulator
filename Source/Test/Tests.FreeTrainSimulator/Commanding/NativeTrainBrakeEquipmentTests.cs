@@ -43,14 +43,14 @@ namespace Tests.FreeTrainSimulator.Commanding
             typeof(Train).GetProperty(nameof(Train.TrainType)).SetValue(selected, TrainType.Static);
             TrainCar next = RollingStock.Load(selected, original.WagFilePath);
             simulator.Log.RequestBrakeInitialization();
-            Assert.HasCount(1, simulator.Log.CommandList);
+            Assert.HasCount(1, simulator.Log.ReplayHistory);
 
             simulator.TrainSwitcher.SelectedAsPlayer = selected;
             simulator.TrainSwitcher.ClickedSelectedAsPlayer = true;
             simulator.Update(0);
             // The simulation already switched targets, even though no viewer reports readiness in this fixture.
             Assert.AreSame(next, simulator.PlayerLocomotive);
-            Assert.IsEmpty(simulator.Log.CommandList);
+            Assert.IsEmpty(simulator.Log.ReplayHistory);
 
             simulator.Log.RequestBrakeInitialization();
             Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("after-switch.replay", simulator.ClockTime));
@@ -84,11 +84,11 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 brake.AngleCockAOpen = true;
                 brake.BrakeLine1PressurePSI = 0;
-                await simulator.Log.LoadLogAsync(path, clock, token).ConfigureAwait(false);
+                await simulator.Log.LoadReplayHistoryAsync(path, clock, token).ConfigureAwait(false);
                 Assert.IsTrue(brake.AngleCockAOpen);
                 Assert.AreEqual(0f, brake.BrakeLine1PressurePSI);
                 simulator.Log.PrepareManualReplay(0);
-                Assert.IsInstanceOfType<ReplayEntry<BrakeInitializationRequest>>(simulator.ReplayCommandList[0]);
+                Assert.IsInstanceOfType<ReplayEntry<BrakeInitializationRequest>>(simulator.PendingReplayEntries[0]);
                 simulator.Log.BeginReplay(false, 0);
                 simulator.Update(0);
                 Assert.AreEqual(ReplayPlaybackState.Complete, simulator.Log.Status);
@@ -190,9 +190,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await brake.Restore(initial).ConfigureAwait(false);
                 await train.BrakeSystem.Restore(initialTrain).ConfigureAwait(false);
                 simulator.ClockTime = origin;
-                await log.LoadLogAsync(pathB, end, token).ConfigureAwait(false);
+                await log.LoadReplayHistoryAsync(pathB, end, token).ConfigureAwait(false);
                 log.PrepareManualReplay(0);
-                Assert.AreEqual(TrainBrakeEquipmentAction.ApplyHandbrakes, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeEquipmentRequest>>(simulator.ReplayCommandList[0]).Payload.Action);
+                Assert.AreEqual(TrainBrakeEquipmentAction.ApplyHandbrakes, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeEquipmentRequest>>(simulator.PendingReplayEntries[0]).Payload.Action);
                 log.BeginReplay(false, 0);
                 simulator.Update(0);
                 AssertEquipment(100, 25, false);
@@ -219,11 +219,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(saved.RetainerPressureThreshold, (await brake.Snapshot().ConfigureAwait(false)).RetainerPressureThreshold);
                 }
                 CommandLog restoredLog = restored.Log;
-                await restoredLog.LoadLogAsync(pathB, end, token).ConfigureAwait(false);
+                await restoredLog.LoadReplayHistoryAsync(pathB, end, token).ConfigureAwait(false);
                 int checkpoint = restoredLog.FindReplayCheckpoint(marker => marker.FileStem == "equipment-A");
                 Assert.IsGreaterThanOrEqualTo(0, checkpoint);
                 restoredLog.PrepareManualReplay(checkpoint + 1);
-                Assert.HasCount(5, restored.ReplayCommandList);
+                Assert.HasCount(5, restored.PendingReplayEntries);
                 restoredLog.BeginReplay(false, 0);
                 restored.Update(finish - origin);
                 AssertEquipment(0, 50, true);

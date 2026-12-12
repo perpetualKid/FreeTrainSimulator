@@ -6,7 +6,7 @@ namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>Tile-local world pickup identity and the initial state of a locomotive refill hold.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial record RefillPickupRequest
+    public sealed partial record RefillPickupState
     {
         /// <summary>World tile X owning the pickup.</summary>
         public required short? TileX { get; init; }

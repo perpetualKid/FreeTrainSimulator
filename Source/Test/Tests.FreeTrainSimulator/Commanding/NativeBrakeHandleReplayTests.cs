@@ -55,7 +55,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 else
                     locomotive.SetEngineBrakeValue(0.15f);
                 live.Update(0.25);
-                ReplayEntry<BrakeHandleRequest>[] entries = live.Log.CommandList.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
+                ReplayEntry<BrakeHandleRequest>[] entries = live.Log.ReplayHistory.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
                 Assert.HasCount(3, entries);
                 Assert.IsTrue(entries.All(entry => entry.Payload.Handle == (brakeman ? BrakeHandle.Brakeman : BrakeHandle.Independent)));
                 Assert.AreSequenceEqual(new[] { BrakeHandleAction.StartIncrease, BrakeHandleAction.StopIncrease, BrakeHandleAction.SetValue }, entries.Select(entry => entry.Payload.Action).ToArray());
@@ -63,7 +63,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await live.Log.CaptureReplaySave(path, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
 
                 Simulation replay = await CreateBrakeJournalExploreAsync(false, brakeman, false, token).ConfigureAwait(false);
-                await replay.Log.LoadLogAsync(path, live.ClockTime, token).ConfigureAwait(false);
+                await replay.Log.LoadReplayHistoryAsync(path, live.ClockTime, token).ConfigureAwait(false);
                 Assert.AreEqual(-1, replay.Log.FindReplayCheckpoint(_ => true));
                 Assert.ThrowsExactly<InvalidDataException>(() => replay.Log.PrepareManualReplay(1));
                 replay.Log.PrepareManualReplay(0);
@@ -73,17 +73,17 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(controller.IntermediateValue, replayed.IntermediateValue, 0.001f);
                 Assert.AreEqual(controller.CurrentValue, replayed.CurrentValue, 0.001f);
                 Assert.AreEqual(0f, replayed.UpdateValue);
-                Assert.HasCount(4, replay.Log.CommandList);
+                Assert.HasCount(4, replay.Log.ReplayHistory);
 
-                replay.ReplayCommandList.Add(new ReplayEntry<BrakeHandleRequest>(replay.ClockTime, entries[0].Payload));
-                replay.ReplayCommandList.Add(new ReplaySaveMarker(replay.ClockTime + 0.125, "unfinished"));
+                replay.PendingReplayEntries.Add(new ReplayEntry<BrakeHandleRequest>(replay.ClockTime, entries[0].Payload));
+                replay.PendingReplayEntries.Add(new ReplaySaveMarker(replay.ClockTime + 0.125, "unfinished"));
                 replay.Log.BeginReplay(false, 0);
                 Assert.ThrowsExactly<InvalidDataException>(() => replay.Update(0.25));
                 Assert.AreEqual(0f, replayed.UpdateValue);
 
-                replay.ReplayCommandList.Clear();
-                replay.ReplayCommandList.Add(new ReplayEntry<BrakeHandleRequest>(replay.ClockTime, entries[0].Payload));
-                replay.ReplayCommandList.Add(new ReplayEntry<BrakeHandleRequest>(replay.ClockTime + 1, entries[1].Payload));
+                replay.PendingReplayEntries.Clear();
+                replay.PendingReplayEntries.Add(new ReplayEntry<BrakeHandleRequest>(replay.ClockTime, entries[0].Payload));
+                replay.PendingReplayEntries.Add(new ReplayEntry<BrakeHandleRequest>(replay.ClockTime + 1, entries[1].Payload));
                 replay.Log.BeginReplay(false, 0);
                 Assert.AreEqual(ReplayPlaybackState.Running, replay.Update(0.125).Status);
                 Assert.AreEqual(1f, replayed.UpdateValue);
@@ -116,12 +116,12 @@ namespace Tests.FreeTrainSimulator.Commanding
             locomotive.HandleLiveDynamicBrakeKey(true, false, () => { });
             live.Update(0.25);
 
-            ReplayEntry<BrakeHandleRequest>[] entries = live.Log.CommandList.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
+            ReplayEntry<BrakeHandleRequest>[] entries = live.Log.ReplayHistory.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
             Assert.AreSequenceEqual(new[] { BrakeHandleAction.StartIncrease, BrakeHandleAction.StartIncrease, BrakeHandleAction.StopIncrease }, entries.Select(entry => entry.Payload.Action).ToArray());
             Simulation replay = await CreateBrakeJournalExploreAsync(true, false, true, token).ConfigureAwait(false);
             foreach (ReplayEntry<BrakeHandleRequest> entry in entries)
-                replay.ReplayCommandList.Add(entry);
-            replay.ReplayCommandList.Add(new ReplaySaveMarker(live.ClockTime, "notched"));
+                replay.PendingReplayEntries.Add(entry);
+            replay.PendingReplayEntries.Add(new ReplaySaveMarker(live.ClockTime, "notched"));
             replay.Log.BeginReplay(false, 0);
             Assert.AreEqual(ReplayPlaybackState.Complete, replay.Update(1).Status);
             Assert.AreEqual(0.25f, replay.PlayerLocomotive.DynamicBrakeController.CurrentValue);
@@ -156,14 +156,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 locomotive.SetDynamicBrakeValue(-0.1f);
                 live.Update(0.25);
                 Assert.AreEqual(-1f, locomotive.DynamicBrakePercent);
-                ReplayEntry<BrakeHandleRequest>[] entries = live.Log.CommandList.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
+                ReplayEntry<BrakeHandleRequest>[] entries = live.Log.ReplayHistory.OfType<ReplayEntry<BrakeHandleRequest>>().ToArray();
                 Assert.HasCount(4, entries);
                 Assert.IsTrue(entries.All(entry => entry.Payload.Handle == BrakeHandle.Dynamic && entry.Payload.Action == BrakeHandleAction.SetValue));
                 Assert.AreSequenceEqual(new[] { start, start + 0.375, start + 0.5, start + 0.5 }, entries.Select(entry => entry.ClockTime).ToArray());
                 await live.Log.CaptureReplaySave(path, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
 
                 Simulation replay = await CreateBrakeJournalExploreAsync(true, token).ConfigureAwait(false);
-                await replay.Log.LoadLogAsync(path, live.ClockTime, token).ConfigureAwait(false);
+                await replay.Log.LoadReplayHistoryAsync(path, live.ClockTime, token).ConfigureAwait(false);
                 replay.Log.PrepareManualReplay(0);
                 replay.Log.BeginReplay(false, 0);
                 replay.Update(0.25);

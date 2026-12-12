@@ -66,8 +66,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 MSTSLocomotive replayLead = playback.PlayerLocomotive;
                 MSTSLocomotive replayRemote = (MSTSLocomotive)replayLead.Train.Cars[1];
                 CommandLog playbackLog = playback.Log;
-                await playbackLog.LoadLogAsync(path, clock, token).ConfigureAwait(false);
-                ReplayEntry<CarOperationRequest>[] entries = playbackLog.CommandList.OfType<ReplayEntry<CarOperationRequest>>().ToArray();
+                await playbackLog.LoadReplayHistoryAsync(path, clock, token).ConfigureAwait(false);
+                ReplayEntry<CarOperationRequest>[] entries = playbackLog.ReplayHistory.OfType<ReplayEntry<CarOperationRequest>>().ToArray();
                 Assert.AreSequenceEqual(requests, entries.Select(entry => (entry.Payload.Operation, entry.Payload.Enabled.Value)).ToArray());
                 Assert.IsTrue(entries.All(entry => entry.Payload.CarIndex == 1 && entry.Payload.CarId == replayRemote.CarID));
                 Assert.AreEqual(-1, playbackLog.FindReplayCheckpoint(_ => true));
@@ -80,11 +80,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(leadCock, replayLead.BrakeSystem.AngleCockAOpen);
                 Assert.AreEqual(RemoteControlGroup.FrontGroupSync, replayLead.RemoteControlGroup);
 
-                await playbackLog.LoadLogAsync(path, clock, token).ConfigureAwait(false);
+                await playbackLog.LoadReplayHistoryAsync(path, clock, token).ConfigureAwait(false);
                 playbackLog.NoteSnapshotResume();
                 Assert.ThrowsExactly<NotSupportedException>(() => playbackLog.CaptureReplaySave(path, clock));
 
-                await playbackLog.LoadLogAsync(path, clock, token).ConfigureAwait(false);
+                await playbackLog.LoadReplayHistoryAsync(path, clock, token).ConfigureAwait(false);
                 playbackLog.PrepareManualReplay(0);
                 playbackLog.BeginReplay(false, 0);
                 replayLead.Train.Cars.Reverse();

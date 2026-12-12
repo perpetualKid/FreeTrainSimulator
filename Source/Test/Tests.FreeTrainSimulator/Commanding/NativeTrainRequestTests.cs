@@ -34,7 +34,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Train train = viewer.PlayerTrain;
             SetRequestControlMode(train, TrainControlMode.Explorer);
             IReplayEntry suffix = BeginQueuedReplay(simulator);
-            int recorded = simulator.Log.CommandList.Count;
+            int recorded = simulator.Log.ReplayHistory.Count;
             string message = null;
             simulator.Confirmer.DisplayMessage += (_, args) => message = args.Text;
 
@@ -51,9 +51,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(TrainEvent.PermissionDenied, simulator.SoundNotify);
             Assert.AreEqual(TrainControlMode.AutoNode, train.ControlMode);
             Assert.IsTrue(simulator.Log.ReplayOwnsInput);
-            Assert.HasCount(1, simulator.ReplayCommandList);
-            Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
-            Assert.HasCount(recorded, simulator.Log.CommandList);
+            Assert.HasCount(1, simulator.PendingReplayEntries);
+            Assert.AreSame(suffix, simulator.PendingReplayEntries[0]);
+            Assert.HasCount(recorded, simulator.Log.ReplayHistory);
         }
 
         [TestMethod]
@@ -76,7 +76,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             });
 
             Assert.AreEqual(1, accepted);
-            Assert.IsEmpty(simulator.ReplayCommandList);
+            Assert.IsEmpty(simulator.PendingReplayEntries);
             Assert.AreEqual(TrainControlMode.Manual, train.ControlMode);
         }
 
@@ -94,13 +94,13 @@ namespace Tests.FreeTrainSimulator.Commanding
             train.RequestToggleManualMode();
             Assert.AreEqual(TrainControlMode.Manual, train.ControlMode);
             Assert.IsTrue(simulator.Log.ReplayOwnsInput);
-            Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
+            Assert.AreSame(suffix, simulator.PendingReplayEntries[0]);
 
             SetRequestControlMode(train, TrainControlMode.AutoNode);
             TriggerKey(viewer, UserCommand.GameSwitchManualMode, KeyEventType.KeyPressed);
             Assert.AreEqual(TrainControlMode.Manual, train.ControlMode);
             Assert.IsFalse(simulator.Log.ReplayOwnsInput);
-            Assert.IsEmpty(simulator.ReplayCommandList);
+            Assert.IsEmpty(simulator.PendingReplayEntries);
         }
 
         [TestMethod]
@@ -164,8 +164,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Simulation playback = await CreateExploreAsync().ConfigureAwait(false);
                     Train train = playback.PlayerLocomotive.Train;
                     EnterOutOfControl(train, incidentAssetIndex);
-                    await playback.Log.LoadLogAsync(path, clock, TestContext.CancellationToken).ConfigureAwait(false);
-                    ReplayEntry<OutOfControlResetRequest> entry = Assert.IsInstanceOfType<ReplayEntry<OutOfControlResetRequest>>(playback.Log.CommandList[0]);
+                    await playback.Log.LoadReplayHistoryAsync(path, clock, TestContext.CancellationToken).ConfigureAwait(false);
+                    ReplayEntry<OutOfControlResetRequest> entry = Assert.IsInstanceOfType<ReplayEntry<OutOfControlResetRequest>>(playback.Log.ReplayHistory[0]);
                     Assert.AreEqual(OutOfControlReason.MisalignedSwitch, entry.Payload.Reason);
                     Assert.AreEqual(17, entry.Payload.IncidentAssetIndex);
                     Assert.ThrowsExactly<InvalidDataException>(() => playback.Log.PrepareManualReplay(1));

@@ -47,7 +47,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     live.Log.RequestCabChange(() => { });
                     Assert.AreSame(rear, live.PlayerLocomotive);
                     Assert.AreSame(rear, train.LeadLocomotive);
-                    Assert.AreEqual(rear.CarID, live.Log.CommandList.OfType<ReplayEntry<CabChangeRequest>>().Single().Payload.TargetCarId);
+                    Assert.AreEqual(rear.CarID, live.Log.ReplayHistory.OfType<ReplayEntry<CabChangeRequest>>().Single().Payload.TargetCarId);
                 }
                 else
                 {
@@ -56,7 +56,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreNotSame(train, rear.Train);
                     Assert.AreEqual(TrainType.Static, rear.Train.TrainType);
                     Assert.IsFalse(rear.BrakeSystem.FrontBrakeHoseConnected);
-                    Assert.AreEqual(rear.CarID, live.Log.CommandList.OfType<ReplayEntry<UncoupleRequest>>().Single().Payload.RearCarId);
+                    Assert.AreEqual(rear.CarID, live.Log.ReplayHistory.OfType<ReplayEntry<UncoupleRequest>>().Single().Payload.RearCarId);
                 }
 
                 double clockTime = live.ClockTime;
@@ -66,7 +66,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 train = replay.PlayerLocomotive.Train;
                 front = train.Cars[0];
                 rear = train.Cars[1];
-                await replay.Log.LoadLogAsync(path, clockTime, token).ConfigureAwait(false);
+                await replay.Log.LoadReplayHistoryAsync(path, clockTime, token).ConfigureAwait(false);
                 Assert.AreEqual(-1, replay.Log.FindReplayCheckpoint(_ => true));
                 Assert.ThrowsExactly<InvalidDataException>(() => replay.Log.PrepareManualReplay(1));
                 replay.Log.PrepareManualReplay(0);
@@ -113,7 +113,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(simulator.Log.RequestUncouple(null, rear, rejectTakeover));
                 Assert.IsFalse(simulator.Log.RequestUncouple(front, null, rejectTakeover));
                 Assert.IsFalse(simulator.Log.RequestUncouple(rear, front, rejectTakeover));
-                Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
+                Assert.AreSame(suffix, simulator.PendingReplayEntries[0]);
                 Assert.IsTrue(simulator.Log.ReplayOwnsInput);
 
                 if (changeCab)
@@ -127,8 +127,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreSame(front, train.Cars.Single());
                 }
                 Assert.IsFalse(simulator.Log.ReplayOwnsInput);
-                Assert.IsEmpty(simulator.Log.CommandList.OfType<ReplayEntry<CabChangeRequest>>());
-                Assert.IsEmpty(simulator.Log.CommandList.OfType<ReplayEntry<UncoupleRequest>>());
+                Assert.IsEmpty(simulator.Log.ReplayHistory.OfType<ReplayEntry<CabChangeRequest>>());
+                Assert.IsEmpty(simulator.Log.ReplayHistory.OfType<ReplayEntry<UncoupleRequest>>());
                 string path = Path.Combine(directory.FullName, "resumed.replay");
                 Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(path, simulator.ClockTime));
             }

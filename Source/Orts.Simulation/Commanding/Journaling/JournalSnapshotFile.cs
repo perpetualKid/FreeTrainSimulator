@@ -12,7 +12,7 @@ using SharpDX.Win32;
 
 namespace Orts.Simulation.Commanding.Journaling
 {
-    internal static class ReplayJournalSnapshotFile
+    internal static class JournalSnapshotFile
     {
         private const int MaxPayloadBytes = 64 * 1024 * 1024;
 

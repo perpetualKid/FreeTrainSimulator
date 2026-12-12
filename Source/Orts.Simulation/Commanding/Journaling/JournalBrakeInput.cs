@@ -6,7 +6,7 @@ namespace Orts.Simulation.Commanding.Journaling
 {
     /// <summary>Passive applied input for the built-in train brake identified by the baseline.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class JournalBrakeInput : ReplayJournalInput
+    internal sealed partial class JournalBrakeInput : JournalInput
     {
         /// <summary>Gets the original native input, not a completed-hold projection.</summary>
         public JournalBrakeInputKind Kind { get; }

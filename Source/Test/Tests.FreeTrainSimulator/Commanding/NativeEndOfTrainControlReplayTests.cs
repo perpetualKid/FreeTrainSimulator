@@ -109,8 +109,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 replay.Log.RequestEndOfTrainControl(EndOfTrainControl.Disarm, static () => { });
                 Assert.AreEqual(EndOfTrainState.Disarmed, replayEot.State);
                 Assert.IsTrue(replayEot.EOTEmergencyBrakingOn);
-                await replay.Log.LoadLogAsync(path, endpoint, token).ConfigureAwait(false);
-                EndOfTrainControlRequest[] requests = replay.Log.CommandList.OfType<ReplayEntry<EndOfTrainControlRequest>>().Select(entry => entry.Payload).ToArray();
+                await replay.Log.LoadReplayHistoryAsync(path, endpoint, token).ConfigureAwait(false);
+                EndOfTrainControlRequest[] requests = replay.Log.ReplayHistory.OfType<ReplayEntry<EndOfTrainControlRequest>>().Select(entry => entry.Payload).ToArray();
                 Assert.AreSequenceEqual(
                     new (EndOfTrainControl, bool?)[]
                     {
@@ -140,7 +140,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(EndOfTrainState.Disarmed, replayEot.State);
                 Assert.IsFalse(replayEot.BrakeSystem.AngleCockBOpen);
 
-                await replay.Log.LoadLogAsync(path, endpoint, token).ConfigureAwait(false);
+                await replay.Log.LoadReplayHistoryAsync(path, endpoint, token).ConfigureAwait(false);
                 replay.Log.NoteSnapshotResume();
                 Assert.ThrowsExactly<NotSupportedException>(() => replay.Log.CaptureReplaySave(path, replay.ClockTime));
             }
@@ -168,7 +168,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation replay = await CreateEndOfTrainExploreAsync(directory.FullName, token).ConfigureAwait(false);
                 EndOfTrainDevice eot = replay.OriginalPlayerTrain.EndOfTrainDevice;
-                await replay.Log.LoadLogAsync(path, live.ClockTime, token).ConfigureAwait(false);
+                await replay.Log.LoadReplayHistoryAsync(path, live.ClockTime, token).ConfigureAwait(false);
                 replay.Log.PrepareManualReplay(0);
                 replay.Log.BeginReplay(false, 0);
                 switch (mismatch)
@@ -201,7 +201,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 simulator.Log.NoteSnapshotResume();
                 simulator.Log.RequestEndOfTrainControl(EndOfTrainControl.CommTest, static () => { });
                 Assert.AreEqual(EndOfTrainState.CommTestOn, simulator.OriginalPlayerTrain.EndOfTrainDevice.State);
-                Assert.IsEmpty(simulator.Log.CommandList.OfType<ReplayEntry<EndOfTrainControlRequest>>());
+                Assert.IsEmpty(simulator.Log.ReplayHistory.OfType<ReplayEntry<EndOfTrainControlRequest>>());
                 Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "resumed.replay"), simulator.ClockTime));
             }
             finally
@@ -239,7 +239,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 Assert.IsFalse(simulator.Log.RequestEndOfTrainMount(true, initial.WagFilePath));
                 Assert.IsFalse(simulator.Log.RequestEndOfTrainMount(false, Path.ChangeExtension(initial.WagFilePath, ".other")));
-                Assert.IsEmpty(simulator.Log.CommandList);
+                Assert.IsEmpty(simulator.Log.ReplayHistory);
                 Assert.IsTrue(simulator.Log.RequestEndOfTrainMount(false, initial.WagFilePath));
                 Assert.IsNull(initial.Train);
                 Assert.HasCount(carCount - 1, simulator.OriginalPlayerTrain.Cars);
@@ -248,8 +248,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
             else
             {
-                await simulator.Log.LoadLogAsync(replayPath, simulator.ClockTime, token).ConfigureAwait(false);
-                EndOfTrainMountRequest[] requests = simulator.Log.CommandList.OfType<ReplayEntry<EndOfTrainMountRequest>>().Select(entry => entry.Payload).ToArray();
+                await simulator.Log.LoadReplayHistoryAsync(replayPath, simulator.ClockTime, token).ConfigureAwait(false);
+                EndOfTrainMountRequest[] requests = simulator.Log.ReplayHistory.OfType<ReplayEntry<EndOfTrainMountRequest>>().Select(entry => entry.Payload).ToArray();
                 Assert.HasCount(2, requests);
                 Assert.AreEqual(false, requests[0].Mount);
                 Assert.AreEqual(true, requests[1].Mount);

@@ -93,7 +93,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 earlier.Update(0.25);
                 Assert.AreEqual(0.3f, earlier.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
 
-                Type journalFile = typeof(CommandJournalRecording).Assembly.GetType("Orts.Simulation.Commanding.Journaling.ReplayJournalFile", true);
+                Type journalFile = typeof(CommandJournalRecording).Assembly.GetType("Orts.Simulation.Commanding.Journaling.JournalFile", true);
                 Task scan = (Task)journalFile.GetMethod("ScanAsync", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, [nextPath, (Action<object>)(_ => { }), token]);
                 await scan.ConfigureAwait(false);
                 object result = scan.GetType().GetProperty("Result").GetValue(scan);

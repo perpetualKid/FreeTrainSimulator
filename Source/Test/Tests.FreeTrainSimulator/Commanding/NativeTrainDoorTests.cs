@@ -59,7 +59,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(DoorState.Opening, right.State);
                 Assert.AreEqual(DoorState.Closed, left.State);
                 Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(pathA, origin));
-                Assert.HasCount(1, log.CommandList);
+                Assert.HasCount(1, log.ReplayHistory);
                 byte[] movingSnapshot = MemoryPackSerializer.Serialize(await locomotive.Snapshot().ConfigureAwait(false));
                 simulator.Update(3);
                 Assert.AreEqual(DoorState.Open, right.State);
@@ -74,7 +74,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 selector.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
                 Assert.AreEqual(DoorState.Closing, right.State);
                 Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(pathB, closeClock));
-                Assert.HasCount(3, log.CommandList);
+                Assert.HasCount(3, log.ReplayHistory);
                 simulator.Update(3);
                 Assert.AreEqual(DoorState.Closed, right.State);
                 double openLeftClock = simulator.ClockTime;
@@ -90,9 +90,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 left.SetDoor(false);
                 simulator.Update(0);
                 simulator.ClockTime = origin;
-                await log.LoadLogAsync(pathB, clockB, token).ConfigureAwait(false);
+                await log.LoadReplayHistoryAsync(pathB, clockB, token).ConfigureAwait(false);
                 log.PrepareManualReplay(0);
-                ReplayEntry<TrainDoorRequest> open = Assert.IsInstanceOfType<ReplayEntry<TrainDoorRequest>>(simulator.ReplayCommandList[0]);
+                ReplayEntry<TrainDoorRequest> open = Assert.IsInstanceOfType<ReplayEntry<TrainDoorRequest>>(simulator.PendingReplayEntries[0]);
                 Assert.AreEqual(DoorSide.Right, open.Payload.Side);
                 Assert.IsTrue(open.Payload.Open);
                 log.BeginReplay(false, 0);
@@ -104,7 +104,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 AssertSuffix(closeClock - clockA, openLeftClock - closeClock);
 
                 simulator.ClockTime = clockA;
-                await log.LoadLogAsync(pathB, clockB, token).ConfigureAwait(false);
+                await log.LoadReplayHistoryAsync(pathB, clockB, token).ConfigureAwait(false);
                 int checkpoint = log.FindReplayCheckpoint(marker => marker.FileStem == "doors-A");
                 Assert.IsGreaterThanOrEqualTo(0, checkpoint);
                 // Older histories could point at a snapshot saved with a door in motion.
@@ -116,7 +116,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(DoorState.Open, right.State);
                 Assert.AreEqual(DoorState.Closed, left.State);
                 log.PrepareManualReplay(checkpoint + 1);
-                Assert.HasCount(3, simulator.ReplayCommandList);
+                Assert.HasCount(3, simulator.PendingReplayEntries);
                 log.BeginReplay(false, 0);
                 AssertSuffix(closeClock - clockA, openLeftClock - closeClock);
             }

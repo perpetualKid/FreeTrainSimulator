@@ -18,7 +18,7 @@ using Orts.Simulation.Commanding.Operations;
 namespace Orts.Simulation.Commanding.Journaling
 {
     /// <summary>Single writer for a new journal. The caller owns the exclusive asynchronous file stream.</summary>
-    internal sealed class ReplayJournalFile
+    internal sealed class JournalFile
     {
         internal const int MaxInputsPerBatch = 1024;
         private const int MaxInputBytes = 256;
@@ -40,10 +40,10 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal bool HasPendingBatch => !pendingFrame.IsEmpty;
 
-        internal ReplayJournalHeader Header { get; }
+        internal JournalHeader Header { get; }
         internal long NextBatchNumber => nextBatch;
 
-        private ReplayJournalFile(FileStream stream, ReplayJournalHeader header)
+        private JournalFile(FileStream stream, JournalHeader header)
         {
             this.stream = stream;
             Header = header;
@@ -51,18 +51,18 @@ namespace Orts.Simulation.Commanding.Journaling
             acknowledgedOffset = stream.Position;
         }
 
-        internal static Task<ReplayJournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock, CancellationToken cancellationToken)
+        internal static Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock, CancellationToken cancellationToken)
             => CreateAsync(stream, sessionId, baselineId, baselineClock, null, cancellationToken);
 
-        internal static async Task<ReplayJournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
-            ReplayJournalPredecessor predecessor, CancellationToken cancellationToken)
+        internal static async Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
+            JournalPredecessor predecessor, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(stream);
             cancellationToken.ThrowIfCancellationRequested();
             if (!stream.CanWrite || !stream.CanSeek || !stream.IsAsync || stream.Position != 0 || stream.Length != 0)
                 throw new ArgumentException("Journal creation requires an empty, exclusive asynchronous file.", nameof(stream));
 
-            ReplayJournalHeader header = new ReplayJournalHeader(VersionInfo.Version, sessionId, baselineId, baselineClock, predecessor);
+            JournalHeader header = new JournalHeader(VersionInfo.Version, sessionId, baselineId, baselineClock, predecessor);
             byte[] encodedHeader = MemoryPackSerializer.Serialize(header);
             
             if (encodedHeader.Length > MaxHeaderBytes)
@@ -73,18 +73,18 @@ namespace Orts.Simulation.Commanding.Journaling
             SealFrame(frame);
             await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
             await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(false);
-            return new ReplayJournalFile(stream, header);
+            return new JournalFile(stream, header);
         }
 
-        internal ReplayJournalPredecessor GetDrainedBoundary(double clock)
+        internal JournalPredecessor GetDrainedBoundary(double clock)
         {
             return HasPendingBatch || clock != committedClock
                 ? throw new InvalidOperationException("The journal did not drain through the requested simulation boundary.")
-                : new ReplayJournalPredecessor(Header.BaselineId, nextBatch - 1, nextSequence - 1);
+                : new JournalPredecessor(Header.BaselineId, nextBatch - 1, nextSequence - 1);
         }
 
         /// <summary>Freezes and appends the next batch; after an I/O failure retry the same bytes before appending again.</summary>
-        internal async Task AppendAsync(double clockTime, IReadOnlyList<IReplayJournalInput> inputs, CancellationToken cancellationToken)
+        internal async Task AppendAsync(double clockTime, IReadOnlyList<IJournalInput> inputs, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(inputs);
             EnterWriter(cancellationToken);
@@ -147,7 +147,7 @@ namespace Orts.Simulation.Commanding.Journaling
             pendingFrame = default;
         }
 
-        private ReadOnlyMemory<byte> EncodeBatch(double clockTime, IReadOnlyList<IReplayJournalInput> inputs, int count)
+        private ReadOnlyMemory<byte> EncodeBatch(double clockTime, IReadOnlyList<IJournalInput> inputs, int count)
         {
             ValidateHorizon(clockTime, committedClock);
             byte[] frame = new byte[FrameOverhead + BatchHeaderBytes + count * (sizeof(int) + MaxInputBytes)];
@@ -160,10 +160,10 @@ namespace Orts.Simulation.Commanding.Journaling
             double previousClock = committedClock;
             for (int index = 0; index < count; index++)
             {
-                IReplayJournalInput input = inputs[index];
+                IJournalInput input = inputs[index];
                 ValidateInputClock(input, previousClock, clockTime);
                 previousClock = input.ClockTime;
-                (JournalInputKind kind, byte[] encoded) = ReplayJournalPayloadCodec.EncodeInput(input);
+                (JournalInputKind kind, byte[] encoded) = JournalPayloadCodec.EncodeInput(input);
                 if (encoded.Length is <= 0 or >= MaxInputBytes)
                     throw new InvalidDataException("Journal input exceeds the supported size.");
                 // Negative lengths mark tagged inputs and are rejected by pre-tag readers.
@@ -179,7 +179,7 @@ namespace Orts.Simulation.Commanding.Journaling
         }
 
         /// <summary>Scans an inactive journal without changing it. The visitor must stage data, not apply inputs: later batches may fail validation.</summary>
-        internal static async Task<ReplayJournalScan> ScanAsync(string filePath, Action<ReplayJournalBatch> visitBatch, CancellationToken cancellationToken)
+        internal static async Task<JournalScanResult> ScanAsync(string filePath, Action<JournalBatch> visitBatch, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(visitBatch);
             cancellationToken.ThrowIfCancellationRequested();
@@ -191,7 +191,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 if (headerLength == 0)
                     throw new InvalidDataException("Journal session header is incomplete.");
 
-                ReplayJournalHeader header = ReplayJournalPayloadCodec.Decode<ReplayJournalHeader>(body.AsSpan(0, headerLength));
+                JournalHeader header = JournalPayloadCodec.Decode<JournalHeader>(body.AsSpan(0, headerLength));
                 if (!NuGetVersion.TryParse(header.Version, out NuGetVersion minimumVersion))
                     throw new InvalidDataException("Journal header does not contain a valid application version.");
                 if (VersionInfo.CurrentVersion.CompareTo(minimumVersion) < 0)
@@ -205,8 +205,8 @@ namespace Orts.Simulation.Commanding.Journaling
                 {
                     int length = await ReadFrameAsync(source, prefix, body, BatchHeaderBytes, MaxBatchBytes, cancellationToken).ConfigureAwait(false);
                     if (length == 0)
-                        return new ReplayJournalScan(header, validLength, true);
-                    ReplayJournalBatch batch = DecodeBatch(body.AsSpan(0, length), number, firstSequence, clock);
+                        return new JournalScanResult(header, validLength, true);
+                    JournalBatch batch = DecodeBatch(body.AsSpan(0, length), number, firstSequence, clock);
                     visitBatch(batch);
                     validLength = source.Position;
                     number++;
@@ -214,11 +214,11 @@ namespace Orts.Simulation.Commanding.Journaling
                     clock = batch.ClockTime;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                return new ReplayJournalScan(header, validLength, false);
+                return new JournalScanResult(header, validLength, false);
             }
         }
 
-        private static ReplayJournalBatch DecodeBatch(ReadOnlySpan<byte> payload, long number, long firstSequence, double previousClock)
+        private static JournalBatch DecodeBatch(ReadOnlySpan<byte> payload, long number, long firstSequence, double previousClock)
         {
             if (payload.Length < BatchHeaderBytes || number == long.MaxValue
                 || BinaryPrimitives.ReadInt64LittleEndian(payload) != number
@@ -233,7 +233,7 @@ namespace Orts.Simulation.Commanding.Journaling
             if (count is < 0 or > MaxInputsPerBatch || count > payload.Length / (sizeof(int) + 1) || firstSequence > long.MaxValue - count)
                 throw new InvalidDataException("Invalid journal batch input count.");
             
-            IReplayJournalInput[] inputs = new IReplayJournalInput[count];
+            IJournalInput[] inputs = new IJournalInput[count];
             
             for (int index = 0; index < count; index++)
             {
@@ -247,9 +247,9 @@ namespace Orts.Simulation.Commanding.Journaling
                 int length = Math.Abs(storedLength);
                 if (length > payload.Length || (tagged && length < 2))
                     throw new InvalidDataException("Invalid journal input length.");
-                IReplayJournalInput input = tagged
-                    ? ReplayJournalPayloadCodec.DecodeInput((JournalInputKind)payload[0], payload[1..length])
-                    : ReplayJournalPayloadCodec.Decode<JournalBrakeInput>(payload[..length]);
+                IJournalInput input = tagged
+                    ? JournalPayloadCodec.DecodeInput((JournalInputKind)payload[0], payload[1..length])
+                    : JournalPayloadCodec.Decode<JournalBrakeInput>(payload[..length]);
                 ValidateInputClock(input, previousClock, clock);
                 previousClock = input.ClockTime;
                 inputs[index] = input;
@@ -258,7 +258,7 @@ namespace Orts.Simulation.Commanding.Journaling
 
             return !payload.IsEmpty
                 ? throw new InvalidDataException("Unexpected bytes after the final journal input.")
-                : new ReplayJournalBatch(number, firstSequence, clock, inputs);
+                : new JournalBatch(number, firstSequence, clock, inputs);
         }
 
         private static void ValidateHorizon(double clock, double previousClock)
@@ -267,7 +267,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 throw new InvalidDataException("Journal commit clocks must be finite and nondecreasing.");
         }
 
-        private static void ValidateInputClock(IReplayJournalInput input, double previousClock, double horizon)
+        private static void ValidateInputClock(IJournalInput input, double previousClock, double horizon)
         {
             if (input == null || !double.IsFinite(input.ClockTime) || input.ClockTime < previousClock || input.ClockTime > horizon)
                 throw new InvalidDataException("Journal input is missing or outside its ordered commit boundary.");

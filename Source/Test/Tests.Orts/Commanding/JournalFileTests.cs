@@ -16,7 +16,7 @@ namespace Tests.Orts.Commanding
 {
     [TestClass]
     [OSCondition(OperatingSystems.Windows)]
-    public class ReplayJournalFileTests
+    public class JournalFileTests
     {
         [TestMethod]
         [DataRow(true)]
@@ -29,13 +29,13 @@ namespace Tests.Orts.Commanding
                 Guid sessionId = Guid.NewGuid();
                 Guid baselineId = Guid.NewGuid();
                 JournalBrakeInput start = new JournalBrakeInput(101, JournalBrakeInputKind.StartIncrease, null, false);
-                JournalThrottleInput throttle = new JournalThrottleInput(101, 32.5f);
+                JournalThrottlePercentInput throttle = new JournalThrottlePercentInput(101, 32.5f);
                 JournalBrakeInput stop = new JournalBrakeInput(101, JournalBrakeInputKind.StopIncrease, null, false);
                 long headerEnd;
                 long endpoint;
                 using (FileStream stream = OpenWriter(path))
                 {
-                    ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, sessionId, baselineId, 100, CancellationToken.None).ConfigureAwait(false);
+                    JournalFile writer = await JournalFile.CreateAsync(stream, sessionId, baselineId, 100, CancellationToken.None).ConfigureAwait(false);
                     headerEnd = stream.Length;
                     await writer.AppendAsync(105, [start, throttle, stop], CancellationToken.None).ConfigureAwait(false);
                     await writer.AppendAsync(110, Array.Empty<JournalBrakeInput>(), CancellationToken.None).ConfigureAwait(false);
@@ -53,8 +53,8 @@ namespace Tests.Orts.Commanding
                 Assert.AreEqual((byte)1, original[inputOffset + sizeof(int)]);
                 Assert.AreSequenceEqual(brakePayload, original.AsSpan(inputOffset + sizeof(int) + 1, brakePayload.Length).ToArray());
 
-                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
-                ReplayJournalScan recovered = await ReplayJournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult recovered = await JournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
 
                 Assert.IsTrue(recovered.IncompleteTail);
                 Assert.AreEqual(endpoint, recovered.ValidLength);
@@ -66,7 +66,7 @@ namespace Tests.Orts.Commanding
                 JournalBrakeInput decodedStart = (JournalBrakeInput)batches[0].Inputs[0];
                 Assert.AreEqual(JournalBrakeInputKind.StartIncrease, decodedStart.Kind);
                 Assert.IsNull(decodedStart.Value);
-                JournalThrottleInput decodedThrottle = (JournalThrottleInput)batches[0].Inputs[1];
+                JournalThrottlePercentInput decodedThrottle = (JournalThrottlePercentInput)batches[0].Inputs[1];
                 Assert.AreEqual(101d, decodedThrottle.ClockTime);
                 Assert.AreEqual(32.5f, decodedThrottle.Percent);
                 Assert.AreEqual(JournalBrakeInputKind.StopIncrease, ((JournalBrakeInput)batches[0].Inputs[2]).Kind);
@@ -93,7 +93,7 @@ namespace Tests.Orts.Commanding
                 long secondFrame;
                 using (FileStream stream = OpenWriter(path))
                 {
-                    ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 0, CancellationToken.None).ConfigureAwait(false);
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 0, CancellationToken.None).ConfigureAwait(false);
                     await writer.AppendAsync(1, Array.Empty<JournalBrakeInput>(), CancellationToken.None).ConfigureAwait(false);
                     secondFrame = stream.Length;
                     await writer.AppendAsync(2, Array.Empty<JournalBrakeInput>(), CancellationToken.None).ConfigureAwait(false);
@@ -102,10 +102,10 @@ namespace Tests.Orts.Commanding
                 byte[] bytes = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
                 bytes[corruptLength ? (int)secondFrame : bytes.Length - 1] ^= 0x40;
                 await File.WriteAllBytesAsync(path, bytes, TestContext.CancellationToken).ConfigureAwait(false);
-                List<ReplayJournalBatch> staged = new List<ReplayJournalBatch>();
+                List<JournalBatch> staged = new List<JournalBatch>();
 
                 InvalidDataException failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
-                    ReplayJournalFile.ScanAsync(path, staged.Add, CancellationToken.None)).ConfigureAwait(false);
+                    JournalFile.ScanAsync(path, staged.Add, CancellationToken.None)).ConfigureAwait(false);
                 Assert.Contains(corruptLength ? "length" : "checksum", failure.Message);
                 Assert.HasCount(1, staged, "A damaged complete batch must never reach the visitor.");
                 Assert.AreSequenceEqual(bytes, await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false));
@@ -126,7 +126,7 @@ namespace Tests.Orts.Commanding
             {
                 using (InterruptedFileStream stream = new InterruptedFileStream(path))
                 {
-                    ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, CancellationToken.None).ConfigureAwait(false);
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, CancellationToken.None).ConfigureAwait(false);
                     await writer.AppendAsync(105, [new JournalBrakeInput(104, JournalBrakeInputKind.StartDecrease, 0, true)], CancellationToken.None).ConfigureAwait(false);
                     long firstEnd = stream.Length;
                     JournalBrakeInput[] inputs = [new JournalBrakeInput(105, JournalBrakeInputKind.SetValue, 0.35f, false)];
@@ -146,8 +146,8 @@ namespace Tests.Orts.Commanding
                     await writer.AppendAsync(110, [new JournalBrakeInput(110, JournalBrakeInputKind.StopDecrease, null, false)], CancellationToken.None).ConfigureAwait(false);
                 }
 
-                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
-                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, CancellationToken.None).ConfigureAwait(false);
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, CancellationToken.None).ConfigureAwait(false);
                 Assert.IsFalse(scan.IncompleteTail);
                 Assert.HasCount(3, batches);
                 Assert.IsTrue(((JournalBrakeInput)batches[0].Inputs[0]).ToZero);
@@ -173,17 +173,17 @@ namespace Tests.Orts.Commanding
             {
                 using (FileStream stream = OpenWriter(path))
                 {
-                    ReplayJournalFile writer = await ReplayJournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, TestContext.CancellationToken).ConfigureAwait(false);
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, TestContext.CancellationToken).ConfigureAwait(false);
                     long headerEnd = stream.Length;
-                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(110, new JournalBrakeInput[ReplayJournalFile.MaxInputsPerBatch + 1], TestContext.CancellationToken)).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(110, new JournalBrakeInput[JournalFile.MaxInputsPerBatch + 1], TestContext.CancellationToken)).ConfigureAwait(false);
                     await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(110, [new JournalBrakeInput(111, JournalBrakeInputKind.StopIncrease, null, false)], TestContext.CancellationToken)).ConfigureAwait(false);
                     await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(99, Array.Empty<JournalBrakeInput>(), TestContext.CancellationToken)).ConfigureAwait(false);
                     Assert.AreEqual(headerEnd, stream.Length);
                     await writer.AppendAsync(110, [new JournalBrakeInput(110, JournalBrakeInputKind.SetValue, 0.4f, false)], TestContext.CancellationToken).ConfigureAwait(false);
                 }
 
-                List<ReplayJournalBatch> batches = new List<ReplayJournalBatch>();
-                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);
                 Assert.IsFalse(scan.IncompleteTail);
                 Assert.HasCount(1, batches);
                 Assert.AreEqual(1L, batches[0].FirstSequence);

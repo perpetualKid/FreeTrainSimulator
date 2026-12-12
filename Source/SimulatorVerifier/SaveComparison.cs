@@ -52,12 +52,12 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 DateTimeOffset startTime = DateTimeOffset.Now;
                 Simulator simulator = await ScenarioSimulatorFactory.CreateAsync(userSettings, saveState.ProfileSelections, cancellationToken).ConfigureAwait(false);
                 simulator.Start(cancellationToken);
-                await simulator.Log.LoadLogAsync(Path.ChangeExtension(saveFile, "replay"), saveState.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
+                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(saveFile, "replay"), saveState.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
 
-                foreach (IReplayEntry item in simulator.Log.CommandList.OrderBy(entry => entry.ClockTime))
-                    simulator.ReplayCommandList.Add(item);
+                foreach (IReplayEntry item in simulator.Log.ReplayHistory.OrderBy(entry => entry.ClockTime))
+                    simulator.PendingReplayEntries.Add(item);
 
-                simulator.Log.CommandList.Clear();
+                simulator.Log.ReplayHistory.Clear();
                 simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
                 simulator.Log.BeginReplay(false, 0);
                 simulator.Log.CameraReplaySuspended = true;

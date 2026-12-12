@@ -394,7 +394,7 @@ namespace Orts.ActivityRunner.Processes
 
             try
             {
-                await simulator.Log.LoadLogAsync(Path.ChangeExtension(profileSelections.GameSaveFile, "replay"), saveState.SimulatorSaveState.ClockTime,
+                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(profileSelections.GameSaveFile, "replay"), saveState.SimulatorSaveState.ClockTime,
                     Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -431,7 +431,7 @@ namespace Orts.ActivityRunner.Processes
             string replayFile = Path.ChangeExtension(profileSelections.GameSaveFile, "replay");
             await LoadReplayLogAsync(simulator.Log, replayFile, saveState.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             PrepareReplayLog(simulator.Log, replayFile, 0);
-            CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
+            CommandLog.ReportReplayCommands(simulator.PendingReplayEntries);
             simulator.Log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
             Viewer.InitReplay();
 
@@ -457,7 +457,7 @@ namespace Orts.ActivityRunner.Processes
                 ? -1 : log.FindReplayCheckpoint(marker => File.Exists(SnapshotPath(marker)));
             while (checkpoint >= 0)
             {
-                ReplaySaveMarker marker = (ReplaySaveMarker)log.CommandList[checkpoint];
+                ReplaySaveMarker marker = (ReplaySaveMarker)log.ReplayHistory[checkpoint];
                 GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(SnapshotPath(marker), Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
                 if (saveState.SimulatorSaveState.ClockTime != marker.ClockTime)
                     throw new FileLoadException("The previous snapshot clock does not match its replay marker.", logFile);
@@ -497,7 +497,7 @@ namespace Orts.ActivityRunner.Processes
             simulator.Log = log;
             log.Simulator = simulator;
             PrepareReplayLog(log, logFile, checkpoint + 1);
-            CommandLog.ReportReplayCommands(simulator.ReplayCommandList);
+            CommandLog.ReportReplayCommands(simulator.PendingReplayEntries);
             log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
             Viewer.InitReplay();
 
@@ -524,7 +524,7 @@ namespace Orts.ActivityRunner.Processes
         {
             try
             {
-                await log.LoadLogAsync(path, clock, cancellationToken).ConfigureAwait(false);
+                await log.LoadReplayHistoryAsync(path, clock, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
             {

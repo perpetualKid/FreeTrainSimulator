@@ -43,15 +43,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             TriggerKey(viewer, UserCommand.ControlReverserBackward, KeyEventType.KeyPressed);
             Assert.IsTrue(live.Log.ReplayActive);
             Assert.AreEqual(MidpointDirection.Forward, lead.Direction);
-            Assert.IsEmpty(live.Log.CommandList);
+            Assert.IsEmpty(live.Log.ReplayHistory);
 
             CabViewDiscreteRenderer reverser = CreateCabPointerControl(viewer, CabViewControlType.Direction, CabViewControlStyle.None, out _);
             reverser.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(-60, 0));
             Assert.IsFalse(live.Log.ReplayActive);
             Assert.AreEqual(MidpointDirection.N, lead.Direction);
             Assert.AreEqual(-100f, lead.Train.MUReverserPercent);
-            Assert.HasCount(1, live.Log.CommandList);
-            Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(live.Log.CommandList[0]).Payload.Forward);
+            Assert.HasCount(1, live.Log.ReplayHistory);
+            Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(live.Log.ReplayHistory[0]).Payload.Forward);
 
             double clock = live.ClockTime;
             string path = Path.Combine("TestResults", $"reverser-{Guid.NewGuid():N}.replay");
@@ -62,7 +62,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation playback = await CreateExploreAsync().ConfigureAwait(false);
                 MSTSLocomotive replayLead = playback.PlayerLocomotive;
                 replayLead.SetDirection(MidpointDirection.Forward);
-                await playback.Log.LoadLogAsync(path, clock, TestContext.CancellationToken).ConfigureAwait(false);
+                await playback.Log.LoadReplayHistoryAsync(path, clock, TestContext.CancellationToken).ConfigureAwait(false);
                 Assert.ThrowsExactly<InvalidDataException>(() => playback.Log.PrepareManualReplay(1));
                 playback.Log.PrepareManualReplay(0);
                 playback.Log.BeginReplay(false, 0);
@@ -70,7 +70,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(MidpointDirection.N, replayLead.Direction);
                 Assert.AreEqual(-100f, replayLead.Train.MUReverserPercent);
 
-                await playback.Log.LoadLogAsync(path, clock, TestContext.CancellationToken).ConfigureAwait(false);
+                await playback.Log.LoadReplayHistoryAsync(path, clock, TestContext.CancellationToken).ConfigureAwait(false);
                 if (flipLead)
                     typeof(TrainCar).GetProperty(nameof(TrainCar.Flipped)).SetValue(replayLead, !replayLead.Flipped);
                 MidpointDirection trainDirection = replayLead.Flipped ? MidpointDirection.Reverse : MidpointDirection.Forward;
@@ -132,7 +132,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(MidpointDirection.Forward, lead.Direction);
             TriggerKey(viewer, UserCommand.ControlReverserBackward, KeyEventType.KeyPressed);
             Assert.AreEqual(MidpointDirection.N, lead.Direction);
-            Assert.IsEmpty(live.Log.CommandList);
+            Assert.IsEmpty(live.Log.ReplayHistory);
             Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave("unsupported-reverser.replay", live.ClockTime));
         }
 
@@ -146,7 +146,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             MSTSSteamLocomotive steam = Assert.IsInstanceOfType<MSTSSteamLocomotive>(live.PlayerLocomotive);
             CreateSteamViewer(live, out Viewer viewer);
             steam.SetCutoffValue(0);
-            live.Log.CommandList.Clear();
+            live.Log.ReplayHistory.Clear();
             BeginQueuedReplay(live);
 
             CabViewDiscreteRenderer reverser = CreateCabPointerControl(viewer, CabViewControlType.Direction, CabViewControlStyle.Pressed, out _);
@@ -155,8 +155,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Assert.IsFalse(live.Log.ReplayActive);
             Assert.AreEqual(1f, steam.CutoffController.UpdateValue);
-            Assert.HasCount(1, live.Log.CommandList);
-            SteamHandleRequest request = Assert.IsInstanceOfType<ReplayEntry<SteamHandleRequest>>(live.Log.CommandList[0]).Payload;
+            Assert.HasCount(1, live.Log.ReplayHistory);
+            SteamHandleRequest request = Assert.IsInstanceOfType<ReplayEntry<SteamHandleRequest>>(live.Log.ReplayHistory[0]).Payload;
             Assert.AreEqual(SteamHandleControl.Cutoff, request.Control);
             Assert.AreEqual(SteamHandleAction.Increase, request.Action);
             Assert.IsNull(request.Value);

@@ -105,7 +105,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             AdvanceExploreTo(live, clockB);
             AssertExploreControls(live, clockB, false, TargetBrake, "Live B");
             await PublishExploreSaveAsync(live, selections, saveBPath, token).ConfigureAwait(false);
-            AssertExploreMarker(live.Log.CommandList[^1], "explore-B", clockB);
+            AssertExploreMarker(live.Log.ReplayHistory[^1], "explore-B", clockB);
 
             Assert.IsTrue(File.Exists(saveAPath));
             Assert.IsTrue(File.Exists(saveBPath));
@@ -114,33 +114,33 @@ namespace Tests.FreeTrainSimulator.Commanding
             GameSaveState saveA = await GameSaveState.FromFile<GameSaveState>(saveAPath, token).ConfigureAwait(false);
             GameSaveState saveB = await GameSaveState.FromFile<GameSaveState>(saveBPath, token).ConfigureAwait(false);
             CommandLog historyA = new CommandLog(null);
-            await historyA.LoadLogAsync(replayAPath, saveA.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            await historyA.LoadReplayHistoryAsync(replayAPath, saveA.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
             Assert.AreEqual(omitCameraHistory, historyA.CameraHistoryOmitted, "Save A camera omission flag after reload");
-            AssertExploreMarker(historyA.CommandList[^1], "explore-A", clockA);
-            Assert.Contains(entry => entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action == CameraReplayAction.Front, historyA.CommandList);
-            Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(historyA.CommandList[1]).Payload.Enabled);
-            Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<WaterScoopRequest>>(historyA.CommandList[2]).Payload.Lowered);
+            AssertExploreMarker(historyA.ReplayHistory[^1], "explore-A", clockA);
+            Assert.Contains(entry => entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action == CameraReplayAction.Front, historyA.ReplayHistory);
+            Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(historyA.ReplayHistory[1]).Payload.Enabled);
+            Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<WaterScoopRequest>>(historyA.ReplayHistory[2]).Payload.Lowered);
 
             Simulation resumed = await RestoreExploreSaveAsync(settings, saveB, token).ConfigureAwait(false);
-            await resumed.Log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
-            AssertExploreMarker(resumed.Log.CommandList[^1], "explore-B", clockB);
+            await resumed.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            AssertExploreMarker(resumed.Log.ReplayHistory[^1], "explore-B", clockB);
             AssertExploreControls(resumed, clockB, false, TargetBrake, "Resume B");
 
             Simulation fromOrigin = await StartExploreReplayScenarioAsync(settings, saveB.ProfileSelections, token).ConfigureAwait(false);
             Assert.IsFalse(fromOrigin.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
             Assert.IsFalse(fromOrigin.PlayerLocomotive.LocomotivePowerSupply.MasterKey.On);
-            await fromOrigin.Log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            await fromOrigin.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
             Assert.AreEqual(omitCameraHistory, fromOrigin.Log.CameraHistoryOmitted, "Save B camera omission flag after reload");
             if (omitCameraHistory)
             {
                 Simulation restrictedOrigin = await StartExploreReplayScenarioAsync(settings with { AlerterExternal = true }, saveB.ProfileSelections, token).ConfigureAwait(false);
-                await restrictedOrigin.Log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+                await restrictedOrigin.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
                 Assert.ThrowsExactly<InvalidDataException>(() => restrictedOrigin.Log.PrepareManualReplay(0));
-                Assert.IsEmpty(restrictedOrigin.ReplayCommandList, "Rejected origin replay must not queue any commands.");
+                Assert.IsEmpty(restrictedOrigin.PendingReplayEntries, "Rejected origin replay must not queue any commands.");
             }
             fromOrigin.Log.PrepareManualReplay(0);
-            Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, fromOrigin.ReplayCommandList);
-            Assert.Contains(entry => entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action == CameraReplayAction.LeaveCab, fromOrigin.ReplayCommandList);
+            Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, fromOrigin.PendingReplayEntries);
+            Assert.Contains(entry => entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action == CameraReplayAction.LeaveCab, fromOrigin.PendingReplayEntries);
             fromOrigin.PlayerIsInCab = true;
             fromOrigin.Log.CameraReplaySuspended = omitCameraHistory;
             int presentationRequests = 0;
@@ -165,10 +165,10 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             ProfileUserSettingsModel restrictedSettings = settings with { Alerter = true, AlerterExternal = true };
             Simulation snapshotOnly = await RestoreExploreSaveAsync(restrictedSettings, saveB, token).ConfigureAwait(false);
-            Assert.IsEmpty(snapshotOnly.Log.CommandList, "Snapshot-only Resume must not require a companion.");
+            Assert.IsEmpty(snapshotOnly.Log.ReplayHistory, "Snapshot-only Resume must not require a companion.");
             AssertExploreControls(snapshotOnly, clockB, false, TargetBrake, "Snapshot-only Resume B with external alerter");
-            await snapshotOnly.Log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
-            AssertExploreMarker(snapshotOnly.Log.CommandList[^1], "explore-B", clockB);
+            await snapshotOnly.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            AssertExploreMarker(snapshotOnly.Log.ReplayHistory[^1], "explore-B", clockB);
             AssertExploreControls(snapshotOnly, clockB, false, TargetBrake, "Resume B after loading restricted history");
 
             Simulation automaticBell = await StartExploreReplayScenarioAsync(settings, selections, token).ConfigureAwait(false);
@@ -179,15 +179,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(automaticBellTarget.Bell);
             Assert.AreEqual(SoundState.ContinuousSound, automaticBellTarget.BellState);
             Assert.IsFalse(automaticBellTarget.ManualBell);
-            Assert.DoesNotContain(entry => entry is ReplayEntry<ManualBellRequest>, automaticBell.Log.CommandList);
+            Assert.DoesNotContain(entry => entry is ReplayEntry<ManualBellRequest>, automaticBell.Log.ReplayHistory);
 
             async Task ReplayExploreFromCheckpointAsync(ProfileUserSettingsModel replaySettings)
             {
                 CommandLog log = new CommandLog(null);
-                await log.LoadLogAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+                await log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
                 int checkpoint = log.FindReplayCheckpoint(marker => File.Exists(ExploreSnapshotPath(dataRoot, marker.FileStem)));
                 Assert.IsGreaterThanOrEqualTo(0, checkpoint, "Replay From Save must find A, not fall back to the origin.");
-                ReplaySaveMarker marker = AssertExploreMarker(log.CommandList[checkpoint], "explore-A", clockA);
+                ReplaySaveMarker marker = AssertExploreMarker(log.ReplayHistory[checkpoint], "explore-A", clockA);
                 GameSaveState previous = await GameSaveState.FromFile<GameSaveState>(ExploreSnapshotPath(dataRoot, marker.FileStem), token).ConfigureAwait(false);
                 Assert.AreEqual(marker.ClockTime, previous.SimulatorSaveState.ClockTime);
                 Simulation fromSave = await RestoreExploreSaveAsync(replaySettings, previous, token).ConfigureAwait(false);
@@ -197,25 +197,25 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 replaySettings.AlerterExternal = true;
                 Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(checkpoint + 1));
-                Assert.IsEmpty(fromSave.ReplayCommandList, "Rejected checkpoint replay must not queue any commands.");
+                Assert.IsEmpty(fromSave.PendingReplayEntries, "Rejected checkpoint replay must not queue any commands.");
                 replaySettings.AlerterExternal = false;
                 log.PrepareManualReplay(checkpoint + 1);
-                Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, log.CommandList, "The key request belongs to the retained prefix.");
-                Assert.HasCount(7, fromSave.ReplayCommandList, "Only the requests after A and the terminal marker may be replayed.");
-                ReplayEntry<OdometerDirection> direction = Assert.IsInstanceOfType<ReplayEntry<OdometerDirection>>(fromSave.ReplayCommandList[0]);
-                ReplayEntry<TrainBrakeValue> brake = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(fromSave.ReplayCommandList[1]);
+                Assert.Contains(entry => entry is ReplayEntry<MasterKeyRequest>, log.ReplayHistory, "The key request belongs to the retained prefix.");
+                Assert.HasCount(7, fromSave.PendingReplayEntries, "Only the requests after A and the terminal marker may be replayed.");
+                ReplayEntry<OdometerDirectionRequest> direction = Assert.IsInstanceOfType<ReplayEntry<OdometerDirectionRequest>>(fromSave.PendingReplayEntries[0]);
+                ReplayEntry<TrainBrakeValue> brake = Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(fromSave.PendingReplayEntries[1]);
                 Assert.AreEqual(suffixClock, direction.ClockTime, "Odometer command clock");
                 Assert.AreEqual(suffixClock, brake.ClockTime, "Train-brake command clock");
                 Assert.IsFalse(direction.Payload.CountingUp);
                 Assert.AreEqual(TargetBrake, brake.Payload.Value, ExploreBrakeTolerance);
-                ReplayEntry<ManualBellRequest> bell = Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(fromSave.ReplayCommandList[2]);
-                ReplayEntry<WaterScoopRequest> scoop = Assert.IsInstanceOfType<ReplayEntry<WaterScoopRequest>>(fromSave.ReplayCommandList[3]);
+                ReplayEntry<ManualBellRequest> bell = Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(fromSave.PendingReplayEntries[2]);
+                ReplayEntry<WaterScoopRequest> scoop = Assert.IsInstanceOfType<ReplayEntry<WaterScoopRequest>>(fromSave.PendingReplayEntries[3]);
                 Assert.AreEqual(suffixClock, bell.ClockTime, "Bell command clock");
                 Assert.AreEqual(suffixClock, scoop.ClockTime, "Scoop command clock");
                 Assert.IsFalse(bell.Payload.Enabled);
                 Assert.IsFalse(scoop.Payload.Lowered);
-                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<SanderRequest>>(fromSave.ReplayCommandList[4]).Payload.Enabled);
-                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<VacuumExhausterRequest>>(fromSave.ReplayCommandList[5]).Payload.Enabled);
+                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<SanderRequest>>(fromSave.PendingReplayEntries[4]).Payload.Enabled);
+                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<VacuumExhausterRequest>>(fromSave.PendingReplayEntries[5]).Payload.Enabled);
                 int bellOnEvents = 0;
                 fromSave.PlayerLocomotive.OnCarSound += (_, args) =>
                 {
@@ -302,11 +302,11 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private static void AssertExplorePlayback(Simulation simulator, double clock, string phase)
         {
-            AssertExploreMarker(simulator.ReplayCommandList[^1], "explore-B", clock);
+            AssertExploreMarker(simulator.PendingReplayEntries[^1], "explore-B", clock);
             AdvanceExploreTo(simulator, clock);
             Assert.AreEqual(ReplayPlaybackState.Complete, simulator.Log.Status, phase);
-            Assert.IsEmpty(simulator.ReplayCommandList, phase);
-            AssertExploreMarker(simulator.Log.CommandList[^1], "explore-B", clock);
+            Assert.IsEmpty(simulator.PendingReplayEntries, phase);
+            AssertExploreMarker(simulator.Log.ReplayHistory[^1], "explore-B", clock);
             AssertExploreControls(simulator, clock, false, TargetBrake, phase);
         }
 
@@ -331,12 +331,12 @@ namespace Tests.FreeTrainSimulator.Commanding
             renderProcess.PropertyType.GetProperty("DisplaySize").SetValue(display, new Point(800, 600));
             renderProcess.SetValue(viewer, display);
             typeof(Viewer).GetProperty(nameof(Viewer.FrontCamera)).SetValue(viewer, new HeadlessFrontCamera(viewer));
-            int commandCount = simulator.Log.CommandList.Count;
+            int commandCount = simulator.Log.ReplayHistory.Count;
             simulator.PlayerIsInCab = true;
             viewer.UseFrontCamera();
             Assert.AreSame(viewer.FrontCamera, viewer.Camera);
             Assert.IsFalse(simulator.PlayerIsInCab);
-            Assert.HasCount(commandCount + 2, simulator.Log.CommandList);
+            Assert.HasCount(commandCount + 2, simulator.Log.ReplayHistory);
 
             MethodInfo applyReplay = typeof(Camera).GetMethod("ApplyCameraReplay", BindingFlags.Instance | BindingFlags.NonPublic);
             MethodInfo advanceReplay = typeof(Camera).GetMethod("AdvanceCameraReplay", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -366,7 +366,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 cameraProperty.SetValue(viewer, camera);
                 float initialX = (await camera.Snapshot().ConfigureAwait(false)).TargetLocation.Location.X;
-                int historyCount = simulator.Log.CommandList.Count;
+                int historyCount = simulator.Log.ReplayHistory.Count;
                 TriggerKey(viewer, UserCommand.CameraRotateRight, KeyEventType.KeyPressed);
                 Assert.AreEqual(initialX, (await camera.Snapshot().ConfigureAwait(false)).TargetLocation.Location.X);
                 trigger.Invoke(viewer.UserCommandController, [UserCommand.CameraRotateRight, KeyEventType.KeyDown, UserCommandArgs.Empty, new GameTime(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1))]);
@@ -375,32 +375,32 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TriggerKey(viewer, UserCommand.CameraRotateRight, KeyEventType.KeyReleased);
                 float releasedX = (await camera.Snapshot().ConfigureAwait(false)).TargetLocation.Location.X;
                 Assert.AreEqual(camera is CabCamera3D ? heldX + (heldX - initialX) : heldX, releasedX);
-                Assert.HasCount(camera is CabCamera3D ? 2 : 1, simulator.Log.CommandList.Skip(historyCount).ToArray());
+                Assert.HasCount(camera is CabCamera3D ? 2 : 1, simulator.Log.ReplayHistory.Skip(historyCount).ToArray());
             }
 
             CabCamera cab = new CabCamera(viewer);
             cameraProperty.SetValue(viewer, cab);
             typeof(Viewer).GetProperty(nameof(Viewer.CabHeightPixels)).SetValue(viewer, 900);
             viewer.CabYOffsetPixels = -150;
-            int cabHistory = simulator.Log.CommandList.Count;
+            int cabHistory = simulator.Log.ReplayHistory.Count;
             SendStep(UserCommand.CameraPanUp);
             Assert.AreEqual(-100, viewer.CabYOffsetPixels);
-            ReplayEntry<CameraReplayRequest> cabPan = Assert.IsInstanceOfType<ReplayEntry<CameraReplayRequest>>(simulator.Log.CommandList[cabHistory]);
+            ReplayEntry<CameraReplayRequest> cabPan = Assert.IsInstanceOfType<ReplayEntry<CameraReplayRequest>>(simulator.Log.ReplayHistory[cabHistory]);
             Assert.AreEqual(CameraReplayAction.Cab2DPan, cabPan.Payload.Action);
             viewer.CabYOffsetPixels = -150;
             applyReplay.Invoke(cab, [cabPan.Payload, cabPan.ClockTime]);
             Assert.AreEqual(-100, viewer.CabYOffsetPixels);
             viewer.CabYOffsetPixels = 0;
-            int beforeNoOp = simulator.Log.CommandList.Count;
+            int beforeNoOp = simulator.Log.ReplayHistory.Count;
             SendStep(UserCommand.CameraPanUp);
-            Assert.HasCount(beforeNoOp, simulator.Log.CommandList);
+            Assert.HasCount(beforeNoOp, simulator.Log.ReplayHistory);
 
             TracksideCamera trackside = new TracksideCamera(viewer);
             cameraProperty.SetValue(viewer, trackside);
             CameraSaveState tracksideOrigin = await trackside.Snapshot().ConfigureAwait(false);
             tracksideOrigin.Location = simulator.OriginalPlayerTrain.FrontLocation;
             await trackside.Restore(tracksideOrigin).ConfigureAwait(false);
-            int tracksideHistory = simulator.Log.CommandList.Count;
+            int tracksideHistory = simulator.Log.ReplayHistory.Count;
             SendStep(UserCommand.CameraPanRight);
             SendStep(UserCommand.CameraZoomIn);
             trackside.XnaView = Matrix.CreateRotationY(0.75f);
@@ -414,7 +414,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CameraSaveState tracksideEnd = await trackside.Snapshot().ConfigureAwait(false);
             Assert.AreEqual(0f, tracksideEnd.TracksideAltitudeOffset);
 
-            ReplayEntry<CameraReplayRequest>[] tracksideInputs = simulator.Log.CommandList.Skip(tracksideHistory).Cast<ReplayEntry<CameraReplayRequest>>().ToArray();
+            ReplayEntry<CameraReplayRequest>[] tracksideInputs = simulator.Log.ReplayHistory.Skip(tracksideHistory).Cast<ReplayEntry<CameraReplayRequest>>().ToArray();
             Assert.AreSequenceEqual(new[] { CameraReplayAction.TracksidePan, CameraReplayAction.TracksideZoom, CameraReplayAction.TracksideElevation, CameraReplayAction.TracksideElevation }, tracksideInputs.Select(entry => entry.Payload.Action).ToArray());
             TracksideCamera playback = new TracksideCamera(viewer);
             CameraReplayRequest placement = new CameraReplayRequest

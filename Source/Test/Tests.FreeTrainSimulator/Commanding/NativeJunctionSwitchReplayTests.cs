@@ -48,7 +48,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Viewer viewer = CreateTrainRequestViewer(live);
                 TriggerKey(viewer, direction == Direction.Forward ? UserCommand.GameSwitchAhead : UserCommand.GameSwitchBehind, KeyEventType.KeyPressed);
                 Assert.Contains(entry => entry is ReplayEntry<JunctionSwitchRequest> junction && junction.Payload.JunctionNodeIndex == 3,
-                    live.Log.CommandList, $"Forward switch: route={split.JunctionLastRoute}, manual={split.JunctionSetManual}, mode={live.OriginalPlayerTrain.ControlMode}.");
+                    live.Log.ReplayHistory, $"Forward switch: route={split.JunctionLastRoute}, manual={split.JunctionSetManual}, mode={live.OriginalPlayerTrain.ControlMode}.");
                 if (direction == Direction.Forward)
                 {
                     live.Log.ToggleSelectedJunction(6, CountTakeover);
@@ -62,9 +62,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation replay = await StartJunctionExploreAsync(directory.FullName, direction, token).ConfigureAwait(false);
                 split = replay.SignalEnvironment.GetJunctionSection(3);
                 rejoin = replay.SignalEnvironment.GetJunctionSection(6);
-                await replay.Log.LoadLogAsync(path, clockTime, token).ConfigureAwait(false);
+                await replay.Log.LoadReplayHistoryAsync(path, clockTime, token).ConfigureAwait(false);
                 replay.Update(0.05);
-                JunctionSwitchRequest[] requests = replay.Log.CommandList.OfType<ReplayEntry<JunctionSwitchRequest>>().Select(entry => entry.Payload).ToArray();
+                JunctionSwitchRequest[] requests = replay.Log.ReplayHistory.OfType<ReplayEntry<JunctionSwitchRequest>>().Select(entry => entry.Payload).ToArray();
                 Assert.AreSequenceEqual(direction == Direction.Forward ? new int?[] { 3, 6 } : [3], requests.Select(request => request.JunctionNodeIndex).ToArray());
                 Assert.AreSequenceEqual(direction == Direction.Forward ? new Direction?[] { direction, null } : [direction], requests.Select(request => request.RelativeDirection).ToArray());
                 Assert.AreEqual(-1, replay.Log.FindReplayCheckpoint(_ => true));
@@ -87,7 +87,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
                 Assert.AreEqual(1 - splitRoute, split.JunctionLastRoute);
 
-                await live.Log.LoadLogAsync(path, clockTime, token).ConfigureAwait(false);
+                await live.Log.LoadReplayHistoryAsync(path, clockTime, token).ConfigureAwait(false);
                 live.Log.NoteSnapshotResume();
                 Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(path, clockTime));
 
@@ -115,15 +115,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Viewer viewer = CreateTrainRequestViewer(simulator);
                 TriggerKey(viewer, UserCommand.GameSwitchBehind, KeyEventType.KeyPressed);
                 Assert.IsTrue(simulator.Log.ReplayOwnsInput);
-                Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
+                Assert.AreSame(suffix, simulator.PendingReplayEntries[0]);
                 Assert.AreEqual(route, split.JunctionLastRoute);
-                Assert.IsEmpty(simulator.Log.CommandList);
+                Assert.IsEmpty(simulator.Log.ReplayHistory);
 
                 simulator.Log.NoteSnapshotResume();
                 TriggerKey(viewer, UserCommand.GameSwitchAhead, KeyEventType.KeyPressed);
                 Assert.IsFalse(simulator.Log.ReplayOwnsInput);
                 Assert.AreEqual(1 - route, split.JunctionLastRoute);
-                Assert.IsEmpty(simulator.Log.CommandList.OfType<ReplayEntry<JunctionSwitchRequest>>());
+                Assert.IsEmpty(simulator.Log.ReplayHistory.OfType<ReplayEntry<JunctionSwitchRequest>>());
                 Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "resumed.replay"), simulator.ClockTime));
             }
             finally

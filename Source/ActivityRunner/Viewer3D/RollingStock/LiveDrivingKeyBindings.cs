@@ -23,7 +23,6 @@ using FreeTrainSimulator.Common.Input;
 using Microsoft.Xna.Framework;
 
 using Orts.Simulation.RollingStocks;
-using Orts.Simulation.Commanding.Operations;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock
 {

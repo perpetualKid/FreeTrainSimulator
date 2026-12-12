@@ -6,7 +6,7 @@ namespace Orts.Simulation.Commanding.Replay
 {
     /// <summary>Analog throttle input in a manual origin replay.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class ReplayThrottleInput : IReplayEntry
+    internal sealed partial class ReplayThrottlePercentInput : IReplayEntry
     {
         /// <summary>Gets the simulation clock at which the input was applied.</summary>
         public double ClockTime { get; }
@@ -14,7 +14,7 @@ namespace Orts.Simulation.Commanding.Replay
         /// <summary>Gets the requested percentage before notch selection.</summary>
         public float Percent { get; }
 
-        public ReplayThrottleInput(double clockTime, float percent)
+        public ReplayThrottlePercentInput(double clockTime, float percent)
         {
             if (!double.IsFinite(clockTime))
                 throw new ArgumentOutOfRangeException(nameof(clockTime));

@@ -52,8 +52,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     if (overflowManualHistory)
                     {
                         IReplayEntry filler = new ReplaySaveMarker(baselineClock, "filler");
-                        while (live.Log.CommandList.Count < 1_000_000)
-                            live.Log.CommandList.Add(filler);
+                        while (live.Log.ReplayHistory.Count < 1_000_000)
+                            live.Log.ReplayHistory.Add(filler);
                     }
                     if (recordInput)
                     {
@@ -62,7 +62,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     }
                     if (overflowManualHistory)
                     {
-                        Assert.IsEmpty(live.Log.CommandList);
+                        Assert.IsEmpty(live.Log.ReplayHistory);
                         Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(Path.ChangeExtension(journalPath, ".replay"), live.ClockTime));
                     }
                 }
@@ -105,7 +105,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(beginNext());
                 replay.Log.TakeOverReplay();
                 Assert.IsFalse(replay.Log.ReplayOwnsInput);
-                Assert.IsEmpty(replay.Log.CommandList);
+                Assert.IsEmpty(replay.Log.ReplayHistory);
                 Assert.AreSequenceEqual(originalJournal, await File.ReadAllBytesAsync(journalPath, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(originalBaseline, await File.ReadAllBytesAsync(baselinePath, token).ConfigureAwait(false));
 

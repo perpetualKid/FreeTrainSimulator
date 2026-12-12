@@ -52,7 +52,7 @@ namespace Orts.Simulation.Commanding
             Overflowed,
         }
 
-        public Collection<IReplayEntry> CommandList { get; private set; } = new Collection<IReplayEntry>();
+        public Collection<IReplayEntry> ReplayHistory { get; private set; } = new Collection<IReplayEntry>();
         public Simulator Simulator { get; set; }
         public bool ReplayComplete { get; set; }
         public double ReplayEndsAt { get; set; }
@@ -61,7 +61,7 @@ namespace Orts.Simulation.Commanding
 
         private const int commandBudget = 256;
         private const int nativeStepBudget = 256;
-        private ReplayCommandBuffer replayCommands;
+        private ReplayEntryBuffer replayCommands;
         private bool replayStarted;
         private bool manuallySuspended;
         private bool cutoffEnabled;
@@ -88,7 +88,7 @@ namespace Orts.Simulation.Commanding
         public bool ReplayActive => replayStarted && !completionReported;
 
         /// <summary>Whether playback or a captured replay-origin brake interaction still owns simulation input.</summary>
-        public bool ReplayOwnsInput => ReplayActive || brakeJournalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
+        public bool ReplayOwnsInput => ReplayActive || journalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
             || (replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
             || (replayBrakemanBrakeMotion != null && replayBrakemanBrakeMotion.UpdateValue != 0)
             || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
@@ -228,7 +228,7 @@ namespace Orts.Simulation.Commanding
             if (target.Train == null)
                 return;
             PrepareManualOnlyInput();
-            ReplayEntry<OdometerDirection> entry = new ReplayEntry<OdometerDirection>(Simulator.ClockTime, new OdometerDirection { CountingUp = !target.OdometerCountingUp });
+            ReplayEntry<OdometerDirectionRequest> entry = new ReplayEntry<OdometerDirectionRequest>(Simulator.ClockTime, new OdometerDirectionRequest { CountingUp = !target.OdometerCountingUp });
             target.SetOdometerDirection(entry.Payload.CountingUp);
             RecordAppliedReplayEntry(entry);
         }
@@ -594,14 +594,14 @@ namespace Orts.Simulation.Commanding
         {
             if (manualHistoryState == ManualHistoryState.Overflowed)
                 return;
-            if (CommandList.Count >= ReplayFile.MaxEntries)
+            if (ReplayHistory.Count >= ReplayFile.MaxEntries)
             {
                 manualHistoryState = ManualHistoryState.Overflowed;
-                CommandList = new Collection<IReplayEntry>();
+                ReplayHistory = new Collection<IReplayEntry>();
                 Trace.TraceWarning($"Manual replay history exceeded {ReplayFile.MaxEntries} entries; subsequent saves will not have a replay companion.");
                 return;
             }
-            CommandList.Add(entry);
+            ReplayHistory.Add(entry);
         }
 
         /// <summary>Begins a loaded replay and freezes its end and exclusive pause-before-end boundary.</summary>
@@ -624,11 +624,11 @@ namespace Orts.Simulation.Commanding
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
             InvalidatePeriodicCommandJournal(CommandJournalStopReason.ReplayStarted);
-            brakeJournalPlayback = null;
-            BeginReplay(Simulator.ReplayCommandList, pauseBeforeEnd, pauseDurationSeconds);
+            journalPlayback = null;
+            BeginReplay(Simulator.PendingReplayEntries, pauseBeforeEnd, pauseDurationSeconds);
         }
 
-        private void BeginReplay(ReplayCommandBuffer commands, bool pauseBeforeEnd, double pauseDurationSeconds)
+        private void BeginReplay(ReplayEntryBuffer commands, bool pauseBeforeEnd, double pauseDurationSeconds)
         {
             ArgumentNullException.ThrowIfNull(commands);
             if (!double.IsFinite(pauseDurationSeconds) || pauseDurationSeconds < 0)
@@ -673,7 +673,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayTcsButtons();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
-            brakeJournalPlayback = null;
+            journalPlayback = null;
             foreach (ScriptedBrakeController controller in EnumerateTrainBrakeControllers())
                 controller.InterruptReplayTrainBrake();
             replayCommands?.Clear();
@@ -811,7 +811,7 @@ namespace Orts.Simulation.Commanding
             double initialGameTime = Simulator.GameTime;
             if (!ReplayActive)
             {
-                if (brakeJournalPlayback != null)
+                if (journalPlayback != null)
                     return Result(initialGameTime);
                 brakeJournalRecording?.ObserveBoundary(Simulator);
                 ObservePeriodicCommandBoundary(periodicCommandClock);
@@ -831,7 +831,7 @@ namespace Orts.Simulation.Commanding
 
             if (waitingCommand == null && !Simulator.GamePaused)
             {
-                if (brakeJournalPlayback != null)
+                if (journalPlayback != null)
                     elapsedClockSeconds = Math.Min(elapsedClockSeconds, Math.Max(0, ReplayEndsAt - Simulator.ClockTime - pendingClockSeconds));
                 if (!double.IsFinite(pendingClockSeconds + elapsedClockSeconds))
                     throw new ArgumentOutOfRangeException(nameof(elapsedClockSeconds));
@@ -905,18 +905,18 @@ namespace Orts.Simulation.Commanding
 
         /// <summary>
         /// Replays any commands that have become due.
-        /// Issues commands from the replayCommandList at the same time that they were originally issued.
+        /// Issues commands from the pendingReplayEntries at the same time that they were originally issued.
         /// <para>
-        /// Assumes replayCommandList is already sorted by time.
+        /// Assumes pendingReplayEntries is already sorted by time.
         /// </para>
         /// </summary>
-        public void Update(ReplayCommandBuffer replayCommandList)
+        public void Update(ReplayEntryBuffer pendingReplayEntries)
         {
-            ArgumentNullException.ThrowIfNull(replayCommandList, nameof(replayCommandList));
-            if (!replayStarted || !ReferenceEquals(replayCommands, replayCommandList))
+            ArgumentNullException.ThrowIfNull(pendingReplayEntries, nameof(pendingReplayEntries));
+            if (!replayStarted || !ReferenceEquals(replayCommands, pendingReplayEntries))
             {
                 ValidateCameraReplayCompatibility();
-                BeginReplay(replayCommandList, false, 0);
+                BeginReplay(pendingReplayEntries, false, 0);
             }
             workBudgetPending = false;
             int remaining = commandBudget;
@@ -1019,7 +1019,7 @@ namespace Orts.Simulation.Commanding
                         case ReplayEntry<MasterKeyRequest> masterKey:
                             ApplyMasterKeyRequest(ResolveMasterKeyTarget(), masterKey.Payload);
                             break;
-                        case ReplayEntry<OdometerDirection> odometer:
+                        case ReplayEntry<OdometerDirectionRequest> odometer:
                             MSTSLocomotive odometerTarget = ResolveCabSwitchTarget();
                             if (odometerTarget.Train == null)
                                 throw new InvalidDataException("Odometer playback requires a player train.");
@@ -1161,22 +1161,22 @@ namespace Orts.Simulation.Commanding
                                 doors.Payload.Side ?? throw new InvalidDataException("Door replay requires a train side."),
                                 doors.Payload.Open ?? throw new InvalidDataException("Door replay requires a requested position."), broadcast: false);
                             break;
-                        case ReplayThrottleInput throttle:
+                        case ReplayThrottlePercentInput throttle:
                             if (!CanReplayThrottle(Simulator.PlayerLocomotive))
                                 throw new InvalidDataException("Manual replay requires the original idle standalone throttle.");
                             Simulator.PlayerLocomotive.ApplyThrottlePercentWithSound(throttle.Percent);
                             break;
                         case JournalBrakeInput input:
-                            TrainBrakeHandler.ApplyJournalInput(brakeJournalPlayback.ResolveController(Simulator), input);
+                            TrainBrakeHandler.ApplyJournalInput(journalPlayback.ResolveController(Simulator), input);
                             break;
-                        case JournalThrottleInput input:
-                            MSTSLocomotive analogTarget = brakeJournalPlayback.ResolveThrottleTarget(Simulator);
+                        case JournalThrottlePercentInput input:
+                            MSTSLocomotive analogTarget = journalPlayback.ResolveThrottleTarget(Simulator);
                             if (analogTarget.ThrottleController.UpdateValue != 0)
                                 throw new InvalidDataException("Analog throttle playback requires an idle controller.");
                             analogTarget.ApplyThrottlePercentWithSound(input.Percent);
                             break;
                         case ThrottleKeyInput or ThrottleToZeroInput:
-                            MSTSLocomotive motionTarget = brakeJournalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                            MSTSLocomotive motionTarget = journalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
                             if (!SupportsRecordedThrottle(motionTarget))
                                 throw new InvalidDataException("Throttle motion playback requires the original standalone throttle.");
                             if (command is ThrottleKeyInput key)
@@ -1186,7 +1186,7 @@ namespace Orts.Simulation.Commanding
                             replayThrottleMotion = motionTarget.ThrottleController.UpdateValue != 0 ? motionTarget.ThrottleController : null;
                             break;
                         case ReverserStepInput reverser:
-                            MSTSLocomotive reverserTarget = brakeJournalPlayback?.ResolveController(Simulator) ?? Simulator.PlayerLocomotive;
+                            MSTSLocomotive reverserTarget = journalPlayback?.ResolveController(Simulator) ?? Simulator.PlayerLocomotive;
                             if (!SupportsRecordedReverser(reverserTarget) || !reverserTarget.CanApplyReverserStep(reverser.Direction))
                                 throw new InvalidDataException("Reverser playback requires an adjacent step on the original discrete reverser.");
                             reverserTarget.ApplyReverserStep(reverser.Direction);
@@ -1198,7 +1198,7 @@ namespace Orts.Simulation.Commanding
                             manualReverserTarget.ApplyReverserRequest(reverserRequest.Payload.Forward.Value);
                             break;
                         case EngineBrakeKeyInput engineBrake:
-                            MSTSLocomotive brakeTarget = brakeJournalPlayback?.ResolveEngineBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                            MSTSLocomotive brakeTarget = journalPlayback?.ResolveEngineBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
                             if (!SupportsRecordedEngineBrake(brakeTarget))
                                 throw new InvalidDataException("Independent brake playback requires the original built-in controller without cruise control.");
                             RequireReplayBrakeMotionTarget(brakeTarget);
@@ -1206,7 +1206,7 @@ namespace Orts.Simulation.Commanding
                             replayEngineBrakeMotion = brakeTarget.EngineBrakeController.UpdateValue != 0 ? brakeTarget.EngineBrakeController : null;
                             break;
                         case DynamicBrakeKeyInput dynamicBrake:
-                            MSTSLocomotive dynamicTarget = brakeJournalPlayback?.ResolveDynamicBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                            MSTSLocomotive dynamicTarget = journalPlayback?.ResolveDynamicBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
                             if (!SupportsRecordedDynamicBrake(dynamicTarget))
                                 throw new InvalidDataException("Dynamic brake playback requires the original standalone controller.");
                             RequireReplayBrakeMotionTarget(dynamicTarget);
@@ -1215,8 +1215,8 @@ namespace Orts.Simulation.Commanding
                             dynamicTarget.ApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed);
                             replayDynamicBrakeMotion = dynamicTarget.DynamicBrakeController.UpdateValue != 0 ? dynamicTarget.DynamicBrakeController : null;
                             break;
-                        case ReplayJournalBoundary:
-                            _ = brakeJournalPlayback.ResolveController(Simulator);
+                        case JournalPlaybackBoundary:
+                            _ = journalPlayback.ResolveController(Simulator);
                             break;
                         case ReplaySaveMarker:
                             if (MovingTableReplayInteractionActive || RefillReplayInteractionActive)
@@ -1260,8 +1260,8 @@ namespace Orts.Simulation.Commanding
                         InterruptReplayRefill();
                     }
                 }
-                if (command is not IReplayJournalInput and not ReplayJournalBoundary
-                    || (brakeJournalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput or ReverserStepInput or EngineBrakeKeyInput or DynamicBrakeKeyInput))
+                if (command is not IJournalInput and not JournalPlaybackBoundary
+                    || (journalPlayback == null && command is ThrottleKeyInput or ThrottleToZeroInput or ReverserStepInput or EngineBrakeKeyInput or DynamicBrakeKeyInput))
                     AppendManualHistory(command);
                 replayCommands.Advance();
                 Status = ReplayPlaybackState.Running;
@@ -1331,13 +1331,13 @@ namespace Orts.Simulation.Commanding
             };
             ValidateCameraReplayCompatibility();
             bool cameraAffectsAlerter = CameraAffectsAlerter;
-            if (CommandList.Any(entry => entry is ReplayEntry<MovingTableReplayRequest>)
-                && (CameraHistoryOmitted || CommandList.Any(entry => entry is ReplayEntry<CameraReplayRequest> camera
+            if (ReplayHistory.Any(entry => entry is ReplayEntry<MovingTableReplayRequest>)
+                && (CameraHistoryOmitted || ReplayHistory.Any(entry => entry is ReplayEntry<CameraReplayRequest> camera
                     && camera.Payload.Action is not (CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab))))
                 throw new NotSupportedException("This replay format cannot publish moving-table inputs with changed camera placement.");
             if (liveCameraActivity && cameraAffectsAlerter)
                 throw new NotSupportedException("This replay format cannot omit camera history while the external alerter is enabled.");
-            IReplayEntry[] entries = ReplayFile.Capture(filePath, CommandList, marker);
+            IReplayEntry[] entries = ReplayFile.Capture(filePath, ReplayHistory, marker);
             bool cameraOmitted = cameraHistoryOmitted || liveCameraActivity;
             // Record the snapshot boundary here, not on the asynchronous file-write continuation.
             // Replay from a previous save ignores markers whose snapshot file does not exist.
@@ -1356,16 +1356,16 @@ namespace Orts.Simulation.Commanding
         }
 
         /// <summary>Blocking adapter for callers that cannot await replay loading.</summary>
-        public void LoadLog(string filePath, double snapshotClock) => LoadLogAsync(filePath, snapshotClock, CancellationToken.None).GetAwaiter().GetResult();
+        public void LoadReplayHistory(string filePath, double snapshotClock) => LoadReplayHistoryAsync(filePath, snapshotClock, CancellationToken.None).GetAwaiter().GetResult();
 
         /// <summary>Replaces history only after reading an entire supported replay file.</summary>
-        public async Task LoadLogAsync(string filePath, double snapshotClock, CancellationToken cancellationToken)
+        public async Task LoadReplayHistoryAsync(string filePath, double snapshotClock, CancellationToken cancellationToken)
         {
             (Collection<IReplayEntry> entries, bool cameraOmitted) = await ReplayFile.ReadAsync(filePath, cancellationToken).ConfigureAwait(false);
             if (entries[^1].ClockTime != snapshotClock)
                 throw new InvalidDataException("The replay endpoint does not match the saved snapshot clock.");
             cancellationToken.ThrowIfCancellationRequested();
-            CommandList = entries;
+            ReplayHistory = entries;
             manualHistoryState = ManualHistoryState.Available;
             cameraHistoryOmitted = cameraOmitted;
             liveCameraActivity = false;
@@ -1374,7 +1374,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Discards the recorded prefix at an unsupported reset without changing pending playback or recovery artifacts.</summary>
         public void DiscardManualReplayHistory()
         {
-            CommandList.Clear();
+            ReplayHistory.Clear();
             liveCameraActivity = false;
             MarkManualHistoryIncomplete();
         }
@@ -1400,13 +1400,13 @@ namespace Orts.Simulation.Commanding
             if (RequiresOriginForManualReplay())
                 return -1;
 
-            bool containsTractionInputs = CommandList.Any(entry => entry is ReplayEntry<TractionSwitchRequest>);
+            bool containsTractionInputs = ReplayHistory.Any(entry => entry is ReplayEntry<TractionSwitchRequest>);
             double earliestSuffixTime = double.PositiveInfinity;
-            for (int index = CommandList.Count - 1; index >= 0; index--)
+            for (int index = ReplayHistory.Count - 1; index >= 0; index--)
             {
-                IReplayEntry entry = CommandList[index];
+                IReplayEntry entry = ReplayHistory[index];
                 // The terminal marker describes the selected save, not an earlier replay starting point.
-                if (index < CommandList.Count - 1 && entry is ReplaySaveMarker marker
+                if (index < ReplayHistory.Count - 1 && entry is ReplaySaveMarker marker
                     && (!containsTractionInputs || marker.TractionSwitchCheckpointIncomplete == false)
                     && marker.ClockTime < earliestSuffixTime && snapshotExists(marker))
                     return index;
@@ -1419,7 +1419,7 @@ namespace Orts.Simulation.Commanding
         public void PrepareManualReplay(int startIndex)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
-            ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, CommandList.Count);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, ReplayHistory.Count);
 
             if (ReplayActive)
                 throw new InvalidOperationException("The current replay must end before preparing another replay.");
@@ -1429,28 +1429,28 @@ namespace Orts.Simulation.Commanding
             if (startIndex > 0 && PlayerTrainDoorsMoving())
                 throw new InvalidDataException("Replay cannot start from a checkpoint with moving player train doors.");
             if (startIndex > 0 && (!CanReplayTractionSwitchCheckpoint()
-                || CommandList[startIndex - 1] is ReplaySaveMarker marker && marker.TractionSwitchCheckpointIncomplete != false
-                    && CommandList.Any(entry => entry is ReplayEntry<TractionSwitchRequest>)))
+                || ReplayHistory[startIndex - 1] is ReplaySaveMarker marker && marker.TractionSwitchCheckpointIncomplete != false
+                    && ReplayHistory.Any(entry => entry is ReplayEntry<TractionSwitchRequest>)))
                 throw new InvalidDataException("Replay cannot start from a checkpoint with incomplete traction-switch state.");
             ValidateCameraReplayCompatibility();
-            if (CameraAffectsAlerter && (startIndex != 0 || !CommandList.Any(entry => entry.ClockTime == Simulator.ClockTime
+            if (CameraAffectsAlerter && (startIndex != 0 || !ReplayHistory.Any(entry => entry.ClockTime == Simulator.ClockTime
                 && entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action is CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab)))
                 throw new InvalidDataException("Replay with the external alerter requires an origin recording with initial cab occupancy.");
-            Simulator.ReplayCommandList.Clear();
-            foreach (IReplayEntry entry in CommandList.Skip(startIndex).OrderBy(entry => entry.ClockTime))
-                Simulator.ReplayCommandList.Add(entry);
+            Simulator.PendingReplayEntries.Clear();
+            foreach (IReplayEntry entry in ReplayHistory.Skip(startIndex).OrderBy(entry => entry.ClockTime))
+                Simulator.PendingReplayEntries.Add(entry);
 
             if (startIndex == 0)
-                CommandList.Clear();
+                ReplayHistory.Clear();
             else
             {
-                for (int index = CommandList.Count - 1; index >= startIndex; index--)
-                    CommandList.RemoveAt(index);
+                for (int index = ReplayHistory.Count - 1; index >= startIndex; index--)
+                    ReplayHistory.RemoveAt(index);
                 NoteSnapshotResume();
             }
         }
 
-        private bool RequiresOriginForManualReplay() => CommandList.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
+        private bool RequiresOriginForManualReplay() => ReplayHistory.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
             or ReplayEntry<OutOfControlResetRequest> or ReplayEntry<JunctionSwitchRequest>
             or ReplayEntry<MovingTableReplayRequest> or ReplayEntry<RefillRequest>
             or ReplayEntry<ActivityAcknowledgementRequest> or ReplayEntry<CabChangeRequest> or ReplayEntry<UncoupleRequest> or ReplayEntry<EndOfTrainMountRequest>
@@ -1459,7 +1459,7 @@ namespace Orts.Simulation.Commanding
             or ReplayEntry<TcsControlRequest> or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest>
             or ReplayEntry<EndOfTrainControlRequest>);
 
-        public static void ReportReplayCommands(ReplayCommandBuffer list)
+        public static void ReportReplayCommands(ReplayEntryBuffer list)
         {
             ArgumentNullException.ThrowIfNull(list, nameof(list));
             Trace.WriteLine("\nList of commands to replay:");

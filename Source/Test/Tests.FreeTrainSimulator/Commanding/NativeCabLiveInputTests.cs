@@ -95,11 +95,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     }
                     double endpoint = simulator.ClockTime;
                     await log.CaptureReplaySave(path, endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
-                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
 
-                    ReplayEntry<ThrottleReplayRequest>[] entries = log.CommandList.OfType<ReplayEntry<ThrottleReplayRequest>>().ToArray();
+                    ReplayEntry<ThrottleReplayRequest>[] entries = log.ReplayHistory.OfType<ReplayEntry<ThrottleReplayRequest>>().ToArray();
                     ThrottleReplayAction[] expected = notched
                         ? [ThrottleReplayAction.IncreasePressed, ThrottleReplayAction.IncreaseReleased]
                         : [ThrottleReplayAction.IncreasePressed, ThrottleReplayAction.IncreaseReleased, ThrottleReplayAction.SetValue, ThrottleReplayAction.ToZero];
@@ -122,7 +122,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     if (!notched)
                     {
-                        await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                        await log.LoadReplayHistoryAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                         simulator.ClockTime = origin;
                         log.PrepareManualReplay(0);
                         log.BeginReplay(false, 0);
@@ -132,8 +132,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                         Assert.AreEqual(0, locomotive.ThrottleController.UpdateValue);
                         Assert.IsFalse(log.ReplayOwnsInput);
 
-                        simulator.ReplayCommandList.Add(new ReplayEntry<ThrottleReplayRequest>(simulator.ClockTime, new ThrottleReplayRequest { Action = ThrottleReplayAction.IncreasePressed }));
-                        simulator.ReplayCommandList.Add(new ReplaySaveMarker(simulator.ClockTime, "unfinished"));
+                        simulator.PendingReplayEntries.Add(new ReplayEntry<ThrottleReplayRequest>(simulator.ClockTime, new ThrottleReplayRequest { Action = ThrottleReplayAction.IncreasePressed }));
+                        simulator.PendingReplayEntries.Add(new ReplaySaveMarker(simulator.ClockTime, "unfinished"));
                         log.BeginReplay(false, 0);
                         Assert.ThrowsExactly<InvalidDataException>(() => simulator.Update(0));
                         Assert.IsFalse(log.ReplayComplete);
@@ -193,14 +193,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     simulator.Update(0.25);
                     double endpoint = simulator.ClockTime;
                     await log.CaptureReplaySave(path, endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
-                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
 
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
-                    CabButtonRequest[] requests = log.CommandList.OfType<ReplayEntry<CabButtonRequest>>().Select(entry => entry.Payload).ToArray();
+                    CabButtonRequest[] requests = log.ReplayHistory.OfType<ReplayEntry<CabButtonRequest>>().Select(entry => entry.Payload).ToArray();
                     Assert.AreSequenceEqual(new bool?[] { true, false }, requests.Select(request => request.Pressed).ToArray());
                     Assert.IsTrue(requests.All(request => request.Button == CabButton.Horn));
-                    Assert.DoesNotContain(entry => entry is ReplayEntry<ManualBellRequest>, log.CommandList);
+                    Assert.DoesNotContain(entry => entry is ReplayEntry<ManualBellRequest>, log.ReplayHistory);
 
                     locomotive.BellState = SoundState.Stopped;
                     hazard.State = Hazard.HazardState.Idle1;
@@ -284,10 +284,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     simulator.Update(0.25);
                     double endpoint = simulator.ClockTime;
                     await log.CaptureReplaySave(path, endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
-                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
-                    Assert.AreEqual(8, log.CommandList.OfType<ReplayEntry<CabButtonRequest>>().Count());
+                    Assert.AreEqual(8, log.ReplayHistory.OfType<ReplayEntry<CabButtonRequest>>().Count());
 
                     simulator.ClockTime = origin;
                     log.PrepareManualReplay(0);
@@ -426,7 +426,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     simulator.Update(0.25);
                     double endpoint = simulator.ClockTime;
                     await log.CaptureReplaySave(path, endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
-                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
                     simulator.ClockTime = origin;
@@ -438,7 +438,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreSequenceEqual(expected, events);
 
                     simulator.ClockTime = origin;
-                    await log.LoadLogAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                     log.PrepareManualReplay(0);
                     log.BeginReplay(false, 0);
                     events.Clear();
@@ -526,7 +526,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await log.CaptureReplaySave(PathFor("settled"), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
 
                     simulator.Update(0.125);
-                    log.CommandList.Add(new ReplaySaveMarker(simulator.ClockTime, "unchecked"));
+                    log.ReplayHistory.Add(new ReplaySaveMarker(simulator.ClockTime, "unchecked"));
                     simulator.Update(0.125);
                     double pressClock = simulator.ClockTime;
                     UserCommand closeKey = electric ? UserCommand.ControlCircuitBreakerClosingOrder : UserCommand.ControlTractionCutOffRelayClosingOrder;
@@ -581,9 +581,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                     double endpoint = simulator.ClockTime;
                     await log.CaptureReplaySave(PathFor("target"), endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
 
-                    await log.LoadLogAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                     int checkpoint = log.FindReplayCheckpoint(_ => true);
-                    Assert.AreEqual("settled", Assert.IsInstanceOfType<ReplaySaveMarker>(log.CommandList[checkpoint]).FileStem);
+                    Assert.AreEqual("settled", Assert.IsInstanceOfType<ReplaySaveMarker>(log.ReplayHistory[checkpoint]).FileStem);
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(marker => marker.FileStem == "closing"));
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(marker => marker.FileStem == "unchecked"));
                     Assert.AreSequenceEqual(new[] { initial.DriverClosingOrder ? TractionSwitchAction.OpenOrder : TractionSwitchAction.CloseOrder,
@@ -591,13 +591,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                         TractionSwitchAction.PressOpenButton, TractionSwitchAction.ReleaseOpenButton,
                         initial.DriverClosingAuthorization ? TractionSwitchAction.RemoveClosingAuthorization : TractionSwitchAction.GiveClosingAuthorization,
                         TractionSwitchAction.CloseOrder, TractionSwitchAction.PressCloseButton, TractionSwitchAction.OpenOrder, TractionSwitchAction.ReleaseCloseButton },
-                        log.CommandList.OfType<ReplayEntry<TractionSwitchRequest>>().Select(entry => entry.Payload.Action).ToArray());
+                        log.ReplayHistory.OfType<ReplayEntry<TractionSwitchRequest>>().Select(entry => entry.Payload.Action).ToArray());
 
                     foreach (int start in new[] { 0, checkpoint + 1 })
                     {
                         simulator.ClockTime = origin;
                         await RestoreSwitchAsync(initial).ConfigureAwait(false);
-                        await log.LoadLogAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                        await log.LoadReplayHistoryAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                         log.PrepareManualReplay(start);
                         log.BeginReplay(false, 0);
                         events.Clear();
@@ -609,7 +609,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     simulator.ClockTime = origin;
                     await RestoreSwitchAsync(initial).ConfigureAwait(false);
-                    await log.LoadLogAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(PathFor("target"), endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                     log.PrepareManualReplay(0);
                     log.BeginReplay(false, 0);
                     events.Clear();
@@ -680,9 +680,9 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 simulator.ClockTime = origin;
                 await pantograph.Restore(initial).ConfigureAwait(false);
-                await log.LoadLogAsync(pathB, clockB, token).ConfigureAwait(false);
+                await log.LoadReplayHistoryAsync(pathB, clockB, token).ConfigureAwait(false);
                 log.PrepareManualReplay(0);
-                ReplayEntry<PantographRequest> raise = Assert.IsInstanceOfType<ReplayEntry<PantographRequest>>(simulator.ReplayCommandList[0]);
+                ReplayEntry<PantographRequest> raise = Assert.IsInstanceOfType<ReplayEntry<PantographRequest>>(simulator.PendingReplayEntries[0]);
                 Assert.AreEqual(1, raise.Payload.Number);
                 Assert.IsTrue(raise.Payload.Raised);
                 log.BeginReplay(false, 0);
@@ -699,12 +699,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 pantograph = locomotive.Pantographs[1];
                 Assert.AreEqual(PantographState.Raising, pantograph.State);
                 Assert.AreEqual(0.5, (await pantograph.Snapshot().ConfigureAwait(false)).Time, 1e-8);
-                await log.LoadLogAsync(pathB, clockB, token).ConfigureAwait(false);
+                await log.LoadReplayHistoryAsync(pathB, clockB, token).ConfigureAwait(false);
                 int index = log.FindReplayCheckpoint(marker => marker.FileStem == "panto-A");
                 Assert.IsGreaterThanOrEqualTo(0, index);
                 log.PrepareManualReplay(index + 1);
-                Assert.HasCount(2, simulator.ReplayCommandList);
-                ReplayEntry<PantographRequest> lower = Assert.IsInstanceOfType<ReplayEntry<PantographRequest>>(simulator.ReplayCommandList[0]);
+                Assert.HasCount(2, simulator.PendingReplayEntries);
+                ReplayEntry<PantographRequest> lower = Assert.IsInstanceOfType<ReplayEntry<PantographRequest>>(simulator.PendingReplayEntries[0]);
                 Assert.AreEqual(1, lower.Payload.Number);
                 Assert.IsFalse(lower.Payload.Raised);
                 log.BeginReplay(false, 0);
@@ -759,7 +759,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     ToggleByKeyboard();
                     Assert.IsTrue(locomotive.MirrorOpen);
                     Assert.IsTrue(locomotive.CabRadioOn);
-                    Assert.IsEmpty(simulator.Log.CommandList);
+                    Assert.IsEmpty(simulator.Log.ReplayHistory);
                     locomotive.SetTrainBrakeValue(0.35f);
                     simulator.Update(0.125);
                 }
@@ -772,13 +772,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(0, drain.UnacknowledgedInputCount);
                 await simulator.Log.CaptureReplaySave(replayPath, simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
                 CommandLog saved = new CommandLog(null);
-                await saved.LoadLogAsync(replayPath, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
-                Assert.HasCount(2, saved.CommandList);
-                Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(saved.CommandList[0]);
-                Assert.IsInstanceOfType<ReplaySaveMarker>(saved.CommandList[1]);
+                await saved.LoadReplayHistoryAsync(replayPath, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.HasCount(2, saved.ReplayHistory);
+                Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(saved.ReplayHistory[0]);
+                Assert.IsInstanceOfType<ReplaySaveMarker>(saved.ReplayHistory[1]);
 
                 IReplayEntry suffix = BeginQueuedReplay(simulator);
-                int commandCount = simulator.Log.CommandList.Count;
+                int commandCount = simulator.Log.ReplayHistory.Count;
                 mirrors.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
                 radio.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
                 Assert.IsFalse(locomotive.MirrorOpen);
@@ -787,8 +787,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue(locomotive.MirrorOpen);
                 Assert.IsTrue(locomotive.CabRadioOn);
                 Assert.IsTrue(simulator.Log.ReplayActive);
-                Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
-                Assert.HasCount(commandCount, simulator.Log.CommandList);
+                Assert.AreSame(suffix, simulator.PendingReplayEntries[0]);
+                Assert.HasCount(commandCount, simulator.Log.ReplayHistory);
                 Assert.AreSequenceEqual(new[] { TrainEvent.MirrorOpen, TrainEvent.CabRadioOn, TrainEvent.MirrorClose, TrainEvent.CabRadioOff, TrainEvent.MirrorOpen, TrainEvent.CabRadioOn }, soundEvents.FindAll(sound => sound is TrainEvent.MirrorOpen or TrainEvent.MirrorClose or TrainEvent.CabRadioOn or TrainEvent.CabRadioOff));
 
                 Simulation recovered = await CreateExploreAsync().ConfigureAwait(false);
@@ -831,8 +831,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             locomotive.SetTrainBrakeValue(0.2f);
-            simulator.ReplayCommandList.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
-            simulator.Log.CommandList.Clear();
+            simulator.PendingReplayEntries.Add(new ReplayEntry<TrainBrakeAdjustment>(simulator.ClockTime, new TrainBrakeAdjustment(true, 2)));
+            simulator.Log.ReplayHistory.Clear();
             simulator.Log.BeginReplay(false, 0);
             simulator.Update(0, ReplayWaitMode.Accelerated);
             Assert.IsFalse(simulator.Log.ReplayActive);
@@ -842,14 +842,14 @@ namespace Tests.FreeTrainSimulator.Commanding
             typeof(Viewer).GetProperty(nameof(Viewer.Simulator)).SetValue(viewer, simulator);
             CabViewDiscreteRenderer brake = CreateCabPointerControl(viewer, CabViewControlType.Train_Brake, CabViewControlStyle.Not_Sprung, out _);
             float before = locomotive.TrainBrakeController.IntermediateValue;
-            int commandCount = simulator.Log.CommandList.Count;
+            int commandCount = simulator.Log.ReplayHistory.Count;
             Vector2 drag = new Vector2(before < 0.5f ? 30 : -30, 0);
             brake.HandleUserInput(GenericButtonEventType.None, Point.Zero, drag);
             brake.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
             brake.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
             Assert.IsTrue(simulator.Log.ReplayOwnsInput);
             Assert.AreEqual(before, locomotive.TrainBrakeController.IntermediateValue);
-            Assert.HasCount(commandCount, simulator.Log.CommandList);
+            Assert.HasCount(commandCount, simulator.Log.ReplayHistory);
 
             brake.HandleUserInput(GenericButtonEventType.Down, Point.Zero, drag);
             TrainBrakeCaptureState after = await CaptureBrakeAsync(locomotive).ConfigureAwait(false);
@@ -858,8 +858,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(before, after.Completed.Motion.IntermediateValue, 1e-6f, "Takeover must capture the old handle position, not the live setter's result.");
             Assert.AreEqual(before + drag.X / 100, after.Current.Motion.IntermediateValue, 1e-6f);
             Assert.AreEqual(0f, after.Current.Motion.Direction);
-            Assert.HasCount(commandCount + 1, simulator.Log.CommandList);
-            Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(simulator.Log.CommandList[^1]);
+            Assert.HasCount(commandCount + 1, simulator.Log.ReplayHistory);
+            Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(simulator.Log.ReplayHistory[^1]);
         }
 
         private static readonly string[] value = new[] { "default" };
@@ -886,24 +886,24 @@ namespace Tests.FreeTrainSimulator.Commanding
             typeof(Viewer).GetField("playerLocomotiveViewer", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, locomotiveViewer);
             CabViewDiscreteRenderer screen = CreateCabPointerControl(viewer, CabViewControlType.Orts_Screen_Select, CabViewControlStyle.Pressed, out CabViewDiscreteControl control);
             typeof(CabViewDiscreteControl).GetProperty(nameof(CabViewDiscreteControl.NewScreens)).SetValue(control, new Collection<CabViewScreenData> { new CabViewScreenData("status", -1) });
-            int commandCount = simulator.Log.CommandList.Count;
+            int commandCount = simulator.Log.ReplayHistory.Count;
             screen.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
             Assert.AreEqual("status", cab.ActiveScreen[0]);
             screen.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
             Assert.AreEqual("status", cab.ActiveScreen[0]);
-            Assert.HasCount(commandCount, simulator.Log.CommandList);
+            Assert.HasCount(commandCount, simulator.Log.ReplayHistory);
             Assert.IsTrue(simulator.Log.ReplayActive);
 
             CabViewDiscreteRenderer reverser = CreateCabPointerControl(viewer, CabViewControlType.Direction, CabViewControlStyle.None, out _);
             reverser.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(initialPixels, 0));
             Assert.IsTrue(simulator.Log.ReplayActive, "Travel up to and including half a notch must not issue a command.");
-            Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
-            Assert.HasCount(commandCount, simulator.Log.CommandList);
+            Assert.AreSame(suffix, simulator.PendingReplayEntries[0]);
+            Assert.HasCount(commandCount, simulator.Log.ReplayHistory);
             reverser.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(additionalPixels, 0));
             Assert.IsFalse(simulator.Log.ReplayActive, "Two successive drags must accumulate across the threshold exactly once.");
-            Assert.IsEmpty(simulator.ReplayCommandList);
-            Assert.HasCount(commandCount + 1, simulator.Log.CommandList);
-            ReplayEntry<ReverserRequest> request = Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(simulator.Log.CommandList[^1]);
+            Assert.IsEmpty(simulator.PendingReplayEntries);
+            Assert.HasCount(commandCount + 1, simulator.Log.ReplayHistory);
+            ReplayEntry<ReverserRequest> request = Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(simulator.Log.ReplayHistory[^1]);
             Assert.AreEqual(initialPixels > 0, request.Payload.Forward);
         }
 

@@ -5,7 +5,7 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class ReplayJournalHeader
+    internal sealed partial class JournalHeader
     {
         /// <summary>Gets the earliest application version allowed to read this journal.</summary>
         public string Version { get; }
@@ -16,9 +16,9 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Gets the simulation clock at the baseline.</summary>
         public double ClockTime { get; }
         /// <summary>Gets the previous segment's drained boundary in this session, if this baseline followed a handoff.</summary>
-        public ReplayJournalPredecessor Predecessor { get; }
+        public JournalPredecessor Predecessor { get; }
 
-        public ReplayJournalHeader(string version, Guid sessionId, Guid baselineId, double clockTime, ReplayJournalPredecessor predecessor)
+        public JournalHeader(string version, Guid sessionId, Guid baselineId, double clockTime, JournalPredecessor predecessor)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(version);
             if (sessionId == Guid.Empty || baselineId == Guid.Empty)

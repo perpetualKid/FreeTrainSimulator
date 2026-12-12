@@ -40,8 +40,8 @@ namespace Orts.Simulation.Commanding
             for (int index = 0; index < paths.Length; index++)
                 paths[index] = ResolveCommandJournalPair(retainedPairs[index].JournalPath, retainedPairs[index].BaselinePath);
 
-            List<IReplayJournalInput> inputs = new List<IReplayJournalInput>();
-            (ReplayJournalHeader Header, int FirstInput)[] segments = new (ReplayJournalHeader, int)[pairCount];
+            List<IJournalInput> inputs = new List<IJournalInput>();
+            (JournalHeader Header, int FirstInput)[] segments = new (JournalHeader, int)[pairCount];
             HashSet<Guid> baselineIds = new HashSet<Guid>();
             int batchCount = 0;
             long lastBatch = 0;
@@ -51,8 +51,8 @@ namespace Orts.Simulation.Commanding
             for (int index = 0; index < paths.Length; index++)
             {
                 int firstInput = inputs.Count;
-                ReplayJournalBatch finalBatch = null;
-                ReplayJournalScan scan = await ReplayJournalFile.ScanAsync(paths[index].JournalPath, batch =>
+                JournalBatch finalBatch = null;
+                JournalScanResult scan = await JournalFile.ScanAsync(paths[index].JournalPath, batch =>
                 {
                     if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputs.Count + batch.Inputs.Count > CommandJournalRecovery.MaxRetainedInputs)
                         throw new InvalidDataException("Retained command journals exceed the supported playback window.");
@@ -60,8 +60,8 @@ namespace Orts.Simulation.Commanding
                     finalBatch = batch;
                 }, cancellationToken).ConfigureAwait(false);
 
-                ReplayJournalHeader header = scan.Header;
-                ReplayJournalPredecessor predecessor = header.Predecessor;
+                JournalHeader header = scan.Header;
+                JournalPredecessor predecessor = header.Predecessor;
                 if (index == 0 ? predecessor != null : predecessor == null || header.SessionId != segments[0].Header.SessionId
                     || predecessor.BaselineId != segments[index - 1].Header.BaselineId || predecessor.BatchNumber != lastBatch
                     || predecessor.InputSequence != lastSequence || header.ClockTime != horizon)
@@ -77,12 +77,12 @@ namespace Orts.Simulation.Commanding
             }
 
             double cutoff = Math.Max(segments[0].Header.ClockTime, horizon - recoveryMarginSeconds);
-            CommandJournalStartupBaseline selected = null;
+            JournalSegmentBaseline selected = null;
             int firstSelectedInput = 0;
             for (int index = 0; index < paths.Length; index++)
             {
-                CommandJournalStartupBaseline baseline = await CommandJournalStartupBaseline.ReadAsync(paths[index].BaselinePath, cancellationToken).ConfigureAwait(false);
-                (ReplayJournalHeader header, int firstInput) = segments[index];
+                JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(paths[index].BaselinePath, cancellationToken).ConfigureAwait(false);
+                (JournalHeader header, int firstInput) = segments[index];
                 if (header.SessionId != baseline.SessionId || header.BaselineId != baseline.BaselineId || header.ClockTime != baseline.ClockTime)
                     throw new InvalidDataException("A retained journal header does not match its startup baseline.");
                 if (selected != null && (!string.Equals(baseline.RouteHierarchy, selected.RouteHierarchy, StringComparison.OrdinalIgnoreCase)
@@ -97,19 +97,19 @@ namespace Orts.Simulation.Commanding
                 }
             }
 
-            Simulator simulator = await RestoreJournalStartupBaselineAsync(selected, initializeSimulator, cancellationToken).ConfigureAwait(false);
+            Simulator simulator = await RestoreJournalSegmentBaselineAsync(selected, initializeSimulator, cancellationToken).ConfigureAwait(false);
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
-            ReplayCommandBuffer entries = new ReplayCommandBuffer();
+            ReplayEntryBuffer entries = new ReplayEntryBuffer();
             for (int index = firstSelectedInput; index < inputs.Count && inputs[index].ClockTime < cutoff; index++)
                 entries.Add(inputs[index]);
 
             // Keep the scheduler alive through an input-free tail without dispatching anything at the cutoff.
-            entries.Add(new ReplayJournalBoundary(cutoff));
-            simulator.Log.brakeJournalPlayback = new BrakeJournalPlayback(locomotive, new Queue<ReplayJournalBatch>());
+            entries.Add(new JournalPlaybackBoundary(cutoff));
+            simulator.Log.journalPlayback = new JournalPlaybackState(locomotive, new Queue<JournalBatch>());
             simulator.Log.BeginReplay(entries, true, 0);
             if (simulator.ClockTime == cutoff)
                 simulator.Update(0);
-            simulator.Log.recoveryBranchSelections = CommandJournalStartupBaseline.DetachSelections(selected.ProfileSelections);
+            simulator.Log.recoveryBranchSelections = JournalSegmentBaseline.DetachSelections(selected.ProfileSelections);
             return (simulator, incompleteTail);
         }
     }

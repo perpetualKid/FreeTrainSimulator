@@ -265,9 +265,9 @@ namespace Tests.FreeTrainSimulator.Common.Input
                 Assert.IsTrue(locomotive.Bell);
                 typeof(MSTSLocomotiveViewer).GetMethod("BellToggleCommand", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(locomotiveViewer, null);
                 Assert.IsFalse(locomotive.ManualBell);
-                Assert.HasCount(2, simulator.Log.CommandList);
-                Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(simulator.Log.CommandList[0]).Payload.Enabled);
-                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(simulator.Log.CommandList[1]).Payload.Enabled);
+                Assert.HasCount(2, simulator.Log.ReplayHistory);
+                Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(simulator.Log.ReplayHistory[0]).Payload.Enabled);
+                Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(simulator.Log.ReplayHistory[1]).Payload.Enabled);
             }
             finally
             {

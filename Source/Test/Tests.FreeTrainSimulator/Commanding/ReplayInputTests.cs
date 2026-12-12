@@ -22,7 +22,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             Viewer viewer = CreateViewer(100);
             viewer.Log.BeginReplay(true, 0);
-            viewer.Log.Update(viewer.Simulator.ReplayCommandList);
+            viewer.Log.Update(viewer.Simulator.PendingReplayEntries);
             Assert.IsTrue(viewer.Log.ReplayCutoff);
             viewer.Simulator.GamePaused = true;
 
@@ -32,8 +32,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(viewer.Log.ReplayCutoff);
             Assert.IsFalse(viewer.Log.ReplayActive);
             Assert.IsFalse(viewer.Simulator.PlayerIsInCab);
-            Assert.IsEmpty(viewer.Simulator.ReplayCommandList);
-            Assert.HasCount(1, viewer.Log.CommandList);
+            Assert.IsEmpty(viewer.Simulator.PendingReplayEntries);
+            Assert.HasCount(1, viewer.Log.ReplayHistory);
         }
 
         [TestMethod]
@@ -41,7 +41,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             Viewer viewer = CreateViewer(100);
             viewer.Log.BeginReplay(true, 0);
-            viewer.Log.Update(viewer.Simulator.ReplayCommandList);
+            viewer.Log.Update(viewer.Simulator.PendingReplayEntries);
             viewer.Simulator.GamePaused = true;
             viewer.Log.SuspendReplay();
 
@@ -51,8 +51,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(viewer.Simulator.GamePaused);
             Assert.IsTrue(viewer.Log.ReplayActive);
             Assert.AreEqual(ReplayPlaybackState.Running, viewer.Log.Status);
-            Assert.HasCount(1, viewer.Simulator.ReplayCommandList);
-            Assert.HasCount(1, viewer.Log.CommandList);
+            Assert.HasCount(1, viewer.Simulator.PendingReplayEntries);
+            Assert.HasCount(1, viewer.Log.ReplayHistory);
         }
 
         [TestMethod]
@@ -65,14 +65,14 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Assert.IsTrue(viewer.Simulator.GamePaused);
             Assert.AreEqual(ReplayPlaybackState.Suspended, viewer.Log.Status);
-            Assert.HasCount(1, viewer.Simulator.ReplayCommandList);
+            Assert.HasCount(1, viewer.Simulator.PendingReplayEntries);
 
             togglePause();
 
             Assert.IsFalse(viewer.Simulator.GamePaused);
             Assert.AreEqual(ReplayPlaybackState.Running, viewer.Log.Status);
             Assert.IsTrue(viewer.Log.ReplayActive);
-            Assert.HasCount(1, viewer.Simulator.ReplayCommandList);
+            Assert.HasCount(1, viewer.Simulator.PendingReplayEntries);
         }
 
         [TestMethod]
@@ -80,7 +80,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             Viewer viewer = CreateViewer(100);
             viewer.Log.BeginReplay(true, 0);
-            viewer.Log.Update(viewer.Simulator.ReplayCommandList);
+            viewer.Log.Update(viewer.Simulator.PendingReplayEntries);
             viewer.Simulator.GamePaused = true;
 
             typeof(Viewer).GetMethod("ToggleGamePause", BindingFlags.Instance | BindingFlags.NonPublic).CreateDelegate<Action>(viewer)();
@@ -88,20 +88,20 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(viewer.Simulator.GamePaused);
             Assert.IsTrue(viewer.Log.ReplayCutoff);
             Assert.AreEqual(ReplayPlaybackState.Cutoff, viewer.Log.Status);
-            Assert.HasCount(1, viewer.Simulator.ReplayCommandList);
+            Assert.HasCount(1, viewer.Simulator.PendingReplayEntries);
         }
 
         private static Viewer CreateViewer(double commandTime)
         {
             Simulation simulator = (Simulation)RuntimeHelpers.GetUninitializedObject(typeof(Simulation));
             simulator.ClockTime = 100;
-            ReplayCommandBuffer replay = new ReplayCommandBuffer
+            ReplayEntryBuffer replay = new ReplayEntryBuffer
             {
                 new ReplayEntry<CameraReplayRequest>(commandTime, new CameraReplayRequest { Action = CameraReplayAction.EnterCab, X = 0, Y = 0, Z = 0, Duration = 0 }),
             };
-            typeof(Simulation).GetField("<ReplayCommandList>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, replay);
+            typeof(Simulation).GetField("<PendingReplayEntries>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(simulator, replay);
             simulator.Log = new CommandLog(simulator);
-            simulator.Log.CommandList.Add(new ReplaySaveMarker(99, "checkpoint"));
+            simulator.Log.ReplayHistory.Add(new ReplaySaveMarker(99, "checkpoint"));
             simulator.Log.BeginReplay(false, 0);
             Viewer viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
             typeof(Viewer).GetProperty(nameof(Viewer.Simulator)).SetValue(viewer, simulator);

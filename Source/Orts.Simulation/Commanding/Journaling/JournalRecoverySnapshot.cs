@@ -8,10 +8,10 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable]
-    internal sealed partial class ReplayJournalRecovery
+    internal sealed partial class JournalRecoverySnapshot
     {
         /// <summary>Gets the committed journal boundary associated with the snapshot.</summary>
-        public ReplayJournalCheckpoint Checkpoint { get; }
+        public JournalCheckpoint Checkpoint { get; }
         /// <summary>Gets the route identity in the caller's initialized native content context.</summary>
         public string RouteHierarchy { get; }
         /// <summary>Gets the native restore path name.</summary>
@@ -21,7 +21,7 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Gets the simulator snapshot at the checkpoint boundary.</summary>
         public SimulatorSaveState Snapshot { get; }
 
-        public ReplayJournalRecovery(ReplayJournalCheckpoint checkpoint, string routeHierarchy, string pathName, WorldLocation initialLocation, SimulatorSaveState snapshot)
+        public JournalRecoverySnapshot(JournalCheckpoint checkpoint, string routeHierarchy, string pathName, WorldLocation initialLocation, SimulatorSaveState snapshot)
         {
             ArgumentNullException.ThrowIfNull(checkpoint);
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);

@@ -5,7 +5,7 @@ using System.Collections.Generic;
 namespace Orts.Simulation.Commanding.Replay
 {
     /// <summary>Pending replay entries in dispatch order, excluding the consumed prefix.</summary>
-    public sealed class ReplayCommandBuffer : IReadOnlyList<IReplayEntry>
+    public sealed class ReplayEntryBuffer : IReadOnlyList<IReplayEntry>
     {
         private readonly List<IReplayEntry> entries = new List<IReplayEntry>();
         private int head;

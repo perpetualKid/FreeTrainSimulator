@@ -654,7 +654,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             return nearestPickup;
         }
 
-        internal static PickupObject ResolveRefillPickup(List<WorldFile> worldFiles, RefillPickupRequest request)
+        internal static PickupObject ResolveRefillPickup(List<WorldFile> worldFiles, RefillPickupState request)
         {
             Tile tile = new(request.TileX.Value, request.TileZ.Value);
             PickupObject match = null;

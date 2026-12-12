@@ -73,7 +73,7 @@ namespace Orts.Simulation.Commanding
                 _ => false,
             }) == true;
 
-        public bool CanReplayTractionSwitchCheckpoint() => !CommandList.Any(entry => entry is ReplayEntry<TractionSwitchRequest>)
+        public bool CanReplayTractionSwitchCheckpoint() => !ReplayHistory.Any(entry => entry is ReplayEntry<TractionSwitchRequest>)
             || !TractionSwitchCheckpointIncomplete();
 
         private static PowerSupplyEvent TractionSwitchEvent(TractionSwitchDevice device, TractionSwitchAction action) => (device, action) switch

@@ -75,12 +75,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                     string path = Path.Combine(directory.FullName, "distributed-power.replay");
                     CommandLog log = simulator.Log;
                     await log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
-                    await log.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                    await log.LoadReplayHistoryAsync(path, end, token).ConfigureAwait(false);
                     Assert.AreSequenceEqual(new[]
                     {
                         DistributedPowerAction.MoveToBack, DistributedPowerAction.Traction, DistributedPowerAction.Increase,
                         DistributedPowerAction.Decrease, DistributedPowerAction.DynamicBrake, DistributedPowerAction.Idle, DistributedPowerAction.MoveToFront,
-                    }, log.CommandList.OfType<ReplayEntry<DistributedPowerRequest>>().Select(entry => entry.Payload.Action).ToArray());
+                    }, log.ReplayHistory.OfType<ReplayEntry<DistributedPowerRequest>>().Select(entry => entry.Payload.Action).ToArray());
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
 
@@ -89,7 +89,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     TrainCar playbackRear = playbackTrain.Cars[1];
                     CommandLog playbackLog = playback.Log;
                     Assert.AreEqual(origin, playback.ClockTime);
-                    await playbackLog.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                    await playbackLog.LoadReplayHistoryAsync(path, end, token).ConfigureAwait(false);
                     playbackLog.PrepareManualReplay(0);
                     playbackLog.BeginReplay(false, 0);
                     playback.Update(0.0625);
@@ -99,13 +99,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(DistributedPowerMode.Idle, playbackTrain.DistributedPowerMode);
                     Assert.AreEqual(RemoteControlGroup.FrontGroupSync, playbackRear.RemoteControlGroup);
 
-                    await playbackLog.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                    await playbackLog.LoadReplayHistoryAsync(path, end, token).ConfigureAwait(false);
                     playbackLog.NoteSnapshotResume();
                     Assert.ThrowsExactly<NotSupportedException>(() => playbackLog.CaptureReplaySave(path, playback.ClockTime));
                     playbackLog.ChangeDistributedPower(DistributedPowerAction.MoveToBack);
                     Assert.AreEqual(RemoteControlGroup.RearGroupAsync, playbackRear.RemoteControlGroup);
 
-                    await playbackLog.LoadLogAsync(path, end, token).ConfigureAwait(false);
+                    await playbackLog.LoadReplayHistoryAsync(path, end, token).ConfigureAwait(false);
                     playback.ClockTime = origin;
                     playbackLog.PrepareManualReplay(0);
                     playbackLog.BeginReplay(false, 0);

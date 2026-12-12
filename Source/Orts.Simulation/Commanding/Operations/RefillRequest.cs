@@ -21,7 +21,7 @@ namespace Orts.Simulation.Commanding.Operations
         public required string ConsistFingerprint { get; init; }
 
         /// <summary>Exact pickup and controller for a hold; absent for immediate refill.</summary>
-        public required RefillPickupRequest Pickup { get; init; }
+        public required RefillPickupState Pickup { get; init; }
 
         internal bool IsValid() => TrainNumber >= 0 && PlayerIndex >= 0
             && ConsistFingerprint?.Length == 64 && ConsistFingerprint.All(char.IsAsciiHexDigitUpper)

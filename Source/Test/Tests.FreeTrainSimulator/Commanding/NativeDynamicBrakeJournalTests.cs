@@ -58,7 +58,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     locomotive.HandleLiveDynamicBrakeKey(true, false, BeforeChange);
                     live.Update(0.25);
                     Assert.AreEqual(3, acceptedEdges);
-                    Assert.HasCount(257, live.Log.CommandList);
+                    Assert.HasCount(257, live.Log.ReplayHistory);
                     Assert.AreEqual(0f, locomotive.DynamicBrakeController.UpdateValue);
                     CommandJournalDrainResult drain = await recording.StopAsync().ConfigureAwait(false);
                     Assert.IsTrue(drain.CompletedCleanly);
@@ -81,10 +81,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string path = Path.Combine(directory, "manual.replay");
                 await live.Log.CaptureReplaySave(path, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
                 Simulation manual = await CreateBrakeJournalExploreAsync(true, token).ConfigureAwait(false);
-                await manual.Log.LoadLogAsync(path, live.ClockTime, token).ConfigureAwait(false);
-                foreach (IReplayEntry entry in manual.Log.CommandList)
-                    manual.ReplayCommandList.Add(entry);
-                manual.Log.CommandList.Clear();
+                await manual.Log.LoadReplayHistoryAsync(path, live.ClockTime, token).ConfigureAwait(false);
+                foreach (IReplayEntry entry in manual.Log.ReplayHistory)
+                    manual.PendingReplayEntries.Add(entry);
+                manual.Log.ReplayHistory.Clear();
                 manual.Log.BeginReplay(false, 0);
                 ReplayUpdateResult firstUpdate = manual.Update(2);
                 Assert.AreEqual(ReplayPlaybackState.Running, firstUpdate.Status);

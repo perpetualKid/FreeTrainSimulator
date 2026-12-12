@@ -139,8 +139,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 locomotive.SetEngineBrakeValue(requested);
                 Assert.AreEqual(requested, brake.IntermediateValue);
                 Assert.AreEqual(discrete ? initial : requested, brake.CurrentValue);
-                Assert.HasCount(1, live.Log.CommandList);
-                BrakeHandleRequest request = Assert.IsInstanceOfType<ReplayEntry<BrakeHandleRequest>>(live.Log.CommandList[0]).Payload;
+                Assert.HasCount(1, live.Log.ReplayHistory);
+                BrakeHandleRequest request = Assert.IsInstanceOfType<ReplayEntry<BrakeHandleRequest>>(live.Log.ReplayHistory[0]).Payload;
                 Assert.AreEqual(BrakeHandle.Independent, request.Handle);
                 Assert.AreEqual(BrakeHandleAction.SetValue, request.Action);
                 Assert.AreEqual(requested, request.Value);

@@ -273,7 +273,7 @@ namespace Orts.ActivityRunner.Viewer3D
         internal void InitReplay()
         {
             BindReplayOperations();
-            replayHasTracksidePlacements = Log.CommandList.Any(IsTracksidePlacement) || Simulator.ReplayCommandList.Any(IsTracksidePlacement);
+            replayHasTracksidePlacements = Log.ReplayHistory.Any(IsTracksidePlacement) || Simulator.PendingReplayEntries.Any(IsTracksidePlacement);
             Simulator.CameraPresentationRequested -= ApplyCameraPresentation;
             Simulator.CameraPresentationRequested += ApplyCameraPresentation;
             if (Log.ReplayActive)

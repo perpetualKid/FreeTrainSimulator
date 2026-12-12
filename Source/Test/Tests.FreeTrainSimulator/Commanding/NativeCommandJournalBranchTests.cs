@@ -77,7 +77,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Assert.IsTrue((await branchRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                     int inputCount = 0;
-                    Type journalFile = typeof(CommandJournalRecording).Assembly.GetType("Orts.Simulation.Commanding.Journaling.ReplayJournalFile", true);
+                    Type journalFile = typeof(CommandJournalRecording).Assembly.GetType("Orts.Simulation.Commanding.Journaling.JournalFile", true);
                     Action<object> countInputs = batch =>
                     {
                         object inputs = batch.GetType().GetProperty("Inputs").GetValue(batch);

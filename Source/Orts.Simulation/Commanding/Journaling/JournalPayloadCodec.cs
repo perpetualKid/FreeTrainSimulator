@@ -7,13 +7,13 @@ using Orts.Simulation.Commanding.Operations;
 
 namespace Orts.Simulation.Commanding.Journaling
 {
-    internal static class ReplayJournalPayloadCodec
+    internal static class JournalPayloadCodec
     {
 
-        internal static (JournalInputKind Kind, byte[] Payload) EncodeInput(IReplayJournalInput input) => input switch
+        internal static (JournalInputKind Kind, byte[] Payload) EncodeInput(IJournalInput input) => input switch
         {
             JournalBrakeInput brake => (JournalInputKind.BrakeInput, MemoryPackSerializer.Serialize(brake)),
-            JournalThrottleInput throttle => (JournalInputKind.ThrottlePercent, MemoryPackSerializer.Serialize(throttle)),
+            JournalThrottlePercentInput throttle => (JournalInputKind.ThrottlePercent, MemoryPackSerializer.Serialize(throttle)),
             ThrottleKeyInput key => (JournalInputKind.ThrottleKey, MemoryPackSerializer.Serialize(key)),
             ThrottleToZeroInput zero => (JournalInputKind.ThrottleToZero, MemoryPackSerializer.Serialize(zero)),
             ReverserStepInput reverser => (JournalInputKind.ReverserStep, MemoryPackSerializer.Serialize(reverser)),
@@ -22,10 +22,10 @@ namespace Orts.Simulation.Commanding.Journaling
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
-        internal static IReplayJournalInput DecodeInput(JournalInputKind kind, ReadOnlySpan<byte> payload) => kind switch
+        internal static IJournalInput DecodeInput(JournalInputKind kind, ReadOnlySpan<byte> payload) => kind switch
         {
             JournalInputKind.BrakeInput => Decode<JournalBrakeInput>(payload),
-            JournalInputKind.ThrottlePercent => Decode<JournalThrottleInput>(payload),
+            JournalInputKind.ThrottlePercent => Decode<JournalThrottlePercentInput>(payload),
             JournalInputKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
             JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
             JournalInputKind.ReverserStep => Decode<ReverserStepInput>(payload),
