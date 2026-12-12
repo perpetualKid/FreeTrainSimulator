@@ -768,7 +768,10 @@ namespace Orts.Simulation
                         else
                             ((AITrain)train).AIUpdate(elapsedClockSeconds, ClockTime, false);
                     }
-                    catch (Exception e) { Trace.TraceWarning(e.Message); }
+                    catch (Exception e) when (e is Exception) 
+                    { 
+                        Trace.TraceWarning(e.Message); 
+                    }
                 }
                 else if (train.TrainType != TrainType.AiPlayerHosting)
                 {

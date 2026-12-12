@@ -870,6 +870,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private bool StartRefilling(PickupObject matchPickup, float fraction, MSTSLocomotive car, WagonAndMatchingPickup match)
         {
+            ArgumentNullException.ThrowIfNull(matchPickup, nameof(matchPickup));
+            ArgumentNullException.ThrowIfNull(car, nameof(car));
+
             MSTSNotchController controller = car.GetRefillController(matchPickup.PickupType);
 
             if (controller == null)

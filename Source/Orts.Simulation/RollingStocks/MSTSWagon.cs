@@ -3844,7 +3844,10 @@ namespace Orts.Simulation.RollingStocks
         /// </summary>
         public bool StartRefillingOrUnloading(PickupObject matchPickup, IntakePoint intakePoint, float fraction, bool unload)
         {
-            var controller = WeightLoadController;
+            ArgumentNullException.ThrowIfNull(matchPickup, nameof(matchPickup));
+            ArgumentNullException.ThrowIfNull(intakePoint, nameof(intakePoint));
+
+            MSTSNotchController controller = WeightLoadController;
             if (controller == null)
             {
                 simulator.Confirmer.Message(ConfirmLevel.Error, Simulator.Catalog.GetString("Incompatible data"));

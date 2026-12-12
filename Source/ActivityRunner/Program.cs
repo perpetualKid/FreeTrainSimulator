@@ -71,13 +71,13 @@ namespace Orts.ActivityRunner
                     {
                         using (StringWriter output = new StringWriter())
                         {
-                            Environment.ExitCode = commandLine.Result.Invoke(new InvocationConfiguration { Output = output });
+                            Environment.ExitCode = await commandLine.Result.InvokeAsync(new InvocationConfiguration { Output = output }).ConfigureAwait(false);
                             MessageBox.Show(output.ToString(), RuntimeInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                         }
                     }
                     else
                     {
-                        Environment.ExitCode = commandLine.Result.Invoke();
+                        Environment.ExitCode = await commandLine.Result.InvokeAsync().ConfigureAwait(false);
                     }
                 }
                 return;

@@ -93,7 +93,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         protected override ControlLayout Layout(ControlLayout layout, float headerScaling = 1)
         {
             layout = base.Layout(layout, headerScaling);
-            ControlLayout content = layout.AddLayoutVertical();
+            ControlLayoutVertical content = layout.AddLayoutVertical();
             content.HorizontalChildAlignment = HorizontalAlignment.Left;
             content.Add(recoveryStatusLabel = new Label(this, content.RemainingWidth, textFont.Height, viewer.RecoveryRecordingStatus,
                 HorizontalAlignment.Center));
