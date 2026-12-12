@@ -10,7 +10,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
     /// pull) and may override <see cref="OnStarted"/>/<see cref="OnStopped"/> to toggle their bridge's active
     /// flag or run other show/hide logic.
     /// </summary>
-    internal abstract class PollingToolWindowViewModel : ObservableObject, IDisposable
+    internal abstract class PollingToolWindowViewModel : ObservableObject, IToolWindowLifecycle, IDisposable
     {
         private readonly ToolWindowRefreshScheduler scheduler;
         private readonly TimeSpan interval;

@@ -35,12 +35,22 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
         [DataRow(Keys.F8, Keys.RightAlt)]
         [DataRow(Keys.F1, Keys.LeftWindows)]
         [DataRow(Keys.F5, Keys.None)]
+        [DataRow(Keys.F6, Keys.None)]
         [DataRow(Keys.Tab, Keys.None)]
         public void WhenShortcutHasUnsupportedKeyOrModifierThenItIsNotMatched(Keys key, Keys modifier)
         {
             bool matched = ToolWindowShortcutRouter.TryMatch(new KeyboardState(key, modifier), out _);
 
             Assert.IsFalse(matched);
+        }
+
+        [TestMethod]
+        public void MapInspectorFreezeRequiresAnUnmodifiedNewF6Press()
+        {
+            KeyboardState f6 = new KeyboardState(Keys.F6);
+            Assert.IsTrue(ToolWindowShortcutRouter.IsNewPress(UserCommand.ToggleMapInspectorFreeze, f6, default));
+            Assert.IsFalse(ToolWindowShortcutRouter.IsNewPress(UserCommand.ToggleMapInspectorFreeze, f6, f6));
+            Assert.IsFalse(ToolWindowShortcutRouter.IsNewPress(UserCommand.ToggleMapInspectorFreeze, new KeyboardState(Keys.F6, Keys.LeftShift), default));
         }
 
         [TestMethod]

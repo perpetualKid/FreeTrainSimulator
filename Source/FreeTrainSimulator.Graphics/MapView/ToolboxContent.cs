@@ -108,7 +108,7 @@ namespace FreeTrainSimulator.Graphics.MapView
         /// <paramref name="index"/> and highlights it on the map. Out-of-range indices are ignored. Must be
         /// called on the game thread (the viewport and highlight state are game-thread owned).
         /// </summary>
-        public void NavigateTo(RouteNavigationKind kind, int index)
+        public bool NavigateTo(RouteNavigationKind kind, int index)
         {
             switch (kind)
             {
@@ -118,7 +118,7 @@ namespace FreeTrainSimulator.Graphics.MapView
                     Viewport?.SetTrackingPosition(station.Location);
                     HighlightItem(MapContentType.StationNames, station);
                     Pin(BuildStationDetails(station));
-                    break;
+                    return true;
 
                 case RouteNavigationKind.Platform when index >= 0 && index < navigationPlatforms.Length:
                     PlatformPath platform = navigationPlatforms[index].Widget;
@@ -126,7 +126,7 @@ namespace FreeTrainSimulator.Graphics.MapView
                     Viewport?.SetTrackingPosition(platform.MidPoint);
                     HighlightItem(MapContentType.Platforms, platform);
                     Pin(BuildPlatformDetails(platform));
-                    break;
+                    return true;
 
                 case RouteNavigationKind.Siding when index >= 0 && index < navigationSidings.Length:
                     SidingPath siding = navigationSidings[index].Widget;
@@ -134,31 +134,34 @@ namespace FreeTrainSimulator.Graphics.MapView
                     Viewport?.SetTrackingPosition(siding.MidPoint);
                     HighlightItem(MapContentType.Sidings, siding);
                     Pin(BuildSidingDetails(siding));
-                    break;
+                    return true;
+                default:
+                    return false;
             }
         }
 
         /// <summary>
         /// Navigates the map to a rail track item and pins its details. Must be called on the game thread.
         /// </summary>
-        public void NavigateToTrackItem(int index) => NavigateToTrackItem(index, false);
+        public bool NavigateToTrackItem(int index) => NavigateToTrackItem(index, false);
 
         /// <summary>
         /// Navigates to an item in the selected rail or road database and pins its details. Missing items
         /// are logged without changing the current navigation. Must be called on the game thread.
         /// </summary>
-        public void NavigateToTrackItem(int index, bool searchRoads)
+        public bool NavigateToTrackItem(int index, bool searchRoads)
         {
             TrackDataBaseType databaseType = searchRoads ? TrackDataBaseType.Road : TrackDataBaseType.Rail;
             Models.Track.TrackItemBase trackItem = trackWorld?.TrackItemByIndex(index, databaseType);
             if (trackItem == null)
             {
                 Trace.TraceWarning("Cannot navigate to {0} track item {1}: the item or database is unavailable.", databaseType, index);
-                return;
+                return false;
             }
 
             Viewport?.SetTrackingPosition(trackItem.Location);
             Pin(BuildTrackItemDetails(index, searchRoads, trackItem));
+            return true;
         }
 
         /// <summary>
@@ -166,11 +169,14 @@ namespace FreeTrainSimulator.Graphics.MapView
         /// details. When <paramref name="searchRoads"/> is true the search targets road nodes; otherwise rail
         /// nodes. Out-of-range indices are ignored. Must be called on the game thread.
         /// </summary>
-        public void NavigateToTrackNode(int index, bool searchRoads)
+        public bool NavigateToTrackNode(int index, bool searchRoads)
         {
             TrackNodeBase node = trackWorld?.TrackNodeByIndex(index, searchRoads ? TrackDataBaseType.Road : TrackDataBaseType.Rail);
             if (node == null)
-                return;
+            {
+                Trace.TraceWarning("Cannot navigate to track node {0}: the node or database is unavailable.", index);
+                return false;
+            }
 
             TrackSegmentSection section = null;
             switch (node)
@@ -179,7 +185,10 @@ namespace FreeTrainSimulator.Graphics.MapView
                     ImmutableArray<TrackSegmentSection> sections = searchRoads ? trackWorld.RoadSegmentSections : trackWorld.SegmentSections;
                     section = index < sections.Length ? sections[index] : null;
                     if (section == null || section.SectionSegments.Count == 0)
-                        return;
+                    {
+                        Trace.TraceWarning("Cannot navigate to track node {0}: no track segments are available.", index);
+                        return false;
+                    }
 
                     Viewport?.UpdateScaleToFit(section.TopLeftBound, section.BottomRightBound);
                     Viewport?.SetTrackingPosition(section.MidPoint);
@@ -204,19 +213,14 @@ namespace FreeTrainSimulator.Graphics.MapView
                     break;
 
                 default:
-                    return;
+                    Trace.TraceWarning("Cannot navigate to track node {0}: unsupported node type.", index);
+                    return false;
             }
             Pin(BuildTrackNodeDetails(index, searchRoads, node, section));
+            return true;
         }
 
-        // Stores the pinned selection detail and clears the sticky hover providers, so the selection becomes
-        // the active detail until the cursor next moves onto a map item (which repopulates the hover providers).
-        private void Pin(InformationDictionary details)
-        {
-            pinnedNavigationInfo.Set(details);
-            (TrackNodeInfo as DetailInfoProxy).Source = null;
-            (TrackItemInfo as DetailInfoProxy).Source = null;
-        }
+        private void Pin(InformationDictionary details) => pinnedNavigationInfo.Set(details);
 
         public ToolboxContentMode ContentMode
         {

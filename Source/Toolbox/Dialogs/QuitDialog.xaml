@@ -18,18 +18,19 @@
                    TextWrapping="Wrap"
                    HorizontalAlignment="Center"
                    TextAlignment="Center"
-                   Text="{Binding Message}" />
+                   MaxWidth="420"
+                   Text="{gt:Gettext 'There are unsaved path changes. If you exit now, those changes will be lost.'}" />
         <StackPanel Grid.Row="1"
                     Margin="0,16,0,0"
                     Orientation="Horizontal"
                     HorizontalAlignment="Center">
-            <Button Content="{gt:Gettext 'Exit'}"
-                    Width="90"
-                    IsDefault="True"
-                    Click="ExitButton_Click" />
+            <Button Content="{gt:Gettext 'Confirm Close'}"
+                    MinWidth="90" Padding="8,2"
+                    Click="ConfirmCloseButton_Click" />
             <Button Content="{gt:Gettext 'Cancel'}"
-                    Width="90"
+                    MinWidth="90" Padding="8,2"
                     Margin="8,0,0,0"
+                    IsDefault="True"
                     IsCancel="True"
                     Click="CancelButton_Click" />
         </StackPanel>

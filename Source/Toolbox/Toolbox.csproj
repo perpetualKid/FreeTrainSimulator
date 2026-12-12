@@ -11,10 +11,10 @@
     <Configurations>Debug;Release;CodeAnalysis;UpdateContentVersion</Configurations>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Dirkster.AvalonDock" Version="5.0.2" />
-    <PackageReference Include="Dirkster.AvalonDock.Serializer.Json" Version="5.0.2" />
-    <PackageReference Include="GetText.NET" Version="11.1.12-rc" />
-    <PackageReference Include="GetText.NET.Wpf" Version="11.1.12-rc" />
+    <PackageReference Include="Dirkster.AvalonDock" Version="5.1.0" />
+    <PackageReference Include="Dirkster.AvalonDock.Serializer.Json" Version="5.1.0" />
+    <PackageReference Include="GetText.NET" Version="11.2.16-rc" />
+    <PackageReference Include="GetText.NET.Wpf" Version="11.2.16-rc" />
     <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.6.1" />
   </ItemGroup>
   <ItemGroup>

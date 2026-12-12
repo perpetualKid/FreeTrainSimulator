@@ -13,8 +13,8 @@ namespace FreeTrainSimulator.Toolbox.Hosting
         /// <summary>The debug tool window bridge.</summary>
         public DebugToolWindow DebugToolWindow { get; init; }
 
-        /// <summary>The location tool window bridge.</summary>
-        public LocationToolWindow LocationToolWindow { get; init; }
+        /// <summary>The map hover inspector bridge.</summary>
+        public MapInspectorToolWindow MapInspectorToolWindow { get; init; }
 
         /// <summary>The log tool window bridge.</summary>
         public LogToolWindow LogToolWindow { get; init; }

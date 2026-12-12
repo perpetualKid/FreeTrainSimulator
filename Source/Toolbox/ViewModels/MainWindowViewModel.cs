@@ -8,18 +8,18 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
     {
         private ToolboxMenuViewModel menu;
         private DebugToolWindowViewModel debugTool;
-        private LocationToolWindowViewModel locationTool;
         private LogToolWindowViewModel logTool;
         private RouteNavigationToolWindowViewModel routeNavigationTool;
+        private MapInspectorToolWindowViewModel mapInspectorTool;
         private HelpToolWindowViewModel helpTool;
         private SettingsToolWindowViewModel settingsTool;
         private TrainPathToolWindowViewModel trainPathTool;
         private PathChartToolWindowViewModel pathChartTool;
         private StatusBarViewModel statusBar;
         private RelayCommand toggleDebugToolCommand;
-        private RelayCommand toggleLocationToolCommand;
         private RelayCommand toggleLogToolCommand;
         private RelayCommand toggleRouteNavigationToolCommand;
+        private RelayCommand toggleMapInspectorToolCommand;
         private RelayCommand toggleHelpToolCommand;
         private RelayCommand toggleSettingsToolCommand;
         private RelayCommand toggleTrainPathToolCommand;
@@ -29,9 +29,9 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         private RelayCommand togglePathChartToolCommand;
         private RelayCommand showPathChartToolCommand;
         private bool isDebugToolVisible;
-        private bool isLocationToolVisible;
         private bool isLogToolVisible;
         private bool isRouteNavigationToolVisible;
+        private bool isMapInspectorToolVisible;
         private bool isHelpToolVisible;
         private bool isSettingsToolVisible;
         private bool isTrainPathToolVisible;
@@ -40,7 +40,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         private string workspaceStatus;
         private RouteBrowserViewModel routeBrowser;
 
-        public object RouteBrowser => (object)menu ?? routeBrowser;
+        public IRouteBrowser RouteBrowser => menu is not null ? menu : routeBrowser;
 
         internal void SetRouteBrowser(RouteBrowserViewModel browser)
         {
@@ -74,12 +74,6 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             set => SetProperty(ref debugTool, value);
         }
 
-        public LocationToolWindowViewModel LocationTool
-        {
-            get => locationTool;
-            set => SetProperty(ref locationTool, value);
-        }
-
         public LogToolWindowViewModel LogTool
         {
             get => logTool;
@@ -90,6 +84,12 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         {
             get => routeNavigationTool;
             set => SetProperty(ref routeNavigationTool, value);
+        }
+
+        public MapInspectorToolWindowViewModel MapInspectorTool
+        {
+            get => mapInspectorTool;
+            set => SetProperty(ref mapInspectorTool, value);
         }
 
         public HelpToolWindowViewModel HelpTool
@@ -146,12 +146,6 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             set => SetProperty(ref toggleDebugToolCommand, value);
         }
 
-        public RelayCommand ToggleLocationToolCommand
-        {
-            get => toggleLocationToolCommand;
-            set => SetProperty(ref toggleLocationToolCommand, value);
-        }
-
         public RelayCommand ToggleLogToolCommand
         {
             get => toggleLogToolCommand;
@@ -162,6 +156,12 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         {
             get => toggleRouteNavigationToolCommand;
             set => SetProperty(ref toggleRouteNavigationToolCommand, value);
+        }
+
+        public RelayCommand ToggleMapInspectorToolCommand
+        {
+            get => toggleMapInspectorToolCommand;
+            set => SetProperty(ref toggleMapInspectorToolCommand, value);
         }
 
         public RelayCommand ToggleHelpToolCommand
@@ -206,12 +206,6 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             set => SetProperty(ref isDebugToolVisible, value);
         }
 
-        public bool IsLocationToolVisible
-        {
-            get => isLocationToolVisible;
-            set => SetProperty(ref isLocationToolVisible, value);
-        }
-
         public bool IsLogToolVisible
         {
             get => isLogToolVisible;
@@ -222,6 +216,12 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         {
             get => isRouteNavigationToolVisible;
             set => SetProperty(ref isRouteNavigationToolVisible, value);
+        }
+
+        public bool IsMapInspectorToolVisible
+        {
+            get => isMapInspectorToolVisible;
+            set => SetProperty(ref isMapInspectorToolVisible, value);
         }
 
         public bool IsHelpToolVisible

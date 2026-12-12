@@ -172,7 +172,10 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 if (!selectingStation && SetProperty(ref selectedStation, FindNearestStationRow(), nameof(SelectedStation)))
                     ShowOnMapCommand.RaiseCanExecuteChanged();
                 if (cursorChanged)
+                {
                     OnPropertyChanged(nameof(SelectedValuesText));
+                    OnPropertyChanged(nameof(CompactValuesText));
+                }
             }
         }
 
@@ -189,6 +192,22 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                     ? CatalogManager.Catalog.GetString("Distance {0:N2} km; elevation {1:N1} m; grade {2:N2}%; curvature {3:N2} /km (positive right)",
                         sample.Distance / 1000, sample.Elevation, sample.GradePercent, sample.CurvaturePerKilometre)
                     : CatalogManager.Catalog.GetString("Distance {0:N2} mi; elevation {1:N1} ft; grade {2:N2}%; curvature {3:N2} /km (positive right)",
+                        sample.Distance / 1609.344, sample.Elevation / 0.3048, sample.GradePercent, sample.CurvaturePerKilometre);
+            }
+        }
+
+        public string CompactValuesText
+        {
+            get
+            {
+                PathChartSample? nearest = FindNearestSample();
+                if (!nearest.HasValue)
+                    return string.Empty;
+                PathChartSample sample = nearest.Value;
+                return UseMetricUnits
+                    ? CatalogManager.Catalog.GetString("{0:N2} km | {1:N1} m | {2:N2}% | {3:N2} /km",
+                        sample.Distance / 1000, sample.Elevation, sample.GradePercent, sample.CurvaturePerKilometre)
+                    : CatalogManager.Catalog.GetString("{0:N2} mi | {1:N1} ft | {2:N2}% | {3:N2} /km",
                         sample.Distance / 1609.344, sample.Elevation / 0.3048, sample.GradePercent, sample.CurvaturePerKilometre);
             }
         }
@@ -217,6 +236,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 OnPropertyChanged(nameof(Profile));
                 OnPropertyChanged(nameof(UseMetricUnits));
                 OnPropertyChanged(nameof(SelectedValuesText));
+                OnPropertyChanged(nameof(CompactValuesText));
             }
             OnPropertyChanged(nameof(TitleText));
             OnPropertyChanged(nameof(StatusMessage));
@@ -230,6 +250,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             OnPropertyChanged(nameof(TitleText));
             OnPropertyChanged(nameof(StatusMessage));
             OnPropertyChanged(nameof(SelectedValuesText));
+            OnPropertyChanged(nameof(CompactValuesText));
         }
 
         /// <summary>Handles native list keyboard expansion without selecting a different encounter.</summary>

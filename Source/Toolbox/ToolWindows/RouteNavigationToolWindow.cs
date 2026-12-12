@@ -32,33 +32,45 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         }
     }
 
+    /// <summary>Reference identity for one load of route content, not for the route's persisted ID.</summary>
+    internal sealed class RouteNavigationToken
+    {
+    }
+
     /// <summary>
     /// Immutable snapshot of the hosted route-navigation tool window state, captured on the game thread and
     /// read lock-free by the WPF view model. Holds the station, platform, and siding name lists plus the
-    /// detail rows for the active selection/hover. The by-id track item/node searches are direct actions and
-    /// only contribute to the detail rows.
+    /// last successful result for each navigation tab. Map hover is not part of this snapshot.
     /// </summary>
     internal sealed record RouteNavigationSnapshot
     {
         /// <summary>Selectable station rows for the Stations tab.</summary>
-        public required ImmutableArray<RouteNavigationRow> Stations { get; init; }
+        public ImmutableArray<RouteNavigationRow> Stations { get; init; }
 
         /// <summary>Selectable platform rows (grouped by station) for the Platforms tab.</summary>
-        public required ImmutableArray<RouteNavigationRow> Platforms { get; init; }
+        public ImmutableArray<RouteNavigationRow> Platforms { get; init; }
 
         /// <summary>Selectable siding rows (grouped by nearest station) for the Sidings tab.</summary>
-        public required ImmutableArray<RouteNavigationRow> Sidings { get; init; }
+        public ImmutableArray<RouteNavigationRow> Sidings { get; init; }
 
-        /// <summary>Name/value detail rows for the selected (pinned) entity, or the item currently hovered on the map.</summary>
-        public required ImmutableArray<ToolWindowRow> DetailRows { get; init; }
+        /// <summary>Identity of the loaded route instance, or null when no route is loaded.</summary>
+        public RouteNavigationToken RouteIdentity { get; init; }
 
-        public static RouteNavigationSnapshot Empty { get; } = new RouteNavigationSnapshot
+        /// <summary>Details by tab, captured only after successful navigation.</summary>
+        public ImmutableDictionary<RouteNavigationToolWindow.Tab, ImmutableArray<ToolWindowRow>> Results { get; init; }
+            = ImmutableDictionary<RouteNavigationToolWindow.Tab, ImmutableArray<ToolWindowRow>>.Empty;
+
+        public RouteNavigationSnapshot(ImmutableArray<RouteNavigationRow> stations,
+            ImmutableArray<RouteNavigationRow> platforms, ImmutableArray<RouteNavigationRow> sidings)
         {
-            Stations = ImmutableArray<RouteNavigationRow>.Empty,
-            Platforms = ImmutableArray<RouteNavigationRow>.Empty,
-            Sidings = ImmutableArray<RouteNavigationRow>.Empty,
-            DetailRows = ImmutableArray<ToolWindowRow>.Empty,
-        };
+            Stations = stations;
+            Platforms = platforms;
+            Sidings = sidings;
+        }
+
+        public static RouteNavigationSnapshot Empty { get; } = new RouteNavigationSnapshot(
+            ImmutableArray<RouteNavigationRow>.Empty, ImmutableArray<RouteNavigationRow>.Empty,
+            ImmutableArray<RouteNavigationRow>.Empty);
     }
 
     /// <summary>
@@ -75,17 +87,21 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
     /// </summary>
     internal sealed class RouteNavigationToolWindow : IToolboxToolWindow
     {
+        internal enum Tab
+        {
+            Stations,
+            Platforms,
+            Sidings,
+            TrackItem,
+            TrackNode,
+        }
+
         private readonly Action<Action> gameThreadInvoker;
-        private ITrackNodeInfoContext context;
+        private ToolboxContent content;
         private volatile RouteNavigationSnapshot snapshot = RouteNavigationSnapshot.Empty;
         private volatile bool active;
 
-        private ToolboxContent lastContent;
         private bool navigationDataCaptured;
-        private ImmutableArray<RouteNavigationRow> stationRows = ImmutableArray<RouteNavigationRow>.Empty;
-        private ImmutableArray<RouteNavigationRow> platformRows = ImmutableArray<RouteNavigationRow>.Empty;
-        private ImmutableArray<RouteNavigationRow> sidingRows = ImmutableArray<RouteNavigationRow>.Empty;
-        private ImmutableArray<ToolWindowRow> lastDetailRows = ImmutableArray<ToolWindowRow>.Empty;
 
         internal RouteNavigationToolWindow(Action<Action> gameThreadInvoker)
         {
@@ -113,7 +129,12 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         /// </summary>
         internal void UpdateContext(ITrackNodeInfoContext context)
         {
-            this.context = context;
+            if (ReferenceEquals(content, context?.Content))
+                return;
+
+            content = context?.Content;
+            navigationDataCaptured = false;
+            snapshot = content == null ? RouteNavigationSnapshot.Empty : RouteNavigationSnapshot.Empty with { RouteIdentity = new RouteNavigationToken() };
         }
 
         /// <summary>
@@ -123,82 +144,38 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         /// </summary>
         internal void RefreshSnapshot()
         {
-            if (!Active)
-                return;
-
-            ToolboxContent content = context?.Content;
-            if (!ReferenceEquals(content, lastContent))
-            {
-                lastContent = content;
-                navigationDataCaptured = false;
-                stationRows = platformRows = sidingRows = ImmutableArray<RouteNavigationRow>.Empty;
-                lastDetailRows = ImmutableArray<ToolWindowRow>.Empty;
-                snapshot = RouteNavigationSnapshot.Empty;
-            }
-
-            if (content == null)
+            if (!Active || content == null || navigationDataCaptured)
                 return;
 
             // The lists are populated on a background task during Initialize; capture them once they appear.
-            if (!navigationDataCaptured
-                && !(content.Stations.IsDefaultOrEmpty && content.Platforms.IsDefaultOrEmpty && content.Sidings.IsDefaultOrEmpty))
-            {
-                navigationDataCaptured = true;
-                stationRows = ToRows(content.Stations);
-                platformRows = ToRows(content.Platforms);
-                sidingRows = ToRows(content.Sidings);
-            }
-
-            // Detail rows update every frame: the live hover provider takes precedence when the cursor is over a
-            // map item, otherwise the pinned selection persists. Only republish when the rows actually change.
-            ImmutableArray<ToolWindowRow> detailRows = BuildDetailRows(content);
-            if (!navigationDataCaptured && detailRows.IsDefaultOrEmpty)
+            if (content.Stations.IsDefaultOrEmpty && content.Platforms.IsDefaultOrEmpty && content.Sidings.IsDefaultOrEmpty)
                 return;
-
-            if (System.Linq.Enumerable.SequenceEqual<ToolWindowRow>(detailRows, lastDetailRows) && snapshot != RouteNavigationSnapshot.Empty)
-                return;
-
-            lastDetailRows = detailRows;
-            snapshot = new RouteNavigationSnapshot
-            {
-                Stations = stationRows,
-                Platforms = platformRows,
-                Sidings = sidingRows,
-                DetailRows = detailRows,
-            };
-        }
-
-        // Picks the detail source for the lower pane: the hovered track node/item provider when the cursor is
-        // over a map item, otherwise the pinned selection. Selecting a search item clears the hover providers,
-        // so the selection shows immediately and survives switching between the map and the search pane.
-        private static ImmutableArray<ToolWindowRow> BuildDetailRows(ToolboxContent content)
-        {
-            ToolWindowSnapshot hover = ToolWindowSnapshotFactory.FromProviders(new[] { content.TrackNodeInfo, content.TrackItemInfo });
-            return !hover.Rows.IsDefaultOrEmpty ? hover.Rows : ToolWindowSnapshotFactory.FromProvider(content.PinnedNavigationInfo).Rows;
+            navigationDataCaptured = true;
+            snapshot = snapshot with { Stations = ToRows(content.Stations), Platforms = ToRows(content.Platforms), Sidings = ToRows(content.Sidings) };
         }
 
         /// <summary>Centers and highlights the map on the station at the given list index. Safe to call from the WPF UI thread.</summary>
-        internal void NavigateToStation(int index) => Navigate(RouteNavigationKind.Station, index);
+        internal void NavigateToStation(int index, RouteNavigationToken routeIdentity) => Navigate(Tab.Stations, RouteNavigationKind.Station, index, routeIdentity);
 
         /// <summary>Centers and highlights the map on the platform at the given list index. Safe to call from the WPF UI thread.</summary>
-        internal void NavigateToPlatform(int index) => Navigate(RouteNavigationKind.Platform, index);
+        internal void NavigateToPlatform(int index, RouteNavigationToken routeIdentity) => Navigate(Tab.Platforms, RouteNavigationKind.Platform, index, routeIdentity);
 
         /// <summary>Centers and highlights the map on the siding at the given list index. Safe to call from the WPF UI thread.</summary>
-        internal void NavigateToSiding(int index) => Navigate(RouteNavigationKind.Siding, index);
+        internal void NavigateToSiding(int index, RouteNavigationToken routeIdentity) => Navigate(Tab.Sidings, RouteNavigationKind.Siding, index, routeIdentity);
 
-        private void Navigate(RouteNavigationKind kind, int index)
+        private void Navigate(Tab tab, RouteNavigationKind kind, int index, RouteNavigationToken routeIdentity)
         {
             if (index < 0)
                 return;
 
-            gameThreadInvoker(() => context?.Content?.NavigateTo(kind, index));
+            QueueNavigation(tab, routeIdentity, current => current.NavigateTo(kind, index));
         }
 
         /// <summary>
         /// Navigates to an item in the selected rail or road database and pins its details. Safe to call from
         /// the WPF UI thread: parsing happens inline and navigation is marshaled onto the game thread.
         /// </summary>
-        internal void SearchTrackItemByIndex(string searchText, bool searchRoads)
+        internal void SearchTrackItemByIndex(string searchText, bool searchRoads, RouteNavigationToken routeIdentity)
         {
             if (!int.TryParse(searchText, out int index) || index < 0)
             {
@@ -206,13 +183,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
                 return;
             }
 
-            gameThreadInvoker(() =>
-            {
-                if (context?.Content is ToolboxContent content)
-                    content.NavigateToTrackItem(index, searchRoads);
-                else
-                    Trace.TraceWarning("Cannot search for a track item: no route is loaded.");
-            });
+            QueueNavigation(Tab.TrackItem, routeIdentity, current => current.NavigateToTrackItem(index, searchRoads));
         }
 
         /// <summary>
@@ -221,12 +192,33 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         /// nodes. Safe to call from the WPF UI thread: the parse happens inline and the navigation is marshaled
         /// onto the game thread.
         /// </summary>
-        internal void SearchTrackNodeByIndex(string searchText, bool searchRoads)
+        internal void SearchTrackNodeByIndex(string searchText, bool searchRoads, RouteNavigationToken routeIdentity)
         {
-            if (!int.TryParse(searchText, out int nodeIndex))
+            if (!int.TryParse(searchText, out int nodeIndex) || nodeIndex < 0)
+            {
+                Trace.TraceWarning("Cannot search for a track node: enter a non-negative integer index.");
                 return;
+            }
 
-            gameThreadInvoker(() => context?.Content?.NavigateToTrackNode(nodeIndex, searchRoads));
+            QueueNavigation(Tab.TrackNode, routeIdentity, current => current.NavigateToTrackNode(nodeIndex, searchRoads));
+        }
+
+        private void QueueNavigation(Tab tab, RouteNavigationToken routeIdentity, Func<ToolboxContent, bool> navigate)
+        {
+            gameThreadInvoker(() =>
+            {
+                if (content == null || !ReferenceEquals(snapshot.RouteIdentity, routeIdentity))
+                {
+                    Trace.TraceWarning("Cannot navigate: the route is no longer available.");
+                    return;
+                }
+
+                if (navigate(content))
+                {
+                    ImmutableArray<ToolWindowRow> rows = ToolWindowSnapshotFactory.FromProvider(content.PinnedNavigationInfo).Rows;
+                    snapshot = snapshot with { Results = snapshot.Results.SetItem(tab, rows) };
+                }
+            });
         }
 
         private static ImmutableArray<RouteNavigationRow> ToRows(ImmutableArray<RouteNavigationItem> items)

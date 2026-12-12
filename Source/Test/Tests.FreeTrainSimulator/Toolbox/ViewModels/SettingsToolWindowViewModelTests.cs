@@ -1,7 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Threading;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Graphics;
@@ -9,6 +16,7 @@ using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Toolbox.Settings;
 using FreeTrainSimulator.Toolbox.ToolWindows;
 using FreeTrainSimulator.Toolbox.ViewModels;
+using FreeTrainSimulator.Toolbox.Views;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -179,11 +187,85 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
             toolboxSettings.ViewSettings[MapContentType.Tracks] = true;
             using (SettingsToolWindowViewModel settingsToolWindowViewModel = new SettingsToolWindowViewModel(CreateBridge(toolboxSettings, new ProfileUserSettingsModel())))
             {
-                VisibilityItemViewModel item = settingsToolWindowViewModel.TrackVisibilityItems.Single(i => i.Setting == MapContentType.Tracks);
+                VisibilityItemViewModel item = settingsToolWindowViewModel.TrackVisibilityGroup.Items.Single(i => i.Setting == MapContentType.Tracks);
 
                 item.IsVisible = false;
 
                 Assert.IsFalse(toolboxSettings.ViewSettings[MapContentType.Tracks]);
+            }
+        }
+
+        [STATestMethod]
+        [DataRow("TrackVisibilitySection")]
+        [DataRow("RoadVisibilitySection")]
+        [DataRow("InteractiveVisibilitySection")]
+        public void WhenGroupCheckboxIsToggledThenOnlyItsLayersChangeInOneQueuedOperation(string sectionName)
+        {
+            ProfileToolboxSettingsModel toolboxSettings = new ProfileToolboxSettingsModel();
+            ProfileUserSettingsModel userSettings = new ProfileUserSettingsModel();
+            Queue<Action> writes = new Queue<Action>();
+            SettingsToolWindow bridge = new SettingsToolWindow(toolboxSettings, userSettings, new FakeSettingsApplier(toolboxSettings, userSettings), action =>
+            {
+                writes.Enqueue(action);
+                return Task.CompletedTask;
+            });
+            using (SettingsToolWindowViewModel viewModel = new SettingsToolWindowViewModel(bridge))
+            {
+                SettingsToolView view = new SettingsToolView { DataContext = viewModel, SelectedTabIndex = 2 };
+                Window host = new Window { Content = view, Width = 300, Height = 410, ShowInTaskbar = false };
+                try
+                {
+                    host.Show();
+                    host.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    Expander section = (Expander)view.FindName(sectionName);
+                    VisibilityGroupViewModel group = (VisibilityGroupViewModel)section.DataContext;
+                    VisibilityItemViewModel first = group.Items[0];
+                    VisibilityItemViewModel[] otherItems = new[] { viewModel.TrackVisibilityGroup, viewModel.RoadVisibilityGroup, viewModel.InteractiveVisibilityGroup }
+                        .Where(other => other != group).SelectMany(other => other.Items).Concat(viewModel.OtherVisibilityItems).ToArray();
+                    bool[] otherVisibility = otherItems.Select(item => bridge.GetItemVisibility(item.Setting)).ToArray();
+                    group.IsVisible = false;
+                    while (writes.TryDequeue(out Action write))
+                        write();
+                    first.IsVisible = true;
+                    writes.Dequeue()();
+
+                    CheckBox groupBox = (CheckBox)section.Template.FindName("GroupVisibility", section);
+                    IToggleProvider toggle = (IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(groupBox).GetPattern(PatternInterface.Toggle);
+                    IToggleProvider disclosure = (IToggleProvider)UIElementAutomationPeer.CreatePeerForElement((UIElement)section.Template.FindName("HeaderSite", section)).GetPattern(PatternInterface.Toggle);
+                    Assert.AreEqual(ToggleState.Indeterminate, toggle.ToggleState);
+                    Assert.AreEqual(group.Label, groupBox.Content);
+                    Assert.AreEqual(group.ToggleHint, groupBox.ToolTip);
+                    disclosure.Toggle();
+                    Assert.IsFalse(section.IsExpanded);
+                    Assert.IsEmpty(writes);
+
+                    toggle.Toggle();
+                    Assert.AreEqual(ToggleState.On, toggle.ToggleState);
+                    Assert.IsFalse(section.IsExpanded);
+                    Assert.IsTrue(group.Items.All(item => item.IsVisible));
+                    Assert.HasCount(1, writes);
+                    Assert.IsFalse(bridge.GetItemVisibility(group.Items[1].Setting));
+                    writes.Dequeue()();
+                    Assert.IsTrue(group.Items.All(item => bridge.GetItemVisibility(item.Setting)));
+
+                    toggle.Toggle();
+                    Assert.AreEqual(ToggleState.Off, toggle.ToggleState);
+                    Assert.IsFalse(section.IsExpanded);
+                    Assert.IsTrue(group.Items.All(item => !item.IsVisible));
+                    Assert.HasCount(1, writes);
+                    writes.Dequeue()();
+                    Assert.IsTrue(group.Items.All(item => !bridge.GetItemVisibility(item.Setting)));
+                    Assert.AreSequenceEqual(otherVisibility, otherItems.Select(item => bridge.GetItemVisibility(item.Setting)).ToArray());
+
+                    toolboxSettings.ViewSettings[first.Setting] = true;
+                    viewModel.Start();
+                    Assert.AreEqual(ToggleState.Indeterminate, toggle.ToggleState);
+                    Assert.IsEmpty(writes);
+                }
+                finally
+                {
+                    host.Close();
+                }
             }
         }
 
@@ -212,7 +294,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
 
                 settingsToolWindowViewModel.Start();
 
-                Assert.IsFalse(settingsToolWindowViewModel.TrackVisibilityItems.Single(i => i.Setting == MapContentType.Tracks).IsVisible);
+                Assert.IsFalse(settingsToolWindowViewModel.TrackVisibilityGroup.Items.Single(i => i.Setting == MapContentType.Tracks).IsVisible);
             }
         }
 
@@ -253,7 +335,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.ViewModels
             {
                 await settingsToolWindowViewModel.ResetToDefaultsAsync().ConfigureAwait(false);
 
-                Assert.IsTrue(settingsToolWindowViewModel.TrackVisibilityItems.Single(i => i.Setting == MapContentType.Tracks).IsVisible);
+                Assert.IsTrue(settingsToolWindowViewModel.TrackVisibilityGroup.Items.Single(i => i.Setting == MapContentType.Tracks).IsVisible);
             }
         }
 

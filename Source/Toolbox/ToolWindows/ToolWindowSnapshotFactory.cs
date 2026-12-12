@@ -38,10 +38,34 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         /// item/node bridges that surface exactly one provider.
         /// </summary>
         public static ToolWindowSnapshot FromProvider(INameValueInformationProvider provider)
+            => FromProvider(provider, ToolWindowSnapshot.Empty);
+
+        /// <summary>Reuses the previous snapshot when the provider's ordered rows and formatting are unchanged.</summary>
+        public static ToolWindowSnapshot FromProvider(INameValueInformationProvider provider, ToolWindowSnapshot previous)
         {
-            ImmutableArray<ToolWindowRow>.Builder builder = ImmutableArray.CreateBuilder<ToolWindowRow>();
-            AppendProvider(builder, provider);
-            return new ToolWindowSnapshot { Rows = builder.ToImmutable() };
+            InformationDictionary detail = provider?.DetailInfo;
+            if (detail is null || detail.Count == 0)
+                return ToolWindowSnapshot.Empty;
+
+            Dictionary<string, FormatOption> formatting = provider.FormattingOptions;
+            ICollection<string> keys = detail.Keys;
+            ImmutableArray<ToolWindowRow>.Builder builder = keys.Count == previous.Rows.Length
+                ? null : ImmutableArray.CreateBuilder<ToolWindowRow>(keys.Count);
+            int index = 0;
+            foreach (string key in keys)
+            {
+                ToolWindowRow row = ReadRow(key, detail, formatting);
+                if (builder is null && row != previous.Rows[index])
+                {
+                    builder = ImmutableArray.CreateBuilder<ToolWindowRow>(keys.Count);
+                    builder.AddRange(previous.Rows, index);
+                }
+
+                builder?.Add(row);
+                index++;
+            }
+
+            return builder is null ? previous : new ToolWindowSnapshot { Rows = builder.MoveToImmutable() };
         }
 
         private static void AppendProvider(ImmutableArray<ToolWindowRow>.Builder builder, INameValueInformationProvider provider)
@@ -50,17 +74,21 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
             if (detail is null)
                 return;
 
+            Dictionary<string, FormatOption> formatting = provider.FormattingOptions;
             foreach (string key in detail.Keys)
-            {
-                FormatOption format = null;
-                _ = provider.FormattingOptions?.TryGetValue(key, out format);
-                Microsoft.Xna.Framework.Color? textColor = format?.TextColor;
-                Color? color = textColor.HasValue
-                    ? Color.FromArgb(textColor.Value.A, textColor.Value.R, textColor.Value.G, textColor.Value.B)
-                    : null;
-                bool bold = format?.FontStyle.HasFlag(FontStyle.Bold) ?? false;
-                builder.Add(new ToolWindowRow { Name = key, Value = detail[key], Color = color, Bold = bold });
-            }
+                builder.Add(ReadRow(key, detail, formatting));
+        }
+
+        private static ToolWindowRow ReadRow(string key, InformationDictionary detail, Dictionary<string, FormatOption> formatting)
+        {
+            FormatOption format = null;
+            _ = formatting?.TryGetValue(key, out format);
+            Microsoft.Xna.Framework.Color? textColor = format?.TextColor;
+            Color? color = textColor.HasValue
+                ? Color.FromArgb(textColor.Value.A, textColor.Value.R, textColor.Value.G, textColor.Value.B)
+                : null;
+            bool bold = format?.FontStyle.HasFlag(FontStyle.Bold) ?? false;
+            return new ToolWindowRow { Name = key, Value = detail[key], Color = color, Bold = bold };
         }
     }
 }

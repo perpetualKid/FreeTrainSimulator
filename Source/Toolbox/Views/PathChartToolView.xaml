@@ -15,43 +15,13 @@
         </ResourceDictionary.MergedDictionaries>
         <!-- Encounters are separate ListView rows; this template renders only the run header. -->
         <ControlTemplate x:Key="StationRunExpanderTemplate" TargetType="{x:Type Expander}">
-            <ToggleButton x:Name="HeaderSite" MinHeight="18" Padding="0" Margin="0"
+            <ToggleButton x:Name="HeaderSite" MinHeight="18" Padding="0" Margin="0" Background="Transparent"
                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"
                           Foreground="{TemplateBinding Foreground}" FontWeight="{TemplateBinding FontWeight}"
                           Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
                           IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                          ToolTip="{TemplateBinding ToolTip}" AutomationProperties.Name="{Binding ExpansionActionText}">
-                <ToggleButton.Template>
-                    <ControlTemplate TargetType="{x:Type ToggleButton}">
-                        <Grid MinHeight="18" Background="Transparent">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="18" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border x:Name="DisclosureBorder" Width="16" Height="18" BorderThickness="1"
-                                    BorderBrush="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Path x:Name="DisclosureGlyph" Width="6" Height="6" Data="M1.5,0 L4.5,3 L1.5,6"
-                                      Stroke="{TemplateBinding Foreground}" StrokeThickness="1.2"
-                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <ContentPresenter x:Name="HeaderContent" Grid.Column="1" ContentSource="Content"
-                                              HorizontalAlignment="Stretch" VerticalAlignment="Center" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="DisclosureGlyph" Property="Data" Value="M0,1.5 L3,4.5 L6,1.5" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="DisclosureBorder" Property="Background" Value="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="DisclosureBorder" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </ToggleButton.Template>
-            </ToggleButton>
+                          Template="{StaticResource ToolWindowDisclosureTemplate}"
+                          ToolTip="{TemplateBinding ToolTip}" AutomationProperties.Name="{Binding ExpansionActionText}" />
         </ControlTemplate>
         <DataTemplate x:Key="StationNameCellTemplate">
             <Grid MinHeight="18">
@@ -86,44 +56,43 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer x:Name="ChartLayoutScroll"
-                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                   HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Padding="6">
     <Grid MinWidth="600" Width="{Binding ViewportWidth, ElementName=ChartLayoutScroll}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" MinHeight="240" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid x:Name="ChartHeader" Margin="0,0,0,4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" MaxWidth="280" />
                 <ColumnDefinition Width="*" MinWidth="240" />
             </Grid.ColumnDefinitions>
-            <DockPanel Margin="0,0,12,0" VerticalAlignment="Top">
-                <TextBlock DockPanel.Dock="Left" FontWeight="Bold" Text="Main route" Margin="0,0,12,0" />
-                <TextBlock Text="{Binding TitleText}" ToolTip="{Binding TitleText}" TextTrimming="CharacterEllipsis" />
-            </DockPanel>
-            <StackPanel Grid.Column="1">
-                <ScrollViewer x:Name="SelectedValuesScroll" MaxHeight="32"
-                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="True">
-                    <TextBlock Text="{Binding SelectedValuesText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                </ScrollViewer>
-                <ScrollViewer x:Name="DiagnosticScroll" MaxHeight="40" Margin="0,2,0,0"
-                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="True">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding StatusMessage}" Value="">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding StatusMessage}" Value="{x:Null}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
-                    <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                </ScrollViewer>
-            </StackPanel>
+            <TextBlock Margin="0,0,12,0" FontWeight="Bold" Text="{Binding TitleText}"
+                       ToolTip="{Binding TitleText}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="ChartReadout" Grid.Column="1" TextTrimming="CharacterEllipsis" Focusable="True"
+                       AutomationProperties.HelpText="{Binding StatusMessage}" AutomationProperties.LiveSetting="Polite">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="{Binding CompactValuesText}" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding SelectedValuesText}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Profile.IsAvailable, FallbackValue=False}" Value="False">
+                                <Setter Property="Text" Value="{Binding StatusMessage}" />
+                                <Setter Property="AutomationProperties.Name" Value="{Binding StatusMessage}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+                <TextBlock.ToolTip>
+                    <ToolTip MaxWidth="600" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding SelectedValuesText}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </ToolTip>
+                </TextBlock.ToolTip>
+            </TextBlock>
         </Grid>
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
@@ -132,7 +101,7 @@
             </Grid.ColumnDefinitions>
             <Grid>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" MinHeight="240" />
+                    <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <views:PathChartControl x:Name="Chart"

@@ -119,51 +119,54 @@
                 </ScrollViewer>
             </TabItem>
             <TabItem Header="Item Visibility">
+                <TabItem.Resources>
+                    <DataTemplate x:Key="VisibilityItemTemplate">
+                        <CheckBox Content="{Binding Label}" Margin="0,2" IsChecked="{Binding IsVisible}" />
+                    </DataTemplate>
+                    <Style x:Key="VisibilityGroupStyle" TargetType="Expander" BasedOn="{StaticResource ToolWindowExpanderStyle}">
+                        <Setter Property="Margin" Value="0,2" />
+                        <Setter Property="IsExpanded" Value="True" />
+                        <Setter Property="Header" Value="{Binding Label}" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Expander">
+                                    <DockPanel>
+                                        <DockPanel DockPanel.Dock="Top" MinHeight="20">
+                                            <ToggleButton x:Name="HeaderSite" DockPanel.Dock="Left" Width="18" Padding="0" Background="Transparent"
+                                                          Template="{StaticResource ToolWindowDisclosureTemplate}"
+                                                          AutomationProperties.Name="{TemplateBinding Header}"
+                                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+                                            <views:VisibilityGroupCheckBox x:Name="GroupVisibility" Margin="0,2" VerticalAlignment="Center"
+                                                                           Content="{TemplateBinding Header}" IsThreeState="True"
+                                                                           ToolTip="{Binding ToggleHint}"
+                                                                           AutomationProperties.HelpText="{Binding ToggleHint}"
+                                                                           IsChecked="{Binding IsVisible, Mode=TwoWay}" />
+                                        </DockPanel>
+                                        <ContentPresenter x:Name="ExpandSite" Visibility="Collapsed" />
+                                    </DockPanel>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsExpanded" Value="True">
+                                            <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </TabItem.Resources>
                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="6">
-                        <Expander Header="Track Items" IsExpanded="True" Margin="0,2">
-                            <ItemsControl ItemsSource="{Binding TrackVisibilityItems}" Margin="12,3,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Content="{Binding Label}"
-                                                  Margin="0,2"
-                                                  IsChecked="{Binding IsVisible}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                        <Expander x:Name="TrackVisibilitySection" DataContext="{Binding TrackVisibilityGroup}" Style="{StaticResource VisibilityGroupStyle}">
+                            <ItemsControl ItemsSource="{Binding Items}" Margin="34,3,0,0" ItemTemplate="{StaticResource VisibilityItemTemplate}" />
                         </Expander>
-                        <Expander Header="Road Items" IsExpanded="True" Margin="0,2">
-                            <ItemsControl ItemsSource="{Binding RoadVisibilityItems}" Margin="12,3,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Content="{Binding Label}"
-                                                  Margin="0,2"
-                                                  IsChecked="{Binding IsVisible}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                        <Expander x:Name="RoadVisibilitySection" DataContext="{Binding RoadVisibilityGroup}" Style="{StaticResource VisibilityGroupStyle}">
+                            <ItemsControl ItemsSource="{Binding Items}" Margin="34,3,0,0" ItemTemplate="{StaticResource VisibilityItemTemplate}" />
                         </Expander>
-                        <Expander Header="Interactives" IsExpanded="True" Margin="0,2">
-                            <ItemsControl ItemsSource="{Binding InteractiveVisibilityItems}" Margin="12,3,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <CheckBox Content="{Binding Label}"
-                                                  Margin="0,2"
-                                                  IsChecked="{Binding IsVisible}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                        <Expander x:Name="InteractiveVisibilitySection" DataContext="{Binding InteractiveVisibilityGroup}" Style="{StaticResource VisibilityGroupStyle}">
+                            <ItemsControl ItemsSource="{Binding Items}" Margin="34,3,0,0" ItemTemplate="{StaticResource VisibilityItemTemplate}" />
                         </Expander>
-                        <ItemsControl ItemsSource="{Binding OtherVisibilityItems}" Margin="0,3,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <CheckBox Content="{Binding Label}"
-                                              Margin="0,2"
-                                              IsChecked="{Binding IsVisible}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding OtherVisibilityItems}" Margin="18,3,0,0" ItemTemplate="{StaticResource VisibilityItemTemplate}" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

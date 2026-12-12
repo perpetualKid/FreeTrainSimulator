@@ -102,6 +102,13 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         /// </summary>
         public void SetItemVisibility(MapContentType setting, bool value) => GameWindow.ObserveGameThreadOperation(settingsCommand(() => toolboxSettings.ViewSettings[setting] = value));
 
+        public void SetGroupVisibility(ImmutableArray<MapContentType> settings, bool value)
+            => GameWindow.ObserveGameThreadOperation(settingsCommand(() =>
+            {
+                foreach (MapContentType setting in settings)
+                    toolboxSettings.ViewSettings[setting] = value;
+            }));
+
         /// <summary>Reads the current color name for a color setting.</summary>
         public string GetColorPreference(ColorSetting setting)
             => toolboxSettings.ColorSettings[setting];

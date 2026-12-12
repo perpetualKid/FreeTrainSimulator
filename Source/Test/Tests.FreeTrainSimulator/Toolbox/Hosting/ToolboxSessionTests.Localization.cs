@@ -1,16 +1,22 @@
 using System;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 using AvalonDock;
 using AvalonDock.Layout;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Toolbox;
 using FreeTrainSimulator.Toolbox.Dialogs;
 using FreeTrainSimulator.Toolbox.PathEditing;
@@ -117,7 +123,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
 
                             snapshot.SetValue(bridge, TrainPathSnapshot.Empty with
                             {
-                                Nodes = [new TrainPathNodeRow(0, PathNodeType.Via | PathNodeType.Wait, true, 1, -1, -1, 31725, null)],
+                                SelectedPathId = "path",
+                                Nodes = Enumerable.Range(0, 8).Select(index => new TrainPathNodeRow(index, PathNodeType.Via,
+                                    true, 1, -1, -1, index == 0 ? 31725 : null, null)).ToImmutableArray(),
                                 SelectedNodeIndex = 0,
                                 CanSetSelectedWaitPoint = true,
                                 CanClearSelectedWaitPoint = true,
@@ -154,22 +162,125 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                             Assert.IsFalse(toolbar.HasOverflowItems);
                             Assert.IsTrue(start.IsVisible && end.IsVisible && continuePath.IsVisible && nodeActions.IsVisible);
                             window.Width = 220;
+                            window.Height = 390;
                             PumpMenuBindings();
 
-                            Button apply = (Button)editor.FindName("ApplyWaitOperationButton");
-                            Button clear = (Button)editor.FindName("ClearWaitPointButton");
-                            double originalApplyHeight = apply.ActualHeight;
-                            catalogScope.Catalog.Translations["Apply Operation"] = ["[Åþþļý ţĥé šéļéçţéð ôþéřåţîôñ ţô ţĥîš ŵåîţ þôîñţ !!!]"];
+                            Expander nodeDetails = (Expander)editor.FindName("NodeDetailsExpander");
+                            GridSplitter splitter = (GridSplitter)editor.FindName("NodeDetailsSplitter");
+                            ListView nodes = (ListView)editor.FindName("PathNodesList");
+                            Assert.IsTrue(nodeDetails.IsVisible);
+                            Assert.IsTrue(nodeDetails.IsExpanded);
+                            Assert.IsTrue(splitter.IsVisible);
+                            double defaultListHeight = nodes.ActualHeight;
+                            ListViewItem firstNode = (ListViewItem)nodes.ItemContainerGenerator.ContainerFromIndex(0);
+                            ListViewItem thirdNode = (ListViewItem)nodes.ItemContainerGenerator.ContainerFromIndex(2);
+                            double thirdNodeBottom = thirdNode.TranslatePoint(new Point(0, thirdNode.ActualHeight), nodes).Y;
+                            Assert.IsLessThanOrEqualTo(defaultListHeight, thirdNodeBottom);
+                            Assert.IsLessThan(firstNode.ActualHeight, defaultListHeight - thirdNodeBottom);
+                            Assert.IsGreaterThan(defaultListHeight, nodeDetails.ActualHeight);
+
+                            window.Height = 620;
+                            PumpMenuBindings();
+                            Assert.AreEqual(defaultListHeight, nodes.ActualHeight, 1);
+                            window.Height = 390;
+                            PumpMenuBindings();
+                            splitter.RaiseEvent(new DragStartedEventArgs(0, 0) { RoutedEvent = Thumb.DragStartedEvent });
+                            splitter.RaiseEvent(new DragDeltaEventArgs(0, -20) { RoutedEvent = Thumb.DragDeltaEvent });
+                            splitter.RaiseEvent(new DragCompletedEventArgs(0, -20, false) { RoutedEvent = Thumb.DragCompletedEvent });
+                            PumpMenuBindings();
+                            Assert.AreEqual(defaultListHeight - 20, nodes.ActualHeight, 1);
+
+                            splitter.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(splitter), Environment.TickCount, Key.Down)
+                            {
+                                RoutedEvent = Keyboard.KeyDownEvent,
+                            });
+                            PumpMenuBindings();
+                            double resizedListHeight = nodes.ActualHeight;
+                            Assert.AreEqual(defaultListHeight - 20 + splitter.KeyboardIncrement, resizedListHeight, 1);
+
+                            nodeDetails.IsExpanded = false;
+                            PumpMenuBindings();
+                            Assert.IsFalse(splitter.IsVisible);
+                            Assert.IsGreaterThan(180, nodes.ActualHeight);
+                            nodeDetails.IsExpanded = true;
+                            PumpMenuBindings();
+                            Assert.AreEqual(resizedListHeight, nodes.ActualHeight, 1);
+
+                            catalogScope.Catalog.Translations["American sequence"] = ["Translated American sequence"];
+                            catalogScope.Catalog.Translations["No wait point"] = ["Translated no wait point"];
+                            catalogScope.Catalog.Translations["Yes"] = ["Translated yes"];
+                            catalogScope.Catalog.Translations["Issues ({0})"] = ["{0} — translated issues"];
+                            catalogScope.Catalog.Translations["Node details"] = ["Translated node details"];
+                            catalogScope.Catalog.Translations["Resize node list and details"] = ["Translated splitter label"];
+                            catalogScope.Catalog.Translations["Property"] = ["Translated property heading"];
+                            catalogScope.Catalog.Translations["Metadata"] = ["Translated metadata"];
+                            catalogScope.Catalog.Translations["Summary"] = ["Translated summary"];
+                            catalogScope.Catalog.Translations["Technical details"] = ["Translated technical details"];
+                            catalogScope.Catalog.Translations["Wait until (HH:MM)"] = ["Translated time of day (HH:MM)"];
                             editor.RefreshLocalization();
+                            model.RefreshLocalization();
                             PumpMenuBindings();
                             window.UpdateLayout();
-                            WrapPanel waitRow = (WrapPanel)apply.Parent;
-                            Point applyOrigin = apply.TranslatePoint(new Point(), waitRow);
-                            Assert.IsTrue(apply.IsVisible);
-                            Assert.IsTrue(clear.IsVisible);
-                            Assert.IsGreaterThan(originalApplyHeight, apply.ActualHeight);
-                            Assert.IsLessThanOrEqualTo(waitRow.ActualWidth + 0.5, applyOrigin.X + apply.ActualWidth);
-                            Assert.IsGreaterThan(applyOrigin.Y, clear.TranslatePoint(new Point(), waitRow).Y);
+                            Assert.AreEqual("Translated no wait point", model.WaitOperationOptions.Single(option => option.OperationType == WaitOperationType.None).DisplayName);
+                            Assert.AreEqual("Translated American sequence", ((ComboBoxItem)editor.FindName("HornAmericanSequence")).Content);
+                            Assert.AreEqual("Translated yes", ((ComboBoxItem)editor.FindName("KeepRearYes")).Content);
+                            Assert.AreEqual("0 — translated issues", ((TabItem)editor.FindName("IssuesTab")).Header);
+                            Assert.AreEqual("Translated node details", nodeDetails.Header);
+                            Assert.AreEqual("Translated splitter label", AutomationProperties.GetName(splitter));
+                            Assert.AreEqual("Translated splitter label", splitter.ToolTip);
+                            ScrollViewer nodeInspector = (ScrollViewer)editor.FindName("NodeInspectorScroll");
+                            GridViewColumnHeader nodePropertyHeader = (GridViewColumnHeader)editor.FindName("NodePropertyHeader");
+                            GridViewColumnHeader nodeValueHeader = (GridViewColumnHeader)editor.FindName("NodeValueHeader");
+                            ComboBox operation = (ComboBox)editor.FindName("WaitOperationSelector");
+                            HeaderedContentControl waitUntil = (HeaderedContentControl)editor.FindName("WaitUntilRow");
+                            Assert.AreEqual("Translated property heading", nodePropertyHeader.Content);
+                            Assert.AreEqual("Translated time of day (HH:MM)", waitUntil.Header);
+                            Expander technical = (Expander)editor.FindName("TechnicalNodeDetailsExpander");
+                            Assert.AreEqual("Translated technical details", technical.Header);
+                            Assert.IsTrue(((ItemsControl)technical.Content).IsVisible);
+                            double valueColumn = nodeValueHeader.TranslatePoint(new Point(), nodeInspector).X;
+                            Assert.IsGreaterThanOrEqualTo(valueColumn, operation.TranslatePoint(new Point(), nodeInspector).X);
+                            Assert.IsLessThanOrEqualTo(nodeInspector.ViewportWidth + 1,
+                                operation.TranslatePoint(new Point(operation.ActualWidth, 0), nodeInspector).X);
+
+                            model.SelectedTabIndex = TrainPathToolWindowViewModel.PathsTabIndex;
+                            PumpMenuBindings();
+                            ScrollViewer pathInspector = (ScrollViewer)editor.FindName("PathInspectorScroll");
+                            GridViewColumnHeader pathValueHeader = (GridViewColumnHeader)editor.FindName("PathValueHeader");
+                            TextBox pathName = (TextBox)editor.FindName("PathNameEditor");
+                            Expander metadata = (Expander)editor.FindName("PathMetadataExpander");
+                            Expander summary = (Expander)editor.FindName("PathSummaryExpander");
+                            ItemsControl summaryRows = (ItemsControl)summary.Content;
+                            Assert.AreEqual("Translated property heading", ((GridViewColumnHeader)editor.FindName("PathPropertyHeader")).Content);
+                            Assert.AreEqual("Translated metadata", metadata.Header);
+                            Assert.AreEqual("Translated summary", summary.Header);
+                            Assert.AreEqual(SystemColors.WindowColor, ((System.Windows.Media.SolidColorBrush)((StackPanel)metadata.Content).Background).Color);
+                            Assert.AreEqual(SystemColors.WindowColor, ((System.Windows.Media.SolidColorBrush)summaryRows.Background).Color);
+                            Assert.IsTrue(pathName.IsVisible);
+                            Assert.IsTrue(summaryRows.IsVisible);
+                            Assert.AreEqual(valueColumn, pathValueHeader.TranslatePoint(new Point(), pathInspector).X, 1);
+                            Assert.IsLessThanOrEqualTo(pathInspector.ViewportWidth + 1,
+                                pathName.TranslatePoint(new Point(pathName.ActualWidth, 0), pathInspector).X);
+
+                            ToggleButton metadataHeader = (ToggleButton)metadata.Template.FindName("HeaderSite", metadata);
+                            System.Windows.Shapes.Path chevron = (System.Windows.Shapes.Path)metadataHeader.Template.FindName("DisclosureGlyph", metadataHeader);
+                            Assert.AreEqual(metadata.ActualWidth, metadataHeader.ActualWidth, 0.1);
+                            Assert.AreEqual(6d, chevron.ActualWidth, 1 / System.Windows.Media.VisualTreeHelper.GetDpi(chevron).DpiScaleX);
+                            Assert.IsTrue(metadataHeader.Focusable);
+                            IToggleProvider toggle = (IToggleProvider)UIElementAutomationPeer.CreatePeerForElement(metadataHeader).GetPattern(PatternInterface.Toggle);
+                            System.Windows.Media.Geometry expandedChevron = chevron.Data;
+                            toggle.Toggle();
+                            PumpMenuBindings();
+                            Assert.IsFalse(metadata.IsExpanded);
+                            Assert.AreNotSame(expandedChevron, chevron.Data);
+                            Assert.IsFalse(pathName.IsVisible);
+                            Assert.IsTrue(summaryRows.IsVisible);
+
+                            toggle.Toggle();
+                            summary.IsExpanded = false;
+                            PumpMenuBindings();
+                            Assert.IsTrue(pathName.IsVisible);
+                            Assert.IsFalse(summaryRows.IsVisible);
                         }
                         finally
                         {
@@ -201,9 +312,10 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     documents.Children.Add(map);
                     (string ContentId, string Source)[] titles =
                     [
-                        ("RouteToolWindow", "Routes"), ("LocationToolWindow", "Location"),
+                        ("RouteToolWindow", "Routes"),
                         ("DebugToolWindow", "Debug Information"), ("LogToolWindow", "Logging"),
                         ("RouteNavigationToolWindow", "Route Navigation"), ("HelpToolWindow", "Help"),
+                        ("MapInspectorToolWindow", "Map Inspector"),
                         ("SettingsToolWindow", "Settings"), ("TrainPathToolWindow", "Path Editor"),
                         ("PathChartToolWindow", "Path Chart"),
                     ];
@@ -243,39 +355,52 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
 
         [STATestMethod]
         [DoNotParallelize]
+        [Timeout(10000, CooperativeCancellation = true)]
         [DataRow(false)]
         [DataRow(true)]
-        public void WhenExitDialogIsCreatedThenPromptAndUnsavedWarningAreTranslated(bool hasUnsavedChanges)
+        public void WhenCleanToolboxClosesThenWindowAndExitCommandCompleteWithoutConfirmation(bool useExitCommand)
         {
-            using (LocalizationCatalogScope catalogScope = new LocalizationCatalogScope())
+            using (MainWindow shell = new MainWindow())
             {
-                catalogScope.Catalog.Translations["Exit {0}?"] = ["Leave {0} now?"];
-                catalogScope.Catalog.Translations["Exit?"] = ["Leave now?"];
-                catalogScope.Catalog.Translations["There are unsaved path changes. If you exit now, those changes will be lost."] = ["Unsaved edits will be lost."];
-                catalogScope.Catalog.Translations["Exit"] = ["Leave"];
-                catalogScope.Catalog.Translations["Cancel"] = ["Stay"];
-                QuitDialog dialog = new QuitDialog(hasUnsavedChanges);
-                try
-                {
-                    dialog.Show();
-                    PumpMenuBindings();
-                    string expected = RuntimeInfo.ApplicationName is null ? "Leave now?" : $"Leave {RuntimeInfo.ApplicationName} now?";
-                    if (hasUnsavedChanges)
-                        expected += Environment.NewLine + Environment.NewLine + "Unsaved edits will be lost.";
-                    Assert.AreEqual(expected, dialog.Message);
-                    Grid content = (Grid)dialog.Content;
-                    Assert.AreEqual(expected, content.Children.OfType<TextBlock>().Single().Text);
-                    Assert.AreEqual("Leave", dialog.Title);
-                    Assert.AreSequenceEqual(expectedArrayLeaveStay, content.Children.OfType<StackPanel>().Single().Children.OfType<Button>().Select(button => button.Content));
-                }
-                finally
-                {
-                    dialog.Close();
-                }
+                SetField(shell, "shellInitializationTask", Task.CompletedTask);
+                shell.ShowInTaskbar = false;
+                shell.Show();
+                bool closed = false;
+                shell.Closed += (_, _) => closed = true;
+                if (useExitCommand)
+                    ((MainWindowViewModel)shell.DataContext).ExitCommand.Execute(null);
+                else
+                    shell.Close();
+
+                PumpMenuUntil(() => closed);
             }
         }
 
-        private static readonly string[] expectedArrayLeaveStay = new[] { "Leave", "Stay" };
+        [STATestMethod]
+        [DoNotParallelize]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void WhenUnsavedExitDialogIsShownThenLocalizedButtonsConfirmOrCancel(bool confirm)
+        {
+            using (LocalizationCatalogScope catalogScope = new LocalizationCatalogScope())
+            {
+                catalogScope.Catalog.Translations["There are unsaved path changes. If you exit now, those changes will be lost."] = ["Unsaved edits will be lost."];
+                catalogScope.Catalog.Translations["Exit"] = ["Leave"];
+                catalogScope.Catalog.Translations["Confirm Close"] = ["Confirm leaving"];
+                catalogScope.Catalog.Translations["Cancel"] = ["Stay"];
+                QuitDialog dialog = new QuitDialog();
+                Grid content = (Grid)dialog.Content;
+                Assert.AreEqual("Unsaved edits will be lost.", content.Children.OfType<TextBlock>().Single().Text);
+                Assert.AreEqual("Leave", dialog.Title);
+                Button[] buttons = content.Children.OfType<StackPanel>().Single().Children.OfType<Button>().ToArray();
+                Assert.AreSequenceEqual(expectedArrayConfirmStay, buttons.Select(button => button.Content));
+                Assert.AreSame(buttons[1], buttons.Single(button => button.IsDefault && button.IsCancel));
+                dialog.Loaded += (_, _) => buttons[confirm ? 0 : 1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.AreEqual(confirm, dialog.ShowDialog());
+            }
+        }
+
+        private static readonly string[] expectedArrayConfirmStay = new[] { "Confirm leaving", "Stay" };
 
         private sealed class LocalizationCatalogScope : IDisposable
         {

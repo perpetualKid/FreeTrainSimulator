@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -47,7 +48,13 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
 
             await SaveRouteModelAsync(routeModel, CancellationToken.None).ConfigureAwait(false);
 
-            _ = await ContentModelConverter.ConvertContent(contentModel, true, CancellationToken.None).ConfigureAwait(false);
+            // Exercise folder discovery and conversion without discovering real installations from the registry.
+            MethodInfo convertFolderMethod = typeof(ContentModelConverter).GetMethod(nameof(ContentModelConverter.ConvertContent),
+                BindingFlags.Static | BindingFlags.NonPublic, new[] { typeof(FolderModel), typeof(bool), typeof(CancellationToken) })
+                ?? throw new MissingMethodException(typeof(ContentModelConverter).FullName, nameof(ContentModelConverter.ConvertContent));
+            Func<FolderModel, bool, CancellationToken, Task<FolderModel>> convertFolder =
+                convertFolderMethod.CreateDelegate<Func<FolderModel, bool, CancellationToken, Task<FolderModel>>>();
+            _ = await convertFolder(folderModel, true, CancellationToken.None).ConfigureAwait(false);
 
             RouteModel refreshedRoute = await RouteModelHandler.GetExtended(routeModel.Id, folderModel, CancellationToken.None).ConfigureAwait(false);
             Assert.IsNotNull(refreshedRoute);

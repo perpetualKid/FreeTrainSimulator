@@ -36,6 +36,7 @@ namespace FreeTrainSimulator.Toolbox.Views
         private static readonly Pen elevationPen = CreatePen(Brushes.SteelBlue, 1.5);
         private static readonly Pen gradePen = CreatePen(Brushes.DarkGreen, 1.5);
         private static readonly Pen curvaturePen = CreatePen(Brushes.DarkOrchid, 1.5);
+        private const double AnnotationRowHeight = 16;
         private DrawingGroup profileDrawing;
         private Rect plotBounds;
         private double viewportStart;
@@ -349,13 +350,17 @@ namespace FreeTrainSimulator.Toolbox.Views
                 context.DrawRectangle(Brushes.White, null, new Rect(RenderSize));
                 if (HasProfile && RenderSize.Width > 140 && RenderSize.Height > 160 && viewportLength > 0)
                 {
-                    plotBounds = new Rect(82, 52, RenderSize.Width - 100, RenderSize.Height - 90);
+                    bool hasSpeedposts = Profile.Markers.Any(marker => marker.Kind == PathChartMarkerKind.Speedpost && IsInViewport(marker.Distance));
+                    bool hasMileposts = Profile.Markers.Any(marker => marker.Kind != PathChartMarkerKind.Speedpost && IsInViewport(marker.Distance));
+                    int annotationRows = (hasSpeedposts ? 1 : 0) + (hasMileposts ? 1 : 0);
+                    double plotTop = 18 + annotationRows * AnnotationRowHeight;
+                    plotBounds = new Rect(82, plotTop, RenderSize.Width - 100, RenderSize.Height - plotTop - 38);
                     DrawDistanceAxis(context, pixelsPerDip);
                     DrawLane(context, 0, UseMetricUnits ? CatalogManager.Catalog.GetString("Elevation (m)") : CatalogManager.Catalog.GetString("Elevation (ft)"),
                         elevationPen, sample => UseMetricUnits ? sample.Elevation : sample.Elevation / 0.3048, false, pixelsPerDip);
                     DrawLane(context, 1, CatalogManager.Catalog.GetString("Grade (%; + uphill)"), gradePen, sample => sample.GradePercent, true, pixelsPerDip);
                     DrawLane(context, 2, CatalogManager.Catalog.GetString("Curvature (1/km; + right)"), curvaturePen, sample => sample.CurvaturePerKilometre, true, pixelsPerDip);
-                    DrawRouteItems(context, pixelsPerDip);
+                    DrawRouteItems(context, hasSpeedposts ? AnnotationRowHeight : 0, pixelsPerDip);
                 }
             }
             drawing.Freeze();
@@ -474,13 +479,15 @@ namespace FreeTrainSimulator.Toolbox.Views
             context.Pop();
         }
 
-        private void DrawRouteItems(DrawingContext context, double pixelsPerDip)
+        private bool IsInViewport(double distance) => distance >= viewportStart && distance <= viewportStart + viewportLength;
+
+        private void DrawRouteItems(DrawingContext context, double milepostRowTop, double pixelsPerDip)
         {
             Rect elevationBounds = GetLaneBounds(0);
             double stationLabelEnd = double.NegativeInfinity;
             foreach (PathChartStationVisit station in Profile.Stations.OrderBy(station => station.Distance))
             {
-                if (station.Distance < viewportStart || station.Distance > viewportStart + viewportLength)
+                if (!IsInViewport(station.Distance))
                     continue;
                 double x = DistanceToX(station.Distance);
                 DrawVerticalGuideSegments(context, stationPen, x);
@@ -507,12 +514,12 @@ namespace FreeTrainSimulator.Toolbox.Views
             double mileLabelEnd = double.NegativeInfinity;
             foreach (PathChartMarker marker in Profile.Markers)
             {
-                if (marker.Distance < viewportStart || marker.Distance > viewportStart + viewportLength)
+                if (!IsInViewport(marker.Distance))
                     continue;
                 double x = DistanceToX(marker.Distance);
                 bool speed = marker.Kind == PathChartMarkerKind.Speedpost;
-                double y = speed ? 0 : 16;
-                context.DrawLine(stationPen, new Point(x, y + 12), new Point(x, y + 16));
+                double y = speed ? 0 : milepostRowTop;
+                context.DrawLine(stationPen, new Point(x, y + 12), new Point(x, y + AnnotationRowHeight));
                 string label = speed
                     ? UseMetricUnits
                         ? CatalogManager.Catalog.GetString("{0} km/h", (marker.Value * (marker.IsMiles ? 1.609344 : 1)).ToString("0.#", CultureInfo.CurrentCulture))
