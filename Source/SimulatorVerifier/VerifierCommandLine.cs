@@ -124,7 +124,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 Required = verify,
             };
             if (!verify)
-                margin.DefaultValueFactory = _ => Orts.Simulation.Commanding.Logging.CommandJournalRecovery.DefaultMarginSeconds;
+                margin.DefaultValueFactory = _ => Orts.Simulation.Commanding.Journaling.CommandJournalRecovery.DefaultMarginSeconds;
             Option<double> expectedClock = CreateRequiredDoubleOption("--expect-clock", "Expected simulation clock at the exclusive cutoff.");
             Option<double> expectedBrake = CreateRequiredDoubleOption("--expect-brake", "Expected train-brake controller value.");
             Option<bool> expectedTornTail = new Option<bool>("--expect-torn-tail")

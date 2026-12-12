@@ -18,7 +18,7 @@ using FreeTrainSimulator.Models.Shim;
 using MemoryPack;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Replay;
 
 namespace FreeTrainSimulator.SimulatorVerifier
 {

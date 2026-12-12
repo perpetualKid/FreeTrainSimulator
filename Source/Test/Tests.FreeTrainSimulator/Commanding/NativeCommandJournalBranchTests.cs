@@ -6,7 +6,9 @@ using System.Threading.Tasks;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Replay;
+using Orts.Simulation.Commanding;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -75,7 +77,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Assert.IsTrue((await branchRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                     int inputCount = 0;
-                    Type journalFile = typeof(CommandLog).Assembly.GetType($"{typeof(CommandLog).Namespace}.ReplayJournalFile", true);
+                    Type journalFile = typeof(CommandJournalRecording).Assembly.GetType("Orts.Simulation.Commanding.Journaling.ReplayJournalFile", true);
                     Action<object> countInputs = batch =>
                     {
                         object inputs = batch.GetType().GetProperty("Inputs").GetValue(batch);

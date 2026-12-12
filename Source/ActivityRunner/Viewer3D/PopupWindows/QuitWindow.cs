@@ -10,7 +10,7 @@ using GetText;
 using Microsoft.Xna.Framework;
 
 using Orts.ActivityRunner.Processes;
-using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 
 namespace Orts.ActivityRunner.Viewer3D.PopupWindows

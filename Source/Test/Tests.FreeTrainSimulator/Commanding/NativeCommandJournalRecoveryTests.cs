@@ -28,7 +28,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Orts.ActivityRunner.Processes;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
-using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Replay;
+using Orts.Simulation.Commanding;
 
 using Tests.FreeTrainSimulator.Simulator;
 

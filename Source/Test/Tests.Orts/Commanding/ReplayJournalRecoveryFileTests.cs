@@ -8,7 +8,7 @@ using FreeTrainSimulator.Models.Imported.State;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Journaling;
 
 namespace Tests.Orts.Commanding
 {

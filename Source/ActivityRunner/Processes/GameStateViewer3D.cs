@@ -33,7 +33,7 @@ using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.Debugging;
 using Orts.Simulation;
 using Orts.Simulation.Activities;
-using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.World;
 

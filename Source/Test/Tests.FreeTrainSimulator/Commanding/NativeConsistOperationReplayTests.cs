@@ -8,8 +8,8 @@ using FreeTrainSimulator.Common;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 

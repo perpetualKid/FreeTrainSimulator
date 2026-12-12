@@ -11,8 +11,8 @@ using FreeTrainSimulator.Models.Content;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.ActivityRunner.Viewer3D;
-using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Track;
 
 using Tests.FreeTrainSimulator.Simulator;

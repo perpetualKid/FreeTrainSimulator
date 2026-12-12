@@ -14,8 +14,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Parsers;
 using Orts.Simulation.Activities;
-using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.Commanding.Replay;
 
 using Tests.FreeTrainSimulator.Simulator;
 

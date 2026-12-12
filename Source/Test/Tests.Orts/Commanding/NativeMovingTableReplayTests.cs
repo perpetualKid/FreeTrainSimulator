@@ -12,8 +12,9 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Formats.Msts.Parsers;
 using Orts.Simulation;
-using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.Commanding.Replay;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.World;
 
 namespace Tests.Orts.Commanding

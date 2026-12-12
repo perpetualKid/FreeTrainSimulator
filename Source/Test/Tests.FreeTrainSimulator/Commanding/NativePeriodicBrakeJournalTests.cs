@@ -9,7 +9,7 @@ using FreeTrainSimulator.Models.Imported.State;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding.Logging;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Physics;
 using Orts.Simulation.Signalling;
 using Orts.Simulation.Track;

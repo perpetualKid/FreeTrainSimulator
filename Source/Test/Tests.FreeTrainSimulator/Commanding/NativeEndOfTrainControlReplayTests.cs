@@ -9,8 +9,9 @@ using FreeTrainSimulator.Models.Content;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-using Orts.Simulation.Commanding.Logging;
 using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.Commanding.Replay;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.RollingStocks.SubSystems;
 
 using Tests.FreeTrainSimulator.Simulator;
