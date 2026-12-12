@@ -1421,8 +1421,7 @@ namespace Orts.Simulation.Commanding
             ArgumentOutOfRangeException.ThrowIfNegative(startIndex);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, ReplayHistory.Count);
 
-            if (ReplayActive)
-                throw new InvalidOperationException("The current replay must end before preparing another replay.");
+            EnsureReplayCanBePrepared();
 
             if (startIndex > 0 && RequiresOriginForManualReplay())
                 throw new InvalidDataException("The selected recording contains inputs that require replay from the origin.");
@@ -1436,6 +1435,28 @@ namespace Orts.Simulation.Commanding
             if (CameraAffectsAlerter && (startIndex != 0 || !ReplayHistory.Any(entry => entry.ClockTime == Simulator.ClockTime
                 && entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action is CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab)))
                 throw new InvalidDataException("Replay with the external alerter requires an origin recording with initial cab occupancy.");
+
+            MoveHistorySuffixToPendingReplay(startIndex);
+            if (startIndex > 0)
+                NoteSnapshotResume();
+        }
+
+        /// <summary>Prepares origin playback for headless verification without desktop admission checks.</summary>
+        /// <remarks>Call <see cref="BeginReplay"/> separately to validate and start playback.</remarks>
+        public void PrepareHeadlessReplay()
+        {
+            EnsureReplayCanBePrepared();
+            MoveHistorySuffixToPendingReplay(0);
+        }
+
+        private void EnsureReplayCanBePrepared()
+        {
+            if (ReplayActive)
+                throw new InvalidOperationException("The current replay must end before preparing another replay.");
+        }
+
+        private void MoveHistorySuffixToPendingReplay(int startIndex)
+        {
             Simulator.PendingReplayEntries.Clear();
             foreach (IReplayEntry entry in ReplayHistory.Skip(startIndex).OrderBy(entry => entry.ClockTime))
                 Simulator.PendingReplayEntries.Add(entry);
@@ -1446,7 +1467,6 @@ namespace Orts.Simulation.Commanding
             {
                 for (int index = ReplayHistory.Count - 1; index >= startIndex; index--)
                     ReplayHistory.RemoveAt(index);
-                NoteSnapshotResume();
             }
         }
 

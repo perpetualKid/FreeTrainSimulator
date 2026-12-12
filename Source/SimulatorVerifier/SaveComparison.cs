@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,10 +53,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 simulator.Start(cancellationToken);
                 await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(saveFile, "replay"), saveState.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
 
-                foreach (IReplayEntry item in simulator.Log.ReplayHistory.OrderBy(entry => entry.ClockTime))
-                    simulator.PendingReplayEntries.Add(item);
-
-                simulator.Log.ReplayHistory.Clear();
+                simulator.Log.PrepareHeadlessReplay();
                 simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
                 simulator.Log.BeginReplay(false, 0);
                 simulator.Log.CameraReplaySuspended = true;

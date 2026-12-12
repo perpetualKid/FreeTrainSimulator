@@ -314,11 +314,40 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandLog log = CreateLog();
             typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
                 .SetValue(log.Simulator, new ProfileUserSettingsModel { Alerter = true, AlerterExternal = true });
-            log.ReplayHistory.Add(new ReplaySaveMarker(102, "terminal"));
+            ReplaySaveMarker terminal = new ReplaySaveMarker(102, "terminal");
+            log.ReplayHistory.Add(terminal);
 
             Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(0));
             Assert.HasCount(1, log.ReplayHistory);
             Assert.IsEmpty(log.Simulator.PendingReplayEntries);
+
+            log.PrepareHeadlessReplay();
+            Assert.IsEmpty(log.ReplayHistory);
+            Assert.AreSequenceEqual(new IReplayEntry[] { terminal }, log.Simulator.PendingReplayEntries);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void OriginReplayPreparationReplacesPendingEntriesInStableClockOrder(bool headless)
+        {
+            CommandLog log = CreateLog();
+            ReplaySaveMarker firstAtSameTime = new ReplaySaveMarker(102, "first");
+            ReplaySaveMarker backdated = new ReplaySaveMarker(101, "backdated");
+            ReplaySaveMarker secondAtSameTime = new ReplaySaveMarker(102, "second");
+            log.ReplayHistory.Add(firstAtSameTime);
+            log.ReplayHistory.Add(backdated);
+            log.ReplayHistory.Add(secondAtSameTime);
+            log.Simulator.PendingReplayEntries.Add(new ReplaySaveMarker(103, "stale"));
+
+            if (headless)
+                log.PrepareHeadlessReplay();
+            else
+                log.PrepareManualReplay(0);
+
+            Assert.IsFalse(log.ReplayActive);
+            Assert.IsEmpty(log.ReplayHistory);
+            Assert.AreSequenceEqual(new IReplayEntry[] { backdated, firstAtSameTime, secondAtSameTime }, log.Simulator.PendingReplayEntries);
         }
 
         [TestMethod]
