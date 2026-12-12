@@ -11,7 +11,7 @@ namespace Orts.Simulation.Commanding.Logging
         public bool AcknowledgeActivity(EventWrapper activityEvent, double pauseDurationSeconds)
         {
             Activity activity = Simulator.ActivityRun;
-            if (activity?.IsPendingEvent(activityEvent) != true)
+            if (activityEvent == null || activity?.IsPendingEvent(activityEvent) != true)
                 return false;
 
             PrepareManualOnlyInput();

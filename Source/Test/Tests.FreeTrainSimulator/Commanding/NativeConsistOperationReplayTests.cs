@@ -109,7 +109,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TrainCar front = train.Cars[0];
                 TrainCar rear = train.Cars[1];
                 IReplayEntry suffix = BeginQueuedReplay(simulator);
-                simulator.Log.RequestUncouple(rear, front, () => Assert.Fail("A rejected edge must not take over replay."));
+                Action rejectTakeover = () => Assert.Fail("A rejected edge must not take over replay.");
+                Assert.IsFalse(simulator.Log.RequestUncouple(null, rear, rejectTakeover));
+                Assert.IsFalse(simulator.Log.RequestUncouple(front, null, rejectTakeover));
+                Assert.IsFalse(simulator.Log.RequestUncouple(rear, front, rejectTakeover));
                 Assert.AreSame(suffix, simulator.ReplayCommandList[0]);
                 Assert.IsTrue(simulator.Log.ReplayOwnsInput);
 

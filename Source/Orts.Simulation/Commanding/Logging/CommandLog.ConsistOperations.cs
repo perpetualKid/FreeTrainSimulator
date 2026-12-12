@@ -17,11 +17,14 @@ namespace Orts.Simulation.Commanding.Logging
         private const float StationaryUncoupleSpeedMpS = 0.001f;
         private const float UncouplePositionToleranceM = 0.25f;
 
-        /// <summary>Refreshes cab presentation and command receivers after the native handoff.</summary>
-        public Action NotifyCabChanged { private get; set; }
+        private Action notifyCabChanged;
+        private Action notifyReplayUncoupled;
 
-        /// <summary>Refreshes the selected train and camera after a replayed split.</summary>
-        public Action NotifyReplayUncoupled { private get; set; }
+        /// <summary>Sets the callback that refreshes cab presentation after the native handoff, or clears it with null.</summary>
+        public void SetCabChangedNotifier(Action notifier) => notifyCabChanged = notifier;
+
+        /// <summary>Sets the callback that refreshes the selected train and camera after a replayed split, or clears it with null.</summary>
+        public void SetReplayUncoupledNotifier(Action notifier) => notifyReplayUncoupled = notifier;
 
         public void RequestCabChange(Action beforeChange)
         {
@@ -49,7 +52,7 @@ namespace Orts.Simulation.Commanding.Logging
                 RecordAppliedReplayEntry(new ReplayEntry<CabChangeRequest>(clockTime, request));
             else
                 MarkReplayHistoryUnavailable();
-            NotifyCabChanged?.Invoke();
+            notifyCabChanged?.Invoke();
             if (MultiPlayerManager.IsMultiPlayer())
                 MultiPlayerManager.LocoChange(Simulator.PlayerLocomotive);
             Simulator.Confirmer.Confirm(CabControl.ChangeCab, CabSetting.On);
@@ -63,7 +66,7 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new InvalidDataException("Cab change replay does not match the recorded source, target, or player authority.");
 
             Simulator.PlayerLocomotive = player.Train.GetNextCab();
-            NotifyCabChanged?.Invoke();
+            notifyCabChanged?.Invoke();
             Simulator.Confirmer?.Confirm(CabControl.ChangeCab, CabSetting.On);
         }
 
@@ -102,6 +105,9 @@ namespace Orts.Simulation.Commanding.Logging
         public bool RequestUncouple(TrainCar front, TrainCar rear, Action beforeChange)
         {
             ArgumentNullException.ThrowIfNull(beforeChange);
+            if (front == null || rear == null)
+                return false;
+
             MSTSLocomotive player = Simulator.PlayerLocomotive;
             Train train = player?.Train;
             if (!IsPlayerCouplerEdge(train, front, rear))
@@ -144,7 +150,7 @@ namespace Orts.Simulation.Commanding.Logging
                 throw new InvalidDataException("Uncouple replay does not match the recorded coupler edge, position, or player authority.");
 
             Simulator.UncoupleBehind(front, true);
-            NotifyReplayUncoupled?.Invoke();
+            notifyReplayUncoupled?.Invoke();
         }
 
         private UncoupleRequest DescribeUncouple(MSTSLocomotive player, TrainCar front, TrainCar rear)

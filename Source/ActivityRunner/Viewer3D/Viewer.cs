@@ -261,8 +261,8 @@ namespace Orts.ActivityRunner.Viewer3D
             Log.SetMovingTableReplayAnimator(World.Scenery.TryAnimateMovingTable);
             Log.SetReplayRefillPickupResolver(request => MSTSLocomotiveViewer.ResolveRefillPickup(World.Scenery.WorldFiles, request));
             Log.SetReplayRefillStartedNotifier(immediate => MSTSLocomotiveViewer.NotifyRefillStarted(Simulator, immediate));
-            Log.NotifyCabChanged = PresentCabChange;
-            Log.NotifyReplayUncoupled = PresentUncouple;
+            Log.SetCabChangedNotifier(PresentCabChange);
+            Log.SetReplayUncoupledNotifier(PresentUncouple);
         }
 
         /// <summary>
@@ -1789,8 +1789,8 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 Simulator.CameraPresentationRequested -= ApplyCameraPresentation;
                 Log.SetMovingTableReplayAnimator(null);
-                Log.NotifyCabChanged = null;
-                Log.NotifyReplayUncoupled = null;
+                Log.SetCabChangedNotifier(null);
+                Log.SetReplayUncoupledNotifier(null);
             }
             if (!disposedValue)
             {
