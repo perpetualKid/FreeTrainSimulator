@@ -21,6 +21,8 @@ namespace Tests.Orts.Commanding
 
         public TestContext TestContext { get; set; }
 
+        private static readonly int[] expected = new int[] { 0 };
+
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
@@ -150,7 +152,7 @@ namespace Tests.Orts.Commanding
                 JournalBatch batch = batches[0];
                 Assert.AreEqual(1L, batch.Number);
                 Assert.AreEqual(1L, batch.FirstSequence);
-                Assert.AreSequenceEqual(new int[] { 0 }, batch.InputStepPositions);
+                Assert.AreSequenceEqual(expected, batch.InputStepPositions);
             }
             finally
             {

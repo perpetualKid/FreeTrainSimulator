@@ -17,6 +17,7 @@ using Orts.Simulation.Multiplayer;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.Signalling;
 
 namespace Orts.Simulation.Commanding
 {
@@ -248,7 +249,7 @@ namespace Orts.Simulation.Commanding
                 SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
                 baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName,
                     Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion, externalVigilance, gameTime,
-                    Simulator.SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState));
+                    SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState));
                 ConfirmStartupBoundary();
             }
 

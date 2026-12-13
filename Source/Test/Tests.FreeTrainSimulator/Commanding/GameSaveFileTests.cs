@@ -20,6 +20,8 @@ namespace Tests.FreeTrainSimulator.Commanding
     {
         public TestContext TestContext { get; set; }
 
+        private static readonly bool[] expected = new[] { false, true, false };
+
         [TestMethod]
         public async Task PublishedSaveRoundTripsThroughExistingReaderAndSavePackWithoutJournalAsync()
         {
@@ -162,7 +164,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, token).ConfigureAwait(false);
                     Assert.AreSequenceEqual(new[] { corruptSnapshot, newer, older }, result[sessionId].Select(checkpoint => checkpoint.SavePath));
-                    Assert.AreSequenceEqual(new[] { false, true, false }, result[sessionId].Select(checkpoint => checkpoint.HasMarkerLink));
+                    Assert.AreSequenceEqual(expected, result[sessionId].Select(checkpoint => checkpoint.HasMarkerLink));
                     Assert.IsEmpty(result[missingSessionId]);
                 }
                 File.Delete(journalPath);

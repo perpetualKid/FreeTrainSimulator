@@ -252,7 +252,7 @@ namespace Orts.Simulation.Signalling
             };
         }
 
-        internal ImmutableArray<ImmutableArray<Direction>> CaptureJournalOccupationDirections(SignalEnvironmentSaveState snapshot)
+        internal static ImmutableArray<ImmutableArray<Direction>> CaptureJournalOccupationDirections(SignalEnvironmentSaveState snapshot)
         {
             List<TrackCircuitSection> sections = TrackCircuitSection.TrackCircuitList;
             if (sections.Count != snapshot.TrackCircuitSections.Count)

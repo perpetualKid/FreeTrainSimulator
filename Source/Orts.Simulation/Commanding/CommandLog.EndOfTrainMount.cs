@@ -207,11 +207,10 @@ namespace Orts.Simulation.Commanding
 
         private static string ResolveJournalEndOfTrainStock(string stockFolder, string stockPath)
         {
-            int separator = stockPath.IndexOf('/');
+            int separator = stockPath.IndexOf('/', StringComparison.Ordinal);
             EnumerationOptions matching = new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0, IgnoreInaccessible = false };
             string fileName = stockPath[(separator + 1)..];
-            IEnumerable<string> paths = Directory.EnumerateDirectories(stockFolder, stockPath[..separator], matching)
-                .SelectMany(folder => Directory.EnumerateFiles(folder, fileName, matching));
+            IEnumerable<string> paths = Directory.EnumerateDirectories(stockFolder, stockPath[..separator], matching).SelectMany(folder => Directory.EnumerateFiles(folder, fileName, matching));
             return RequireUniqueStockMatch(paths);
         }
 

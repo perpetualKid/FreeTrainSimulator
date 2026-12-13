@@ -62,7 +62,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
 
         private bool activated;
         private readonly MSTSLocomotive Locomotive;
-        protected readonly Simulator Simulator = Simulator.Instance;
+        private readonly Simulator Simulator = Simulator.Instance;
         private float ItemSpeedLimit;
         private TrackMonitorSignalAspect ItemAspect;
         private float ItemDistance;
