@@ -5,6 +5,7 @@ using System.Linq;
 
 using FreeTrainSimulator.Common;
 
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.RollingStocks;
@@ -44,9 +45,34 @@ namespace Orts.Simulation.Commanding
             }
 
             beforeApply();
-            PrepareManualOnlyInput($"{button} ({(pressed ? "press" : "release")})");
+            if (button == CabButton.Horn)
+                CaptureVigilanceButton(target, VigilanceButton.Horn, pressed);
+            else
+                CaptureBrakeButton(target, button, pressed);
             ApplyCabButton(target, button, pressed);
             RecordAppliedReplayEntry(new ReplayEntry<CabButtonRequest>(Simulator.ClockTime, request));
+        }
+
+        private void CaptureBrakeButton(MSTSLocomotive target, CabButton button, bool pressed)
+        {
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            bool supported = IsOriginalExploreLocomotive(target) && CanJournalBrakeButton(target, button);
+            double clock = Simulator.ClockTime;
+            bool valid = double.IsFinite(clock);
+            CapturePeriodicCabInput(target, supported, valid,
+                supported && valid && PeriodicCommandJournalAcceptingInputs ? new BrakeButtonInput(clock) { Button = button, Pressed = pressed } : null,
+                $"{button} ({(pressed ? "press" : "release")})");
+        }
+
+        private static bool CanJournalBrakeButton(MSTSLocomotive target, CabButton button) => (button is CabButton.BailOff or CabButton.QuickRelease or CabButton.Overcharge) && target.TrainBrakeController?.UsesBuiltInBrakeScript == true;
+
+        private void ApplyJournalBrakeButton(BrakeButtonInput input)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            if (!CanJournalBrakeButton(target, input.Button))
+                throw new InvalidDataException("Journal brake button requires a matching built-in brake controller.");
+            ApplyReplayCabButton(new CabButtonRequest { Button = input.Button, Pressed = input.Pressed });
         }
 
         private void ApplyReplayCabButton(CabButtonRequest request)
@@ -118,7 +144,7 @@ namespace Orts.Simulation.Commanding
                     }
                     break;
                 case CabButton.BailOff:
-                    target.SetBailOff(pressed);
+                    target.ApplyCabBailOff(pressed);
                     break;
                 case CabButton.QuickRelease:
                     target.TrainBrakeController.QuickReleaseButtonPressed = pressed;

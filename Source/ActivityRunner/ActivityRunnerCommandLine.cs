@@ -14,11 +14,13 @@ namespace Orts.ActivityRunner
 
         private readonly Option<string> profile;
         private readonly Option<string> recovery;
+        private readonly Option<string> replayCheckpoint;
         private readonly Option<bool> multiplayer;
 
         internal ParseResult Result { get; }
         internal string ProfileName => Result.GetValue(profile);
         internal string RecoveryFolder => Result.GetValue(recovery);
+        internal string ReplayCheckpointPath => Result.GetValue(replayCheckpoint);
         internal bool MultiplayerClient => Result.GetValue(multiplayer);
         internal ImmutableArray<string> GameplayArguments => [.. Result.UnmatchedTokens];
         internal string ValidationError { get; }
@@ -31,6 +33,12 @@ namespace Orts.ActivityRunner
                 HelpName = "name",
                 Arity = ArgumentArity.ExactlyOne,
             };
+            replayCheckpoint = new Option<string>(ActivityRunnerLaunchArguments.ReplayCheckpointOption)
+            {
+                Description = catalog.GetString("Replay the command journal to the exact marker bound to the specified save."),
+                HelpName = "save",
+                Arity = ArgumentArity.ExactlyOne,
+            };
             recovery = new Option<string>(ActivityRunnerLaunchArguments.RecoveryOption)
             {
                 Description = catalog.GetString("Recover a closed command journal session from the specified folder."),
@@ -41,7 +49,7 @@ namespace Orts.ActivityRunner
             {
                 Description = catalog.GetString("Enable the multiplayer client."),
             };
-            Option[] startupOptions = [profile, recovery, multiplayer];
+            Option[] startupOptions = [profile, recovery, replayCheckpoint, multiplayer];
             RootCommand root = new RootCommand(catalog.GetString("Free Train Simulator Activity Runner."))
             {
                 TreatUnmatchedTokensAsErrors = false,
@@ -61,13 +69,13 @@ namespace Orts.ActivityRunner
                 if (option == null)
                     continue;
 
-                if (ReferenceEquals(option, profile) || ReferenceEquals(option, recovery))
+                if (option is Option<string>)
                 {
                     bool inline = separator >= 0;
                     string value = inline ? argument[(separator + 1)..] : index + 1 < args.Length ? args[index + 1] : null;
                     if (string.IsNullOrWhiteSpace(value) || (!inline && LooksLikeSwitch(value)))
                     {
-                        ValidationError = ReferenceEquals(option, profile)
+                        ValidationError = ReferenceEquals(option, replayCheckpoint) ? InvalidCheckpointOptions() : ReferenceEquals(option, profile)
                             ? catalog.GetString("Specify a profile name with {0}.", $"{profile.Name} <name>")
                             : catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{recovery.Name} <folder>");
                         break;
@@ -91,11 +99,19 @@ namespace Orts.ActivityRunner
             if (ValidationError != null || Result.Errors.Count != 0)
                 return;
 
-            if (Result.GetResult(recovery)?.Implicit == false && (Result.UnmatchedTokens.Count != 0
+            if (Result.GetResult(replayCheckpoint)?.Implicit == false && (Result.UnmatchedTokens.Count != 0
+                || Result.GetResult(multiplayer)?.Implicit == false || Result.GetResult(recovery)?.Implicit == false
+                || string.IsNullOrWhiteSpace(ProfileName)))
+            {
+                ValidationError = InvalidCheckpointOptions();
+            }
+            else if (Result.GetResult(recovery)?.Implicit == false && (Result.UnmatchedTokens.Count != 0
                 || Result.GetResult(multiplayer)?.Implicit == false))
             {
                 ValidationError = catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{recovery.Name} <folder>");
             }
+
+            string InvalidCheckpointOptions() => catalog.GetString("Specify a saved checkpoint with {0} and its recording profile with {1}. Do not combine checkpoint replay with other launch options.", $"{replayCheckpoint.Name} <save>", $"{profile.Name} <name>");
         }
 
         // Inline values are unambiguous; separated values must not consume a legacy gameplay switch.

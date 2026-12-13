@@ -13,7 +13,12 @@ namespace FreeTrainSimulator.Models.Recovery
         public const int MaxRetainedPairs = 16;
 
         /// <summary>Lists readable sessions with supported baseline framing, without validating journal or snapshot contents.</summary>
-        public static ImmutableArray<RecoveryCandidate> DiscoverCandidates(string recoveryFolder)
+        public static ImmutableArray<RecoveryCandidate> DiscoverCandidates(string recoveryFolder) => DiscoverCandidates(recoveryFolder, false);
+
+        /// <summary>Also lists origins that may support exact replay even when a later pair is incomplete.</summary>
+        public static ImmutableArray<RecoveryCandidate> DiscoverTimelineCandidates(string recoveryFolder) => DiscoverCandidates(recoveryFolder, true);
+
+        private static ImmutableArray<RecoveryCandidate> DiscoverCandidates(string recoveryFolder, bool includePrefixCandidates)
         {
             ImmutableArray<RecoveryCandidate>.Builder candidates = ImmutableArray.CreateBuilder<RecoveryCandidate>();
             try
@@ -29,7 +34,16 @@ namespace FreeTrainSimulator.Models.Recovery
                     }
                     catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
                     {
-                        // Unreadable, incomplete, or disappearing sessions do not prevent listing other candidates.
+                        if (!includePrefixCandidates)
+                            continue;
+                        try
+                        {
+                            candidates.Add(ProbeSession(folder, prefixOnly: true));
+                        }
+                        catch (Exception prefixError) when (prefixError is IOException or InvalidDataException or UnauthorizedAccessException)
+                        {
+                            // Unreadable, incomplete, or disappearing origins do not prevent listing other candidates.
+                        }
                     }
                 }
             }
@@ -55,36 +69,44 @@ namespace FreeTrainSimulator.Models.Recovery
             return ReadSummaryAsync(ProbeSession(sessionFolder), cancellationToken);
         }
 
-        private static RecoveryCandidate ProbeSession(string sessionFolder)
+        /// <summary>Reads optional recording profile and launch details from the retained origin.</summary>
+        public static Task<RecoverySummary> ReadOriginSummaryAsync(string sessionFolder, CancellationToken cancellationToken) =>
+            RecoveryBaselineHeaderCodec.ReadAsync(sessionFolder, cancellationToken);
+
+        private static RecoveryCandidate ProbeSession(string sessionFolder) => ProbeSession(sessionFolder, false);
+
+        private static RecoveryCandidate ProbeSession(string sessionFolder, bool prefixOnly)
         {
             string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sessionFolder));
             if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException($"Unexpected reparse point at '{folder}'.");
 
-            ImmutableArray<(string JournalPath, string BaselinePath)> pairs = DiscoverSessionPairs(folder);
+            ImmutableArray<(string JournalPath, string BaselinePath)> pairs = prefixOnly ? DiscoverSessionPrefixPairs(folder) : DiscoverSessionPairs(folder);
             if (pairs.Length > MaxRetainedPairs)
                 throw new InvalidDataException($"Too many recovery segments in '{folder}'.");
 
             DateTime lastWriteUtc = DateTime.MinValue;
-            foreach ((string journal, string baseline) in pairs)
+            for (int index = 0; index < pairs.Length; index++)
             {
+                (string journal, string baseline) = pairs[index];
                 // The recorder holds FileShare.None. Do not list a session while it is active.
-                DateTime journalWriteTime = ProbeRecoveryFile(journal, validateBaseline: false);
-                _ = ProbeRecoveryFile(baseline, validateBaseline: true);
+                DateTime journalWriteTime = ProbeRecoveryFile(journal, validateBaseline: false, allowEmpty: prefixOnly && index > 0);
+                if (!prefixOnly || index == 0)
+                    _ = ProbeRecoveryFile(baseline, validateBaseline: true, allowEmpty: false);
                 if (journalWriteTime > lastWriteUtc)
                     lastWriteUtc = journalWriteTime;
             }
-            return new RecoveryCandidate { FolderPath = folder, LastWriteUtc = lastWriteUtc };
+            return new RecoveryCandidate { FolderPath = folder, LastWriteUtc = lastWriteUtc, RecoverAvailable = !prefixOnly };
         }
 
-        private static DateTime ProbeRecoveryFile(string path, bool validateBaseline)
+        private static DateTime ProbeRecoveryFile(string path, bool validateBaseline, bool allowEmpty)
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException($"Unexpected reparse point at '{path}'.");
 
             using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 0))
             {
-                if (stream.Length == 0)
+                if (!allowEmpty && stream.Length == 0)
                     throw new InvalidDataException($"Empty recovery file '{path}'.");
                 if (validateBaseline)
                     RecoveryBaselineHeaderCodec.ValidateFraming(stream);
@@ -111,6 +133,21 @@ namespace FreeTrainSimulator.Models.Recovery
                 pairs.Add(ResolvePair(journals[index]));
             }
             return pairs.MoveToImmutable();
+        }
+
+        /// <summary>Finds candidate pairs for exact replay. The consumer validates only the pairs needed to reach its marker.</summary>
+        public static ImmutableArray<(string JournalPath, string BaselinePath)> DiscoverSessionPrefixPairs(string sessionFolder)
+        {
+            string path = Path.GetFullPath(sessionFolder);
+            ImmutableArray<(string JournalPath, string BaselinePath)>.Builder pairs = ImmutableArray.CreateBuilder<(string JournalPath, string BaselinePath)>();
+            for (int segment = 1; segment <= MaxRetainedPairs; segment++)
+            {
+                string journal = Path.Combine(path, FormattableString.Invariant($"{segment:D4}.journal"));
+                if (!File.Exists(journal))
+                    break;
+                pairs.Add((journal, Path.ChangeExtension(journal, ".baseline")));
+            }
+            return pairs.Count == 0 ? DiscoverSessionPairs(path) : pairs.ToImmutable();
         }
 
         /// <summary>Resolves the baseline accompanying an explicitly chosen journal file.</summary>

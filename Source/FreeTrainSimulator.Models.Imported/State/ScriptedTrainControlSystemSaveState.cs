@@ -18,5 +18,8 @@ namespace FreeTrainSimulator.Models.Imported.State
 
         /// <summary>Latched button callback states; transient momentary presses are omitted.</summary>
         public ImmutableDictionary<int, bool> IndexedLatchedButtons { get; set; }
+
+        /// <summary>Built-in vigilance state; absent for older saves and custom scripts.</summary>
+        public BuiltInVigilanceSaveState BuiltInVigilance { get; set; }
     }
 }

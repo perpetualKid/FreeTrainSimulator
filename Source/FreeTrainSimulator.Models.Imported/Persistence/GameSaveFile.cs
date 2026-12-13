@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -16,6 +17,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
     {
         private const int GuidSize = 16;
         private static ReadOnlySpan<byte> TimelineSignature => "FTSTL1"u8;
+        private static ReadOnlySpan<byte> MarkerTimelineSignature => "FTSTL2"u8;
 
         /// <summary>Publishes an unchanged native save payload without replacing an existing checkpoint.</summary>
         public static Task PublishNewAsync(string path, GameSaveState snapshot, CancellationToken cancellationToken)
@@ -23,6 +25,27 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             ArgumentNullException.ThrowIfNull(snapshot);
             return PublishFileAsync(path, async (stream, token) =>
                 await MemoryPackSerializer.SerializeAsync(stream, snapshot, null, token).ConfigureAwait(false), cancellationToken);
+        }
+
+        /// <summary>Publishes the native save and returns a digest of the staged bytes, or null if hashing fails.</summary>
+        public static async Task<byte[]> PublishNewWithDigestAsync(string path, GameSaveState snapshot, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(snapshot);
+            byte[] digest = null;
+            await PublishFileAsync(path, async (stream, token) =>
+            {
+                await MemoryPackSerializer.SerializeAsync(stream, snapshot, null, token).ConfigureAwait(false);
+                try
+                {
+                    stream.Position = 0;
+                    digest = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
+                }
+                catch (IOException error)
+                {
+                    Trace.TraceWarning($"Could not bind saved checkpoint '{path}' to its journal marker: {error}");
+                }
+            }, cancellationToken).ConfigureAwait(false);
+            return digest;
         }
 
         /// <summary>Associates a published save with a recovery session, without claiming journal coverage.</summary>
@@ -37,21 +60,80 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             return PublishFileAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), (stream, token) => stream.WriteAsync(payload, token), cancellationToken);
         }
 
-        internal static async Task<Guid> ReadTimelineLinkAsync(string path, CancellationToken cancellationToken)
+        /// <summary>Associates an admitted marker with the exact bytes of its published save. Does not assert journal durability.</summary>
+        public static Task PublishMarkerTimelineLinkAsync(string savePath, Guid sessionId, Guid checkpointId, ReadOnlyMemory<byte> digest, CancellationToken cancellationToken)
         {
-            byte[] payload = new byte[TimelineSignature.Length + GuidSize];
+            if (sessionId == Guid.Empty || checkpointId == Guid.Empty || digest.Length != SHA256.HashSizeInBytes)
+                throw new ArgumentException("A marker link requires session and checkpoint IDs and a SHA-256 digest.");
+            byte[] payload = new byte[MarkerTimelineSignature.Length + 2 * GuidSize + SHA256.HashSizeInBytes];
+            MarkerTimelineSignature.CopyTo(payload);
+            sessionId.TryWriteBytes(payload.AsSpan(MarkerTimelineSignature.Length));
+            checkpointId.TryWriteBytes(payload.AsSpan(MarkerTimelineSignature.Length + GuidSize));
+            digest.Span.CopyTo(payload.AsSpan(MarkerTimelineSignature.Length + 2 * GuidSize));
+            return PublishFileAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), (stream, token) => stream.WriteAsync(payload, token), cancellationToken);
+        }
+
+        internal static async Task<(Guid SessionId, bool HasMarkerLink)> ReadTimelineLinkAsync(string path, CancellationToken cancellationToken)
+        {
+            (Guid sessionId, Guid checkpointId, _) = await ReadTimelinePayloadAsync(path, cancellationToken).ConfigureAwait(false);
+            return (sessionId, checkpointId != Guid.Empty);
+        }
+
+        private static async Task<(Guid SessionId, Guid CheckpointId, byte[] Digest)> ReadTimelinePayloadAsync(string path, CancellationToken cancellationToken)
+        {
+            int legacyLength = TimelineSignature.Length + GuidSize;
+            int markerLength = MarkerTimelineSignature.Length + 2 * GuidSize + SHA256.HashSizeInBytes;
+            byte[] payload;
             FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 0, FileOptions.Asynchronous);
             await using (stream.ConfigureAwait(false))
             {
-                if (stream.Length != payload.Length)
+                long length = stream.Length;
+                if (length != legacyLength && length != markerLength)
                     throw new InvalidDataException("Unexpected save timeline link length.");
+                payload = new byte[(int)length];
                 await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
             }
-            if (!payload.AsSpan(0, TimelineSignature.Length).SequenceEqual(TimelineSignature))
+            bool marker = payload.Length == markerLength;
+            if (!payload.AsSpan(0, TimelineSignature.Length).SequenceEqual(marker ? MarkerTimelineSignature : TimelineSignature))
                 throw new InvalidDataException("Unknown save timeline link format.");
 
-            Guid sessionId = new Guid(payload.AsSpan(TimelineSignature.Length));
-            return sessionId != Guid.Empty ? sessionId : throw new InvalidDataException("Missing save timeline session ID.");
+            Guid sessionId = new Guid(payload.AsSpan(TimelineSignature.Length, GuidSize));
+            if (sessionId == Guid.Empty)
+                throw new InvalidDataException("Missing save timeline session ID.");
+            if (!marker)
+                return (sessionId, Guid.Empty, null);
+            Guid checkpointId = new Guid(payload.AsSpan(TimelineSignature.Length + GuidSize, GuidSize));
+            return checkpointId == Guid.Empty ? throw new InvalidDataException("Missing save timeline marker ID.")
+                : (sessionId, checkpointId, payload[(TimelineSignature.Length + 2 * GuidSize)..]);
+        }
+
+        /// <summary>Reads the save that matches its candidate marker link, holding a read lock across validation and decode.</summary>
+        public static async Task<(Guid SessionId, Guid CheckpointId, GameSaveState Snapshot)> ReadMarkerCheckpointAsync(string savePath, CancellationToken cancellationToken)
+        {
+            (Guid sessionId, Guid checkpointId, byte[] digest) = await ReadTimelinePayloadAsync(
+                Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), cancellationToken).ConfigureAwait(false);
+            if (checkpointId == Guid.Empty)
+                throw new InvalidDataException("The save has no marker binding.");
+            FileStream stream = new FileStream(savePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
+            await using (stream.ConfigureAwait(false))
+            {
+                byte[] observed = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+                if (!observed.AsSpan().SequenceEqual(digest))
+                    throw new InvalidDataException("The save bytes do not match the journal marker binding.");
+                stream.Position = 0;
+                GameSaveState state;
+                try
+                {
+                    state = await MemoryPackSerializer.DeserializeAsync<GameSaveState>(stream, null, cancellationToken).ConfigureAwait(false);
+                }
+                catch (MemoryPackSerializationException error)
+                {
+                    throw new InvalidDataException("The marker-bound native checkpoint could not be decoded.", error);
+                }
+                if (state?.Valid != true || state.SimulatorSaveState == null)
+                    throw new InvalidDataException("The marker binding does not identify a valid native checkpoint.");
+                return (sessionId, checkpointId, state);
+            }
         }
 
         private static async Task PublishFileAsync(string path, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken)
@@ -63,7 +145,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             bool created = false;
             try
             {
-                FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+                FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous);
                 await using (stream.ConfigureAwait(false))
                 {
                     created = true;

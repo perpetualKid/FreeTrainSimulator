@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding.Journaling;
-using Orts.Simulation.Commanding.Operations;
 
 namespace Tests.Orts.Commanding
 {
@@ -32,36 +31,39 @@ namespace Tests.Orts.Commanding
             try
             {
                 using (StringWriter output = new StringWriter())
-                using (TextWriterTraceListener listener = new TextWriterTraceListener(output))
-                using (ControlledFileStream stream = new ControlledFileStream(path))
                 {
-                    Trace.Listeners.Add(listener);
-                    try
+                    using (TextWriterTraceListener listener = new TextWriterTraceListener(output))
                     {
-                        PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
-                            new ManualTimeProvider(), TestContext.CancellationToken).ConfigureAwait(false);
-                        if (stopEarly)
+                        using (ControlledFileStream stream = new ControlledFileStream(path))
                         {
-                            if (command == null)
-                                journal.Invalidate(reason);
-                            else
-                                journal.Invalidate(reason, command);
-                            journal.Invalidate(CommandJournalStopReason.UnsupportedCommand, "Later input");
-                        }
-                        await journal.StopAsync(100).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        Trace.Listeners.Remove(listener);
-                    }
+                            Trace.Listeners.Add(listener);
+                            try
+                            {
+                                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
+                                    new ManualTimeProvider(), TestContext.CancellationToken).ConfigureAwait(false);
+                                if (stopEarly)
+                                {
+                                    if (command == null)
+                                        journal.Invalidate(reason);
+                                    else
+                                        journal.Invalidate(reason, command);
+                                    journal.Invalidate(CommandJournalStopReason.UnsupportedCommand, "Later input");
+                                }
+                                await journal.StopAsync(100).ConfigureAwait(false);
+                            }
+                            finally
+                            {
+                                Trace.Listeners.Remove(listener);
+                            }
 
-                    string[] warnings = output.ToString().Split(Environment.NewLine)
-                        .Where(line => line.Contains($"Recovery recording stopped early: session={sessionId:N}", StringComparison.Ordinal)).ToArray();
-                    Assert.HasCount(stopEarly ? 1 : 0, warnings);
-                    if (stopEarly)
-                    {
-                        string commandField = command == null ? string.Empty : $"; command={command}";
-                        StringAssert.Contains(warnings[0], $"journal='{path}'; reason={reason}{commandField}; last acknowledged clock=100.");
+                            string[] warnings = output.ToString().Split(Environment.NewLine).Where(line => line.Contains($"Recovery recording stopped early: session={sessionId:N}", StringComparison.Ordinal)).ToArray();
+                            Assert.HasCount(stopEarly ? 1 : 0, warnings);
+                            if (stopEarly)
+                            {
+                                string commandField = command == null ? string.Empty : $"; command={command}";
+                                Assert.Contains($"journal='{path}'; reason={reason}{commandField}; last acknowledged clock=100.", warnings[0]);
+                            }
+                        }
                     }
                 }
             }

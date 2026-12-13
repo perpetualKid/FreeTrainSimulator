@@ -1352,8 +1352,8 @@ namespace Orts.ActivityRunner.Viewer3D
 
         internal void PrepareCommandJournalTakeover()
         {
-            if (!Log.ReplayCutoff)
-                throw new InvalidOperationException("Command journal recovery has not reached its cutoff.");
+            if (!Log.JournalTakeoverReady)
+                throw new InvalidOperationException("Command journal playback has not reached its endpoint.");
             AwaitingCommandJournalTakeover = true;
             Simulator.GamePaused = true;
             Log.PauseState = ReplayPauseState.During;
@@ -1389,9 +1389,10 @@ namespace Orts.ActivityRunner.Viewer3D
                         args.Handled = true;
                 });
             }
-            Trace.TraceInformation(FormattableString.Invariant($"Command journal recovery cutoff: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
+            Trace.TraceInformation(FormattableString.Invariant($"Command journal playback endpoint: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
             Simulator.Confirmer.Message(ConfirmLevel.Information,
-                UserSettings.RecoveryRecording
+                !Log.ReplayCutoff ? Catalog.GetString("Checkpoint replay paused. Use the train brake keys or a supported throttle key to take control.")
+                : UserSettings.RecoveryRecording
                     ? Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording.")
                     : Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control without recording."));
         }
@@ -1446,9 +1447,10 @@ namespace Orts.ActivityRunner.Viewer3D
         internal void TakeOverRecoveredCommandJournal()
         {
             AwaitingCommandJournalTakeover = false;
+            Simulator.GamePaused = Simulator.ActivityRun?.PendingEvent == true;
             if (!UserSettings.RecoveryRecording)
             {
-                Log.TakeOverReplay();
+                TakeOverReplay();
                 Simulator.Confirmer.Message(ConfirmLevel.Information,
                     Catalog.GetString("You have control. Recovery recording is disabled in this profile."));
                 return;
@@ -1462,13 +1464,14 @@ namespace Orts.ActivityRunner.Viewer3D
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 // Input and physics share the updater. Complete publication before releasing the triggering input.
                 CommandJournalRecording recording = Log.BranchRecoveredCommandJournalAsync(journalPath,
-                    Path.ChangeExtension(journalPath, ".baseline"), sessionId, CancellationToken.None).GetAwaiter().GetResult();
+                    Path.ChangeExtension(journalPath, ".baseline"), sessionId,
+                    Camera == null ? null : Camera.Style is CameraStyle.Cab or CameraStyle.Cab3D, CancellationToken.None).GetAwaiter().GetResult();
                 Trace.TraceInformation($"Command journal branch started: {journalPath}");
                 BeginCommandJournalSession(recording, sessionId, sessionFolder);
             }
             catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
             {
-                Log.TakeOverReplay();
+                TakeOverReplay();
                 Trace.TraceWarning($"Command journal branch could not start: {error}");
                 NotifyCommandJournalStartFailure();
             }
@@ -1479,7 +1482,7 @@ namespace Orts.ActivityRunner.Viewer3D
             if (Simulator.GamePaused)
             {
                 Log.ResumeReplay();
-                Simulator.GamePaused = Log.ReplayCutoff || Simulator.ActivityRun?.PendingEvent == true;
+                Simulator.GamePaused = AwaitingCommandJournalTakeover || Log.ReplayCutoff || Simulator.ActivityRun?.PendingEvent == true;
             }
             else
             {

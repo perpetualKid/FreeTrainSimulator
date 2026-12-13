@@ -17,6 +17,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -516,13 +517,17 @@ namespace Orts.Simulation
             InitialLocation = initialLocation;
         }
 
-        public async ValueTask Restore(SimulatorSaveState saveState)
+        public ValueTask Restore(SimulatorSaveState saveState) => Restore(saveState, null, default);
+
+        internal async ValueTask Restore(SimulatorSaveState saveState, double? retainedGameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             FreightAnimationDiscrete.FreightAnimNeedsInitialization = false;
 
             ClockTime = saveState.ClockTime;
+            if (retainedGameTime.HasValue)
+                GameTime = retainedGameTime.Value;
             PlayerIsInCab = saveState.PlayerIsInCab.GetValueOrDefault();
             Season = saveState.Season;
             WeatherType = saveState.Weather;
@@ -533,7 +538,7 @@ namespace Orts.Simulation
             PoolHolder = new Poolholder();
             await PoolHolder.Pools.RestoreDictionaryCreateNewInstances(saveState.TimeTablePools, PoolHolder).ConfigureAwait(false);
             SignalEnvironment = new SignalEnvironment(false, CancellationToken.None);
-            await SignalEnvironment.Restore(saveState.SignalEnvironmentSaveState).ConfigureAwait(false);
+            await SignalEnvironment.Restore(saveState.SignalEnvironmentSaveState, occupationDirections).ConfigureAwait(false);
 
             MovingTables.AddRange(MovingTableFile.ReadTurntableFile(Path.Combine(RouteFolder.OpenRailsRouteFolder, "turntables.dat")));
             await Parallel.ForEachAsync(MovingTables, async (movingTable, cancellationToken) =>

@@ -1,14 +1,25 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
+using FreeTrainSimulator.Models.Recovery;
+using FreeTrainSimulator.Models.Signalling;
+
+using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.ActivityRunner.Viewer3D;
+using Orts.Simulation;
+using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
@@ -101,6 +112,243 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(TrainControlMode.Manual, train.ControlMode);
             Assert.IsFalse(simulator.Log.ReplayOwnsInput);
             Assert.IsEmpty(simulator.PendingReplayEntries);
+        }
+
+        [TestMethod]
+        [DataRow(false, Direction.Forward)]
+        [DataRow(true, Direction.Forward)]
+        [DataRow(false, Direction.Backward)]
+        [DataRow(true, Direction.Backward)]
+        public async Task ExploreSignalKeysTargetSignalLoadedFromRouteAsync(bool reset, Direction direction)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreSignalKeysTargetSignalLoadedFromRouteAsync), [reset, direction], TestContext).ConfigureAwait(false))
+                return;
+
+            SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext);
+            Simulation simulator = await StartSignalExploreAsync(fixture, reset, direction).ConfigureAwait(false);
+
+            Assert.HasCount(1, simulator.SignalEnvironment.Signals);
+            Signal signal = simulator.SignalEnvironment.Signals[0];
+            Assert.HasCount(1, signal.SignalHeads);
+            Assert.AreEqual(0, signal.SignalHeads[0].TDBIndex);
+            Assert.AreEqual(reset ? SignalAspectState.Clear1 : SignalAspectState.Stop, signal.SignalLR(SignalFunctionType.Normal));
+            Assert.AreEqual(SignalPermission.Denied, signal.OverridePermission);
+
+            Viewer viewer = CreateTrainRequestViewer(simulator);
+            TrackCircuitPartialPathRoute route = viewer.PlayerTrain.ValidRoutes[direction];
+            int resetBoundary = route.GetRouteIndex(signal.TrackCircuitNextIndex, 0);
+            if (reset)
+            {
+                Assert.IsGreaterThan(0, resetBoundary);
+                Assert.IsNotNull(signal.EnabledTrain);
+                Assert.AreSame(viewer.PlayerTrain, signal.EnabledTrain.Train);
+                Assert.AreEqual(direction, signal.EnabledTrain.Direction);
+            }
+            BeginQueuedReplay(simulator);
+            UserCommand command = direction == Direction.Forward
+                ? (reset ? UserCommand.GameResetSignalForward : UserCommand.GameClearSignalForward)
+                : (reset ? UserCommand.GameResetSignalBackward : UserCommand.GameClearSignalBackward);
+            TriggerKey(viewer, command, KeyEventType.KeyPressed);
+            Assert.IsFalse(simulator.Log.ReplayOwnsInput);
+            if (reset)
+            {
+                Assert.AreSame(route, viewer.PlayerTrain.ValidRoutes[direction]);
+                Assert.HasCount(resetBoundary, route);
+                Assert.IsNull(signal.EnabledTrain);
+            }
+            else
+            {
+                Assert.AreNotSame(route, viewer.PlayerTrain.ValidRoutes[direction]);
+                Assert.AreEqual(SignalAspectState.Stop, signal.SignalLR(SignalFunctionType.Normal));
+            }
+        }
+
+        [TestMethod]
+        [DataRow(Direction.Forward)]
+        [DataRow(Direction.Backward)]
+        public async Task ExploreSignalClearAheadSurvivesExactJournalBaselineAsync(Direction direction)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreSignalClearAheadSurvivesExactJournalBaselineAsync), [direction], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-signal-baseline-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, directory.FullName);
+                Simulation live = await StartSignalExploreAsync(fixture, true, direction).ConfigureAwait(false);
+                Signal signal = live.SignalEnvironment.Signals[0];
+                Assert.AreEqual(3, signal.GetRequestNumberClearAheadExplorer(false, 0));
+
+                (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "signal");
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), TestContext.CancellationToken).ConfigureAwait(false);
+                Guid marker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                Train liveTrain = live.OriginalPlayerTrain;
+                (int Circuit, TrackDirection Direction)[] forward = ObserveRoute(liveTrain, Direction.Forward);
+                (int Circuit, TrackDirection Direction)[] backward = ObserveRoute(liveTrain, Direction.Backward);
+                int frontCursor = liveTrain.PresentPosition[Direction.Forward].RouteListIndex;
+                int rearCursor = liveTrain.PresentPosition[Direction.Backward].RouteListIndex;
+                Assert.AreEqual(direction, signal.EnabledTrain.Direction);
+                int trackItem = signal.SignalHeads[0].TDBIndex;
+                bool liveReset = false;
+                liveTrain.RequestResetSignal(direction, () => liveReset = true);
+                Assert.IsTrue(liveReset);
+                (int Circuit, TrackDirection Direction)[] resetRoute = ObserveRoute(liveTrain, direction);
+                SignalPermission resetPermission = signal.OverridePermission;
+                SignalAspectState resetAspect = signal.SignalLR(SignalFunctionType.Normal);
+
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), TestContext.CancellationToken).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(replay, TestContext.CancellationToken);
+                Signal restored = replay.SignalEnvironment.Signals[0];
+                Train restoredTrain = replay.OriginalPlayerTrain;
+                Assert.AreEqual(trackItem, restored.SignalHeads[0].TDBIndex);
+                Assert.AreEqual(3, restored.GetRequestNumberClearAheadExplorer(false, 0));
+                Assert.AreSequenceEqual(forward, ObserveRoute(restoredTrain, Direction.Forward));
+                Assert.AreSequenceEqual(backward, ObserveRoute(restoredTrain, Direction.Backward));
+                Assert.AreEqual(frontCursor, restoredTrain.PresentPosition[Direction.Forward].RouteListIndex);
+                Assert.AreEqual(rearCursor, restoredTrain.PresentPosition[Direction.Backward].RouteListIndex);
+                Assert.IsNotNull(restored.EnabledTrain);
+                Assert.AreSame(restoredTrain, restored.EnabledTrain.Train);
+                Assert.AreEqual(direction, restored.EnabledTrain.Direction);
+
+                bool restoredReset = false;
+                restoredTrain.RequestResetSignal(direction, () => restoredReset = true);
+                Assert.IsTrue(restoredReset);
+                Assert.AreSequenceEqual(resetRoute, ObserveRoute(restoredTrain, direction));
+                Assert.IsNull(restored.EnabledTrain);
+                Assert.AreEqual(resetPermission, restored.OverridePermission);
+                Assert.AreEqual(resetAspect, restored.SignalLR(SignalFunctionType.Normal));
+
+                static (int Circuit, TrackDirection Direction)[] ObserveRoute(Train train, Direction direction) => train.ValidRoutes[direction].Select(element => (element.TrackCircuitSection.Index, element.Direction)).ToArray();
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ExactJournalBaselinePreservesDirectionalCircuitOccupationAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExactJournalBaselinePreservesDirectionalCircuitOccupationAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-occupation-baseline-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await StartSignalExploreAsync(new SyntheticPathFixture(TestContext, directory.FullName), true, Direction.Forward).ConfigureAwait(false);
+                Assert.IsTrue(live.PlayerLocomotive.TryHandleRecordedReverserKey(true, static () => { }));
+                live.PlayerLocomotive.SetTrainBrakeValue(0);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(80);
+                Train train = live.OriginalPlayerTrain;
+                for (int tick = 0; tick < 80 && train.SpeedMpS <= 0.5f; tick++)
+                    live.Update(0.125);
+                Assert.IsGreaterThan(0.5f, train.SpeedMpS);
+
+                // Exercise SetOccupied's direction fallback for a backward-routed train outside its route.
+                TrackCircuitSection section = TrackCircuitSection.TrackCircuitList.First(candidate => candidate.Index > 0
+                    && candidate.CircuitType == TrackCircuitType.Normal && !candidate.CircuitState.Occupied()
+                    && train.ValidRoutes[Direction.Backward].GetRouteIndex(candidate.Index, 0) < 0);
+                int sectionIndex = section.Index;
+                section.SetOccupied(new Train.TrainRouted(train, Direction.Backward));
+                Assert.IsTrue(section.CircuitState.Occupied(Direction.Forward, false));
+                Assert.IsFalse(section.CircuitState.Occupied(Direction.Backward, false));
+                ImmutableArray<ImmutableArray<Direction>> occupationShape = await JournalOccupationPayloadShapeAsync(live).ConfigureAwait(false);
+                int occupationBytes = MemoryPackSerializer.Serialize(occupationShape).Length;
+
+                (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "occupation");
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), TestContext.CancellationToken).ConfigureAwait(false);
+                Guid marker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                await AssertOccupationAsync(pair.BaselinePath, Direction.Forward).ConfigureAwait(false);
+
+                int headerLength;
+                using (FileStream stream = File.OpenRead(pair.BaselinePath))
+                {
+                    await RecoveryBaselineHeaderCodec.SkipAsync(stream, TestContext.CancellationToken).ConfigureAwait(false);
+                    headerLength = checked((int)stream.Position);
+                }
+                byte[] current = await File.ReadAllBytesAsync(pair.BaselinePath, TestContext.CancellationToken).ConfigureAwait(false);
+                int occupationOffset = current.Length - SHA256.HashSizeInBytes - occupationBytes;
+                Assert.AreEqual((byte)12, current[headerLength]);
+                byte[] prior = new byte[occupationOffset + SHA256.HashSizeInBytes];
+                current.AsSpan(0, occupationOffset).CopyTo(prior);
+                prior[headerLength] = 11;
+                string priorPath = await WriteBaselineAsync("prior", prior).ConfigureAwait(false);
+                await AssertOccupationAsync(priorPath, Direction.Backward).ConfigureAwait(false);
+
+                await AssertMalformedAsync("outer-count", [], "saved track circuits").ConfigureAwait(false);
+                await AssertMalformedAsync("row-count", occupationShape.SetItem(sectionIndex, []), "saved circuit occupation rows").ConfigureAwait(false);
+                await AssertMalformedAsync("direction", occupationShape.SetItem(sectionIndex, [(Direction)2]), "occupation direction is invalid").ConfigureAwait(false);
+
+                Task<Simulation> ReplayAsync(string path) => CommandLog.ReplayCommandJournalToMarkerAsync([(pair.JournalPath, path)], marker,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), TestContext.CancellationToken);
+
+                async Task AssertOccupationAsync(string path, Direction expected)
+                {
+                    Simulation replay = await ReplayAsync(path).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, TestContext.CancellationToken);
+                    TrackCircuitState state = TrackCircuitSection.TrackCircuitList[sectionIndex].CircuitState;
+                    PropertyInfo occupationProperty = typeof(TrackCircuitState).GetProperty("OccupationState", BindingFlags.Instance | BindingFlags.NonPublic);
+                    IReadOnlyDictionary<Train.TrainRouted, Direction> occupations = (IReadOnlyDictionary<Train.TrainRouted, Direction>)occupationProperty.GetValue(state);
+                    KeyValuePair<Train.TrainRouted, Direction> entry = occupations.Single();
+                    Assert.AreSame(replay.OriginalPlayerTrain, entry.Key.Train);
+                    Assert.AreEqual(Direction.Backward, entry.Key.Direction);
+                    Assert.AreEqual(expected, entry.Value);
+                    Assert.IsTrue(state.Occupied(expected, false));
+                    Assert.IsFalse(state.Occupied(expected == Direction.Forward ? Direction.Backward : Direction.Forward, false));
+                }
+
+                async Task AssertMalformedAsync(string name, ImmutableArray<ImmutableArray<Direction>> directions, string message)
+                {
+                    byte[] extension = MemoryPackSerializer.Serialize(directions);
+                    byte[] malformed = new byte[occupationOffset + extension.Length + SHA256.HashSizeInBytes];
+                    current.AsSpan(0, occupationOffset).CopyTo(malformed);
+                    extension.CopyTo(malformed, occupationOffset);
+                    string path = await WriteBaselineAsync(name, malformed).ConfigureAwait(false);
+                    InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync(
+                        [(pair.JournalPath, path)], marker, (_, _) => throw new AssertFailedException("Malformed occupation must fail before initialization."),
+                        TestContext.CancellationToken)).ConfigureAwait(false);
+                    Assert.Contains(message, error.Message);
+                }
+
+                async Task<string> WriteBaselineAsync(string name, byte[] bytes)
+                {
+                    int digestOffset = bytes.Length - SHA256.HashSizeInBytes;
+                    SHA256.HashData(bytes.AsSpan(headerLength, digestOffset - headerLength), bytes.AsSpan(digestOffset));
+                    string path = Path.Combine(directory.FullName, name + ".baseline");
+                    await File.WriteAllBytesAsync(path, bytes, TestContext.CancellationToken).ConfigureAwait(false);
+                    return path;
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
+        private async Task<Simulation> StartSignalExploreAsync(SyntheticPathFixture fixture, bool allowClear, Direction direction)
+        {
+            Simulation simulator = await fixture.CreateSimulatorWithSignal(allowClear, direction, TestContext.CancellationToken).ConfigureAwait(false);
+            simulator.SetExplore(await fixture.GenerateSelectedPath(4, TestContext.CancellationToken).ConfigureAwait(false),
+                fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
+            simulator.Start(TestContext.CancellationToken);
+            simulator.GamePaused = false;
+            simulator.Update(0.05);
+            return simulator;
         }
 
         [TestMethod]

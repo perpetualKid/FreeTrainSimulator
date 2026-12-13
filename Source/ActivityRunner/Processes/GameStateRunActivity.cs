@@ -71,11 +71,13 @@ namespace Orts.ActivityRunner.Processes
 
         private string[] arguments;
         private readonly string recoveryFolder;
+        private readonly string replayCheckpointPath;
 
-        public GameStateRunActivity(string[] args, string recoveryFolder)
+        public GameStateRunActivity(string[] args, string recoveryFolder, string replayCheckpointPath)
         {
             arguments = args;
             this.recoveryFolder = recoveryFolder;
+            this.replayCheckpointPath = replayCheckpointPath;
         }
 
         protected override void Dispose(bool disposing)
@@ -132,7 +134,7 @@ namespace Orts.ActivityRunner.Processes
             try
             {
                 InitLogging(Game.UserSettings.Parent.Id == ProfileModel.TestingProfile);
-                if (recoveryFolder != null)
+                if (recoveryFolder != null || replayCheckpointPath != null)
                 {
                     await RecoverCommandJournalAsync().ConfigureAwait(false);
                     return;
@@ -240,27 +242,38 @@ namespace Orts.ActivityRunner.Processes
         {
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
             Catalog catalog = CatalogManager.Catalog;
-            if (string.IsNullOrWhiteSpace(recoveryFolder) || arguments.Length != 0)
+            bool exact = replayCheckpointPath != null;
+            if (!exact && (string.IsNullOrWhiteSpace(recoveryFolder) || arguments.Length != 0))
             {
                 ExitRecovery(catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{ActivityRunnerLaunchArguments.RecoveryOption} <folder>"));
                 return;
             }
 
             CancellationToken cancellationToken = Game.LoaderProcess.CancellationToken;
-            bool incompleteTail;
+            bool incompleteTail = false;
             try
             {
-                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(recoveryFolder);
-                // ScriptManager resolves its compiler references from the working directory. The journal paths are now absolute.
-                Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
+                if (exact)
+                {
+                    string savePath = Path.GetFullPath(replayCheckpointPath);
+                    Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                    simulator = await CommandLog.ReplayBoundJournalMarkerAsync(savePath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
+                }
+                else
+                {
+                    ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(recoveryFolder);
+                    Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                    (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
+                }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
                 or ArgumentException or NotSupportedException or KeyNotFoundException or MissingTrackNodeException)
             {
-                Trace.TraceError($"Command journal recovery failed for '{recoveryFolder}': {error}");
-                ExitRecovery(catalog.GetString("Could not recover the command journal from '{0}'. Check the log for details.", recoveryFolder));
+                Trace.TraceError($"Command journal playback failed for '{replayCheckpointPath ?? recoveryFolder}': {error}");
+                ExitRecovery(exact ? catalog.GetString("Could not replay to the saved checkpoint '{0}'. Check the log for details.", replayCheckpointPath)
+                    : catalog.GetString("Could not recover the command journal from '{0}'. Check the log for details.", recoveryFolder));
                 return;
             }
 
@@ -396,6 +409,9 @@ namespace Orts.ActivityRunner.Processes
 
             simulator.Log.NoteSnapshotResume();
             simulator.Log.ReleaseRestoredPlayerBatteryButtons();
+            if (Game.UserSettings.RecoveryRecording && saveState.ProfileSelections.ActivityType == ActivityType.Explorer
+                && !MultiPlayerManager.IsMultiPlayer())
+                await StartCommandJournalAsync(saveState.ProfileSelections).ConfigureAwait(false);
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
             Game.ReplaceState(new GameStateViewer3D(Viewer));

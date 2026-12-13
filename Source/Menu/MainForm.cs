@@ -563,6 +563,13 @@ namespace FreeTrainSimulator.Menu
             {
                 if (await form.ShowDialogAsync(this).ConfigureAwait(true) == DialogResult.OK)
                 {
+                    if (form.SelectedReplayCheckpointPath != null)
+                    {
+                        selectedReplayCheckpointPath = form.SelectedReplayCheckpointPath;
+                        selectedRecoveryProfile = form.SelectedRecoveryProfile;
+                        DialogResult = DialogResult.OK;
+                        return;
+                    }
                     if (form.SelectedRecoveryCandidate != null)
                     {
                         selectedRecoveryCandidate = form.SelectedRecoveryCandidate;

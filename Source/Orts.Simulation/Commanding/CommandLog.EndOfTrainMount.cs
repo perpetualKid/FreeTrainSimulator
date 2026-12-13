@@ -1,8 +1,12 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 using Orts.Formats.Msts.Parsers;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
@@ -28,7 +32,7 @@ namespace Orts.Simulation.Commanding
             {
                 try
                 {
-                    newDevice = LoadEndOfTrainDevice(train, filePath);
+                    newDevice = LoadEndOfTrainDevice(train, filePath, null);
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or STFException)
                 {
@@ -37,15 +41,71 @@ namespace Orts.Simulation.Commanding
                 }
             }
 
-            PrepareManualOnlyInput(nameof(RequestEndOfTrainMount));
+            if (ReplayOwnsInput)
+                TakeOverReplay();
             if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || !ReferenceEquals(train, player.Train) || !CanChangeFittedEndOfTrain(player, mount, filePath))
                 return false;
 
             EndOfTrainMountRequest request = DescribeEndOfTrainMount(player, mount, stockPath);
             double clockTime = Simulator.ClockTime;
-            ApplyEndOfTrainMount(train, newDevice);
-            if (resumedFromSnapshot || request?.IsValid() != true)
-                MarkReplayHistoryUnavailable();
+            bool validRequest = request?.IsValid() == true;
+            bool validClock = double.IsFinite(clockTime);
+            bool supported = validRequest && IsOriginalExploreLocomotive(player) && EndOfTrainLayoutMatches(train);
+            string command = mount ? "Mount end-of-train device" : "Remove end-of-train device";
+            ObservePeriodicJournalInputBoundary();
+            EndOfTrainMountInput input = null;
+            if (supported && validClock && PeriodicCommandJournalAcceptingInputs && commandJournalSelections != null)
+            {
+                try
+                {
+                    byte[] stockPathHash = HashEndOfTrainStockPath(stockPath);
+                    byte[] stockDefinitionHash = mount ? HashEndOfTrainDefinition(FindJournalEndOfTrainStock(folder, stockPathHash)) : null;
+                    input = new EndOfTrainMountInput(clockTime)
+                    {
+                        MountedDeviceId = newDevice?.ID,
+                        TrainNumber = request.TrainNumber.Value,
+                        LeadIndex = request.LeadIndex.Value,
+                        ConsistHash = Convert.FromHexString(request.ConsistFingerprint),
+                        StockPathHash = stockPathHash,
+                        StockDefinitionHash = stockDefinitionHash,
+                    };
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    supported = false;
+                    command = $"{command} ({error.Message})";
+                }
+            }
+            TrainCar[] previousCars = input == null ? null : train.Cars.ToArray();
+            if (input == null)
+                CapturePeriodicCabInput(player, supported, validClock, null, command);
+            bool applied = false;
+            try
+            {
+                ApplyEndOfTrainMount(train, newDevice);
+                applied = true;
+            }
+            finally
+            {
+                if (!applied)
+                    MarkReplayHistoryUnavailable();
+            }
+            if (previousCars != null && PeriodicCommandJournalAcceptingInputs)
+            {
+                if (!EndOfTrainMountOutcomeMatches(player, train, previousCars, newDevice))
+                    InvalidatePeriodicCommandJournal(CommandJournalStopReason.TargetChanged, command);
+                else
+                {
+                    periodicEndOfTrainDevice = train.EndOfTrainDevice;
+                    periodicEndOfTrainCarCount = train.Cars.Count;
+                }
+            }
+
+            if (input != null)
+                CapturePeriodicCabInput(player, supported, validClock, input, command);
+            
+            if (resumedFromSnapshot || !validRequest)
+                MarkManualHistoryIncomplete();
             else
                 RecordAppliedReplayEntry(new ReplayEntry<EndOfTrainMountRequest>(clockTime, request));
             return true;
@@ -59,11 +119,93 @@ namespace Orts.Simulation.Commanding
             MSTSLocomotive player = Simulator.PlayerLocomotive;
             bool mount = request.Mount.Value;
             string filePath = Path.Combine(Simulator.RouteFolder.ContentFolder.EndOfTrainDevicesFolder, request.StockPath.Replace('/', Path.DirectorySeparatorChar));
+
             if (!CanChangeFittedEndOfTrain(player, mount, filePath) || DescribeEndOfTrainMount(player, mount, request.StockPath) != request)
                 throw new InvalidDataException("EOT mount replay does not match the original stopped consist and device.");
 
             Train train = player.Train;
-            ApplyEndOfTrainMount(train, mount ? LoadEndOfTrainDevice(train, filePath) : null);
+            ApplyEndOfTrainMount(train, mount ? LoadEndOfTrainDevice(train, filePath, null) : null);
+        }
+
+        private void ApplyJournalEndOfTrainMount(EndOfTrainMountInput input)
+        {
+            MSTSLocomotive player = Simulator.PlayerLocomotive;
+            if (!IsOriginalExploreLocomotive(player) || input.StockPathHash?.Length != SHA256.HashSizeInBytes
+                || input.ConsistHash?.Length != SHA256.HashSizeInBytes || input.MountedDeviceId is < 0 or >= 99999)
+                throw new InvalidDataException("Invalid end-of-train journal mount request.");
+
+            Train train = player.Train;
+            bool mount = input.MountedDeviceId.HasValue;
+            if (mount ? input.StockDefinitionHash?.Length != SHA256.HashSizeInBytes : input.StockDefinitionHash != null)
+                throw new InvalidDataException("Invalid end-of-train journal stock definition fingerprint.");
+            string stockFolder = Simulator.RouteFolder.ContentFolder.EndOfTrainDevicesFolder;
+            string filePath = mount ? FindJournalEndOfTrainStock(stockFolder, input.StockPathHash) : train.EndOfTrainDevice?.WagFilePath;
+            if (filePath == null || !EndOfTrainLayoutMatches(train) || !CanChangeFittedEndOfTrain(player, mount, filePath))
+                throw new InvalidDataException("End-of-train journal mount does not match the stopped consist or fitted device.");
+
+            string relativePath = Path.GetRelativePath(stockFolder, filePath).Replace('\\', '/');
+            EndOfTrainMountRequest request = DescribeEndOfTrainMount(player, mount, relativePath);
+            
+            if (request?.IsValid() != true || request.TrainNumber != input.TrainNumber || request.LeadIndex != input.LeadIndex || !input.StockPathHash.AsSpan().SequenceEqual(HashEndOfTrainStockPath(relativePath))
+                || !input.ConsistHash.AsSpan().SequenceEqual(Convert.FromHexString(request.ConsistFingerprint)))
+                throw new InvalidDataException("End-of-train journal mount does not match the recorded consist or stock identity.");
+            
+            if (mount && !input.StockDefinitionHash.AsSpan().SequenceEqual(HashEndOfTrainDefinition(filePath)))
+                throw new InvalidDataException("The end-of-train stock definition has changed since recording.");
+
+            TrainCar[] previousCars = train.Cars.ToArray();
+            EndOfTrainDevice device = mount ? LoadEndOfTrainDevice(train, filePath, input.MountedDeviceId) : null;
+            ApplyEndOfTrainMount(train, device);
+
+            if (!EndOfTrainMountOutcomeMatches(player, train, previousCars, device))
+                throw new InvalidDataException("End-of-train journal mount changed more than the recorded tail device.");
+        }
+
+        private bool EndOfTrainMountOutcomeMatches(MSTSLocomotive player, Train train, TrainCar[] previousCars, EndOfTrainDevice mounted)
+        {
+            int unchangedCars = mounted == null ? previousCars.Length - 1 : previousCars.Length;
+            if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || !ReferenceEquals(train, player.Train) || !ReferenceEquals(train.LeadLocomotive, player) || !ReferenceEquals(train.EndOfTrainDevice, mounted)
+                || train.Cars.Count != unchangedCars + (mounted == null ? 0 : 1) 
+                || (mounted == null ? previousCars[^1].Train != null : !ReferenceEquals(train.Cars[^1], mounted) || !ReferenceEquals(mounted.Train, train)))
+                return false;
+            
+            for (int index = 0; index < unchangedCars; index++)
+            {
+                if (!ReferenceEquals(train.Cars[index], previousCars[index]) || !ReferenceEquals(previousCars[index].Train, train))
+                    return false;
+            }
+            return true;
+        }
+
+        private static byte[] HashEndOfTrainStockPath(string relativePath) => SHA256.HashData(Encoding.UTF8.GetBytes(relativePath.ToUpperInvariant()));
+
+        private static byte[] HashEndOfTrainDefinition(string filePath)
+        {
+            using (FileStream stream = File.OpenRead(filePath))
+            {
+                return SHA256.HashData(stream);
+            }
+        }
+
+        private static string FindJournalEndOfTrainStock(string stockFolder, byte[] stockPathHash)
+        {
+            string match = null;
+            if (Directory.Exists(stockFolder))
+            {
+                foreach (string directory in Directory.EnumerateDirectories(stockFolder))
+                {
+                    foreach (string path in Directory.EnumerateFiles(directory, "*.eot"))
+                    {
+                        string relativePath = Path.GetRelativePath(stockFolder, path).Replace('\\', '/');
+                        if (!EndOfTrainMountRequest.IsDevicePath(relativePath) || !stockPathHash.AsSpan().SequenceEqual(HashEndOfTrainStockPath(relativePath)))
+                            continue;
+                        if (match != null)
+                            throw new InvalidDataException("The end-of-train stock recorded by the journal is ambiguous.");
+                        match = path;
+                    }
+                }
+            }
+            return match ?? throw new InvalidDataException("The end-of-train stock recorded by the journal is missing.");
         }
 
         private EndOfTrainMountRequest DescribeEndOfTrainMount(MSTSLocomotive player, bool mount, string stockPath)
@@ -94,13 +236,13 @@ namespace Orts.Simulation.Commanding
                     && string.Equals(current.WagFilePath, filePath, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static EndOfTrainDevice LoadEndOfTrainDevice(Train train, string filePath)
+        private static EndOfTrainDevice LoadEndOfTrainDevice(Train train, string filePath, int? recordedDeviceId)
         {
             RollingStock.GenericWAGFile stock = RollingStock.SharedGenericWAGFileManager.Get(filePath);
             if (stock.IsEngine || stock.OpenRails?.DLL != null)
                 throw new InvalidDataException("Expected a native end-of-train device definition.");
 
-            EndOfTrainDevice device = new(filePath) { Train = train };
+            EndOfTrainDevice device = new(filePath, recordedDeviceId) { Train = train };
             device.Load();
             device.Initialize();
             return device;

@@ -1,0 +1,20 @@
+using MemoryPack;
+
+using Orts.Simulation.Commanding.Journaling;
+
+namespace Orts.Simulation.Commanding.Operations
+{
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    internal sealed partial class EndOfTrainMountInput : JournalInput
+    {
+        public EndOfTrainMountInput(double clockTime) : base(clockTime) { }
+
+        /// <summary>The generated display ID for a mount, or null for a removal.</summary>
+        public required int? MountedDeviceId { get; init; }
+        public required int TrainNumber { get; init; }
+        public required int LeadIndex { get; init; }
+        public required byte[] ConsistHash { get; init; }
+        public required byte[] StockPathHash { get; init; }
+        public required byte[] StockDefinitionHash { get; init; }
+    }
+}

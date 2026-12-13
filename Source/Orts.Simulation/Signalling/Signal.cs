@@ -279,7 +279,7 @@ namespace Orts.Simulation.Signalling
                 PropagatedAhead = propagated,
                 PropagatedPreviously = isPropagated,
                 ForcePropagationOnApproachControl = forcePropOnApproachControl,
-                SignalNumClearAheadActive = signalNumberNormalHeads,
+                SignalNumClearAheadActive = SignalNumClearAheadActive,
                 RequestedNumClearAhead = requestedNumClearAhead,
                 ApproachControlCleared = approachControlCleared,
                 ApproachControlSet = approachControlSet,

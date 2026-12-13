@@ -41,7 +41,7 @@ namespace Orts.Simulation.Commanding
                 }
                 target.HandleEvent(TractionSwitchEvent(device, action));
                 RecordAppliedReplayEntry(new ReplayEntry<TractionSwitchRequest>(Simulator.ClockTime, request));
-            });
+            }, false);
         }
 
         private void ApplyReplayTractionSwitch(TractionSwitchRequest request)

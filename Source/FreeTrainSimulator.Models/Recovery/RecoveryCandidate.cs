@@ -11,6 +11,9 @@ namespace FreeTrainSimulator.Models.Recovery
         /// <summary>The latest observed journal write time, in UTC.</summary>
         public DateTime LastWriteUtc { get; internal init; }
 
+        /// <summary>Whether every retained pair passed the preliminary Recover listing checks.</summary>
+        public bool RecoverAvailable { get; internal init; }
+
         internal RecoveryCandidate()
         {
         }

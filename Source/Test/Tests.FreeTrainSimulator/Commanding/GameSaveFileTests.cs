@@ -39,7 +39,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 byte[] link = await File.ReadAllBytesAsync(timelinePath, token).ConfigureAwait(false);
                 Assert.HasCount(22, link);
-                CollectionAssert.AreEqual("FTSTL1"u8.ToArray(), link[..6]);
+                Assert.AreSequenceEqual("FTSTL1"u8.ToArray(), link[..6]);
                 Assert.AreEqual(sessionId, new Guid(link.AsSpan(6)));
                 Assert.HasCount(2, directory.GetFiles());
 
@@ -48,7 +48,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await SavePackFile.ImportAsync(packPath, destination, token).ConfigureAwait(false);
                 string importedSavePath = Path.Combine(destination, "checkpoint" + FileNameExtensions.SaveFile);
                 string importedLinkPath = Path.ChangeExtension(importedSavePath, FileNameExtensions.TimelineFile);
-                CollectionAssert.AreEqual(link, await File.ReadAllBytesAsync(importedLinkPath, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(link, await File.ReadAllBytesAsync(importedLinkPath, token).ConfigureAwait(false));
                 await AssertReadableCheckpointAsync(importedSavePath, token).ConfigureAwait(false);
                 File.Delete(timelinePath);
                 await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
@@ -80,8 +80,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await Assert.ThrowsAsync<OperationCanceledException>(() => SavePackFile.ExportAsync(packPath, savePath, canceled)).ConfigureAwait(false);
                 await Assert.ThrowsAsync<OperationCanceledException>(() => SavePackFile.ImportAsync(packPath, directory.FullName, canceled)).ConfigureAwait(false);
 
-                CollectionAssert.AreEqual(originalPack, await File.ReadAllBytesAsync(packPath, token).ConfigureAwait(false));
-                CollectionAssert.AreEqual(new byte[] { 2 }, await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(originalPack, await File.ReadAllBytesAsync(packPath, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(new byte[] { 2 }, await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
                 Assert.HasCount(2, directory.GetFiles());
             }
             finally
@@ -143,6 +143,9 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 string older = await PublishCheckpointAsync("older", sessionId, 1, ActivityType.Explorer).ConfigureAwait(false);
                 string newer = await PublishCheckpointAsync("newer", sessionId, 2, ActivityType.Explorer).ConfigureAwait(false);
+                File.Delete(Path.ChangeExtension(newer, FileNameExtensions.TimelineFile));
+                // Discovery checks the sidecar shape, not the digest or whether the marker exists in the journal.
+                await GameSaveFile.PublishMarkerTimelineLinkAsync(newer, sessionId, Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
                 await PublishCheckpointAsync("non-explore", sessionId, 3, ActivityType.Activity).ConfigureAwait(false);
                 await PublishCheckpointAsync("unmatched-run", missingSessionId, 4, ActivityType.Explorer).ConfigureAwait(false);
                 string corruptLink = await PublishCheckpointAsync("corrupt-link", sessionId, 5, ActivityType.Explorer).ConfigureAwait(false);
@@ -152,8 +155,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string corruptSnapshot = await PublishCheckpointAsync("corrupt-snapshot", sessionId, 7, ActivityType.Explorer).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(corruptSnapshot, [0], token).ConfigureAwait(false);
 
-                ILookup<Guid, string> result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, token).ConfigureAwait(false);
-                Assert.AreSequenceEqual(new[] { newer, older }, result[sessionId]);
+                ILookup<Guid, SaveTimelineCheckpoint> result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, token).ConfigureAwait(false);
+                Assert.AreSequenceEqual(new[] { newer, older }, result[sessionId].Select(checkpoint => checkpoint.SavePath));
+                Assert.AreSequenceEqual(new[] { true, false }, result[sessionId].Select(checkpoint => checkpoint.HasMarkerLink));
                 Assert.IsEmpty(result[missingSessionId]);
                 File.Delete(journalPath);
                 result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, RecoveryCatalog.DiscoverCandidates(recovery.FullName), token).ConfigureAwait(false);

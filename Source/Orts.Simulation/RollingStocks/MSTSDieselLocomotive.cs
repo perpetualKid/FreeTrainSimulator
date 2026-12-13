@@ -486,7 +486,7 @@ namespace Orts.Simulation.RollingStocks
 
             if (DieselEngines[0].GearBox != null)
             {
-                GearBoxController = new MSTSNotchController(DieselEngines[0].GearBox.NumOfGears + 1);
+                GearBoxController ??= new MSTSNotchController(DieselEngines[0].GearBox.NumOfGears + 1);
             }
 
             base.Initialize();

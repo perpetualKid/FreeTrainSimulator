@@ -474,9 +474,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (commandArgs?.GetType() == typeof(UserCommandArgs))
             {
                 Viewer.TakeOverReplayForLiveInput();
-                if (Viewer.Simulator.UserSettings.Alerter && Viewer.Simulator.UserSettings.AlerterExternal)
-                    Viewer.Log.RecordCameraActivity();
-                locomotive.AlerterReset();
+                Viewer.Log.ResetLiveCabVigilance(locomotive);
             }
         }
 

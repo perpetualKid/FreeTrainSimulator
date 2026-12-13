@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
@@ -23,18 +26,10 @@ namespace Orts.Simulation.Commanding
                 || !device.CanApplyControl(control))
                 return;
 
-            PrepareManualOnlyInput(nameof(RequestEndOfTrainControl));
+            if (ReplayOwnsInput)
+                TakeOverReplay();
             bool? emergencyEnabled = control == EndOfTrainControl.EmergencyBrake ? !device.EOTEmergencyBrakingOn : null;
             double clock = Simulator.ClockTime;
-            device.ApplyControl(control, emergencyEnabled);
-
-            // Restoring a snapshot restarts the EOT timers and does not restore its emergency latch.
-            if (resumedFromSnapshot || !ReferenceEquals(train, Simulator.OriginalPlayerTrain))
-            {
-                MarkReplayHistoryUnavailable();
-                return;
-            }
-
             EndOfTrainControlRequest request = new EndOfTrainControlRequest()
             {
                 Control = control,
@@ -44,11 +39,38 @@ namespace Orts.Simulation.Commanding
                 StockPath = GetEndOfTrainStockPath(device),
                 Flipped = device.Flipped,
             };
-            if (ReferenceEquals(ResolveEndOfTrainDevice(request), device))
+            bool matches = ReferenceEquals(ResolveEndOfTrainDevice(request), device);
+            bool validClock = double.IsFinite(clock);
+            bool supported = matches && IsOriginalExploreLocomotive(Simulator.PlayerLocomotive) && HasJournalEndOfTrainLayout(train, device);
+            EndOfTrainControlInput input = supported && validClock && PeriodicCommandJournalAcceptingInputs
+                ? new EndOfTrainControlInput(clock)
+                {
+                    Control = control,
+                    EmergencyEnabled = emergencyEnabled,
+                    CarIndex = request.CarIndex.Value,
+                    Flipped = device.Flipped,
+                    ReceiverHash = HashEndOfTrainReceiver(request.CarId, request.StockPath),
+                } : null;
+            CapturePeriodicCabInput(Simulator.PlayerLocomotive, supported, validClock, input, $"End-of-train ({control})");
+            device.ApplyControl(control, emergencyEnabled);
+
+            // Standalone snapshots still do not preserve active EOT timers or the emergency latch.
+            if (!resumedFromSnapshot && matches)
                 RecordAppliedReplayEntry(new ReplayEntry<EndOfTrainControlRequest>(clock, request));
             else
-                MarkReplayHistoryUnavailable();
+                MarkManualHistoryIncomplete();
         }
+
+        private static bool HasJournalEndOfTrainLayout(Train train, EndOfTrainDevice device) => device != null
+            && train.Cars.Count > 1 && ReferenceEquals(train.Cars[^1], device)
+            && train.Cars.Count(car => car is EndOfTrainDevice) == 1;
+
+        private static bool EndOfTrainLayoutMatches(Train train) => train.EndOfTrainDevice == null
+            ? !train.Cars.Any(car => car is EndOfTrainDevice)
+            : HasJournalEndOfTrainLayout(train, train.EndOfTrainDevice);
+
+        private static bool EndOfTrainReadyForJournalBaseline(Train train) => EndOfTrainLayoutMatches(train)
+            && (train.EndOfTrainDevice == null || train.EndOfTrainDevice.JournalBaselineReady);
 
         private EndOfTrainDevice ResolveEndOfTrainDevice(EndOfTrainControlRequest request)
         {
@@ -74,6 +96,23 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("EOT replay does not match the recorded fitted device or its required arming state.");
 
             device.ApplyControl(request.Control, request.EmergencyEnabled);
+        }
+
+        private static byte[] HashEndOfTrainReceiver(string carId, string stockPath) =>
+            SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(carId, "\0", stockPath)));
+
+        private void ApplyJournalEndOfTrainControl(EndOfTrainControlInput input)
+        {
+            Train train = Simulator.PlayerLocomotive?.Train;
+            EndOfTrainDevice device = train?.EndOfTrainDevice;
+            if (!ReferenceEquals(train, Simulator.OriginalPlayerTrain) || !HasJournalEndOfTrainLayout(train, device) || !ReferenceEquals(train, device.Train)
+                || input.CarIndex != train.Cars.Count - 1 || input.Flipped != device.Flipped || input.ReceiverHash?.Length != SHA256.HashSizeInBytes
+                || input.Control is < EndOfTrainControl.CommTest or > EndOfTrainControl.EmergencyBrake
+                || input.EmergencyEnabled.HasValue != (input.Control == EndOfTrainControl.EmergencyBrake)
+                || !input.ReceiverHash.AsSpan().SequenceEqual(HashEndOfTrainReceiver(device.CarID, GetEndOfTrainStockPath(device)))
+                || !device.CanApplyControl(input.Control))
+                throw new InvalidDataException("Journal input does not match the fitted end-of-train device or its required arming state.");
+            device.ApplyControl(input.Control, input.EmergencyEnabled);
         }
     }
 }

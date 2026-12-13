@@ -45,6 +45,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         public abstract PowerSupplyType Type { get; }
         private protected string scriptName = "Default";
         private protected LocomotivePowerSupply abstractScript;
+        internal bool JournalPowerRequestsSupported => PowerOnDelayS == 0 && AuxPowerOnDelayS == 0 && (abstractScript?.GetType() == typeof(DefaultDieselPowerSupply) || abstractScript?.GetType() == typeof(DefaultElectricPowerSupply));
 
         public PowerSupplyState MainPowerSupplyState { get; protected set; } = PowerSupplyState.PowerOff;
         public bool MainPowerSupplyOn => MainPowerSupplyState == PowerSupplyState.PowerOn;

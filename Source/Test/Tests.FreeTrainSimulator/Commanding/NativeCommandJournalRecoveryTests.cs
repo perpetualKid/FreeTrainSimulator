@@ -31,8 +31,11 @@ using Orts.ActivityRunner.Processes;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
 using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -42,6 +45,544 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task ExploreJournalReplaysHeldBrakeButtonsAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalReplaysHeldBrakeButtonsAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-brake-buttons-journal-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "root");
+            (string JournalPath, string BaselinePath) next = RetainedPair(directory.FullName, "next");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(true, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Log.SetCabButton(CabButton.BailOff, true, CabButtonSource.DrivingCommand, static () => { });
+                live.Log.SetCabButton(CabButton.BailOff, true, CabButtonSource.RailDriver, static () => { });
+                live.Log.SetCabButton(CabButton.BailOff, false, CabButtonSource.DrivingCommand, static () => { });
+                live.Log.SetCabButton(CabButton.QuickRelease, true, CabButtonSource.Cab, static () => { });
+                live.Log.SetCabButton(CabButton.Overcharge, true, CabButtonSource.Cab, static () => { });
+                live.Update(0.125);
+                AssertButtons(live.PlayerLocomotive, true);
+                Guid held = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(held));
+                float heldPipePressure = live.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI;
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
+                    recording, next.JournalPath, next.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+
+                live.Log.SetCabButton(CabButton.BailOff, false, CabButtonSource.RailDriver, static () => { });
+                live.Log.SetCabButton(CabButton.QuickRelease, false, CabButtonSource.Cab, static () => { });
+                live.Log.SetCabButton(CabButton.Overcharge, false, CabButtonSource.Cab, static () => { });
+                Guid released = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(released));
+                AssertButtons(live.PlayerLocomotive, false);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                Simulation heldReplay = await ReplayAsync(held).ConfigureAwait(false);
+                AssertButtons(heldReplay.PlayerLocomotive, true);
+                Assert.AreEqual(heldPipePressure, heldReplay.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI, 0.001f);
+                heldReplay.Log.TakeOverReplay();
+                AssertButtons(heldReplay.PlayerLocomotive, false);
+                Simulation releasedReplay = await ReplayAsync(released).ConfigureAwait(false);
+                Assert.AreEqual(heldReplay.ClockTime, releasedReplay.ClockTime);
+                AssertButtons(releasedReplay.PlayerLocomotive, false);
+
+                async Task<Simulation> ReplayAsync(Guid marker)
+                {
+                    Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([root], marker,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    return replayed;
+                }
+
+                static void AssertButtons(MSTSLocomotive locomotive, bool held)
+                {
+                    Assert.AreEqual(held, locomotive.BailOff);
+                    Assert.AreEqual(held, locomotive.TrainBrakeController.QuickReleaseButtonPressed);
+                    Assert.AreEqual(held, locomotive.TrainBrakeController.OverchargeButtonPressed);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ExploreJournalReplaysDelayedBatteryAndElectricTrainSupplyAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalReplaysDelayedBatteryAndElectricTrainSupplyAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-power-journal-");
+            (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "power");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "successor");
+            Dictionary<Guid, (bool BatteryOn, bool CloseHeld, bool EtsRequested, bool EtsOn, bool AuxOn, PowerSupplyState Delivered)> measurements = [];
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Content"),
+                    TractionSwitchDevice.None, true, false, 0).ConfigureAwait(false);
+                ILocomotivePowerSupply supply = live.PlayerLocomotive.LocomotivePowerSupply;
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+
+                live.Log.SetCabPlayerPower(PlayerPowerAction.SwitchOnElectricTrainSupply, static () => { });
+                Assert.IsTrue(supply.ElectricTrainSupplySwitch.CommandSwitch);
+                Assert.IsFalse(supply.ElectricTrainSupplySwitch.On);
+                Guid requested = Capture();
+                live.Log.SetCabPlayerPower(PlayerPowerAction.PressBatteryClose, static () => { });
+                live.Update(0);
+                live.Update(0.5);
+                live.Log.SetCabPlayerPower(PlayerPowerAction.ReleaseBatteryClose, static () => { });
+                live.Update(0);
+                live.Update(2);
+                Assert.IsFalse(supply.BatterySwitch.On);
+                Assert.IsTrue(supply.AuxiliaryPowerSupplyOn);
+                Assert.IsTrue(supply.ElectricTrainSupplySwitch.On);
+                Assert.AreEqual(PowerSupplyState.PowerOn, supply.ElectricTrainSupplyState);
+                Guid cancelled = Capture();
+
+                live.Log.SetKeyboardPlayerPower(PlayerPowerAction.PressBatteryClose, static () => { });
+                live.Update(0);
+                live.Update(0.75);
+                Assert.IsTrue(supply.BatterySwitch.CommandButtonOn);
+                Assert.IsFalse(supply.BatterySwitch.On);
+                Guid waiting = Capture();
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
+                    recording, successor.JournalPath, successor.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                live.Update(1.25);
+                Assert.IsTrue(supply.BatterySwitch.On);
+                double releaseClock = live.ClockTime;
+                Guid energized = Capture();
+                live.Log.SetKeyboardPlayerPower(PlayerPowerAction.ReleaseBatteryClose, static () => { });
+                Assert.IsFalse(supply.BatterySwitch.CommandButtonOn);
+                live.Log.SetCabPlayerPower(PlayerPowerAction.SwitchOffElectricTrainSupply, static () => { });
+                Guid offRequested = Capture();
+                live.Update(0);
+                Assert.IsFalse(supply.ElectricTrainSupplySwitch.On);
+                Assert.AreEqual(PowerSupplyState.PowerOff, supply.ElectricTrainSupplyState);
+                for (int step = 0; step < 32; step++)
+                    live.Update(0.25);
+                Guid released = Capture();
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                live.Log.SetCabPlayerPower(PlayerPowerAction.SwitchOnElectricTrainSupply, static () => { });
+                live.Update(0);
+                Guid successorMarker = Capture();
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                await AssertMarkerAsync(requested, false).ConfigureAwait(false);
+                await AssertMarkerAsync(cancelled, false).ConfigureAwait(false);
+                await AssertMarkerAsync(waiting, true).ConfigureAwait(false);
+                await AssertMarkerAsync(energized, false).ConfigureAwait(false);
+                await AssertMarkerAsync(offRequested, false).ConfigureAwait(false);
+                await AssertMarkerAsync(released, false).ConfigureAwait(false);
+
+                (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([pair], 8,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToCutoff(recovered, token);
+                Assert.AreEqual(releaseClock, recovered.ClockTime);
+                ILocomotivePowerSupply recoveredSupply = recovered.PlayerLocomotive.LocomotivePowerSupply;
+                Assert.AreEqual(measurements[energized], Read(recoveredSupply));
+                recovered.Log.TakeOverReplay();
+                Assert.IsFalse(recoveredSupply.BatterySwitch.CommandButtonOn);
+
+                Simulation fromCheckpoint = await CommandLog.ReplayCommandJournalToMarkerAsync([pair, successor], successorMarker, null, 2,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(fromCheckpoint, token);
+                Assert.AreEqual(measurements[successorMarker], Read(fromCheckpoint.PlayerLocomotive.LocomotivePowerSupply));
+
+                Guid Capture()
+                {
+                    Guid marker = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                    measurements.Add(marker, Read(supply));
+                    return marker;
+                }
+
+                async Task AssertMarkerAsync(Guid marker, bool takeOver)
+                {
+                    Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    ILocomotivePowerSupply actual = replayed.PlayerLocomotive.LocomotivePowerSupply;
+                    Assert.AreEqual(measurements[marker], Read(actual));
+                    if (takeOver)
+                    {
+                        replayed.Log.TakeOverReplay();
+                        Assert.IsFalse(actual.BatterySwitch.CommandButtonOn);
+                    }
+                }
+
+                static (bool BatteryOn, bool CloseHeld, bool EtsRequested, bool EtsOn, bool AuxOn, PowerSupplyState Delivered) Read(ILocomotivePowerSupply power) =>
+                    (power.BatterySwitch.On, power.BatterySwitch.CommandButtonOn, power.ElectricTrainSupplySwitch.CommandSwitch,
+                        power.ElectricTrainSupplySwitch.On, power.AuxiliaryPowerSupplyOn, power.ElectricTrainSupplyState);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(PlayerPowerAction.PressBatteryClose)]
+        [DataRow(PlayerPowerAction.SwitchOnElectricTrainSupply)]
+        public async Task ExploreJournalRejectsPowerRequestsWithUpstreamDelayAsync(PlayerPowerAction action)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalRejectsPowerRequestsWithUpstreamDelayAsync), [action], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-power-delay-journal-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                (string journalPath, string baselinePath) = RetainedPair(directory.FullName, "power");
+                Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Content"),
+                    TractionSwitchDevice.None, true, false).ConfigureAwait(false);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Log.SetCabPlayerPower(action, static () => { });
+
+                ILocomotivePowerSupply supply = live.PlayerLocomotive.LocomotivePowerSupply;
+                Assert.IsTrue(action == PlayerPowerAction.PressBatteryClose ? supply.BatterySwitch.CommandButtonOn : supply.ElectricTrainSupplySwitch.CommandSwitch);
+                Assert.IsTrue(recording.RecordingFailed);
+                Assert.IsFalse((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ExploreJournalReplaysMasterKeyRequestsAndEffectiveStateAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalReplaysMasterKeyRequestsAndEffectiveStateAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-master-key-journal-");
+            (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "master-key");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, true, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+
+                live.Log.SetMasterKey(true);
+                Guid requested = CaptureMarker(true, false);
+                live.Update(0.125);
+                Guid enabled = CaptureMarker(true, true);
+                live.Log.SetMasterKey(false);
+                Guid release = CaptureMarker(false, true);
+                live.Update(0.25);
+                Guid disabled = CaptureMarker(false, false);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                await AssertReplayAsync(requested, true, false).ConfigureAwait(false);
+                await AssertReplayAsync(enabled, true, true).ConfigureAwait(false);
+                await AssertReplayAsync(release, false, true).ConfigureAwait(false);
+                await AssertReplayAsync(disabled, false, false).ConfigureAwait(false);
+
+                Guid CaptureMarker(bool command, bool on)
+                {
+                    Assert.AreEqual(command, live.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
+                    Assert.AreEqual(on, live.PlayerLocomotive.LocomotivePowerSupply.MasterKey.On);
+                    Guid marker = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                    return marker;
+                }
+
+                async Task AssertReplayAsync(Guid marker, bool command, bool on)
+                {
+                    Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    Assert.AreEqual(command, replayed.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
+                    Assert.AreEqual(on, replayed.PlayerLocomotive.LocomotivePowerSupply.MasterKey.On);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ExploreRetainedCheckpointPreservesRunningDieselRpmAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreRetainedCheckpointPreservesRunningDieselRpmAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-diesel-checkpoint-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "root");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "successor");
+            Guid sessionId = Guid.NewGuid();
+            Guid marker = Guid.NewGuid();
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                MSTSDieselLocomotive diesel = Assert.IsInstanceOfType<MSTSDieselLocomotive>(live.PlayerLocomotive);
+                float idleRpm = diesel.DieselEngines[0].IdleRPM;
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    sessionId, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Assert.IsTrue(diesel.TryHandleRecordedReverserKey(true, static () => { }));
+                diesel.SetTrainBrakeValue(0);
+                diesel.SetThrottlePercentWithSound(80);
+                for (int step = 0; step < 60; step++)
+                    live.Update(0.125);
+                float expectedRpm = diesel.DieselEngines[0].RealRPM;
+                Assert.IsGreaterThan(idleRpm, expectedRpm);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, sessionId, 2,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                MSTSDieselLocomotive restored = Assert.IsInstanceOfType<MSTSDieselLocomotive>(replayed.PlayerLocomotive);
+                Assert.AreEqual(expectedRpm, restored.DieselEngines[0].RealRPM);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ExploreJournalReplaysThroughExactSaveMarkersAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalReplaysThroughExactSaveMarkersAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            string directory = $"marker-journal-{Guid.NewGuid():N}";
+            Directory.CreateDirectory(directory);
+            (string JournalPath, string BaselinePath) pair = RetainedPair(directory, "root");
+            Guid first = Guid.NewGuid();
+            Guid second = Guid.NewGuid();
+            Guid third = Guid.NewGuid();
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, true, Path.Combine(directory, "Content")).ConfigureAwait(false);
+                double start = live.ClockTime;
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                (string JournalPath, string BaselinePath) successor = RetainedPair(directory, "successor");
+                live.Log.SetOdometerResetButton(true);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
+                    recording, successor.JournalPath, successor.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                live.Log.SetOdometerResetButton(false);
+                live.Log.SetWiperState(true);
+                live.Log.ChangeHeadlight(HeadlightAction.Increase);
+                live.Log.SetSander(true);
+                live.Log.SetVacuumExhauster(true);
+                live.Log.ToggleTrainDoors(DoorSide.Right);
+                Assert.AreEqual(DoorState.Opening, live.PlayerLocomotive.Doors[DoorSide.Right].State);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
+                    recording, successor.JournalPath, successor.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsFalse(File.Exists(successor.JournalPath));
+                Assert.IsFalse(File.Exists(successor.BaselinePath));
+                live.Log.ToggleCabLight();
+                live.Log.SetManualBell(true);
+                Assert.IsTrue(live.PlayerLocomotive.FastVacuumExhausterFitted);
+                live.Log.SetVacuumExhauster(true);
+                Assert.IsTrue(live.PlayerLocomotive.Wiper);
+                Assert.IsTrue(live.PlayerLocomotive.Sander);
+                Assert.IsTrue(live.PlayerLocomotive.VacuumExhausterPressed);
+                int firstHeadlight = (int)live.PlayerLocomotive.Headlight;
+                live.PlayerLocomotive.SetTrainBrakeValue(0.25f);
+                live.Log.ToggleEmergencyPushButton();
+                live.Log.ToggleWaterScoop();
+                live.Log.ToggleGenericCabItem(GenericCabItem.Item1);
+                live.Log.ToggleOdometerDirection();
+                live.Log.SetOdometerResetButton(true);
+                LocomotiveSaveState firstControls = (await live.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState;
+                live.Log.CaptureJournalSaveMarker(first);
+                live.Log.ToggleEmergencyPushButton();
+                live.Log.ToggleWaterScoop();
+                live.Log.ToggleGenericCabItem(GenericCabItem.Item1);
+                live.Log.ToggleGenericCabItem(GenericCabItem.Item2);
+                live.Log.ToggleOdometerDirection();
+                live.Log.SetOdometerResetButton(false);
+                LocomotiveSaveState laterControls = (await live.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState;
+                live.Log.SetWiperState(false);
+                live.Log.ChangeHeadlight(HeadlightAction.Decrease);
+                live.Log.SetSander(false);
+                live.Log.SetVacuumExhauster(false);
+                live.Log.ToggleCabLight();
+                live.Log.SetManualBell(false);
+                live.Log.SetVacuumExhauster(false);
+                int secondHeadlight = (int)live.PlayerLocomotive.Headlight;
+                Assert.AreNotEqual(firstHeadlight, secondHeadlight);
+                Assert.IsTrue(recording.RecordingActive);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.50f);
+                live.Log.CaptureJournalSaveMarker(second);
+                live.Update(0.25);
+                Assert.AreEqual(DoorState.Open, live.PlayerLocomotive.Doors[DoorSide.Right].State);
+                live.Log.ToggleTrainDoors(DoorSide.Right);
+                Assert.AreEqual(DoorState.Closing, live.PlayerLocomotive.Doors[DoorSide.Right].State);
+                live.Log.CaptureJournalSaveMarker(third);
+                live.PlayerLocomotive.SetTrainBrakeValue(0.75f);
+                live.Update(0.25);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                using (FileStream tail = File.Open(pair.JournalPath, FileMode.Append))
+                {
+                    tail.WriteByte(1);
+                }
+
+                await AssertReplayAsync(first, start, 0.25f).ConfigureAwait(false);
+                await AssertReplayAsync(second, start, 0.50f).ConfigureAwait(false);
+                await AssertReplayAsync(third, start + 0.25, 0.50f).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync([pair], Guid.NewGuid(),
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token)).ConfigureAwait(false);
+
+                byte[] damagedPrefix = await File.ReadAllBytesAsync(pair.JournalPath, token).ConfigureAwait(false);
+                const int framePrefixSize = 2 * sizeof(int);
+                int firstBatchOffset = framePrefixSize + ~BinaryPrimitives.ReadInt32LittleEndian(damagedPrefix) + SHA256.HashSizeInBytes;
+                int firstBatchPayloadSize = BinaryPrimitives.ReadInt32LittleEndian(damagedPrefix.AsSpan(firstBatchOffset));
+                damagedPrefix[firstBatchOffset + framePrefixSize + firstBatchPayloadSize] ^= 1;
+                await File.WriteAllBytesAsync(pair.JournalPath, damagedPrefix, token).ConfigureAwait(false);
+                InvalidDataException invalidBatch = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync([pair], third,
+                    (_, _) => throw new AssertFailedException("Exact replay initialized from a damaged prefix."), token)).ConfigureAwait(false);
+                Assert.Contains("checksum", invalidBatch.Message);
+
+                async Task AssertReplayAsync(Guid checkpoint, double expectedClock, float expectedBrake)
+                {
+                    Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], checkpoint,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    if (checkpoint == third)
+                    {
+                        ReplayUpdateResult partial = replayed.Update(0.125);
+                        Assert.AreEqual(0, partial.ConsumedClockSeconds);
+                        Assert.AreEqual(0.125, partial.PendingClockSeconds);
+                        Assert.IsFalse(partial.WorkBudgetPending);
+                    }
+                    Assert.AreEqual(ReplayPlaybackState.Complete, replayed.Update(2).Status);
+                    Assert.AreEqual(expectedClock, replayed.ClockTime);
+                    Assert.AreEqual(expectedBrake, replayed.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.Wiper);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.EmergencyButtonPressed);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.TrainBrakeController.EmergencyBrakingPushButton);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.WaterScoopDown);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.IsWaterScoopDown);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.OdometerResetButtonPressed);
+                    LocomotiveSaveState expectedControls = checkpoint == first ? firstControls : laterControls;
+                    LocomotiveSaveState actualControls = (await replayed.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState;
+                    Assert.AreEqual(expectedControls.GenericItem1, actualControls.GenericItem1);
+                    Assert.AreEqual(expectedControls.GenericItem2, actualControls.GenericItem2);
+                    Assert.AreEqual(expectedControls.OdometerCountingUp, actualControls.OdometerCountingUp);
+                    Assert.AreEqual(expectedControls.OdometerResetPosition, actualControls.OdometerResetPosition);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.Sander);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.VacuumExhausterPressed);
+                    Assert.AreEqual(DoorState.Closed, replayed.PlayerLocomotive.Doors[DoorSide.Left].State);
+                    Assert.AreEqual(checkpoint == third ? DoorState.Closing : DoorState.Opening, replayed.PlayerLocomotive.Doors[DoorSide.Right].State);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.CabLightOn);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.ManualBell);
+                    Assert.AreEqual(checkpoint == first, replayed.PlayerLocomotive.VacuumExhausterPressed);
+                    Assert.AreEqual(checkpoint == first ? firstHeadlight : secondHeadlight, (int)replayed.PlayerLocomotive.Headlight);
+                    Assert.AreEqual(ReplayPlaybackState.Complete, replayed.Update(2).Status);
+                    Assert.AreEqual(expectedClock, replayed.ClockTime, "An exact replay must not accept time beyond its marker.");
+                    if (checkpoint == first)
+                    {
+                        replayed.Log.TakeOverReplay();
+                        Assert.IsFalse(replayed.PlayerLocomotive.OdometerResetButtonPressed);
+                    }
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ExploreJournalRecoversAlerterAndHornEdgesAsync(bool horn)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalRecoversAlerterAndHornEdgesAsync), [horn], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            string directory = $"safety-journal-{Guid.NewGuid():N}";
+            Directory.CreateDirectory(directory);
+            (string JournalPath, string BaselinePath) pair = RetainedPair(directory, "root");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                live.Log.SetLiveCabOccupancy(true);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Log.SetLiveCabOccupancy(false);
+                ApplyInput(true);
+                Assert.IsTrue(recording.RecordingActive, "Pressing the button must not stop Explore recording.");
+                live.Update(0.25);
+                ApplyInput(false);
+                live.Log.SetLiveCabOccupancy(true);
+                Assert.IsTrue(recording.RecordingActive, "Releasing the button must not stop Explore recording.");
+                live.Update(0.25);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                await AssertRecoveredButtonAsync(0.375, true).ConfigureAwait(false);
+                await AssertRecoveredButtonAsync(0, false).ConfigureAwait(false);
+
+                void ApplyInput(bool pressed)
+                {
+                    if (horn)
+                        live.Log.SetCabButton(CabButton.Horn, pressed, CabButtonSource.DrivingCommand, static () => { });
+                    else
+                        live.Log.SetAlerterButton(pressed);
+                }
+
+                async Task AssertRecoveredButtonAsync(double margin, bool pressed)
+                {
+                    (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([pair], margin,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Update(1).Status);
+                    Assert.AreEqual(pressed, ButtonPressed());
+                    Assert.AreEqual(!pressed, recovered.PlayerIsInCab, "Replay must apply logical occupancy without a viewer.");
+                    recovered.Log.TakeOverReplay();
+                    Assert.IsFalse(ButtonPressed(), "The recovered hold must not stick after takeover.");
+
+                    bool ButtonPressed() => horn ? recovered.PlayerLocomotive.ManualHorn : recovered.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed;
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+
         [TestMethod]
         [DataRow(2.0, 0.0, 0.0, 0.2f, 0.10f, false)]
         [DataRow(0.0, 0.0, 0.0, 0.2f, 0.10f, false)]
@@ -128,12 +669,15 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow(true, true)]
-        [DataRow(false, true)]
-        [DataRow(true, false)]
-        public async Task KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndTakesOverAsync(bool increase, bool recordingEnabled)
+        [DataRow(true, true, false, false)]
+        [DataRow(false, true, false, false)]
+        [DataRow(true, false, false, false)]
+        [DataRow(true, true, true, false)]
+        [DataRow(false, false, true, false)]
+        [DataRow(true, true, true, true)]
+        public async Task KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndTakesOverAsync(bool increase, bool recordingEnabled, bool exact, bool blockPublication)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndTakesOverAsync), [increase, recordingEnabled], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(KeyboardThrottleRecoveryStopsAtExclusiveReleaseAndTakesOverAsync), [increase, recordingEnabled, exact, blockPublication], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -166,6 +710,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, branch.JournalPath, branch.BaselinePath, token)).ConfigureAwait(false);
                 Assert.IsTrue(recording.RecordingActive);
 
+                Guid marker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
                 if (increase)
                     live.PlayerLocomotive.StopThrottleIncrease();
                 else
@@ -180,9 +726,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(held, completed.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
                 Assert.AreEqual(0f, completed.PlayerLocomotive.ThrottleController.UpdateValue);
 
-                (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([source], 0.25,
-                    (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
-                Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Update(1).Status);
+                Simulation recovered;
+                if (exact)
+                {
+                    recovered = await CommandLog.ReplayCommandJournalToMarkerAsync([source], marker,
+                        (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(recovered, token);
+                    Assert.AreEqual(ReplayPlaybackState.Complete, recovered.Log.Status);
+                }
+                else
+                {
+                    (recovered, _) = await CommandLog.RecoverCommandJournalAsync([source], 0.25,
+                        (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
+                    Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Update(1).Status);
+                }
                 Assert.AreEqual(start + 0.25, recovered.ClockTime);
                 Assert.AreEqual(held, recovered.PlayerLocomotive.ThrottleController.CurrentValue, 0.001f);
                 Assert.AreEqual(increase ? 1f : -1f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
@@ -208,14 +765,25 @@ namespace Tests.FreeTrainSimulator.Commanding
                 UserCommand key = increase ? UserCommand.ControlThrottleIncrease : UserCommand.ControlThrottleDecrease;
 
                 TriggerKey(viewer, key, KeyEventType.KeyReleased);
-                Assert.IsTrue(recovered.Log.ReplayCutoff);
+                Assert.IsTrue(recovered.Log.JournalTakeoverReady);
+                Assert.IsTrue(recovered.GamePaused);
                 Assert.IsNull(shutdown.GetValue(game));
                 Assert.AreEqual(increase ? 1f : -1f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
 
-                TriggerKey(viewer, key, KeyEventType.KeyPressed);
-                Assert.IsFalse(recovered.Log.ReplayCutoff);
+                if (blockPublication)
+                    await File.WriteAllTextAsync(RuntimeInfo.RecoveryFolder, "Publication blocked by test", token).ConfigureAwait(false);
+                try
+                {
+                    TriggerKey(viewer, key, KeyEventType.KeyPressed);
+                }
+                finally
+                {
+                    if (blockPublication)
+                        File.Delete(RuntimeInfo.RecoveryFolder);
+                }
+                Assert.IsFalse(recovered.Log.ReplayOwnsInput);
                 Assert.IsFalse(recovered.GamePaused);
-                if (recordingEnabled)
+                if (recordingEnabled && !blockPublication)
                 {
                     Action drain = Assert.IsInstanceOfType<Action>(shutdown.GetValue(game));
                     continuation = Assert.IsInstanceOfType<CommandJournalRecording>(drain.Target.GetType().GetField("recording", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(drain.Target));
@@ -230,6 +798,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
                 Assert.HasCount(1, recovered.Log.ReplayHistory);
                 recovered.Update(0.25);
+                Assert.AreEqual(start + 0.5, recovered.ClockTime);
                 Assert.IsTrue(increase ? recovered.PlayerLocomotive.ThrottleController.CurrentValue > held : recovered.PlayerLocomotive.ThrottleController.CurrentValue < held);
                 if (continuation != null)
                 {
@@ -501,13 +1070,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [Timeout(120000, CooperativeCancellation = true)]
         public async Task SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync(bool includeThrottle)
         {
-            string configuredExecutable = Environment.GetEnvironmentVariable("FTS_VERIFIER_EXECUTABLE");
-            DirectoryInfo testOutput = new FileInfo(typeof(NativeReplaySchedulerTests).Assembly.Location).Directory;
-            // Locate the sibling build from the test assembly, not the worker's working directory.
-            string executable = string.IsNullOrWhiteSpace(configuredExecutable)
-                ? Path.GetFullPath(Path.Combine(testOutput.FullName, @"..\..\..\..\..\SimulatorVerifier\bin", testOutput.Parent.Name, testOutput.Name, "SimulatorVerifier.exe"))
-                : Path.GetFullPath(configuredExecutable);
-            Assert.IsTrue(File.Exists(executable), $"SimulatorVerifier was not found at '{executable}'. Build FreeTrainSimulator.slnx in the test configuration or set FTS_VERIFIER_EXECUTABLE to a compatible build.");
+            string executable = ResolveVerifierExecutable();
 
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [includeThrottle], TestContext).ConfigureAwait(false))
                 return;
@@ -520,23 +1083,12 @@ namespace Tests.FreeTrainSimulator.Commanding
             Directory.CreateDirectory(sessionRoot);
             try
             {
-                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
-                ProfileSelectionsModel selections = StartupSelections(live);
-                ContentModel content = await ((ContentModel)null).Setup([(live.RouteModel.Parent.Name, live.RouteModel.Parent.ContentPath)], token).ConfigureAwait(false);
-                await ContentModelConverter.ConvertContent(content, true, token).ConfigureAwait(false);
-
+                global::FreeTrainSimulator.Common.Calc.StaticRandom.MakeDeterministic();
                 string profileName = "VerifierSmoke" + Guid.NewGuid().ToString("N");
-                ProfileModel profile = new ProfileModel(profileName);
-                await profile.CreateWithoutActivating(token).ConfigureAwait(false);
-                ProfileUserSettingsModel settings = live.UserSettings with
-                {
-                    Id = profileName,
-                    Name = profileName,
-                    LogFilePath = Path.Combine(dataRoot, "Logs"),
-                };
-                await profile.UpdateSettingsModel(settings, token).ConfigureAwait(false);
-                string profileFolder = Path.Combine(ModelFileResolver<ProfileModel>.FolderPath(null), profileName);
-                Assert.IsTrue(Directory.Exists(profileFolder), $"Profile was not persisted at '{profileFolder}'.");
+                Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(dataRoot, "NativeContent"),
+                    TractionSwitchDevice.None, false, false, 3, profileName).ConfigureAwait(false);
+                ProfileSelectionsModel selections = StartupSelections(live);
+                ProfileUserSettingsModel settings = await PersistVerifierExploreProfileAsync(live, dataRoot, token).ConfigureAwait(false);
 
                 (string JournalPath, string BaselinePath) root = RetainedPair(sessionRoot, "0001");
                 (string JournalPath, string BaselinePath) tip = RetainedPair(sessionRoot, "0002");
@@ -544,14 +1096,33 @@ namespace Tests.FreeTrainSimulator.Commanding
                 live.PlayerLocomotive.SetTrainBrakeValue(0.2f);
                 CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
                 string checkpointPath = Path.Combine(dataRoot, $"Pinned {sessionId:N}{FileNameExtensions.SaveFile}");
+                Guid beforeLaterInput = Guid.NewGuid();
+                Guid afterLaterInput = Guid.NewGuid();
+                Guid afterUpdates = Guid.NewGuid();
+                double handoffClock;
+                (double Clock, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi) beforeState, afterState, afterUpdatesState;
                 CommandJournalDrainResult drainResult;
                 try
                 {
+                    global::FreeTrainSimulator.Common.Position.WorldLocation initialFront = live.PlayerLocomotive.Train.FrontLocation;
+                    if (includeThrottle)
+                    {
+                        Assert.IsTrue(live.PlayerLocomotive.TryHandleRecordedReverserKey(true, () => { }));
+                        live.PlayerLocomotive.SetTrainBrakeValue(0);
+                        live.PlayerLocomotive.SetThrottlePercentWithSound(80);
+                        for (int step = 0; step < 20; step++)
+                        {
+                            live.Update(0.125);
+                            live.Update(0.25);
+                        }
+                        Assert.IsGreaterThan(0.05, live.PlayerLocomotive.Train.SpeedMpS, "Handoff must retain a moving train.");
+                    }
                     live.PlayerLocomotive.SetTrainBrakeValue(0.3f);
                     live.PlayerLocomotive.SetTrainBrakeValue(0.35f);
                     if (includeThrottle)
                         live.PlayerLocomotive.SetThrottlePercentWithSound(25);
                     live.Update(0.25);
+                    handoffClock = live.ClockTime;
                     live.PlayerLocomotive.SetTrainBrakeValue(0.55f);
                     if (includeThrottle)
                         live.PlayerLocomotive.SetThrottlePercentWithSound(55);
@@ -571,22 +1142,52 @@ namespace Tests.FreeTrainSimulator.Commanding
                             PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
                         },
                     };
-                    await GameSaveFile.PublishNewAsync(checkpointPath, checkpoint, token).ConfigureAwait(false);
-                    await GameSaveFile.PublishTimelineLinkAsync(checkpointPath, sessionId, token).ConfigureAwait(false);
+                    byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(checkpointPath, checkpoint, token).ConfigureAwait(false);
+                    await GameSaveFile.PublishMarkerTimelineLinkAsync(checkpointPath, sessionId, beforeLaterInput, digest, token).ConfigureAwait(false);
+                    // The marker order, not the clock alone, must decide whether the later brake input is replayed.
+                    live.Log.CaptureJournalSaveMarker(beforeLaterInput);
+                    beforeState = ReadLiveMarkerState();
+                    if (includeThrottle)
+                    {
+                        Assert.IsGreaterThan(0.05, beforeState.Speed, "The uninterrupted train must still be moving at the marker.");
+                        Assert.IsGreaterThan(0.1, global::FreeTrainSimulator.Common.Position.WorldLocation.GetDistanceVector(initialFront, beforeState.Front).Length(),
+                            "The train front must move from its starting position.");
+                    }
                     live.PlayerLocomotive.SetTrainBrakeValue(0.85f);
+                    live.Log.CaptureJournalSaveMarker(afterLaterInput);
+                    afterState = ReadLiveMarkerState();
                     if (includeThrottle)
                         live.PlayerLocomotive.SetThrottlePercentWithSound(80);
-                    live.Update(0.25);
+                    live.Update(0.0625);
+                    live.Update(0.1875);
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(afterUpdates));
+                    afterUpdatesState = ReadLiveMarkerState();
                 }
                 finally
                 {
                     drainResult = await recording.StopAsync().ConfigureAwait(false);
                 }
                 Assert.IsTrue(drainResult.CompletedCleanly);
-
-                ILookup<Guid, string> checkpoints = await SaveTimelineCatalog.DiscoverAsync(dataRoot,
+                Assert.AreEqual(0.75f, beforeState.Brake, 0.001f);
+                Assert.AreEqual(0.85f, afterState.Brake, 0.001f);
+                ILookup<Guid, SaveTimelineCheckpoint> checkpoints = await SaveTimelineCatalog.DiscoverAsync(dataRoot,
                     RecoveryCatalog.DiscoverCandidates(Path.Combine(dataRoot, "Recovery")), token).ConfigureAwait(false);
-                Assert.AreEqual(checkpointPath, checkpoints[sessionId].Single());
+                SaveTimelineCheckpoint listedCheckpoint = checkpoints[sessionId].Single();
+                Assert.AreEqual(checkpointPath, listedCheckpoint.SavePath);
+                Assert.IsTrue(listedCheckpoint.HasMarkerLink);
+                string recoveryRoot = Path.Combine(dataRoot, "Recovery");
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, recoveryRoot, "Other profile",
+                    (_, _) => throw new AssertFailedException("A mismatched profile must not initialize a simulator."), token)).ConfigureAwait(false);
+
+                string interruptedRoot = Path.Combine(dataRoot, "InterruptedRecovery");
+                string interruptedSession = Path.Combine(interruptedRoot, sessionId.ToString("N"));
+                Directory.CreateDirectory(interruptedSession);
+                foreach (string source in Directory.EnumerateFiles(sessionRoot))
+                    File.Copy(source, Path.Combine(interruptedSession, Path.GetFileName(source)));
+                using (FileStream interruptedTip = File.Open(Path.Combine(interruptedSession, Path.GetFileName(tip.JournalPath)), FileMode.Open, FileAccess.Write))
+                    interruptedTip.SetLength(interruptedTip.Length - 1);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, interruptedRoot, profileName,
+                    (_, _) => throw new AssertFailedException("A torn marker batch must not initialize a simulator."), token)).ConfigureAwait(false);
 
                 Directory.CreateDirectory(tornSession);
 
@@ -595,15 +1196,41 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 await File.AppendAllTextAsync(Path.Combine(tornSession, "0002.journal"), "x", token).ConfigureAwait(false);
 
-                string[] inputs = Directory.EnumerateFiles(sessionRoot, "*", SearchOption.AllDirectories).ToArray();
+                string damagedSession = Path.Combine(sessionRoot, "damaged");
+                Directory.CreateDirectory(damagedSession);
+                foreach (string source in Directory.EnumerateFiles(tornSession))
+                    File.Copy(source, Path.Combine(damagedSession, Path.GetFileName(source)));
+                using (FileStream suffix = File.Open(Path.Combine(damagedSession, "0002.journal"), FileMode.Append))
+                    suffix.Write(new byte[7]); // Complete the invalid frame prefix, rather than leaving a torn tail.
+
+                string missingBaselineSession = Path.Combine(sessionRoot, "missing-baseline");
+                Directory.CreateDirectory(missingBaselineSession);
+                foreach (string source in Directory.EnumerateFiles(damagedSession))
+                    File.Copy(source, Path.Combine(missingBaselineSession, Path.GetFileName(source)));
+                File.WriteAllBytes(Path.Combine(missingBaselineSession, "0003.journal"), []);
+                string damagedRecoveryRoot = Path.Combine(dataRoot, "DamagedRecovery");
+                string missingBaselineCandidate = Path.Combine(damagedRecoveryRoot, sessionId.ToString("N"));
+                Directory.CreateDirectory(missingBaselineCandidate);
+                foreach (string source in Directory.EnumerateFiles(missingBaselineSession))
+                    File.Copy(source, Path.Combine(missingBaselineCandidate, Path.GetFileName(source)));
+                Assert.IsEmpty(RecoveryCatalog.DiscoverCandidates(damagedRecoveryRoot));
+                Assert.IsFalse(RecoveryCatalog.DiscoverTimelineCandidates(damagedRecoveryRoot).Single().RecoverAvailable);
+                InvalidOperationException reachedInitializer = new InvalidOperationException("The intact marker reached simulator initialization.");
+                InvalidOperationException failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => CommandLog.ReplayBoundJournalMarkerAsync(
+                    checkpointPath, damagedRecoveryRoot, profileName, (_, _) => throw reachedInitializer, token)).ConfigureAwait(false);
+                Assert.AreSame(reachedInitializer, failure);
+
+                string[] inputs = Directory.EnumerateFiles(sessionRoot, "*", SearchOption.AllDirectories)
+                    .Concat(Directory.EnumerateFiles(interruptedSession)).Concat(Directory.EnumerateFiles(missingBaselineCandidate))
+                    .Append(checkpointPath).Append(Path.ChangeExtension(checkpointPath, ".timeline")).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 Dictionary<string, byte[]> hashes = new Dictionary<string, byte[]>(inputs.Length);
                 foreach (string file in inputs)
                     hashes.Add(file, SHA256.HashData(await File.ReadAllBytesAsync(file, token).ConfigureAwait(false)));
 
-                VerifierProcessResult exactHandoff = await RunVerifierAsync(executable, dataRoot, sessionRoot, sessionId.ToString("N"), 0.75, start + 0.25, 0.35, false, profileName, token).ConfigureAwait(false);
-                AssertVerifierResult(exactHandoff, 0, start + 0.25, 0.35, false, 0.75, []);
+                VerifierProcessResult exactHandoff = await RunVerifierAsync(executable, dataRoot, sessionRoot, sessionId.ToString("N"), 0.75, handoffClock, 0.35, false, profileName, token).ConfigureAwait(false);
+                AssertVerifierResult(exactHandoff, 0, handoffClock, 0.35, false, 0.75, []);
 
-                double expectedClock = start + 0.875;
+                double expectedClock = beforeState.Clock + 0.125;
                 VerifierProcessResult match = await RunVerifierAsync(executable, dataRoot, sessionRoot, sessionId.ToString("N"), 0.125, expectedClock, 0.85, false, profileName, token).ConfigureAwait(false);
                 AssertVerifierResult(match, 0, expectedClock, 0.85, false, 0.125, []);
 
@@ -616,20 +1243,187 @@ namespace Tests.FreeTrainSimulator.Commanding
                 VerifierProcessResult torn = await RunVerifierAsync(executable, dataRoot, sessionRoot, Path.GetRelativePath(sessionRoot, tornSession), 0.125, expectedClock, 0.85, true, profileName, token).ConfigureAwait(false);
                 AssertVerifierResult(torn, 0, expectedClock, 0.85, true, 0.125, []);
 
+                VerifierProcessResult interrupted = await RunVerifierAsync(executable, dataRoot, sessionRoot, interruptedSession, 0, handoffClock, 0.35, true, profileName, token).ConfigureAwait(false);
+                AssertVerifierResult(interrupted, 0, handoffClock, 0.35, true, 0, []);
+
                 string relativeDataRoot = Path.GetRelativePath(sessionRoot, dataRoot);
                 VerifierProcessResult inspected = await RunVerifierProcessAsync(executable, sessionRoot,
                     ["inspect-journal", sessionId.ToString("N"), "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
                 AssertVerifierResult(inspected, 0, start, 0.2, false, 10, null);
 
-                GameSaveState pinned = await GameSaveState.FromFile<GameSaveState>(checkpoints[sessionId].Single(), token).ConfigureAwait(false);
+                AssertMarker(await InspectMarkerAsync(beforeLaterInput, []).ConfigureAwait(false), beforeLaterInput, beforeState);
+                AssertMarker(await InspectMarkerAsync(afterLaterInput, []).ConfigureAwait(false), afterLaterInput, afterState);
+                AssertMarker(await InspectMarkerAsync(beforeLaterInput, ["--from-segment", "2"]).ConfigureAwait(false), beforeLaterInput, beforeState);
+                AssertMarker(await InspectMarkerAsync(afterUpdates, []).ConfigureAwait(false), afterUpdates, afterUpdatesState);
+                AssertMarker(await InspectMarkerAsync(afterUpdates, ["--from-segment", "2"]).ConfigureAwait(false), afterUpdates, afterUpdatesState);
+                VerifierProcessResult boundMarker = await InspectBoundSaveAsync(checkpointPath).ConfigureAwait(false);
+                Assert.AreEqual(0, boundMarker.ExitCode, boundMarker.StandardOutput);
+                using (JsonDocument document = JsonDocument.Parse(boundMarker.StandardOutput))
+                    Assert.AreEqual(beforeLaterInput, document.RootElement.GetProperty("actual").GetProperty("checkpointId").GetGuid());
+
+                string replacedSave = Path.Combine(sessionRoot, "replaced.save");
+                byte[] originalSave = await File.ReadAllBytesAsync(checkpointPath, token).ConfigureAwait(false);
+                originalSave[0] ^= 1;
+                await File.WriteAllBytesAsync(replacedSave, originalSave, token).ConfigureAwait(false);
+                File.Copy(Path.ChangeExtension(checkpointPath, FileNameExtensions.TimelineFile), Path.ChangeExtension(replacedSave, FileNameExtensions.TimelineFile));
+                VerifierProcessResult replacedMarker = await InspectBoundSaveAsync(replacedSave).ConfigureAwait(false);
+                Assert.AreEqual(3, replacedMarker.ExitCode, replacedMarker.StandardOutput);
+                Assert.Contains("save bytes do not match", replacedMarker.StandardOutput);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(replacedSave, recoveryRoot, profileName,
+                    (_, _) => throw new AssertFailedException("A mismatched save must not initialize a simulator."), token)).ConfigureAwait(false);
+                string undecodableSave = Path.Combine(dataRoot, "undecodable.save");
+                byte[] malformed = [0x01];
+                await File.WriteAllBytesAsync(undecodableSave, malformed, token).ConfigureAwait(false);
+                await GameSaveFile.PublishMarkerTimelineLinkAsync(undecodableSave, sessionId, beforeLaterInput, SHA256.HashData(malformed), token).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(undecodableSave, recoveryRoot, profileName,
+                    (_, _) => throw new AssertFailedException("An unreadable checkpoint must not initialize a simulator."), token)).ConfigureAwait(false);
+
+                Task<VerifierProcessResult> InspectBoundSaveAsync(string save) => RunVerifierProcessAsync(executable, sessionRoot,
+                    ["inspect-marker", save, "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token);
+
+                VerifierProcessResult missingMarker = await InspectMarkerAsync(Guid.NewGuid(), []).ConfigureAwait(false);
+                Assert.AreEqual(3, missingMarker.ExitCode, missingMarker.StandardOutput);
+                Assert.AreEqual(string.Empty, missingMarker.StandardError);
+                using (JsonDocument document = JsonDocument.Parse(missingMarker.StandardOutput))
+                {
+                    JsonElement result = document.RootElement;
+                    Assert.AreEqual("fts-verify/marker-v1", result.GetProperty("schema").GetString());
+                    Assert.AreEqual("inspect-marker", result.GetProperty("command").GetString());
+                    Assert.AreEqual("error", result.GetProperty("outcome").GetString());
+                    Assert.AreEqual(3, result.GetProperty("exitCode").GetInt32());
+                    Assert.AreEqual(JsonValueKind.Null, result.GetProperty("actual").ValueKind);
+                    Assert.Contains("unique committed save marker", result.GetProperty("message").GetString());
+                }
+
+                Task<VerifierProcessResult> InspectMarkerAsync(Guid checkpointId, string[] segmentOption) => RunVerifierProcessAsync(executable, sessionRoot,
+                    ["inspect-marker", sessionId.ToString("N"), "--checkpoint", checkpointId.ToString("D"), .. segmentOption,
+                        "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token);
+
+                (double Clock, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi) ReadLiveMarkerState() =>
+                    (live.ClockTime, live.PlayerLocomotive.Train.SpeedMpS, live.PlayerLocomotive.Train.FrontLocation,
+                        live.PlayerLocomotive.TrainBrakeController.CurrentValue, live.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI);
+
+                static void AssertMarker(VerifierProcessResult marker, Guid checkpointId,
+                    (double Clock, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi) expected)
+                {
+                    Assert.AreEqual(0, marker.ExitCode, marker.StandardOutput);
+                    Assert.AreEqual(string.Empty, marker.StandardError);
+                    using (JsonDocument document = JsonDocument.Parse(marker.StandardOutput))
+                    {
+                        JsonElement result = document.RootElement;
+                        Assert.AreEqual("fts-verify/marker-v1", result.GetProperty("schema").GetString());
+                        Assert.AreEqual("inspect-marker", result.GetProperty("command").GetString());
+                        Assert.AreEqual("inspected", result.GetProperty("outcome").GetString());
+                        Assert.AreEqual(0, result.GetProperty("exitCode").GetInt32());
+                        Assert.AreEqual(JsonValueKind.Null, result.GetProperty("expected").ValueKind);
+                        JsonElement actual = result.GetProperty("actual");
+                        Assert.AreEqual(checkpointId, actual.GetProperty("checkpointId").GetGuid());
+                        Assert.AreEqual(expected.Clock, actual.GetProperty("clock").GetDouble(), 0);
+                        Assert.AreEqual(expected.Speed, actual.GetProperty("speedMetersPerSecond").GetSingle(), 0.0001f, $"Speed: {actual}");
+                        Assert.AreEqual(expected.Front.TileX, actual.GetProperty("tileX").GetInt32());
+                        Assert.AreEqual(expected.Front.TileZ, actual.GetProperty("tileZ").GetInt32());
+                        Assert.AreEqual(expected.Front.Location.X, actual.GetProperty("x").GetSingle(), 0.001f, $"Front X: {actual}");
+                        Assert.AreEqual(expected.Front.Location.Y, actual.GetProperty("y").GetSingle(), 0.001f, $"Front Y: {actual}");
+                        Assert.AreEqual(expected.Front.Location.Z, actual.GetProperty("z").GetSingle(), 0.001f, $"Front Z: {actual}");
+                        Assert.AreEqual(expected.Brake, actual.GetProperty("brake").GetSingle(), 0.001f, $"Brake controller: {actual}");
+                        Assert.AreEqual(expected.BrakePipePsi, actual.GetProperty("brakePipePsi").GetSingle(), 0.001f, $"Brake pipe: {actual}");
+                    }
+                }
+
+                GameSaveState pinned = await GameSaveState.FromFile<GameSaveState>(listedCheckpoint.SavePath, token).ConfigureAwait(false);
                 Simulation resumed = await RestoreExploreSaveAsync(settings, pinned, token).ConfigureAwait(false);
-                Assert.AreEqual(start + 0.75, resumed.ClockTime, 1e-6, "Pinned Resume must not apply the journal rewind.");
+                Assert.AreEqual(beforeState.Clock, resumed.ClockTime, 1e-6, "Pinned Resume must not apply the journal rewind.");
                 Assert.AreEqual(0.75f, resumed.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f,
                     "Pinned Resume must not apply the later journal input.");
+
+                (string JournalPath, string BaselinePath) resumedPair = RetainedPair(sessionRoot, "resumed");
+                CommandJournalRecording resumedRecording = await resumed.Log.StartRecoverableCommandJournalRecordingAsync(resumedPair.JournalPath,
+                    resumedPair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), pinned.ProfileSelections, token).ConfigureAwait(false);
+                try
+                {
+                    resumed.PlayerLocomotive.SetTrainBrakeValue(0.6f);
+                    resumed.Update(0.1);
+                    Guid resumedMarker = Guid.NewGuid();
+                    resumed.Log.CaptureJournalSaveMarker(resumedMarker);
+                    Assert.IsTrue((await resumedRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                    Simulation resumedReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([resumedPair], resumedMarker,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(resumed, selections, cancellation), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(resumedReplay, token);
+                    Assert.AreEqual(resumed.ClockTime, resumedReplay.ClockTime);
+                    Assert.AreEqual(0.6f, resumedReplay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                }
+                finally
+                {
+                    await resumedRecording.StopAsync().ConfigureAwait(false);
+                }
+
+                Simulation desktopReplay = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, recoveryRoot, profileName,
+                    (launch, cancellation) => InitializeRetainedRecoveryAsync(live, launch, cancellation), token).ConfigureAwait(false);
+                Assert.IsTrue(desktopReplay.Log.ReplayOwnsInput);
+                Assert.IsLessThan(beforeState.Clock, desktopReplay.ClockTime);
+                string duringReplayPath = Path.Combine(dataRoot, "during-replay.save");
+                string replaySidecar = Path.ChangeExtension(duringReplayPath, FileNameExtensions.ReplayFile);
+                GameSaveState duringReplay = new GameSaveState
+                {
+                    Path = desktopReplay.PathName,
+                    InitialLocation = desktopReplay.InitialLocation,
+                    ProfileSelections = pinned.ProfileSelections,
+                    SimulatorSaveState = await desktopReplay.Snapshot().ConfigureAwait(false),
+                    ViewerSaveState = new ViewerSaveState
+                    {
+                        PlayerTrainIndex = desktopReplay.Trains.IndexOf(desktopReplay.OriginalPlayerTrain),
+                        PlayerLocomotiveIndex = desktopReplay.OriginalPlayerTrain.Cars.IndexOf(desktopReplay.PlayerLocomotive),
+                    },
+                };
+                Assert.IsFalse(desktopReplay.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.ThrowsExactly<NotSupportedException>(() => desktopReplay.Log.CaptureReplaySave(replaySidecar, duringReplay.SimulatorSaveState.ClockTime));
+                await GameSaveFile.PublishNewAsync(duringReplayPath, duringReplay, token).ConfigureAwait(false);
+                Assert.IsFalse(File.Exists(replaySidecar));
+                Assert.IsFalse(File.Exists(Path.ChangeExtension(duringReplayPath, FileNameExtensions.TimelineFile)));
+                CommandJournalRecovery.AdvanceToMarker(desktopReplay, token);
+                Assert.IsTrue(desktopReplay.Log.JournalTakeoverReady);
+                Assert.AreEqual(beforeState.Clock, desktopReplay.ClockTime);
+                Assert.AreEqual(beforeState.Brake, desktopReplay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                (string branchJournal, string branchBaseline) = RetainedPair(dataRoot, "marker-takeover");
+                CommandJournalRecording markerBranch = await desktopReplay.Log.BranchRecoveredCommandJournalAsync(branchJournal, branchBaseline,
+                    Guid.NewGuid(), token).ConfigureAwait(false);
+                try
+                {
+                    Assert.IsFalse(desktopReplay.Log.ReplayOwnsInput);
+                    desktopReplay.PlayerLocomotive.SetTrainBrakeValue(0.7f);
+                    Assert.IsTrue(markerBranch.RecordingActive);
+                    Assert.IsTrue((await markerBranch.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
+                finally
+                {
+                    await markerBranch.StopAsync().ConfigureAwait(false);
+                }
+
+                GameSaveState savedPrefix = await GameSaveState.FromFile<GameSaveState>(duringReplayPath, token).ConfigureAwait(false);
+                Simulation resumedPrefix = await RestoreExploreSaveAsync(settings, savedPrefix, token).ConfigureAwait(false);
+                Assert.AreEqual(start, resumedPrefix.ClockTime);
+                Assert.IsFalse(resumedPrefix.Log.ReplayOwnsInput);
+                Assert.AreEqual(0.2f, resumedPrefix.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                resumedPrefix.Update(0.25);
+                Assert.AreEqual(0.2f, resumedPrefix.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
 
                 VerifierProcessResult inspectedTorn = await RunVerifierProcessAsync(executable, sessionRoot,
                     ["inspect-journal", "torn", "--margin", "0.125", "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
                 AssertVerifierResult(inspectedTorn, 0, expectedClock, 0.85, true, 0.125, null);
+
+                VerifierProcessResult damagedRecovery = await RunVerifierProcessAsync(executable, sessionRoot,
+                    ["inspect-journal", "damaged", "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
+                Assert.AreEqual(3, damagedRecovery.ExitCode, damagedRecovery.StandardOutput);
+                VerifierProcessResult intactMarker = await RunVerifierProcessAsync(executable, sessionRoot,
+                    ["inspect-marker", "missing-baseline", "--checkpoint", beforeLaterInput.ToString("D"), "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
+                Assert.AreEqual(0, intactMarker.ExitCode, intactMarker.StandardOutput);
+                using (JsonDocument document = JsonDocument.Parse(intactMarker.StandardOutput))
+                {
+                    JsonElement actual = document.RootElement.GetProperty("actual");
+                    Assert.AreEqual(beforeLaterInput, actual.GetProperty("checkpointId").GetGuid());
+                    Assert.AreEqual(beforeState.Clock, actual.GetProperty("clock").GetDouble(), 1e-6);
+                    Assert.AreEqual(0.75, actual.GetProperty("brake").GetDouble(), 0.001);
+                }
 
                 VerifierProcessResult shortenedId = await RunVerifierProcessAsync(executable, sessionRoot,
                     ["inspect-journal", sessionId.ToString("N")[..30], "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
@@ -703,6 +1497,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 // Keep the root header and clock valid, but remove the committed batch referenced by the middle segment.
                 int headerLength = BinaryPrimitives.ReadInt32LittleEndian(original);
+                if (headerLength < 0)
+                    headerLength = ~headerLength;
                 const int frameOverhead = 2 * sizeof(int) + System.Security.Cryptography.SHA256.HashSizeInBytes;
                 using (FileStream stream = File.Open(root.JournalPath, FileMode.Open, FileAccess.Write))
                 {
@@ -745,9 +1541,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] tagged = await File.ReadAllBytesAsync(pair.JournalPath, token).ConfigureAwait(false);
                 const int prefixBytes = 2 * sizeof(int);
                 const int batchHeaderBytes = 2 * sizeof(long) + sizeof(double) + sizeof(int);
-                int batch = prefixBytes + BinaryPrimitives.ReadInt32LittleEndian(tagged) + SHA256.HashSizeInBytes;
+                int storedHeaderLength = BinaryPrimitives.ReadInt32LittleEndian(tagged);
+                Assert.IsLessThan(0, storedHeaderLength);
+                int batch = prefixBytes + ~storedHeaderLength + SHA256.HashSizeInBytes;
                 int payload = batch + prefixBytes;
-                int inputLength = payload + batchHeaderBytes;
+                int stepBlock = payload + batchHeaderBytes;
+                int stepCount = BinaryPrimitives.ReadInt32LittleEndian(tagged.AsSpan(stepBlock));
+                int stepBlockLength = sizeof(int) + stepCount * sizeof(double) + sizeof(int);
+                int inputLength = stepBlock + stepBlockLength;
                 int tag = inputLength + sizeof(int);
                 int batchLength = BinaryPrimitives.ReadInt32LittleEndian(tagged.AsSpan(batch));
                 int taggedLength = -BinaryPrimitives.ReadInt32LittleEndian(tagged.AsSpan(inputLength));
@@ -755,11 +1556,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual((byte)1, tagged[tag]);
 
                 // Recreate the old framing: positive length and the same concrete MemoryPack payload, without a tag.
-                byte[] legacy = new byte[tagged.Length - 1];
-                tagged.AsSpan(0, tag).CopyTo(legacy);
-                tagged.AsSpan(tag + 1).CopyTo(legacy.AsSpan(tag));
-                BinaryPrimitives.WriteInt32LittleEndian(legacy.AsSpan(inputLength), taggedLength - 1);
-                SealBatch(legacy, batchLength - 1);
+                byte[] legacy = new byte[tagged.Length - stepBlockLength - 1];
+                tagged.AsSpan(0, stepBlock).CopyTo(legacy);
+                tagged.AsSpan(tag + 1).CopyTo(legacy.AsSpan(stepBlock + sizeof(int)));
+                BinaryPrimitives.WriteInt32LittleEndian(legacy, ~storedHeaderLength);
+                BinaryPrimitives.WriteInt32LittleEndian(legacy.AsSpan(sizeof(int)), storedHeaderLength);
+                _ = SHA256.HashData(legacy.AsSpan(prefixBytes, ~storedHeaderLength), legacy.AsSpan(batch - SHA256.HashSizeInBytes, SHA256.HashSizeInBytes));
+                BinaryPrimitives.WriteInt32LittleEndian(legacy.AsSpan(stepBlock), taggedLength - 1);
+                SealBatch(legacy, batchLength - stepBlockLength - 1);
                 await File.WriteAllBytesAsync(pair.JournalPath, legacy, token).ConfigureAwait(false);
                 (Simulation recovered, bool tornTail) = await CommandLog.RecoverCommandJournalAsync([pair], 0, (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
                 CommandJournalRecovery.AdvanceToCutoff(recovered, token);
@@ -788,6 +1592,35 @@ namespace Tests.FreeTrainSimulator.Commanding
                 File.Delete(pair.JournalPath);
                 File.Delete(pair.BaselinePath);
             }
+        }
+
+        private static string ResolveVerifierExecutable()
+        {
+            string configuredExecutable = Environment.GetEnvironmentVariable("FTS_VERIFIER_EXECUTABLE");
+            DirectoryInfo testOutput = new FileInfo(typeof(NativeReplaySchedulerTests).Assembly.Location).Directory;
+            string executable = string.IsNullOrWhiteSpace(configuredExecutable)
+                ? Path.GetFullPath(Path.Combine(testOutput.FullName, @"..\..\..\..\..\SimulatorVerifier\bin", testOutput.Parent.Name, testOutput.Name, "SimulatorVerifier.exe"))
+                : Path.GetFullPath(configuredExecutable);
+            Assert.IsTrue(File.Exists(executable), $"SimulatorVerifier was not found at '{executable}'. Build FreeTrainSimulator.slnx in the test configuration or set FTS_VERIFIER_EXECUTABLE to a compatible build.");
+            return executable;
+        }
+
+        private static async Task<ProfileUserSettingsModel> PersistVerifierExploreProfileAsync(Simulation live, string dataRoot, CancellationToken token)
+        {
+            ContentModel content = await ((ContentModel)null).Setup([(live.RouteModel.Parent.Name, live.RouteModel.Parent.ContentPath)], token).ConfigureAwait(false);
+            await ContentModelConverter.ConvertContent(content, true, token).ConfigureAwait(false);
+            string profileName = live.UserSettings.Name;
+            ProfileModel profile = new ProfileModel(profileName);
+            await profile.CreateWithoutActivating(token).ConfigureAwait(false);
+            ProfileUserSettingsModel settings = live.UserSettings with
+            {
+                Id = profileName,
+                LogFilePath = Path.Combine(dataRoot, "Logs"),
+            };
+            await profile.UpdateSettingsModel(settings, token).ConfigureAwait(false);
+            string profileFolder = Path.Combine(ModelFileResolver<ProfileModel>.FolderPath(null), profileName);
+            Assert.IsTrue(Directory.Exists(profileFolder), $"Profile was not persisted at '{profileFolder}'.");
+            return settings;
         }
 
         private static async Task<VerifierProcessResult> RunVerifierAsync(string executable, string dataRoot, string workingDirectory, string journalPathOrSessionId, double margin, double expectedClock, double expectedBrake, bool expectedTornTail, string profileName, CancellationToken cancellationToken)

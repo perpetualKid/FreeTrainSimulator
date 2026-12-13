@@ -33,5 +33,18 @@ namespace Orts.Simulation.Commanding.Journaling
         ReverserStep = 5,
         EngineBrakeKey = 6,
         DynamicBrakeKey = 7,
+        VigilanceButton = 8,
+        CabOccupancy = 9,
+        VigilanceReset = 10,
+        SaveMarker = 11,
+        CabSwitch = 12,
+        JunctionSwitch = 13,
+        PlayerPower = 14,
+        BrakeButton = 15,
+        EngineBrakeValue = 16,
+        BrakemanBrake = 17,
+        DynamicBrakeValue = 18,
+        EndOfTrainControl = 19,
+        EndOfTrainMount = 20,
     }
 }

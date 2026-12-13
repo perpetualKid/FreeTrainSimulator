@@ -85,9 +85,10 @@ namespace Orts.ActivityRunner
 
             string profileName = commandLine.ProfileName;
             string recoveryFolder = commandLine.RecoveryFolder;
+            string replayCheckpointPath = commandLine.ReplayCheckpointPath;
 
             ProfileModel profile;
-            if (!string.IsNullOrWhiteSpace(recoveryFolder))
+            if (recoveryFolder != null || replayCheckpointPath != null)
             {
                 if (string.IsNullOrWhiteSpace(profileName))
                 {
@@ -134,7 +135,7 @@ namespace Orts.ActivityRunner
             using (GameHost game = new GameHost(userSettings))
             {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                game.PushState(new GameStateRunActivity(commandLine.GameplayArguments.ToArray(), recoveryFolder));
+                game.PushState(new GameStateRunActivity(commandLine.GameplayArguments.ToArray(), recoveryFolder, replayCheckpointPath));
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 game.Run();
             }

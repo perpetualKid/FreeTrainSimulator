@@ -8,12 +8,14 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Online.Operations;
 
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.RollingStocks;
 
 namespace Orts.Simulation.Commanding
@@ -45,6 +47,113 @@ namespace Orts.Simulation.Commanding
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, baselineId,
                 JournalSegmentBaseline.DetachSelections(profileSelections), null, default, cancellationToken);
+        }
+
+        private void CaptureLiveCabSwitch(MSTSLocomotive target, CabSwitchAction action, string command)
+        {
+            if (executingReplay)
+                return;
+            brakeJournalRecording?.Invalidate("An unsupported command was applied.");
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            bool valid = double.IsFinite(Simulator.ClockTime);
+            CapturePeriodicCabInput(target, IsOriginalExploreLocomotive(target), valid,
+                valid && PeriodicCommandJournalAcceptingInputs ? new CabSwitchInput(Simulator.ClockTime) { Action = action } : null, command);
+        }
+
+        private void ApplyJournalCabSwitch(CabSwitchAction action)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            switch (action)
+            {
+                case CabSwitchAction.WipersOff:
+                case CabSwitchAction.WipersOn:
+                    WiperStateHandler.ApplyWiperState(target, new WiperState(action == CabSwitchAction.WipersOn));
+                    break;
+                case CabSwitchAction.HeadlightIncrease:
+                    ApplyHeadlightRequest(target, HeadlightAction.Increase);
+                    break;
+                case CabSwitchAction.HeadlightDecrease:
+                    ApplyHeadlightRequest(target, HeadlightAction.Decrease);
+                    break;
+                case CabSwitchAction.HeadlightRailDriverSwitch:
+                    ApplyHeadlightRequest(target, HeadlightAction.RailDriverSwitch);
+                    break;
+                case CabSwitchAction.SanderOff:
+                case CabSwitchAction.SanderOn:
+                    ApplySander(target, action == CabSwitchAction.SanderOn);
+                    break;
+                case CabSwitchAction.CabLightOff:
+                case CabSwitchAction.CabLightOn:
+                    if (target is MSTSSteamLocomotive)
+                        throw new InvalidDataException("Journal cab-light input requires a non-steam locomotive.");
+                    target.SetCabLightState(action == CabSwitchAction.CabLightOn);
+                    break;
+                case CabSwitchAction.BellOff:
+                case CabSwitchAction.BellOn:
+                    target.ManualBell = action == CabSwitchAction.BellOn;
+                    break;
+                case CabSwitchAction.VacuumExhausterOff:
+                case CabSwitchAction.VacuumExhausterOn:
+                    ApplyVacuumExhauster(target, action == CabSwitchAction.VacuumExhausterOn);
+                    break;
+                case CabSwitchAction.OpenLeftDoors:
+                case CabSwitchAction.CloseLeftDoors:
+                    target.Train.SetDoors(DoorSide.Left, action == CabSwitchAction.OpenLeftDoors, broadcast: false);
+                    break;
+                case CabSwitchAction.OpenRightDoors:
+                case CabSwitchAction.CloseRightDoors:
+                    target.Train.SetDoors(DoorSide.Right, action == CabSwitchAction.OpenRightDoors, broadcast: false);
+                    break;
+                case CabSwitchAction.ApplyHandbrakes:
+                case CabSwitchAction.ReleaseHandbrakes:
+                    ApplyTrainBrakeEquipment(target, action == CabSwitchAction.ApplyHandbrakes
+                        ? TrainBrakeEquipmentAction.ApplyHandbrakes : TrainBrakeEquipmentAction.ReleaseHandbrakes);
+                    break;
+                case CabSwitchAction.AdvanceRetainers:
+                case CabSwitchAction.ResetRetainers:
+                    ApplyTrainBrakeEquipment(target, action == CabSwitchAction.AdvanceRetainers
+                        ? TrainBrakeEquipmentAction.AdvanceRetainers : TrainBrakeEquipmentAction.ResetRetainers);
+                    break;
+                case CabSwitchAction.ConnectHoses:
+                case CabSwitchAction.DisconnectHoses:
+                    ApplyTrainBrakeEquipment(target, action == CabSwitchAction.ConnectHoses
+                        ? TrainBrakeEquipmentAction.ConnectHoses : TrainBrakeEquipmentAction.DisconnectHoses);
+                    break;
+                case CabSwitchAction.InitializeBrakes:
+                    target.Train.UnconditionalInitializeBrakes();
+                    break;
+                case CabSwitchAction.EmergencyPushButtonReleased:
+                case CabSwitchAction.EmergencyPushButtonPressed:
+                    ApplyEmergencyPushButton(target, action == CabSwitchAction.EmergencyPushButtonPressed);
+                    break;
+                case CabSwitchAction.GenericItem1Off:
+                case CabSwitchAction.GenericItem1On:
+                    target.SetGenericCabItemState(GenericCabItem.Item1, action == CabSwitchAction.GenericItem1On);
+                    break;
+                case CabSwitchAction.GenericItem2Off:
+                case CabSwitchAction.GenericItem2On:
+                    target.SetGenericCabItemState(GenericCabItem.Item2, action == CabSwitchAction.GenericItem2On);
+                    break;
+                case CabSwitchAction.OdometerCountDown:
+                case CabSwitchAction.OdometerCountUp:
+                    target.SetOdometerDirection(action == CabSwitchAction.OdometerCountUp);
+                    break;
+                case CabSwitchAction.OdometerResetReleased:
+                case CabSwitchAction.OdometerResetPressed:
+                    ApplyReplayOdometerReset(target, action == CabSwitchAction.OdometerResetPressed);
+                    break;
+                case CabSwitchAction.MasterKeyOff:
+                case CabSwitchAction.MasterKeyOn:
+                    ApplyMasterKeyRequest(ResolveMasterKeyTarget(), action == CabSwitchAction.MasterKeyOn);
+                    break;
+                case CabSwitchAction.WaterScoopRaised:
+                case CabSwitchAction.WaterScoopLowered:
+                    target.SetWaterScoop(action == CabSwitchAction.WaterScoopLowered, Simulator.Confirmer);
+                    break;
+                default:
+                    throw new InvalidDataException("Unknown journal cab switch action.");
+            }
         }
 
         /// <summary>Drains a recoverable Explore recording and starts a new segment at the same simulation boundary.</summary>
@@ -91,15 +200,21 @@ namespace Orts.Simulation.Commanding
         /// apply the triggering live input afterwards, once. If publication fails after takeover, live play may continue
         /// without recording. The original recovery artifacts are never modified.
         /// </remarks>
-        public Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, Guid sessionId, CancellationToken cancellationToken)
+        public Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, Guid sessionId, CancellationToken cancellationToken) =>
+            BranchRecoveredCommandJournalAsync(journalPath, baselinePath, sessionId, null, cancellationToken);
+
+        /// <summary>Starts a recovery branch with the live viewer's cab occupancy when available.</summary>
+        public Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, Guid sessionId, bool? insideCab, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!ReplayCutoff || recoveryBranchSelections == null)
-                throw new InvalidOperationException("Branch recording requires a recovered journal at its cutoff.");
+            if (!JournalTakeoverReady)
+                throw new InvalidOperationException("Branch recording requires journal playback at its endpoint.");
 
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             ProfileSelectionsModel selections = recoveryBranchSelections;
             TakeOverReplay();
+            if (insideCab.HasValue)
+                SetLiveCabOccupancy(insideCab.Value);
             return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, Guid.NewGuid(),
                 selections, null, default, cancellationToken);
         }
@@ -119,16 +234,21 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
             (Action confirmBaseline, Func<bool> targetsMatch) = PrepareCommandJournalCapture(baselinePath != null);
             double clock = Simulator.ClockTime;
+            double gameTime = Simulator.GameTime;
+            bool externalVigilance = CameraAffectsAlerter;
             JournalSegmentBaseline baseline = null;
             if (baselinePath != null)
             {
+                if (externalVigilance && !Simulator.PlayerLocomotive.TrainControlSystem.BuiltInVigilance)
+                    throw new InvalidOperationException("External vigilance recording requires the built-in monitor.");
                 if (!JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections))
                     throw new InvalidOperationException("Launch selections do not match the initialized Explore route and path.");
                 ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
                 SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
                 baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName,
-                    Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion);
+                    Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion, externalVigilance, gameTime,
+                    Simulator.SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState));
                 ConfirmStartupBoundary();
             }
 
@@ -146,10 +266,10 @@ namespace Orts.Simulation.Commanding
                     baselinePublished = true;
                     ConfirmStartupBoundary();
                 }
-                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage, TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage, baseline != null, TimeProvider.System, cancellationToken).ConfigureAwait(false);
                 ConfirmStartupBoundary();
                 CommandJournalRecording recording = new CommandJournalRecording(journal, () => StopCommandJournalRecordingAsync(journal));
-                commandJournalTargetsMatch = targetsMatch;
+                commandJournalTargetsMatch = baseline == null ? targetsMatch : () => targetsMatch() && CameraAffectsAlerter == externalVigilance;
                 periodicCommandClock = clock;
                 periodicCommandJournal = journal;
                 commandJournalRecording = recording;
@@ -180,7 +300,7 @@ namespace Orts.Simulation.Commanding
             void ConfirmStartupBoundary()
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (clock != Simulator.ClockTime)
+                if (clock != Simulator.ClockTime || gameTime != Simulator.GameTime || CameraAffectsAlerter != externalVigilance)
                     throw new InvalidOperationException("The simulation moved while the command journal baseline was being initialized.");
                 confirmBaseline();
             }
@@ -222,7 +342,22 @@ namespace Orts.Simulation.Commanding
 
         private void ObservePeriodicJournalInputBoundary() => ObservePeriodicCommandBoundary(periodicNativeClock ?? periodicCommandClock);
 
-        private void RecordPeriodicJournalInput(IJournalInput input) => periodicCommandJournal.Record(input);
+        private void RecordPeriodicJournalInput(IJournalInput input)
+        {
+            if (periodicNativeClock.HasValue)
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedSimulationState, input.GetType().Name);
+            else
+                periodicCommandJournal.Record(input);
+        }
+
+        public bool CaptureJournalSaveMarker(Guid checkpointId)
+        {
+            if (!PeriodicCommandJournalAcceptingInputs || commandJournalSelections == null || ReplayOwnsInput || periodicNativeClock.HasValue)
+                return false;
+            ObservePeriodicJournalInputBoundary();
+            return PeriodicCommandJournalAcceptingInputs
+                && periodicCommandJournal.TryRecordSaveMarker(new JournalSaveMarker(Simulator.ClockTime, checkpointId));
+        }
 
         private bool IsOriginalExploreLocomotive(MSTSLocomotive locomotive) => locomotive != null
             && ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
@@ -304,8 +439,26 @@ namespace Orts.Simulation.Commanding
                 RecordPeriodicJournalInput(input);
         }
 
-        private static void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
+        private void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
+            if (!EndOfTrainReadyForJournalBaseline(locomotive.Train))
+                throw new InvalidOperationException("A journal baseline requires a settled, supported end-of-train device with emergency released.");
+            if (PlayerTrainDoorsMoving())
+                throw new InvalidOperationException("A journal baseline requires settled player train doors.");
+            if (locomotive.TrainControlSystem.AlerterButtonPressed || locomotive.ManualHorn)
+                throw new InvalidOperationException("A journal baseline requires the alerter button and manual horn to be released.");
+            if (locomotive.BailOff || locomotive.TrainBrakeController.QuickReleaseButtonPressed || locomotive.TrainBrakeController.OverchargeButtonPressed)
+                throw new InvalidOperationException("A journal baseline requires the brake buttons to be released.");
+            if (locomotive.OdometerResetButtonPressed)
+                throw new InvalidOperationException("A journal baseline requires the odometer reset button to be released.");
+            if (locomotive.LocomotivePowerSupply?.MasterKey?.ShutoffTimerRunning == true)
+                throw new InvalidOperationException("A journal baseline requires a settled master key.");
+            if (locomotive.LocomotivePowerSupply is ScriptedLocomotivePowerSupply supply && supply.JournalPowerRequestsSupported
+                && locomotive.Train.Cars.Count == 1
+                && (supply.BatterySwitch?.Mode is BatterySwitch.ModeType.Switch or BatterySwitch.ModeType.PushButtons
+                    || supply.ElectricTrainSupplySwitch?.Mode == ElectricTrainSupplySwitch.ModeType.Switch)
+                && (livePowerButtons.Count != 0 || supply.BatterySwitch?.JournalCheckpointIncomplete == true || TractionSwitchCheckpointIncomplete()))
+                throw new InvalidOperationException("A journal baseline requires settled player power controls.");
             if (locomotive.StandaloneJournalThrottleAvailable && (locomotive.ThrottleController.UpdateValue != 0
                 || !float.IsFinite(locomotive.ThrottleController.CurrentValue)
                 || locomotive.ThrottleController.CurrentValue != locomotive.ThrottleController.IntermediateValue))
@@ -313,6 +466,9 @@ namespace Orts.Simulation.Commanding
             if (locomotive.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.BuiltInEngineBrake
                 && (engineBrake.UpdateValue != 0 || !float.IsFinite(engineBrake.CurrentValue) || !float.IsFinite(engineBrake.IntermediateValue)))
                 throw new InvalidOperationException("A journal baseline requires a settled independent brake controller.");
+            if (locomotive.BrakemanBrakeController is ScriptedBrakeController brakeman && brakeman.UsesBuiltInBrakeScript
+                && (brakeman.UpdateValue != 0 || !float.IsFinite(brakeman.CurrentValue) || brakeman.CurrentValue != brakeman.IntermediateValue))
+                throw new InvalidOperationException("A journal baseline requires a settled brakeman brake controller.");
             if (locomotive.StandaloneJournalDynamicBrakeAvailable && !locomotive.DynamicBrakeReadyForJournalBaseline)
                 throw new InvalidOperationException("A journal baseline requires the standalone dynamic brake to be fully off.");
         }
@@ -326,9 +482,15 @@ namespace Orts.Simulation.Commanding
             }
 
             periodicNativeClock = expectedClock;
+            double expectedGameTime = Simulator.GameTime + elapsedClockSeconds;
             try
             {
                 nativeStep(elapsedClockSeconds);
+                ObservePeriodicCommandBoundary(expectedClock);
+                if (!double.IsFinite(expectedGameTime) || Simulator.GameTime != expectedGameTime)
+                    InvalidatePeriodicCommandJournal(CommandJournalStopReason.ClockDiscontinuity);
+                if (PeriodicCommandJournalAcceptingInputs)
+                    periodicCommandJournal.RecordStep(elapsedClockSeconds);
             }
             catch
             {

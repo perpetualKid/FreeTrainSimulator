@@ -13,12 +13,78 @@ namespace Orts.Simulation.Commanding
     {
         private MSTSLocomotive replayAlerterTarget;
 
+        public void SetLiveCabOccupancy(bool insideCab)
+        {
+            if (Simulator.PlayerIsInCab == insideCab)
+                return;
+
+            if (PeriodicCommandJournalAcceptingInputs && commandJournalSelections != null)
+            {
+                ObservePeriodicJournalInputBoundary();
+                if (PeriodicCommandJournalAcceptingInputs)
+                    RecordPeriodicJournalInput(new CabOccupancyInput(Simulator.ClockTime) { InsideCab = insideCab });
+            }
+            Simulator.PlayerIsInCab = insideCab;
+        }
+
         public void SetAlerterButton(bool pressed)
         {
             MSTSLocomotive target = ResolveCabSwitchTarget();
-            PrepareManualOnlyInput(pressed ? "Alerter (press)" : "Alerter (release)");
+            CaptureVigilanceButton(target, VigilanceButton.Alerter, pressed);
             ApplyAlerterButton(target, pressed);
             RecordSafetyControl(SafetyControl.Alerter, pressed);
+        }
+
+        public void ResetLiveCabVigilance(MSTSLocomotive target)
+        {
+            ArgumentNullException.ThrowIfNull(target);
+            brakeJournalRecording?.Invalidate("An unsupported command was applied.");
+            if (CameraAffectsAlerter)
+                RecordCameraActivity();
+            bool valid = double.IsFinite(Simulator.ClockTime);
+            CapturePeriodicCabInput(target, IsOriginalExploreLocomotive(target) && CanJournalVigilance(target, commandJournalSelections != null), valid,
+                valid && PeriodicCommandJournalAcceptingInputs ? new VigilanceResetInput(Simulator.ClockTime) : null, nameof(ResetLiveCabVigilance));
+            target.AlerterReset();
+        }
+
+        private void CaptureVigilanceButton(MSTSLocomotive target, VigilanceButton button, bool pressed)
+        {
+            if (executingReplay)
+                return;
+            brakeJournalRecording?.Invalidate("An unsupported command was applied.");
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+
+            bool valid = double.IsFinite(Simulator.ClockTime);
+            CapturePeriodicCabInput(target, IsOriginalExploreLocomotive(target) && CanJournalVigilance(target, commandJournalSelections != null), valid,
+                valid && PeriodicCommandJournalAcceptingInputs ? new VigilanceButtonInput(Simulator.ClockTime) { Button = button, Pressed = pressed } : null,
+                $"{button} ({(pressed ? "press" : "release")})");
+        }
+
+        private void ApplyJournalVigilanceButton(VigilanceButtonInput input)
+        {
+            _ = ResolveJournalVigilanceTarget();
+            switch (input.Button)
+            {
+                case VigilanceButton.Alerter:
+                    ApplyReplaySafetyControl(new SafetyControlRequest { Control = SafetyControl.Alerter, Pressed = input.Pressed });
+                    break;
+                case VigilanceButton.Horn:
+                    ApplyReplayCabButton(new CabButtonRequest { Button = CabButton.Horn, Pressed = input.Pressed });
+                    break;
+                default:
+                    throw new InvalidDataException($"Unsupported journal vigilance button: {input.Button}.");
+            }
+        }
+
+        private bool CanJournalVigilance(MSTSLocomotive target, bool recordedCadence) =>
+            !CameraAffectsAlerter || (recordedCadence && target.TrainControlSystem.BuiltInVigilance);
+
+        private MSTSLocomotive ResolveJournalVigilanceTarget()
+        {
+            MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            return CanJournalVigilance(target, HasRecordedJournalCadence) ? target
+                : throw new InvalidDataException("External vigilance playback requires recorded cadence and the built-in monitor.");
         }
 
         public void ToggleEmergencyPushButton()
@@ -27,8 +93,8 @@ namespace Orts.Simulation.Commanding
             if (target.TrainBrakeController == null)
                 throw new InvalidOperationException("Emergency push button requires a train brake controller.");
 
-            PrepareManualOnlyInput(nameof(ToggleEmergencyPushButton));
             bool pressed = !target.EmergencyButtonPressed;
+            CaptureLiveCabSwitch(target, pressed ? CabSwitchAction.EmergencyPushButtonPressed : CabSwitchAction.EmergencyPushButtonReleased, nameof(ToggleEmergencyPushButton));
             ApplyEmergencyPushButton(target, pressed);
             RecordSafetyControl(SafetyControl.EmergencyPushButton, pressed);
         }

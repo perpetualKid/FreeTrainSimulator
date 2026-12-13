@@ -7679,11 +7679,11 @@ namespace Orts.Simulation.Physics
             }
             if (ControlMode == TrainControlMode.Manual)
             {
-                RequestManualSignalPermission(ValidRoutes[direction], (int)direction, () => AcceptSignalRequest(onAccepted));
+                RequestManualSignalPermission(ValidRoutes[direction], (int)direction, () => AcceptSignalRequest(nameof(RequestSignalPermission), direction, onAccepted));
             }
             else if (ControlMode == TrainControlMode.Explorer)
             {
-                RequestExplorerSignalPermission(direction, () => AcceptSignalRequest(onAccepted));
+                RequestExplorerSignalPermission(direction, () => AcceptSignalRequest(nameof(RequestSignalPermission), direction, onAccepted));
             }
             else
             {
@@ -7694,7 +7694,7 @@ namespace Orts.Simulation.Physics
                 }
                 else if (NextSignalObjects[Direction.Forward] != null)
                 {
-                    AcceptSignalRequest(onAccepted);
+                    AcceptSignalRequest(nameof(RequestSignalPermission), direction, onAccepted);
                     NextSignalObjects[Direction.Forward].OverridePermission = SignalPermission.Requested;
                 }
             }
@@ -7719,15 +7719,15 @@ namespace Orts.Simulation.Physics
             if (routeIndex < 0)
                 return;
 
-            AcceptSignalRequest(onAccepted);
+            AcceptSignalRequest(nameof(RequestResetSignal), direction, onAccepted);
             Simulator.Instance.SignalEnvironment.BreakDownRouteList(route, routeIndex, RoutedForward);
             route.RemoveRange(routeIndex, route.Count - routeIndex);
             signal.ResetSignal(true);
         }
 
-        private static void AcceptSignalRequest(Action onAccepted)
+        private static void AcceptSignalRequest(string request, Direction direction, Action onAccepted)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(AcceptSignalRequest));
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, $"{request} ({direction})");
             onAccepted?.Invoke();
         }
 

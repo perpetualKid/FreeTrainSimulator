@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -146,7 +147,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     typeof(Signal).GetProperty(nameof(Signal.TrackCircuitNextIndex)).SetValue(signal, route[^1].TrackCircuitSection.Index);
                     EnumArray<Signal, Direction> signals = (EnumArray<Signal, Direction>)typeof(Train).GetProperty("NextSignalObjects", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(train);
                     signals[Direction.Forward] = signal;
-                    
+
                     void BeforeMutation()
                     {
                         Assert.IsTrue(recording.RecordingFailed);
@@ -154,16 +155,32 @@ namespace Tests.FreeTrainSimulator.Commanding
                         Assert.HasCount(routeCount, route);
                     }
 
-                    if (reset)
-                        train.RequestResetSignal(Direction.Forward, BeforeMutation);
-                    else
+                    using (StringWriter trace = new StringWriter())
                     {
-                        SetRequestControlMode(train, TrainControlMode.AutoNode);
-                        train.RequestSignalPermission(Direction.Forward, BeforeMutation);
-                    }
+                        using (TextWriterTraceListener listener = new TextWriterTraceListener(trace))
+                        {
+                            Trace.Listeners.Add(listener);
+                            try
+                            {
+                                if (reset)
+                                    train.RequestResetSignal(Direction.Forward, BeforeMutation);
+                                else
+                                {
+                                    SetRequestControlMode(train, TrainControlMode.AutoNode);
+                                    train.RequestSignalPermission(Direction.Forward, BeforeMutation);
+                                }
+                                string command = reset ? nameof(Train.RequestResetSignal) : nameof(Train.RequestSignalPermission);
+                                Assert.Contains($"reason=UnsupportedCommand; command={command} (Forward);", trace.ToString());
+                            }
+                            finally
+                            {
+                                Trace.Listeners.Remove(listener);
+                            }
+                        }
 
-                    Assert.AreEqual(reset ? SignalPermission.Denied : SignalPermission.Requested, signal.OverridePermission);
-                    Assert.HasCount(reset ? routeCount - 1 : routeCount, route);
+                        Assert.AreEqual(reset ? SignalPermission.Denied : SignalPermission.Requested, signal.OverridePermission);
+                        Assert.HasCount(reset ? routeCount - 1 : routeCount, route);
+                    }
                 }
                 finally
                 {

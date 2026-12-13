@@ -188,12 +188,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 File.WriteAllBytes(savePath, [1, 2, 3]);
                 CancellationToken token = TestContext.CancellationToken;
                 await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
-                byte[] original = File.ReadAllBytes(packPath);
+                byte[] original = await File.ReadAllBytesAsync(packPath).ConfigureAwait(false);
                 File.Delete(savePath);
 
                 await Assert.ThrowsExactlyAsync<FileNotFoundException>(() => SavePackFile.ExportAsync(packPath, savePath, token)).ConfigureAwait(false);
 
-                Assert.AreSequenceEqual(original, File.ReadAllBytes(packPath));
+                Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(packPath).ConfigureAwait(false));
                 Assert.HasCount(1, directory.GetFiles());
             }
             finally
@@ -601,6 +601,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("trailing")]
         public void InvalidReplayDoesNotReplaceLoadedHistory(string corruption)
         {
+            ArgumentNullException.ThrowIfNull(corruption);
+
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
             try
             {

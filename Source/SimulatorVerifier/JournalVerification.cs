@@ -7,13 +7,17 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.Imported.Persistence;
+using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
 using Orts.Simulation;
-using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.RollingStocks;
 
 namespace FreeTrainSimulator.SimulatorVerifier
 {
@@ -21,6 +25,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
     {
         private const double clockToleranceSeconds = 0.000001;
         private const double brakeTolerance = 0.001;
+
+        internal static bool IsSavePath(string path) => string.Equals(Path.GetExtension(path), FileNameExtensions.SaveFile, StringComparison.OrdinalIgnoreCase);
 
         public static Task<int> VerifyAsync(string pathText, double margin, double expectedClock, double expectedBrake, bool expectedTornTail, string profileName, bool json, CancellationToken cancellationToken)
         {
@@ -33,19 +39,61 @@ namespace FreeTrainSimulator.SimulatorVerifier
             return RecoverAndReportAsync(VerificationCommand.InspectJournal, pathText, margin, null, profileName, json, cancellationToken);
         }
 
+        public static async Task<int> InspectMarkerAsync(string pathText, Guid checkpointId, int startSegment, string profileName, bool json, CancellationToken cancellationToken)
+        {
+            try
+            {
+                Guid? expectedSession = null;
+                double? savedClock = null;
+                if (IsSavePath(pathText))
+                {
+                    (Guid sessionId, Guid boundMarker, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(pathText, cancellationToken).ConfigureAwait(false);
+                    if (checkpointId != Guid.Empty && checkpointId != boundMarker)
+                        throw new InvalidDataException("The requested marker does not match the save binding.");
+                    expectedSession = sessionId;
+                    checkpointId = boundMarker;
+                    savedClock = snapshot.SimulatorSaveState.ClockTime;
+                    pathText = sessionId.ToString("N");
+                }
+                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: true);
+                StaticRandom.MakeDeterministic();
+                Simulator simulator = await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, checkpointId, expectedSession, startSegment,
+                    (selections, token) => InitializeExploreAsync(selections, profileName, token), cancellationToken).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
+
+                double clock = simulator.ClockTime;
+                if (savedClock.HasValue && savedClock.Value != clock)
+                    throw new InvalidDataException("The committed marker clock does not match the bound save.");
+                MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+                float brake = locomotive.TrainBrakeController.CurrentValue;
+                if (!double.IsFinite(clock) || !float.IsFinite(brake))
+                    throw new InvalidDataException("Replayed clock or train brake is not finite.");
+
+                BuiltInVigilanceSaveState vigilance = locomotive.TrainControlSystem.CaptureBuiltInVigilance();
+                MarkerActual actual = new MarkerActual(checkpointId, clock, simulator.GameTime, brake, locomotive.Train.SpeedMpS, locomotive.Train.FrontLocation,
+                    locomotive.BrakeSystem.BrakeLine1PressurePSI, locomotive.TrainBrakeController.TCSEmergencyBraking, vigilance);
+                return WriteResult(VerificationOutcome.Inspected, actual,
+                    FormattableString.Invariant($"Marker {checkpointId:D} replayed: clock={clock:R}, brake={brake:R}."));
+            }
+            catch (Exception error) when (IsJournalError(error))
+            {
+                return WriteResult(VerificationOutcome.Error, null, $"Journal marker replay failed: {error.GetBaseException().Message}");
+            }
+
+            int WriteResult(VerificationOutcome outcome, MarkerActual actual, string message)
+            {
+                VerificationResult<MarkerActual, MarkerActual> result = new VerificationResult<MarkerActual, MarkerActual>(
+                    VerificationSchemas.MarkerV1, VerificationCommand.InspectMarker, outcome, actual, null, message);
+                VerificationResultWriter.Write(result, json);
+                return result.ExitCode;
+            }
+        }
+
         private static async Task<int> RecoverAndReportAsync(VerificationCommand command, string pathText, double margin, JournalExpected expected, string profileName, bool json, CancellationToken cancellationToken)
         {
             try
             {
-                bool sessionIdProvided = Guid.TryParseExact(pathText, "N", out Guid sessionId);
-                string path = sessionIdProvided ? Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N")) : Path.GetFullPath(pathText);
-                bool sessionFolder = sessionIdProvided || Directory.Exists(path);
-                if (!sessionFolder && Path.GetFileName(pathText) == pathText && !Path.HasExtension(pathText) && !File.Exists(path))
-                    throw new FileNotFoundException($"No journal file or session folder found at '{path}'. If you meant a recovery session ID, copy the full 32 hexadecimal characters from the Recovery folder. Otherwise, check the path.", path);
-
-                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = sessionFolder
-                    ? RecoveryCatalog.DiscoverSessionPairs(path)
-                    : [RecoveryCatalog.ResolvePair(path)];
+                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: false);
                 StaticRandom.MakeDeterministic();
                 (Simulator simulator, bool tornTail) = await CommandLog.RecoverCommandJournalAsync(pairs, margin, (selections, token) => InitializeExploreAsync(selections, profileName, token), cancellationToken).ConfigureAwait(false);
                 CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
@@ -74,7 +122,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                         ? FormattableString.Invariant($"Journal matched: cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}.")
                         : FormattableString.Invariant($"Journal mismatch: expected cutoff_clock={expected.CutoffClock:R}, brake={expected.Brake:R}, torn_tail={expected.TornTail} but recovered cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}."));
             }
-            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException or TypeInitializationException or KeyNotFoundException)
+            catch (Exception error) when (IsJournalError(error))
             {
                 return WriteResult(VerificationOutcome.Error, null, null, $"Journal recovery failed: {error.GetBaseException().Message}");
             }
@@ -87,6 +135,22 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 return verificationResult.ExitCode;
             }
         }
+
+        private static ImmutableArray<(string JournalPath, string BaselinePath)> ResolveJournalPairs(string pathText, bool exactMarker)
+        {
+            bool sessionIdProvided = Guid.TryParseExact(pathText, "N", out Guid sessionId);
+            string path = sessionIdProvided ? Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N")) : Path.GetFullPath(pathText);
+            bool sessionFolder = sessionIdProvided || Directory.Exists(path);
+            if (!sessionFolder && Path.GetFileName(pathText) == pathText && !Path.HasExtension(pathText) && !File.Exists(path))
+                throw new FileNotFoundException($"No journal file or session folder found at '{path}'. If you meant a recovery session ID, copy the full 32 hexadecimal characters from the Recovery folder. Otherwise, check the path.", path);
+
+            if (!sessionFolder)
+                return [RecoveryCatalog.ResolvePair(path)];
+            return exactMarker ? RecoveryCatalog.DiscoverSessionPrefixPairs(path) : RecoveryCatalog.DiscoverSessionPairs(path);
+        }
+
+        private static bool IsJournalError(Exception error) =>
+            error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException or TypeInitializationException or KeyNotFoundException;
 
         private static async Task<Simulator> InitializeExploreAsync(ProfileSelectionsModel selections, string profileName, CancellationToken cancellationToken)
         {

@@ -7,6 +7,7 @@ using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
+using Orts.Simulation.RollingStocks;
 using Orts.Simulation.Track;
 
 namespace Orts.Simulation.Commanding
@@ -29,7 +30,8 @@ namespace Orts.Simulation.Commanding
         private void ToggleJunction(Direction? direction, int? junctionNodeIndex, Action beforeChange)
         {
             ArgumentNullException.ThrowIfNull(beforeChange);
-            Train train = Simulator.PlayerLocomotive?.Train;
+            MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
+            Train train = locomotive?.Train;
             if (train == null)
                 return;
 
@@ -39,11 +41,12 @@ namespace Orts.Simulation.Commanding
             if (!Simulator.SignalEnvironment.TryTogglePlayerSwitch(train, direction, junctionNodeIndex, section =>
             {
                 beforeChange();
-                if (!ReferenceEquals(train, Simulator.PlayerLocomotive?.Train))
+                if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !ReferenceEquals(train, locomotive.Train))
                     return false;
-                PrepareManualOnlyInput(nameof(ToggleJunction));
+                if (ReplayOwnsInput)
+                    TakeOverReplay();
                 clockTime = Simulator.ClockTime;
-                if (!resumedFromSnapshot && CanReplayJunctionSwitch(train, section, direction))
+                if ((!resumedFromSnapshot || PeriodicCommandJournalAcceptingInputs) && CanReplayJunctionSwitch(train, section, direction))
                 {
                     switchedSection = section;
                     request = new JunctionSwitchRequest
@@ -61,10 +64,15 @@ namespace Orts.Simulation.Commanding
             }))
                 return;
 
-            if (request?.IsValid() == true && switchedSection.JunctionLastRoute == request.TargetRoute)
+            bool supported = request?.IsValid() == true && switchedSection.JunctionLastRoute == request.TargetRoute;
+            bool validClock = double.IsFinite(clockTime);
+            CapturePeriodicCabInput(locomotive, supported && IsOriginalExploreLocomotive(locomotive), validClock,
+                supported && validClock && PeriodicCommandJournalAcceptingInputs ? new JunctionSwitchInput(clockTime) { Request = request } : null,
+                nameof(ToggleJunction));
+            if (supported && validClock && !resumedFromSnapshot)
                 RecordAppliedReplayEntry(new ReplayEntry<JunctionSwitchRequest>(clockTime, request));
             else
-                MarkReplayHistoryUnavailable();
+                MarkManualHistoryIncomplete();
         }
 
         private void ApplyReplayJunctionSwitch(JunctionSwitchRequest request)

@@ -1,5 +1,53 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    internal enum CabSwitchAction
+    {
+        WipersOff = 1,
+        WipersOn = 2,
+        HeadlightIncrease = 3,
+        HeadlightDecrease = 4,
+        HeadlightRailDriverSwitch = 5,
+        SanderOff = 6,
+        SanderOn = 7,
+        CabLightOff = 8,
+        CabLightOn = 9,
+        BellOff = 10,
+        BellOn = 11,
+        VacuumExhausterOff = 12,
+        VacuumExhausterOn = 13,
+        OpenLeftDoors = 14,
+        CloseLeftDoors = 15,
+        OpenRightDoors = 16,
+        CloseRightDoors = 17,
+        ApplyHandbrakes = 18,
+        ReleaseHandbrakes = 19,
+        AdvanceRetainers = 20,
+        ResetRetainers = 21,
+        ConnectHoses = 22,
+        DisconnectHoses = 23,
+        InitializeBrakes = 24,
+        EmergencyPushButtonReleased = 25,
+        EmergencyPushButtonPressed = 26,
+        GenericItem1Off = 27,
+        GenericItem1On = 28,
+        GenericItem2Off = 29,
+        GenericItem2On = 30,
+        OdometerCountDown = 31,
+        OdometerCountUp = 32,
+        OdometerResetReleased = 33,
+        OdometerResetPressed = 34,
+        MasterKeyOff = 35,
+        MasterKeyOn = 36,
+        WaterScoopRaised = 37,
+        WaterScoopLowered = 38,
+    }
+
+    internal enum VigilanceButton
+    {
+        Alerter = 1,
+        Horn = 2,
+    }
+
     public enum MovingTableReplayKind
     {
         Unknown,

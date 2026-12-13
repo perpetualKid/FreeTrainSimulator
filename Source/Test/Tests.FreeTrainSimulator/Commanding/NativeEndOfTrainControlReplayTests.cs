@@ -1,17 +1,23 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Recovery;
+
+using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.RollingStocks.SubSystems;
 
 using Tests.FreeTrainSimulator.Simulator;
@@ -22,6 +28,201 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task FittedEndOfTrainJournalReplaysFromOriginAndSuccessorAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(FittedEndOfTrainJournalReplaysFromOriginAndSuccessorAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = CreateEndOfTrainReplayDirectory();
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateEndOfTrainExploreAsync(directory.FullName, token).ConfigureAwait(false);
+                EndOfTrainDevice device = live.OriginalPlayerTrain.EndOfTrainDevice;
+                (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "root");
+                (string JournalPath, string BaselinePath) tip = RetainedPair(directory.FullName, "tip");
+                (string JournalPath, string BaselinePath) rejected = RetainedPair(directory.FullName, "rejected");
+                int rootOccupationBytes = await JournalOccupationPayloadSizeAsync(live).ConfigureAwait(false);
+                Guid sessionId = Guid.NewGuid();
+                int displayId = device.ID;
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    sessionId, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Assert.AreEqual(EndOfTrainState.Disarmed, device.State);
+                Guid beforeTest = Capture().Marker;
+                live.Log.RequestEndOfTrainControl(EndOfTrainControl.EmergencyBrake, static () => Assert.Fail("A rejected request must not take over."));
+                Request(EndOfTrainControl.CommTest);
+                live.Update(0.375);
+                (Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) comm = Capture();
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
+                    recording, tip.JournalPath, tip.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                Request(EndOfTrainControl.Disarm);
+                double handoffGameTime = live.GameTime;
+                int tipOccupationBytes = await JournalOccupationPayloadSizeAsync(live).ConfigureAwait(false);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, tip.JournalPath, tip.BaselinePath, token).ConfigureAwait(false);
+
+                Request(EndOfTrainControl.CommTest);
+                AdvanceEndOfTrainClock(live, device.CommTestDelayS + 0.125, 0.25);
+                Assert.AreEqual(EndOfTrainState.LocalTestOn, device.State);
+                AdvanceEndOfTrainClock(live, device.LocalTestDelayS - 0.25, 0.25);
+                Assert.AreEqual(EndOfTrainState.LocalTestOn, device.State);
+                (Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) local = Capture();
+                live.Update(0.125);
+                Assert.AreEqual(EndOfTrainState.ArmNow, device.State);
+                Request(EndOfTrainControl.ArmTwoWay);
+                (Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) armed = Capture();
+                Request(EndOfTrainControl.EmergencyBrake);
+                Assert.IsTrue(device.EOTEmergencyBrakingOn);
+                Assert.IsFalse(device.BrakeSystem.AngleCockBOpen);
+                (Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) latched = Capture();
+                AdvanceEndOfTrainClock(live, 0.5, 0.125);
+                Assert.IsTrue(device.BrakeSystem.AngleCockBOpen);
+                (Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) braking = Capture();
+                Request(EndOfTrainControl.EmergencyBrake);
+                live.Update(0.125);
+                Assert.IsFalse(device.BrakeSystem.AngleCockBOpen);
+                (Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) released = Capture();
+                Request(EndOfTrainControl.EmergencyBrake);
+                Request(EndOfTrainControl.Disarm);
+                Assert.IsTrue(device.EOTEmergencyBrakingOn);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
+                    recording, rejected.JournalPath, rejected.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                await AssertMarkerAsync(comm, 1).ConfigureAwait(false);
+                foreach (int start in new[] { 1, 2 })
+                {
+                    await AssertMarkerAsync(local, start).ConfigureAwait(false);
+                    await AssertMarkerAsync(armed, start).ConfigureAwait(false);
+                    await AssertMarkerAsync(latched, start).ConfigureAwait(false);
+                    await AssertMarkerAsync(braking, start).ConfigureAwait(false);
+                    await AssertMarkerAsync(released, start).ConfigureAwait(false);
+                }
+
+                Simulation invalidReceiver = await CommandLog.ReplayCommandJournalToMarkerAsync([root, tip], local.Marker, sessionId, 2,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                EndOfTrainDevice invalidDevice = invalidReceiver.OriginalPlayerTrain.EndOfTrainDevice;
+                invalidDevice.InitializeLevel();
+                InvalidDataException dispatchError = Assert.ThrowsExactly<InvalidDataException>(
+                    () => CommandJournalRecovery.AdvanceToMarker(invalidReceiver, token));
+                Assert.Contains("required arming state", dispatchError.Message);
+                Assert.AreEqual(EndOfTrainState.ArmedTwoWay, invalidDevice.State);
+
+                byte[] inconsistentBaseline = await File.ReadAllBytesAsync(tip.BaselinePath, token).ConfigureAwait(false);
+                int digestOffset = inconsistentBaseline.Length - SHA256.HashSizeInBytes;
+                byte[] originalClock = MemoryPackSerializer.Serialize<double?>(handoffGameTime);
+                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length;
+                Assert.IsTrue(inconsistentBaseline.AsSpan(clockOffset, originalClock.Length).SequenceEqual(originalClock));
+                MemoryPackSerializer.Serialize<double?>(handoffGameTime + 1).CopyTo(inconsistentBaseline, clockOffset);
+                int headerLength = RecoveryBaselineHeaderCodec.EncodeWithoutSummary().Length;
+                SHA256.HashData(inconsistentBaseline.AsSpan(headerLength, digestOffset - headerLength), inconsistentBaseline.AsSpan(digestOffset));
+                await File.WriteAllBytesAsync(tip.BaselinePath, inconsistentBaseline, token).ConfigureAwait(false);
+                InvalidDataException clockError = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync(
+                    [root, tip], local.Marker, sessionId, 2, (_, _) => throw new AssertFailedException("An inconsistent elapsed clock must fail before initialization."), token)).ConfigureAwait(false);
+                Assert.Contains("elapsed game clock of its predecessor", clockError.Message);
+
+                int rootHeaderLength;
+                using (FileStream baseline = File.OpenRead(root.BaselinePath))
+                {
+                    await RecoveryBaselineHeaderCodec.SkipAsync(baseline, token).ConfigureAwait(false);
+                    rootHeaderLength = checked((int)baseline.Position);
+                }
+                byte[] currentRoot = await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false);
+                Assert.AreEqual((byte)12, currentRoot[rootHeaderLength]);
+                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length];
+                int legacyDigestOffset = legacyRoot.Length - SHA256.HashSizeInBytes;
+                currentRoot.AsSpan(0, legacyDigestOffset).CopyTo(legacyRoot);
+                legacyRoot[rootHeaderLength] = 10;
+                SHA256.HashData(legacyRoot.AsSpan(rootHeaderLength, legacyDigestOffset - rootHeaderLength), legacyRoot.AsSpan(legacyDigestOffset));
+                string legacyPath = Path.Combine(directory.FullName, "legacy.baseline");
+                await File.WriteAllBytesAsync(legacyPath, legacyRoot, token).ConfigureAwait(false);
+                Simulation legacyReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([(root.JournalPath, legacyPath)], beforeTest,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(legacyReplay, token);
+                Assert.AreEqual(EndOfTrainState.Disarmed, legacyReplay.OriginalPlayerTrain.EndOfTrainDevice.State);
+                InvalidDataException missingSeed = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync(
+                    [(root.JournalPath, legacyPath)], comm.Marker, (_, _) => throw new AssertFailedException("EOT input without a seed must fail before initialization."), token)).ConfigureAwait(false);
+                Assert.Contains("require a retained game clock", missingSeed.Message);
+
+                void Request(EndOfTrainControl control) => live.Log.RequestEndOfTrainControl(control, static () => { });
+
+                (Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) Capture()
+                {
+                    Guid marker = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                    return (marker, live.GameTime, device.State, device.EOTEmergencyBrakingOn, device.BrakeSystem.AngleCockBOpen,
+                        device.BrakeSystem.BrakeLine1PressurePSI);
+                }
+
+                async Task AssertMarkerAsync((Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) expected, int start)
+                {
+                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, tip], expected.Marker, sessionId, start,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    EndOfTrainDevice actual = replay.OriginalPlayerTrain.EndOfTrainDevice;
+                    Assert.AreEqual(expected.GameTime, replay.GameTime);
+                    Assert.AreEqual(expected.State, actual.State);
+                    Assert.AreEqual(expected.Latch, actual.EOTEmergencyBrakingOn);
+                    Assert.AreEqual(expected.Cock, actual.BrakeSystem.AngleCockBOpen);
+                    Assert.AreEqual(expected.Pressure, actual.BrakeSystem.BrakeLine1PressurePSI, 0.001f);
+                    Assert.AreEqual(displayId, actual.ID);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        private static async Task<int> JournalOccupationPayloadSizeAsync(Simulation simulator)
+        {
+            // The wire size depends on the number of rows, not their unmanaged direction values.
+            return MemoryPackSerializer.Serialize(await JournalOccupationPayloadShapeAsync(simulator).ConfigureAwait(false)).Length;
+        }
+
+        private static async Task<ImmutableArray<ImmutableArray<Direction>>> JournalOccupationPayloadShapeAsync(Simulation simulator)
+            => (await simulator.SignalEnvironment.Snapshot().ConfigureAwait(false)).TrackCircuitSections
+                .Select(section => new Direction[section.TrackCircuitState.OccupationStates.Count].ToImmutableArray()).ToImmutableArray();
+
+        [TestMethod]
+        public async Task LongEndOfTrainStockPathRoundTripsWithoutStoppingRecordingAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(LongEndOfTrainStockPathRoundTripsWithoutStoppingRecordingAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = CreateEndOfTrainReplayDirectory();
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateEndOfTrainExploreAsync(directory.FullName, new string('E', 150), token).ConfigureAwait(false);
+                (string journalPath, string baselinePath) = RetainedPair(directory.FullName, "root");
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Log.RequestEndOfTrainControl(EndOfTrainControl.CommTest, static () => { });
+                Assert.AreEqual(EndOfTrainState.CommTestOn, live.OriginalPlayerTrain.EndOfTrainDevice.State);
+                Assert.IsTrue(recording.RecordingActive);
+                Guid marker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                Assert.AreEqual(EndOfTrainState.CommTestOn, replay.OriginalPlayerTrain.EndOfTrainDevice.State);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
         [TestMethod]
         [DataRow("", false)]
         public async Task FittedEndOfTrainControlsReplayNativeArmingAndEmergencyStatesAsync(string contentRoot, bool playback)
@@ -275,12 +476,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                 simulator.Update(Math.Min(step, seconds - elapsed));
         }
 
-        private async Task<Simulation> CreateEndOfTrainExploreAsync(string contentRoot, CancellationToken token)
+        private Task<Simulation> CreateEndOfTrainExploreAsync(string contentRoot, CancellationToken token) =>
+            CreateEndOfTrainExploreAsync(contentRoot, "ReplayEot", token);
+
+        private async Task<Simulation> CreateEndOfTrainExploreAsync(string contentRoot, string stockName, CancellationToken token)
         {
             SyntheticPathFixture fixture = new(TestContext, contentRoot);
-            string eotFolder = Path.Combine(fixture.ContentRoot, "Trains", "Orts_Eot", "ReplayEot");
+            string eotFolder = Path.Combine(fixture.ContentRoot, "Trains", "Orts_Eot", stockName);
             Directory.CreateDirectory(eotFolder);
-            await File.WriteAllTextAsync(Path.Combine(eotFolder, "ReplayEot.eot"), """
+            await File.WriteAllTextAsync(Path.Combine(eotFolder, stockName + ".eot"), """
                 SIMISA@@@@@@@@@@JINX0D0t______
                 Wagon ( ReplayEot
                     Type ( Freight )
@@ -293,9 +497,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ORTSEOT ( Level ( TwoWay ) )
                 """, token).ConfigureAwait(false);
             string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
-            await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", """
+            await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", $"""
                 EngineData ( BridgeEngine BridgeEngine ) )
-                ORTSEOT ( UiD ( 1 ) EOTData ( ReplayEot ReplayEot ) )
+                ORTSEOT ( UiD ( 1 ) EOTData ( {stockName} {stockName} ) )
                 """, StringComparison.Ordinal), token).ConfigureAwait(false);
 
             Simulation simulator = await fixture.CreateSimulator(false, token).ConfigureAwait(false);

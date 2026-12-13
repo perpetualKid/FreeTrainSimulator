@@ -4805,12 +4805,15 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBrakemanBrakeIncrease(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartBrakemanBrakeIncrease));
-            AlerterReset(TCSEvent.BrakemanBrakeChanged);
             if (BrakemanBrakeController == null)
+            {
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartBrakemanBrakeIncrease));
+                AlerterReset(TCSEvent.BrakemanBrakeChanged);
                 return;
+            }
 
             cabControlSimulator.Log?.RecordManualBrakeHandle(this, BrakeHandle.Brakeman, BrakeHandleAction.StartIncrease, target);
+            AlerterReset(TCSEvent.BrakemanBrakeChanged);
             BrakemanBrakeController.StartIncrease(target);
             simulator.Confirmer.Confirm(CabControl.BrakemanBrake, CabSetting.Increase, GetBrakemanBrakeStatus());
             //            SignalEvent(Event.EngineBrakeChange);
@@ -4835,7 +4838,6 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBrakemanBrakeDecrease(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartBrakemanBrakeDecrease));
             if (BrakemanBrakeController == null)
                 return;
 
@@ -5078,10 +5080,11 @@ namespace Orts.Simulation.RollingStocks
                 return;
 
             CommandLog log = cabControlSimulator.Log;
+            bool recorded = false;
             if (!DynamicBrake && ThrottleController.CurrentValue == 0 && value > 0.05f)
             {
                 if (DynamicBrakePercent < 0 || CruiseControl != null)
-                    log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
+                    RecordRequest();
                 ApplyDynamicBrakeActiveState(true);
                 if (CruiseControl != null && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.DynamicBrakeCommandHasPriorityOverCruiseControl)
                 {
@@ -5091,7 +5094,7 @@ namespace Orts.Simulation.RollingStocks
             if (DynamicBrake && DynamicBrakeController.CurrentValue == 0 && value < -0.05f)
             {
                 if (DynamicBrakePercent > -1 && DynamicBrakeIntervention < 0)
-                    log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
+                    RecordRequest();
                 ApplyDynamicBrakeActiveState(false);
                 return;
             }
@@ -5101,18 +5104,26 @@ namespace Orts.Simulation.RollingStocks
             MSTSNotchController controller = DynamicBrakeController;
             bool changesValue = controller.ValueWouldChange(value);
             if (changesValue)
-                log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
+                RecordRequest();
             float oldValue = controller.IntermediateValue;
             int change = controller.SetValue(value);
             if (change != 0)
             {
                 if (!changesValue)
-                    log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
+                    RecordRequest();
                 SignalEvent(TrainEvent.DynamicBrakeChange);
                 AlerterReset(TCSEvent.DynamicBrakeChanged);
             }
             if (oldValue != controller.IntermediateValue)
                 simulator.Confirmer.UpdateWithPerCent(CabControl.DynamicBrake, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, DynamicBrakeController.CurrentValue * 100);
+
+            void RecordRequest()
+            {
+                if (recorded)
+                    return;
+                recorded = true;
+                log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
+            }
         }
 
         public void SetDynamicBrakePercent(float percent)
@@ -5289,9 +5300,8 @@ namespace Orts.Simulation.RollingStocks
             WiperStateHandler.ApplyWiperState(this, new WiperState(newState));
         }
 
-        public void SetBailOff(bool bailOff)
+        internal void ApplyCabBailOff(bool bailOff)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(SetBailOff));
             if (bailOff != BailOff)
             {
                 BailOff = bailOff;

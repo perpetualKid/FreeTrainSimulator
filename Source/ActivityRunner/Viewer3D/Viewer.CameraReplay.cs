@@ -19,7 +19,7 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             if (Log.ReplayActive && !Log.CameraReplaySuspended && camera == AbovegroundCamera)
                 AbovegroundCamera = null;
-            if (Log.ReplayActive || restoringCamera)
+            if (Log.ReplayActive || Log.JournalTakeoverReady || restoringCamera)
                 return;
 
             UpdateLiveCabOccupancy(camera);
@@ -46,7 +46,7 @@ namespace Orts.ActivityRunner.Viewer3D
             bool insideCab = camera.Style is CameraStyle.Cab or CameraStyle.Cab3D;
             if (recordedCabOccupancy && Simulator.PlayerIsInCab == insideCab)
                 return;
-            Simulator.PlayerIsInCab = insideCab;
+            Log.SetLiveCabOccupancy(insideCab);
             recordedCabOccupancy = true;
             RecordCameraSelection(insideCab ? CameraReplayAction.EnterCab : CameraReplayAction.LeaveCab);
         }

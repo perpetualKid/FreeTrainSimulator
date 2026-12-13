@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Models.Recovery;
 
+using Orts.Simulation.Commanding.Operations;
+
 namespace Orts.Simulation.Commanding.Journaling
 {
 
@@ -33,6 +35,7 @@ namespace Orts.Simulation.Commanding.Journaling
     {
         private static readonly TimeSpan commitInterval = TimeSpan.FromSeconds(10);
         private const int batchThreshold = 256;
+        private const int stepBatchThreshold = 2048;
         private const int maxFailedCycles = 3;
 
         private readonly FileStream stream;
@@ -42,12 +45,17 @@ namespace Orts.Simulation.Commanding.Journaling
         private readonly int retainedPairCount;
         private List<IJournalInput> pending = new List<IJournalInput>();
         private List<IJournalInput> frozen;
+        private List<double> pendingSteps = [];
+        private List<int> pendingPositions = [];
+        private List<double> frozenSteps;
+        private List<int> frozenPositions;
         private Task<Exception> writeCycle;
         private long lastCycleStarted;
         private double frozenClock;
         private double acknowledgedClock;
         private int acknowledgedBatchCount;
         private int acknowledgedInputCount;
+        private int acknowledgedStepCount;
         private int failedCycles;
         private int failure;
         private volatile bool finished;
@@ -67,7 +75,7 @@ namespace Orts.Simulation.Commanding.Journaling
         internal bool CanAddRetainedPair => retainedPairCount < RecoveryCatalog.MaxRetainedPairs;
 
         internal (JournalPredecessor Predecessor, RetainedJournalUsage Usage) GetDrainedBoundary(double clock) => finished && !Failure.HasValue
-            ? (writer.GetDrainedBoundary(clock), new RetainedJournalUsage(retainedPairCount, acknowledgedBatchCount, acknowledgedInputCount))
+            ? (writer.GetDrainedBoundary(clock), new RetainedJournalUsage(retainedPairCount, acknowledgedBatchCount, acknowledgedInputCount, acknowledgedStepCount))
             : throw new InvalidOperationException("A predecessor boundary requires a clean journal drain.");
 
         // The caller disposes the stream if startup fails before it publishes the recording.
@@ -76,11 +84,15 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
             JournalPredecessor predecessor, RetainedJournalUsage priorUsage, TimeProvider timeProvider, CancellationToken cancellationToken)
+            => await StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage, false, timeProvider, cancellationToken).ConfigureAwait(false);
+
+        internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
+            JournalPredecessor predecessor, RetainedJournalUsage priorUsage, bool recordsSteps, TimeProvider timeProvider, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(timeProvider);
             if (priorUsage.PairCount >= RecoveryCatalog.MaxRetainedPairs)
                 throw new InvalidOperationException("The retained command journal segment limit has been reached.");
-            JournalFile writer = await JournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, cancellationToken).ConfigureAwait(false);
+            JournalFile writer = await JournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, recordsSteps, cancellationToken).ConfigureAwait(false);
             return new PeriodicCommandJournal(stream, writer, timeProvider, clock, priorUsage);
         }
 
@@ -92,6 +104,7 @@ namespace Orts.Simulation.Commanding.Journaling
             retainedPairCount = priorUsage.PairCount + 1;
             acknowledgedBatchCount = priorUsage.BatchCount;
             acknowledgedInputCount = priorUsage.InputCount;
+            acknowledgedStepCount = priorUsage.StepCount;
             acknowledgedClock = clock;
             lastCycleStarted = timeProvider.GetTimestamp();
         }
@@ -111,7 +124,53 @@ namespace Orts.Simulation.Commanding.Journaling
                 else if (bufferedInputs >= JournalFile.MaxInputsPerBatch)
                     Invalidate(CommandJournalStopReason.Overflow);
                 else
-                    pending.Add(input);
+                    AddInput(input);
+            }
+        }
+
+        internal bool TryRecordSaveMarker(JournalSaveMarker marker)
+        {
+            lock (submissionGate)
+            {
+                if (stop != null)
+                    return false;
+                CollectCompletedCycle();
+                int bufferedInputs = pending.Count + (frozen?.Count ?? 0);
+                // Optional markers must leave space for the next driving input.
+                if (failure != 0 || !CanFreezeBatch || acknowledgedInputCount + bufferedInputs >= CommandJournalRecovery.MaxRetainedInputs - 1
+                    || bufferedInputs >= JournalFile.MaxInputsPerBatch - 1)
+                {
+                    Trace.TraceWarning($"Recovery journal did not accept save marker {marker.CheckpointId:N} for session {SessionId:N}.");
+                    return false;
+                }
+                AddInput(marker);
+                return true;
+            }
+        }
+
+        private void AddInput(IJournalInput input)
+        {
+            pending.Add(input);
+            if (writer.RecordsSteps)
+                pendingPositions.Add(pendingSteps.Count);
+        }
+
+        internal void RecordStep(double duration)
+        {
+            lock (submissionGate)
+            {
+                if (stop != null || !writer.RecordsSteps)
+                    return;
+                CollectCompletedCycle();
+                if (failure != 0)
+                    return;
+                int bufferedSteps = pendingSteps.Count + (frozenSteps?.Count ?? 0);
+                if (!CanFreezeBatch || acknowledgedStepCount + bufferedSteps >= CommandJournalRecovery.MaxRetainedSteps)
+                    Invalidate(CommandJournalStopReason.RetentionLimitReached);
+                else if (bufferedSteps >= JournalFile.MaxStepsPerBatch)
+                    Invalidate(CommandJournalStopReason.Overflow);
+                else
+                    pendingSteps.Add(duration);
             }
         }
 
@@ -129,8 +188,9 @@ namespace Orts.Simulation.Commanding.Journaling
                 if (frozen == null)
                 {
                     bool inputBudgetFilled = pending.Count > 0 && acknowledgedInputCount + pending.Count == CommandJournalRecovery.MaxRetainedInputs;
-                    if (failure != 0 || (pending.Count == 0 && clock == acknowledgedClock)
-                        || (pending.Count < batchThreshold && !inputBudgetFilled && !intervalElapsed))
+                    bool stepBudgetFilled = pendingSteps.Count > 0 && acknowledgedStepCount + pendingSteps.Count == CommandJournalRecovery.MaxRetainedSteps;
+                    if (failure != 0 || !HasPendingBoundary(clock)
+                        || (pending.Count < batchThreshold && pendingSteps.Count < stepBatchThreshold && !inputBudgetFilled && !stepBudgetFilled && !intervalElapsed))
                         return;
                     if (!TryFreezeBatch(clock))
                         return;
@@ -165,6 +225,8 @@ namespace Orts.Simulation.Commanding.Journaling
         // The frozen batch already reserves a slot, even if a retry has not been acknowledged.
         private bool CanFreezeBatch => acknowledgedBatchCount + (frozen != null ? 1 : 0) < CommandJournalRecovery.MaxRetainedBatches;
 
+        private bool HasPendingBoundary(double clock) => pending.Count > 0 || pendingSteps.Count > 0 || clock != acknowledgedClock;
+
         // A limit stop still allows a previously validated boundary to finish; never publish the live buffer after a stop.
         private bool CanRetryFrozenBatch => (failure == 0 || failure == (int)CommandJournalStopReason.RetentionLimitReached) && failedCycles < maxFailedCycles;
 
@@ -176,8 +238,12 @@ namespace Orts.Simulation.Commanding.Journaling
                 return false;
             }
             frozen = pending;
+            frozenSteps = pendingSteps;
+            frozenPositions = pendingPositions;
             frozenClock = clock;
             pending = new List<IJournalInput>();
+            pendingSteps = [];
+            pendingPositions = [];
             return true;
         }
 
@@ -185,6 +251,8 @@ namespace Orts.Simulation.Commanding.Journaling
         private void SubmitWriteCycle()
         {
             IReadOnlyList<IJournalInput> batch = frozen;
+            List<double> steps = frozenSteps;
+            List<int> positions = frozenPositions;
             double clock = frozenClock;
             writeCycle = Task.Run(async () =>
             {
@@ -194,6 +262,8 @@ namespace Orts.Simulation.Commanding.Journaling
                     {
                         if (writer.HasPendingBatch)
                             await writer.RetryPendingAsync(CancellationToken.None).ConfigureAwait(false);
+                        else if (writer.RecordsSteps)
+                            await writer.AppendAsync(clock, batch, steps, positions, CancellationToken.None).ConfigureAwait(false);
                         else
                             await writer.AppendAsync(clock, batch, CancellationToken.None).ConfigureAwait(false);
                         return null;
@@ -218,7 +288,10 @@ namespace Orts.Simulation.Commanding.Journaling
                 acknowledgedClock = frozenClock;
                 acknowledgedBatchCount++;
                 acknowledgedInputCount += frozen.Count;
+                acknowledgedStepCount += frozenSteps.Count;
                 frozen = null;
+                frozenSteps = null;
+                frozenPositions = null;
                 failedCycles = 0;
             }
             else
@@ -272,7 +345,11 @@ namespace Orts.Simulation.Commanding.Journaling
             {
                 int unpersistedInputs = pending.Count + (frozen?.Count ?? 0);
                 pending.Clear();
+                pendingSteps.Clear();
+                pendingPositions.Clear();
                 frozen = null;
+                frozenSteps = null;
+                frozenPositions = null;
                 finished = true;
                 return new CommandJournalStopResult((CommandJournalStopReason)failure, unpersistedInputs, finalBatchInputCount);
             }
@@ -289,7 +366,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 }
                 else
                 {
-                    if (failure != 0 || (pending.Count == 0 && clock == acknowledgedClock) || !TryFreezeBatch(clock))
+                    if (failure != 0 || !HasPendingBoundary(clock) || !TryFreezeBatch(clock))
                         return false;
                 }
 

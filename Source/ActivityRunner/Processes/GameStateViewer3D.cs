@@ -227,12 +227,14 @@ namespace Orts.ActivityRunner.Processes
             // that are likely to match the previously chosen route and activity.
             // Append the current date and time, so that each file is unique.
             // This is the "sortable" date format, ISO 8601, but with "." in place of the ":" which are not valid in filenames.
-            string fileStem = $"{simulator.SavePointName()} {Guid.NewGuid():N}";
+            Guid checkpointId = Guid.NewGuid();
+            string fileStem = $"{simulator.SavePointName()} {checkpointId:N}";
             string savePath = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile);
 
             Viewer.PrepareSave(fileStem);
             // Snapshot providers must not require the updater to resume; the updater holds this boundary until both captures finish.
             GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
+            bool markerAccepted = simulator.Log.CaptureJournalSaveMarker(checkpointId);
             Guid? recoverySessionId = Viewer.RecoverySessionId;
 
             PendingReplaySave replaySave = null;
@@ -249,9 +251,13 @@ namespace Orts.ActivityRunner.Processes
             }
 
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            byte[] saveDigest = null;
             try
             {
-                await GameSaveFile.PublishNewAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
+                if (markerAccepted && recoverySessionId.HasValue)
+                    saveDigest = await GameSaveFile.PublishNewWithDigestAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
+                else
+                    await GameSaveFile.PublishNewAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -264,7 +270,10 @@ namespace Orts.ActivityRunner.Processes
             {
                 try
                 {
-                    await GameSaveFile.PublishTimelineLinkAsync(savePath, recoverySessionId.Value, CancellationToken.None).ConfigureAwait(false);
+                    if (saveDigest == null)
+                        await GameSaveFile.PublishTimelineLinkAsync(savePath, recoverySessionId.Value, CancellationToken.None).ConfigureAwait(false);
+                    else
+                        await GameSaveFile.PublishMarkerTimelineLinkAsync(savePath, recoverySessionId.Value, checkpointId, saveDigest, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {

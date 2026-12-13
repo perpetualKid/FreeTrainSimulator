@@ -9,12 +9,15 @@ namespace Orts.Simulation.Commanding.Journaling
         public long ValidLength { get; }
         /// <summary>Gets whether the file ended within a final batch.</summary>
         public bool IncompleteTail { get; }
+        /// <summary>Gets whether the journal records simulation step durations and input positions.</summary>
+        public bool RecordsSteps { get; }
 
-        internal JournalScanResult(JournalHeader header, long validLength, bool incompleteTail)
+        internal JournalScanResult(JournalHeader header, long validLength, bool incompleteTail, bool recordsSteps)
         {
             Header = header;
             ValidLength = validLength;
             IncompleteTail = incompleteTail;
+            RecordsSteps = recordsSteps;
         }
     }
 }

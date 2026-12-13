@@ -13,13 +13,19 @@ namespace Orts.Simulation.Commanding.Journaling
         public double ClockTime { get; }
         /// <summary>Gets the passive inputs; their sequences are FirstSequence plus their indices.</summary>
         public IReadOnlyList<IJournalInput> Inputs { get; }
+        /// <summary>Gets the recorded step durations, or an empty array in a legacy batch.</summary>
+        public double[] Steps { get; }
+        /// <summary>Gets the number of completed steps before each input, or an empty array in a legacy batch.</summary>
+        public int[] InputStepPositions { get; }
 
-        internal JournalBatch(long number, long firstSequence, double clockTime, IJournalInput[] inputs)
+        internal JournalBatch(long number, long firstSequence, double clockTime, IJournalInput[] inputs, double[] steps, int[] inputStepPositions)
         {
             Number = number;
             FirstSequence = firstSequence;
             ClockTime = clockTime;
             Inputs = Array.AsReadOnly(inputs);
+            Steps = steps;
+            InputStepPositions = inputStepPositions;
         }
     }
 }

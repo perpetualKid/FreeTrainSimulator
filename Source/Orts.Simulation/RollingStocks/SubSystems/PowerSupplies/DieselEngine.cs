@@ -498,6 +498,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         public float DemandedRPM { get; set; }
         private float demandedThrottlePercent;
         private float throttleAcclerationFactor = 1.0f;
+        private bool restoredBeforeInitialization;
 
         /// <summary>
         /// Demanded throttle percent, usually token from parent locomotive
@@ -911,14 +912,20 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
 
         public void Initialize()
         {
-            if (Simulator.Instance.UserSettings.DieselEngineRun && !Locomotive.gearSaved)
+            // Train restore loads each car before calling Initialize for its content-derived setup.
+            bool restored = restoredBeforeInitialization;
+            restoredBeforeInitialization = false;
+            if (!restored)
             {
-                RealRPM = IdleRPM;
-                State = DieselEngineState.Running;
-            }
-            else if (Locomotive.gearSaved)
-            {
-                State = (DieselEngineState)Locomotive.DieselEngineRestoreState;
+                if (Simulator.Instance.UserSettings.DieselEngineRun && !Locomotive.gearSaved)
+                {
+                    RealRPM = IdleRPM;
+                    State = DieselEngineState.Running;
+                }
+                else if (Locomotive.gearSaved)
+                {
+                    State = (DieselEngineState)Locomotive.DieselEngineRestoreState;
+                }
             }
 
             RPMRange = MaxRPM - IdleRPM;
@@ -927,7 +934,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
             ExhaustSteadyColor = new Color(ExhaustSteadyColor, 10);
             ExhaustDecelColor = new Color(ExhaustDecelColor, 10);
 
-            if (GearBoxParams.IsInitialized)
+            if (!restored && GearBoxParams.IsInitialized)
             {
                 GearBox = new GearBox(this);
                 GearBox.Initialize();
@@ -1531,6 +1538,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
             OutputPowerW = saveState.OutputPower;
             DieselTemperatureDeg = saveState.DieselTemperature;
             GovernorEnabled = saveState.GovernorEnabled;
+            restoredBeforeInitialization = true;
 
             Locomotive.gearSaved = saveState.GearboxSaveState != null;
             if (Locomotive.gearSaved)

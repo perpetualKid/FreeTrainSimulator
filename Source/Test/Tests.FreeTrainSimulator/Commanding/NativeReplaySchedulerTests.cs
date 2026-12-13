@@ -744,7 +744,16 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice) =>
             CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, false);
 
-        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls)
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls) =>
+            CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, fitPlayerPowerControls, false);
+
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance) =>
+            CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, fitPlayerPowerControls, fitVigilance, 3);
+
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds) =>
+            CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, fitPlayerPowerControls, fitVigilance, auxiliaryPowerDelaySeconds, null);
+
+        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, contentBaseRoot);
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -764,17 +773,24 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ) )
                 """ : string.Empty;
             string masterKey = manualMasterKey ? "ORTSMasterKey ( Mode ( Manual ) )" : string.Empty;
-            string powerControls = fitPlayerPowerControls ? """
+            string powerControls = fitPlayerPowerControls ? FormattableString.Invariant($"""
                 ORTSBattery ( Mode ( PushButtons ) Delay ( 2s ) )
                 ORTSElectricTrainSupply ( Mode ( Switch ) )
-                ORTSAuxPowerOnDelay ( 3s )
-                """ : string.Empty;
+                ORTSAuxPowerOnDelay ( {auxiliaryPowerDelaySeconds}s )
+                """) : string.Empty;
             string vacuumExhauster = fitVacuumExhauster ? "ORTSFastVacuumExhauster ( )" : string.Empty;
+            string vigilance = fitVigilance ? """
+                VigilanceMonitor ( MonitoringDeviceAlarmTimeLimit ( 2s ) MonitoringDeviceMonitorTimeLimit ( 5s )
+                    MonitoringDevicePenaltyTimeLimit ( 4s ) MonitoringDeviceAppliesEmergencyBrake ( 1 )
+                    MonitoringDeviceResetOnZeroSpeed ( 0 ) MonitoringDeviceResetOnDirectionNeutral ( 0 )
+                    MonitoringDeviceResetOnResetButton ( 1 ) )
+                """ : string.Empty;
             await File.WriteAllTextAsync(engineFile, engineText.Replace("MaxDieselLevel ( 100l )", $$"""
                 MaxDieselLevel ( 100l )
                 {{tractionSwitch}}
                 {{masterKey}}
                 {{powerControls}}
+                {{vigilance}}
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )
                 DieselEngineMaxRPMChangeRate ( 100 )
@@ -793,7 +809,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     ) )
                 )
                 """, StringComparison.Ordinal), TestContext.CancellationToken).ConfigureAwait(false);
-            Simulation simulator = await fixture.CreateSimulator(false, TestContext.CancellationToken).ConfigureAwait(false);
+            Simulation simulator = await fixture.CreateSimulator(fixture.Track, false, profileName, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel path = await fixture.GenerateSelectedPath(4, TestContext.CancellationToken).ConfigureAwait(false);
             simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
             simulator.Start(TestContext.CancellationToken);

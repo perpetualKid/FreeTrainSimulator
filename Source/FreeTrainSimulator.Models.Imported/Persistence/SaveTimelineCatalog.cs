@@ -18,11 +18,11 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
     public static class SaveTimelineCatalog
     {
         /// <summary>Reads same-stem save links from the given folder, newest checkpoint first per session.</summary>
-        public static async Task<ILookup<Guid, string>> DiscoverAsync(string saveFolder, ImmutableArray<RecoveryCandidate> sessions, CancellationToken cancellationToken)
+        public static async Task<ILookup<Guid, SaveTimelineCheckpoint>> DiscoverAsync(string saveFolder, ImmutableArray<RecoveryCandidate> sessions, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ImmutableHashSet<Guid> sessionIds = sessions.Select(session => Guid.ParseExact(Path.GetFileName(session.FolderPath), "N")).ToImmutableHashSet();
-            ImmutableArray<(Guid SessionId, string SavePath, DateTime SavedAt)>.Builder saves = ImmutableArray.CreateBuilder<(Guid, string, DateTime)>();
+            ImmutableArray<(Guid SessionId, SaveTimelineCheckpoint Checkpoint, DateTime SavedAt)>.Builder saves = ImmutableArray.CreateBuilder<(Guid, SaveTimelineCheckpoint, DateTime)>();
             if (!sessionIds.IsEmpty)
             {
                 foreach (string linkPath in Directory.EnumerateFiles(saveFolder, "*" + FileNameExtensions.TimelineFile))
@@ -30,7 +30,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                     cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
-                        Guid sessionId = await GameSaveFile.ReadTimelineLinkAsync(linkPath, cancellationToken).ConfigureAwait(false);
+                        (Guid sessionId, bool hasMarkerLink) = await GameSaveFile.ReadTimelineLinkAsync(linkPath, cancellationToken).ConfigureAwait(false);
                         if (!sessionIds.Contains(sessionId))
                             continue;
 
@@ -38,7 +38,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                         GameSaveState snapshot = await GameSaveState.FromFile<GameSaveState>(savePath, cancellationToken).ConfigureAwait(false);
                         if (snapshot?.Valid == true && !snapshot.MultiplayerGame && snapshot.SimulatorSaveState != null
                             && snapshot.ViewerSaveState != null && snapshot.ProfileSelections?.ActivityType == ActivityType.Explorer)
-                            saves.Add((sessionId, savePath, snapshot.RealSaveTime));
+                            saves.Add((sessionId, new SaveTimelineCheckpoint { SavePath = savePath, HasMarkerLink = hasMarkerLink }, snapshot.RealSaveTime));
                         else
                             Trace.TraceWarning($"Ignoring timeline link '{linkPath}': the checkpoint is not a valid single-player Explore save.");
                     }
@@ -50,8 +50,8 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            return saves.OrderByDescending(save => save.SavedAt).ThenBy(save => save.SavePath, StringComparer.Ordinal)
-                .ToLookup(save => save.SessionId, save => save.SavePath);
+            return saves.OrderByDescending(save => save.SavedAt).ThenBy(save => save.Checkpoint.SavePath, StringComparer.Ordinal)
+                .ToLookup(save => save.SessionId, save => save.Checkpoint);
         }
     }
 }

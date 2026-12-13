@@ -81,6 +81,9 @@ namespace FreeTrainSimulator.Menu
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            if (e == null)
+                return;
+
             base.OnFormClosing(e);
             if (transferInProgress && e.CloseReason == CloseReason.UserClosing)
                 e.Cancel = true;

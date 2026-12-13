@@ -35,6 +35,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 {
     public class EndOfTrainDevice : MSTSWagon
     {
+        private readonly Simulator owningSimulator;
         private double? testEndsAt;
         private EndOfTrainLevel level;
 
@@ -45,11 +46,18 @@ namespace Orts.Simulation.RollingStocks.SubSystems
         public EndOfTrainState State { get; set; }
         public bool EOTEmergencyBrakingOn { get; private set; }
 
-        public EndOfTrainDevice(string wagPath)
+        internal bool JournalBaselineReady => !testEndsAt.HasValue && !EOTEmergencyBrakingOn
+            && (State is EndOfTrainState.Disarmed or EndOfTrainState.ArmNow or EndOfTrainState.ArmedTwoWay
+                || (State == EndOfTrainState.Armed && level == EndOfTrainLevel.OneWay));
+
+        public EndOfTrainDevice(string wagPath) : this(wagPath, null) { }
+
+        internal EndOfTrainDevice(string wagPath, int? recordedId)
             : base(wagPath)
         {
+            owningSimulator = Simulator.Instance;
             State = EndOfTrainState.Disarmed;
-            ID = StaticRandom.Next(0, 99999);
+            ID = recordedId ?? StaticRandom.Next(0, 99999);
         }
 
         public override void Initialize()
@@ -81,14 +89,14 @@ namespace Orts.Simulation.RollingStocks.SubSystems
         public override void Update(double elapsedClockSeconds)
         {
             UpdateState();
-            Train.Cars.Last().BrakeSystem.AngleCockBOpen = simulator.PlayerLocomotive.Train == Train && State == EndOfTrainState.ArmedTwoWay &&
-                (EOTEmergencyBrakingOn || BrakeController.IsEmergencyState(simulator.PlayerLocomotive.TrainBrakeController.State));
+            Train.Cars.Last().BrakeSystem.AngleCockBOpen = owningSimulator.PlayerLocomotive.Train == Train && State == EndOfTrainState.ArmedTwoWay &&
+                (EOTEmergencyBrakingOn || BrakeController.IsEmergencyState(owningSimulator.PlayerLocomotive.TrainBrakeController.State));
             base.Update(elapsedClockSeconds);
         }
 
         private void UpdateState()
         {
-            double now = simulator.GameTime;
+            double now = owningSimulator.GameTime;
             switch (State)
             {
                 case EndOfTrainState.CommTestOn:
@@ -165,8 +173,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             // Snapshots do not carry timer progress, so an active test restarts on Resume.
             testEndsAt = State switch
             {
-                EndOfTrainState.CommTestOn => simulator.GameTime + CommTestDelayS,
-                EndOfTrainState.LocalTestOn => simulator.GameTime + LocalTestDelayS,
+                EndOfTrainState.CommTestOn => owningSimulator.GameTime + CommTestDelayS,
+                EndOfTrainState.LocalTestOn => owningSimulator.GameTime + LocalTestDelayS,
                 _ => null,
             };
             if (Train != null)
@@ -212,7 +220,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             switch (control)
             {
                 case EndOfTrainControl.CommTest:
-                    testEndsAt = simulator.GameTime + CommTestDelayS;
+                    testEndsAt = owningSimulator.GameTime + CommTestDelayS;
                     State = EndOfTrainState.CommTestOn;
                     break;
                 case EndOfTrainControl.Disarm:

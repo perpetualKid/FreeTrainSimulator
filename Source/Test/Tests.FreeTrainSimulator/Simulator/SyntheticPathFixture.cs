@@ -27,6 +27,9 @@ namespace Tests.FreeTrainSimulator.Simulator
     /// <summary>Original generated content for public simulator startup; no installed route or stock is required.</summary>
     internal sealed class SyntheticPathFixture
     {
+        private const string TestSignalType = "SyntheticSignal";
+        private const string StopDrawState = "Stop";
+        private const string ClearDrawState = "Clear";
         private static readonly Tile tile = new Tile(1, 1);
 
         /// <summary>The isolated generated MSTS content folder, retained for failure investigation.</summary>
@@ -130,11 +133,48 @@ namespace Tests.FreeTrainSimulator.Simulator
         }
 
         /// <summary>Loads infrastructure through the same model handlers used by Simulator.CreateAsync.</summary>
-        public Task<Simulation> CreateSimulator(bool locationPassingPaths, CancellationToken cancellationToken)
-            => CreateSimulator(Track, locationPassingPaths, cancellationToken);
+        public Task<Simulation> CreateSimulator(bool locationPassingPaths, CancellationToken cancellationToken) => CreateSimulator(Track, locationPassingPaths, cancellationToken);
 
         /// <summary>Persists the supplied native infrastructure before loading it through public simulator creation.</summary>
-        public async Task<Simulation> CreateSimulator(TrackModel track, bool locationPassingPaths, CancellationToken cancellationToken)
+        public Task<Simulation> CreateSimulator(TrackModel track, bool locationPassingPaths, CancellationToken cancellationToken) => CreateSimulator(track, locationPassingPaths, null, cancellationToken);
+
+        public Task<Simulation> CreateSimulator(TrackModel track, bool locationPassingPaths, string profileName, CancellationToken cancellationToken) => CreateSimulator(track, locationPassingPaths, profileName, ImmutableDictionary<string, SignalType>.Empty, cancellationToken);
+
+        public Task<Simulation> CreateSimulatorWithSignal(bool allowClear, Direction direction, CancellationToken cancellationToken)
+        {
+            TrackDatabase database = Track.TrackDatabase with
+            {
+                TrackItems = [new SignalTrackItem(Location(direction == Direction.Forward ? -20 : -80, 0))
+                {
+                    TrackItemIndex = 0,
+                    Direction = direction == Direction.Forward ? TrackDirection.Ahead : TrackDirection.Reverse,
+                    SignalType = TestSignalType,
+                    NormalSignal = true,
+                }],
+                TrackItemSelectors = ImmutableDictionary<int, TrackItemIndex>.Empty.Add(1, new TrackItemIndex { TrackItems = [0] }),
+            };
+            ImmutableDictionary<string, SignalDrawState> drawStates = ImmutableDictionary<string, SignalDrawState>.Empty
+                .Add(StopDrawState, new SignalDrawState { Name = StopDrawState });
+            ImmutableArray<SignalAspect> aspects = [new SignalAspect { Aspect = SignalAspectState.Stop, DrawStateName = StopDrawState }];
+            if (allowClear)
+            {
+                drawStates = drawStates.Add(ClearDrawState, new SignalDrawState { Index = 1, Name = ClearDrawState });
+                aspects = aspects.Add(new SignalAspect { Aspect = SignalAspectState.Clear1, DrawStateName = ClearDrawState });
+            }
+            return CreateSimulator(Track with { TrackDatabase = database }, false, null,
+                ImmutableDictionary<string, SignalType>.Empty.Add(TestSignalType, new SignalType
+                {
+                    Name = TestSignalType,
+                    FunctionType = SignalFunctionType.Normal,
+                    SignalClearAheadMode = CompatibilityMode.Orts,
+                    ClearAheadNumber = 4,
+                    DrawStates = drawStates,
+                    SignalAspects = aspects,
+                }), cancellationToken);
+        }
+
+        private async Task<Simulation> CreateSimulator(TrackModel track, bool locationPassingPaths, string profileName,
+            ImmutableDictionary<string, SignalType> signalTypes, CancellationToken cancellationToken)
         {
             await RouteModelHandler.ToFile(Route, cancellationToken).ConfigureAwait(false);
             await TrackModelHandler.Create(track, Route, cancellationToken).ConfigureAwait(false);
@@ -143,9 +183,11 @@ namespace Tests.FreeTrainSimulator.Simulator
             {
                 Id = Route.Id,
                 Tags = ImmutableDictionary<string, string>.Empty,
+                SignalTypes = signalTypes,
             }, Route, cancellationToken).ConfigureAwait(false);
             ProfileUserSettingsModel settings = new ProfileUserSettingsModel
             {
+                Name = profileName,
                 UseLocationPassingPaths = locationPassingPaths,
                 ErrorDialogEnabled = false,
                 SoundVolumePercent = 0,
@@ -317,15 +359,11 @@ namespace Tests.FreeTrainSimulator.Simulator
 
         public static WorldLocation Location(float x, float z) => new WorldLocation(tile, new Vector3(x, 0, z));
 
-        public static PathNode Node(PathNodeType type, int trackNode, float x, float z, int main, int siding)
-            => new PathNode(Location(x, z)) { NodeType = type, NodeIndex = trackNode, NextMainNode = main, NextSidingNode = siding };
+        public static PathNode Node(PathNodeType type, int trackNode, float x, float z, int main, int siding) => new PathNode(Location(x, z)) { NodeType = type, NodeIndex = trackNode, NextMainNode = main, NextSidingNode = siding };
 
-        private static VectorSectionNode Section(float x, float z, float endX, float endZ, float heading)
-            => new VectorSectionNode(Location(x, z), tile, new Vector3(0, heading, 0), Location(endX, endZ)) { NodeIndex = 1 };
+        private static VectorSectionNode Section(float x, float z, float endX, float endZ, float heading) => new VectorSectionNode(Location(x, z), tile, new Vector3(0, heading, 0), Location(endX, endZ)) { NodeIndex = 1 };
 
-        private static VectorNode Vector(int index, params VectorSectionNode[] sections)
-            => new VectorNode(sections[0].Location, tile, sections[^1].EndLocation)
-            { NodeIndex = index, VectorSections = sections.ToImmutableArray() };
+        private static VectorNode Vector(int index, params VectorSectionNode[] sections) => new VectorNode(sections[0].Location, tile, sections[^1].EndLocation) { NodeIndex = index, VectorSections = sections.ToImmutableArray() };
 
         private static TrackNodeConnectorIndex Pins(int index, int inbound, params (int Link, TrackDirection Direction)[] pins)
             => new TrackNodeConnectorIndex

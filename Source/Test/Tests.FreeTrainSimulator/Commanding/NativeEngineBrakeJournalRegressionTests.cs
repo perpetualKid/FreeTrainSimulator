@@ -112,9 +112,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public async Task SubThresholdEngineBrakeCabInputInvalidatesButClampedNoOpDoesNotAsync(bool discrete)
+        public async Task SubThresholdEngineBrakeCabInputReplaysButClampedNoOpDoesNotRecordAsync(bool discrete)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SubThresholdEngineBrakeCabInputInvalidatesButClampedNoOpDoesNotAsync), [discrete], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SubThresholdEngineBrakeCabInputReplaysButClampedNoOpDoesNotRecordAsync), [discrete], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -135,6 +135,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 locomotive.SetEngineBrakeValue(discrete ? initial : -1);
                 Assert.IsTrue(recording.RecordingActive);
                 Assert.AreEqual(initial, brake.IntermediateValue);
+                Assert.IsEmpty(live.Log.ReplayHistory);
+                Guid unchanged = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(unchanged));
 
                 locomotive.SetEngineBrakeValue(requested);
                 Assert.AreEqual(requested, brake.IntermediateValue);
@@ -144,13 +147,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(BrakeHandle.Independent, request.Handle);
                 Assert.AreEqual(BrakeHandleAction.SetValue, request.Action);
                 Assert.AreEqual(requested, request.Value);
-                Assert.IsTrue(recording.RecordingFailed);
+                Guid changed = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(changed));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
 
-                locomotive.HandleLiveEngineBrakeKey(true, true, () => { });
-                locomotive.HandleLiveEngineBrakeKey(true, false, () => { });
-                CommandJournalDrainResult drain = await recording.StopAsync().ConfigureAwait(false);
-                Assert.IsFalse(drain.CompletedCleanly);
-                Assert.AreEqual(0, drain.UnacknowledgedInputCount, "Subsequent keyboard edges must not enter the failed recording.");
+                await AssertMarkerAsync(unchanged, initial, initial).ConfigureAwait(false);
+                await AssertMarkerAsync(changed, discrete ? initial : requested, requested).ConfigureAwait(false);
+
+                async Task AssertMarkerAsync(Guid marker, float current, float intermediate)
+                {
+                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    ScriptedBrakeController restored = replay.PlayerLocomotive.EngineBrakeController;
+                    Assert.AreEqual(current, restored.CurrentValue);
+                    Assert.AreEqual(intermediate, restored.IntermediateValue);
+                }
             }
             finally
             {

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Immutable;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,15 +36,24 @@ namespace Orts.Simulation.Commanding.Journaling
         public SimulatorSaveState Snapshot { get; }
         /// <summary>Gets the idle built-in independent brake motion, absent in older baselines or when not fitted.</summary>
         public TrainBrakeMotionState EngineBrakeMotion { get; }
+        /// <summary>The effective external-vigilance setting, absent in clock-only journals.</summary>
+        public bool? ExternalVigilance { get; }
+        /// <summary>Gets the elapsed game clock used by native timers, absent in older journal baselines.</summary>
+        public double? GameTime { get; }
+        /// <summary>Track occupation directions in snapshot section and occupation-row order; absent in older baselines.</summary>
+        public ImmutableArray<ImmutableArray<Direction>> OccupationDirections { get; }
 
         public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy, string pathName,
-            WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, TrainBrakeMotionState engineBrakeMotion)
+            WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, TrainBrakeMotionState engineBrakeMotion,
+            bool? externalVigilance, double? gameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || !double.IsFinite(clockTime))
                 throw new ArgumentException("Startup baseline requires session and baseline identities and a finite clock.");
             if (snapshot == null || snapshot.ClockTime != clockTime || snapshot.Activity != null || !string.IsNullOrEmpty(snapshot.TimetableFile))
                 throw new ArgumentException("Startup baseline requires a matching Explore snapshot.", nameof(snapshot));
+            if (gameTime.HasValue && (!double.IsFinite(gameTime.Value) || gameTime.Value < 0))
+                throw new ArgumentOutOfRangeException(nameof(gameTime));
 
             SessionId = sessionId;
             BaselineId = baselineId;
@@ -53,6 +64,9 @@ namespace Orts.Simulation.Commanding.Journaling
             ProfileSelections = DetachSelections(profileSelections);
             Snapshot = snapshot;
             EngineBrakeMotion = engineBrakeMotion;
+            ExternalVigilance = externalVigilance;
+            GameTime = gameTime;
+            OccupationDirections = occupationDirections;
         }
 
         internal static ProfileSelectionsModel DetachSelections(ProfileSelectionsModel selections)
@@ -100,7 +114,32 @@ namespace Orts.Simulation.Commanding.Journaling
             await using (stream.ConfigureAwait(false))
             {
                 await RecoveryBaselineHeaderCodec.SkipAsync(stream, cancellationToken).ConfigureAwait(false);
-                return await JournalSnapshotFile.ReadPayloadAsync<JournalSegmentBaseline>(stream, cancellationToken).ConfigureAwait(false);
+                JournalSegmentBaseline baseline = await JournalSnapshotFile.ReadPayloadAsync<JournalSegmentBaseline>(stream, cancellationToken).ConfigureAwait(false);
+                baseline?.ValidateOccupationDirections();
+                return baseline;
+            }
+        }
+
+        private void ValidateOccupationDirections()
+        {
+            if (OccupationDirections.IsDefault)
+                return;
+
+            Collection<TrackCircuitSectionSaveState> sections = Snapshot.SignalEnvironmentSaveState?.TrackCircuitSections;
+            if (sections == null || sections.Count != OccupationDirections.Length)
+                throw new InvalidDataException("Journal occupation directions do not match the saved track circuits.");
+
+            for (int i = 0; i < sections.Count; i++)
+            {
+                ImmutableArray<Direction> directions = OccupationDirections[i];
+                Collection<TrainReservationItemSaveState> rows = sections[i]?.TrackCircuitState?.OccupationStates;
+                if (rows == null || directions.IsDefault || directions.Length != rows.Count)
+                    throw new InvalidDataException("Journal occupation directions do not match the saved circuit occupation rows.");
+                foreach (Direction direction in directions)
+                {
+                    if (direction is not (Direction.Forward or Direction.Backward))
+                        throw new InvalidDataException("Journal circuit occupation direction is invalid.");
+                }
             }
         }
     }

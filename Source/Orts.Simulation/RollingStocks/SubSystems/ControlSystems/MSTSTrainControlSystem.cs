@@ -22,6 +22,7 @@ using System;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
+using FreeTrainSimulator.Models.Imported.State;
 
 using Orts.Scripting.Api;
 using Orts.Scripting.Api.Etcs;
@@ -32,10 +33,10 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
     {
         private enum MonitorState
         {
-            Disabled,
-            StandBy,
-            Alarm,
-            Emergency
+            Disabled = 0,
+            StandBy = 1,
+            Alarm = 2,
+            Emergency = 3
         };
 
         private Timer vigilanceAlarmTimer;
@@ -240,6 +241,35 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
             ETCSStatus.DMIActive = ETCSStatus.PlanningAreaShown = true;
 
             Activated = true;
+        }
+
+        internal BuiltInVigilanceSaveState SnapshotVigilance(bool alarmDisplay, bool emergencyDisplay)
+        {
+            if (vigilanceMonitor == null)
+                return null;
+
+            return new BuiltInVigilanceSaveState
+            {
+                Phase = (int)vigilanceMonitorState,
+                AlarmTimerOffset = vigilanceAlarmTimer.Started ? vigilanceAlarmTimer.RemainingValue : null,
+                EmergencyTimerOffset = vigilanceEmergencyTimer.Started ? vigilanceEmergencyTimer.RemainingValue : null,
+                PenaltyTimerOffset = vigilancePenaltyTimer.Started ? vigilancePenaltyTimer.RemainingValue : null,
+                AlarmDisplay = alarmDisplay,
+                EmergencyDisplay = emergencyDisplay,
+                AlarmSound = AlerterSound(),
+            };
+        }
+
+        internal bool RestoreVigilance(BuiltInVigilanceSaveState state)
+        {
+            if (vigilanceMonitor == null || state.Phase is < (int)MonitorState.Disabled or > (int)MonitorState.Emergency)
+                return false;
+
+            vigilanceMonitorState = (MonitorState)state.Phase;
+            vigilanceAlarmTimer.RestoreRemainingValue(state.AlarmTimerOffset);
+            vigilanceEmergencyTimer.RestoreRemainingValue(state.EmergencyTimerOffset);
+            vigilancePenaltyTimer.RestoreRemainingValue(state.PenaltyTimerOffset);
+            return true;
         }
 
         public override void Update()

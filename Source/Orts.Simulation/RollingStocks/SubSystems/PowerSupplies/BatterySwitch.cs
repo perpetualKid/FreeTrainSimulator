@@ -47,6 +47,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         public bool CommandButtonOn { get; protected set; }
         public bool CommandButtonOff { get; protected set; }
         public bool On { get; protected set; }
+        internal bool JournalCheckpointIncomplete => Timer.Started || CommandButtonOn || CommandButtonOff
+            || (Mode == ModeType.Switch && CommandSwitch != On) || (DefaultOn && !On);
 
         public BatterySwitch(MSTSWagon wagon)
         {

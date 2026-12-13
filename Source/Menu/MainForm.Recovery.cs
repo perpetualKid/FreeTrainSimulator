@@ -7,6 +7,18 @@ namespace FreeTrainSimulator.Menu
         private RecoveryCandidate selectedRecoveryCandidate;
         private string selectedRecoveryProfile;
         private string selectedLinkedSavePath;
+        private string selectedReplayCheckpointPath;
+
+        internal (string SavePath, string ProfileName) TakeCheckpointReplaySelection()
+        {
+            (string, string) selection = (selectedReplayCheckpointPath, selectedRecoveryProfile);
+            if (selectedReplayCheckpointPath != null)
+            {
+                selectedReplayCheckpointPath = null;
+                selectedRecoveryProfile = null;
+            }
+            return selection;
+        }
 
         internal (RecoveryCandidate Candidate, string ProfileName) TakeRecoverySelection()
         {
