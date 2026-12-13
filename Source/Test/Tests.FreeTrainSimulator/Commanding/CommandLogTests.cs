@@ -185,15 +185,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 string savePath = Path.Combine(directory.FullName, "snapshot" + FileNameExtensions.SaveFile);
                 string packPath = Path.ChangeExtension(savePath, FileNameExtensions.SavePackFile);
-                File.WriteAllBytes(savePath, [1, 2, 3]);
                 CancellationToken token = TestContext.CancellationToken;
+                await File.WriteAllBytesAsync(savePath, new byte[] { 1, 2, 3 }, token).ConfigureAwait(false);
                 await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
-                byte[] original = await File.ReadAllBytesAsync(packPath).ConfigureAwait(false);
+                byte[] original = await File.ReadAllBytesAsync(packPath, token).ConfigureAwait(false);
                 File.Delete(savePath);
 
                 await Assert.ThrowsExactlyAsync<FileNotFoundException>(() => SavePackFile.ExportAsync(packPath, savePath, token)).ConfigureAwait(false);
 
-                Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(packPath).ConfigureAwait(false));
+                Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(packPath, token).ConfigureAwait(false));
                 Assert.HasCount(1, directory.GetFiles());
             }
             finally

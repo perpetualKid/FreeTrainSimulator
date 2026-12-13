@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
@@ -46,6 +47,8 @@ namespace Orts.Simulation.Commanding
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) =
                 await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
+            if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
+                throw new InvalidDataException("A checkpoint replay requires a single-player Explore save.");
             string sessionFolder = Path.Combine(recoveryRoot, sessionId.ToString("N"));
             RecoverySummary summary = await RecoveryCatalog.ReadOriginSummaryAsync(sessionFolder, cancellationToken).ConfigureAwait(false);
 

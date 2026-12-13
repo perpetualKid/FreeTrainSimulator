@@ -7,17 +7,14 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
-
-using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.Persistence
 {
     /// <summary>Finds pinned checkpoints associated with sessions already admitted by recovery discovery.</summary>
     public static class SaveTimelineCatalog
     {
-        /// <summary>Reads same-stem save links from the given folder, newest checkpoint first per session.</summary>
+        /// <summary>Reads same-stem save links, newest file write first per session, without opening the saves.</summary>
         public static async Task<ILookup<Guid, SaveTimelineCheckpoint>> DiscoverAsync(string saveFolder, ImmutableArray<RecoveryCandidate> sessions, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -34,15 +31,15 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                         if (!sessionIds.Contains(sessionId))
                             continue;
 
-                        string savePath = Path.ChangeExtension(linkPath, FileNameExtensions.SaveFile);
-                        GameSaveState snapshot = await GameSaveState.FromFile<GameSaveState>(savePath, cancellationToken).ConfigureAwait(false);
-                        if (snapshot?.Valid == true && !snapshot.MultiplayerGame && snapshot.SimulatorSaveState != null
-                            && snapshot.ViewerSaveState != null && snapshot.ProfileSelections?.ActivityType == ActivityType.Explorer)
-                            saves.Add((sessionId, new SaveTimelineCheckpoint { SavePath = savePath, HasMarkerLink = hasMarkerLink }, snapshot.RealSaveTime));
-                        else
-                            Trace.TraceWarning($"Ignoring timeline link '{linkPath}': the checkpoint is not a valid single-player Explore save.");
+                        FileInfo save = new FileInfo(Path.ChangeExtension(linkPath, FileNameExtensions.SaveFile));
+                        if (save.Length == 0)
+                        {
+                            Trace.TraceWarning($"Ignoring timeline link '{linkPath}': the checkpoint file is empty.");
+                            continue;
+                        }
+                        saves.Add((sessionId, new SaveTimelineCheckpoint { SavePath = save.FullName, HasMarkerLink = hasMarkerLink }, save.LastWriteTimeUtc));
                     }
-                    catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or MemoryPackSerializationException)
+                    catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
                     {
                         Trace.TraceWarning($"Could not read linked checkpoint for '{linkPath}': {error.Message}");
                     }

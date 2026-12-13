@@ -123,7 +123,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task DiscoversOnlyValidPinnedSavesForAdmittedRunsAsync()
+        public async Task DiscoversPinnedCandidatesWithoutOpeningSavePayloadsAsync()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-timeline-catalog-");
             try
@@ -146,7 +146,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 File.Delete(Path.ChangeExtension(newer, FileNameExtensions.TimelineFile));
                 // Discovery checks the sidecar shape, not the digest or whether the marker exists in the journal.
                 await GameSaveFile.PublishMarkerTimelineLinkAsync(newer, sessionId, Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
-                await PublishCheckpointAsync("non-explore", sessionId, 3, ActivityType.Activity).ConfigureAwait(false);
                 await PublishCheckpointAsync("unmatched-run", missingSessionId, 4, ActivityType.Explorer).ConfigureAwait(false);
                 string corruptLink = await PublishCheckpointAsync("corrupt-link", sessionId, 5, ActivityType.Explorer).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(Path.ChangeExtension(corruptLink, FileNameExtensions.TimelineFile), new byte[22], token).ConfigureAwait(false);
@@ -154,11 +153,18 @@ namespace Tests.FreeTrainSimulator.Commanding
                 File.Delete(missingSnapshot);
                 string corruptSnapshot = await PublishCheckpointAsync("corrupt-snapshot", sessionId, 7, ActivityType.Explorer).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(corruptSnapshot, [0], token).ConfigureAwait(false);
+                File.SetLastWriteTimeUtc(corruptSnapshot, DateTime.UnixEpoch.AddSeconds(7));
+                string emptySnapshot = await PublishCheckpointAsync("empty-snapshot", sessionId, 8, ActivityType.Explorer).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(emptySnapshot, [], token).ConfigureAwait(false);
 
-                ILookup<Guid, SaveTimelineCheckpoint> result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, token).ConfigureAwait(false);
-                Assert.AreSequenceEqual(new[] { newer, older }, result[sessionId].Select(checkpoint => checkpoint.SavePath));
-                Assert.AreSequenceEqual(new[] { true, false }, result[sessionId].Select(checkpoint => checkpoint.HasMarkerLink));
-                Assert.IsEmpty(result[missingSessionId]);
+                ILookup<Guid, SaveTimelineCheckpoint> result;
+                using (FileStream lockedSave = File.Open(newer, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, token).ConfigureAwait(false);
+                    Assert.AreSequenceEqual(new[] { corruptSnapshot, newer, older }, result[sessionId].Select(checkpoint => checkpoint.SavePath));
+                    Assert.AreSequenceEqual(new[] { false, true, false }, result[sessionId].Select(checkpoint => checkpoint.HasMarkerLink));
+                    Assert.IsEmpty(result[missingSessionId]);
+                }
                 File.Delete(journalPath);
                 result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, RecoveryCatalog.DiscoverCandidates(recovery.FullName), token).ConfigureAwait(false);
                 Assert.IsEmpty(result);
@@ -175,6 +181,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         ProfileSelections = new ProfileSelectionsModel { ActivityType = mode },
                     };
                     await GameSaveFile.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
+                    File.SetLastWriteTimeUtc(path, DateTime.UnixEpoch.AddSeconds(order));
                     await GameSaveFile.PublishTimelineLinkAsync(path, id, token).ConfigureAwait(false);
                     return path;
                 }

@@ -380,6 +380,8 @@ namespace Orts.ActivityRunner.Processes
         {
             // First use the .save file to check the validity and extract the route and activity.
             GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+            if (saveState?.Valid != true || saveState.ProfileSelections == null || saveState.SimulatorSaveState == null || saveState.ViewerSaveState == null)
+                throw new InvalidDataException($"The save '{profileSelections.GameSaveFile}' does not contain a valid game snapshot.");
             saveState.ProfileSelections.Log();
             await InitSimulator(Game.UserSettings, saveState.ProfileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();

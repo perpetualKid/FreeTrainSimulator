@@ -27,10 +27,6 @@ namespace FreeTrainSimulator.Menu
         private readonly Dictionary<string, ListViewItem> recoveryRows = new(StringComparer.Ordinal);
         private ImmutableArray<ProfileModel> recoveryProfiles = ImmutableArray<ProfileModel>.Empty;
         private ILookup<Guid, SaveTimelineCheckpoint> linkedCheckpoints;
-        private TableLayoutPanel checkpointPanel;
-        private ComboBox checkpointList;
-        private Button resumeCheckpoint;
-        private Button replayCheckpoint;
         private ImmutableArray<SaveTimelineCheckpoint> selectedRunCheckpoints = [];
         private bool recoveryLoaded;
 
@@ -80,27 +76,9 @@ namespace FreeTrainSimulator.Menu
 
         private void ConfigureCheckpointPicker(string currentProfile)
         {
-            Label label = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Text = catalog.GetString("Saved checkpoints") };
-            checkpointList = new ComboBox { AccessibleName = label.Text, Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            resumeCheckpoint = new Button { AutoSize = true, Text = catalog.GetString("Resume saved checkpoint"), Enabled = false };
-            replayCheckpoint = new Button { AutoSize = true, Text = catalog.GetString("Replay to checkpoint"), Enabled = false };
-            checkpointPanel = new TableLayoutPanel { AutoSize = true, ColumnCount = 4, RowCount = 1, Dock = DockStyle.Fill, Visible = false };
-            checkpointPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            checkpointPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            checkpointPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            checkpointPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            checkpointPanel.Controls.Add(label, 0, 0);
-            checkpointPanel.Controls.Add(checkpointList, 1, 0);
-            checkpointPanel.Controls.Add(resumeCheckpoint, 2, 0);
-            checkpointPanel.Controls.Add(replayCheckpoint, 3, 0);
-
-            recoveryLayout.RowCount++;
-            recoveryLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            recoveryLayout.SetRow(recoverSession, 7);
-            recoveryLayout.Controls.Add(checkpointPanel, 0, 6);
-            recoveryLayout.SetColumnSpan(checkpointPanel, 2);
-            checkpointPanel.TabIndex = recoverSession.TabIndex;
-            recoverSession.TabIndex++;
+            checkpointLabel.Text = checkpointList.AccessibleName = catalog.GetString("Saved checkpoints");
+            resumeCheckpoint.Text = catalog.GetString("Resume saved checkpoint");
+            replayCheckpoint.Text = catalog.GetString("Replay to checkpoint");
 
             checkpointList.SelectedIndexChanged += (_, _) => UpdateCheckpointActions(currentProfile);
             checkpointList.Enter += (_, _) => AcceptButton = resumeCheckpoint;

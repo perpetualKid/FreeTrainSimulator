@@ -68,6 +68,11 @@ namespace FreeTrainSimulator.Menu
             recoveryConsistColumn = new System.Windows.Forms.ColumnHeader();
             recoveryRecordedColumn = new System.Windows.Forms.ColumnHeader();
             recoveryDetails = new System.Windows.Forms.Label();
+            checkpointPanel = new System.Windows.Forms.TableLayoutPanel();
+            checkpointLabel = new System.Windows.Forms.Label();
+            checkpointList = new System.Windows.Forms.ComboBox();
+            resumeCheckpoint = new System.Windows.Forms.Button();
+            replayCheckpoint = new System.Windows.Forms.Button();
             recoverSession = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)gridSaves).BeginInit();
             ((System.ComponentModel.ISupportInitialize)saveBindingSource).BeginInit();
@@ -81,6 +86,7 @@ namespace FreeTrainSimulator.Menu
             savesTab.SuspendLayout();
             recoveryTab.SuspendLayout();
             recoveryLayout.SuspendLayout();
+            checkpointPanel.SuspendLayout();
             SuspendLayout();
             // 
             // gridSaves
@@ -474,16 +480,18 @@ namespace FreeTrainSimulator.Menu
             recoveryLayout.Controls.Add(recoveryStatus, 0, 3);
             recoveryLayout.Controls.Add(recoverySessions, 0, 4);
             recoveryLayout.Controls.Add(recoveryDetails, 0, 5);
-            recoveryLayout.Controls.Add(recoverSession, 0, 6);
+            recoveryLayout.Controls.Add(checkpointPanel, 0, 6);
+            recoveryLayout.Controls.Add(recoverSession, 0, 7);
             recoveryLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             recoveryLayout.Location = new System.Drawing.Point(8, 8);
             recoveryLayout.Name = "recoveryLayout";
-            recoveryLayout.RowCount = 7;
+            recoveryLayout.RowCount = 8;
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.Size = new System.Drawing.Size(1075, 542);
@@ -601,6 +609,58 @@ namespace FreeTrainSimulator.Menu
             recoveryDetails.Size = new System.Drawing.Size(1069, 15);
             recoveryDetails.TabIndex = 5;
             // 
+            // checkpointPanel
+            //
+            checkpointPanel.AutoSize = true;
+            recoveryLayout.SetColumnSpan(checkpointPanel, 2);
+            checkpointPanel.ColumnCount = 4;
+            checkpointPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            checkpointPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            checkpointPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            checkpointPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            checkpointPanel.Controls.Add(checkpointLabel, 0, 0);
+            checkpointPanel.Controls.Add(checkpointList, 1, 0);
+            checkpointPanel.Controls.Add(resumeCheckpoint, 2, 0);
+            checkpointPanel.Controls.Add(replayCheckpoint, 3, 0);
+            checkpointPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+            checkpointPanel.Name = "checkpointPanel";
+            checkpointPanel.RowCount = 1;
+            checkpointPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            checkpointPanel.TabIndex = 5;
+            checkpointPanel.Visible = false;
+            //
+            // checkpointLabel
+            //
+            checkpointLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            checkpointLabel.AutoSize = true;
+            checkpointLabel.Name = "checkpointLabel";
+            checkpointLabel.TabIndex = 0;
+            checkpointLabel.Text = "Saved checkpoints";
+            //
+            // checkpointList
+            //
+            checkpointList.AccessibleName = "Saved checkpoints";
+            checkpointList.Dock = System.Windows.Forms.DockStyle.Fill;
+            checkpointList.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            checkpointList.Name = "checkpointList";
+            checkpointList.TabIndex = 1;
+            //
+            // resumeCheckpoint
+            //
+            resumeCheckpoint.AutoSize = true;
+            resumeCheckpoint.Enabled = false;
+            resumeCheckpoint.Name = "resumeCheckpoint";
+            resumeCheckpoint.TabIndex = 2;
+            resumeCheckpoint.Text = "Resume saved checkpoint";
+            //
+            // replayCheckpoint
+            //
+            replayCheckpoint.AutoSize = true;
+            replayCheckpoint.Enabled = false;
+            replayCheckpoint.Name = "replayCheckpoint";
+            replayCheckpoint.TabIndex = 3;
+            replayCheckpoint.Text = "Replay to checkpoint";
+            //
             // recoverSession
             // 
             recoverSession.Anchor = System.Windows.Forms.AnchorStyles.Right;
@@ -610,7 +670,7 @@ namespace FreeTrainSimulator.Menu
             recoverSession.Location = new System.Drawing.Point(997, 514);
             recoverSession.Name = "recoverSession";
             recoverSession.Size = new System.Drawing.Size(75, 25);
-            recoverSession.TabIndex = 5;
+            recoverSession.TabIndex = 6;
             recoverSession.Text = "Recover";
             // 
             // ResumeForm
@@ -642,6 +702,8 @@ namespace FreeTrainSimulator.Menu
             savesTab.ResumeLayout(false);
             savesTab.PerformLayout();
             recoveryTab.ResumeLayout(false);
+            checkpointPanel.ResumeLayout(false);
+            checkpointPanel.PerformLayout();
             recoveryLayout.ResumeLayout(false);
             recoveryLayout.PerformLayout();
             ResumeLayout(false);
@@ -693,6 +755,11 @@ namespace FreeTrainSimulator.Menu
         private System.Windows.Forms.ColumnHeader recoveryConsistColumn;
         private System.Windows.Forms.ColumnHeader recoveryRecordedColumn;
         private System.Windows.Forms.Label recoveryDetails;
+        private System.Windows.Forms.TableLayoutPanel checkpointPanel;
+        private System.Windows.Forms.Label checkpointLabel;
+        private System.Windows.Forms.ComboBox checkpointList;
+        private System.Windows.Forms.Button resumeCheckpoint;
+        private System.Windows.Forms.Button replayCheckpoint;
         private System.Windows.Forms.Button recoverSession;
         private System.Windows.Forms.DataGridViewCheckBoxColumn DebriefEvaluation;
     }

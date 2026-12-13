@@ -22,7 +22,7 @@ namespace Orts.Simulation.Commanding.Journaling
     {
         internal const int MaxInputsPerBatch = 1024;
         internal const int MaxStepsPerBatch = 8192;
-        private const int MaxInputBytes = 256;
+        internal const int MaxInputBytes = 256;
         private const int MaxHeaderBytes = 4096;
         private const int BatchHeaderBytes = 2 * sizeof(long) + sizeof(double) + sizeof(int);
         private const int MaxBatchBytes = BatchHeaderBytes + MaxInputsPerBatch * (sizeof(int) + MaxInputBytes);

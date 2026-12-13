@@ -22,9 +22,11 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
-        public async Task EndOfTrainMountJournalReplaysTheExactTailAndDisplayIdAsync()
+        [DataRow(12)]
+        [DataRow(150)]
+        public async Task EndOfTrainMountJournalReplaysTheExactTailAndDisplayIdAsync(int stockNameLength)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(EndOfTrainMountJournalReplaysTheExactTailAndDisplayIdAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(EndOfTrainMountJournalReplaysTheExactTailAndDisplayIdAsync), [stockNameLength], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -32,7 +34,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandJournalRecording recording = null;
             try
             {
-                Simulation live = await CreateEndOfTrainExploreAsync(directory.FullName, new string('E', 150), token).ConfigureAwait(false);
+                Simulation live = await CreateEndOfTrainExploreAsync(directory.FullName, new string('E', stockNameLength), token).ConfigureAwait(false);
                 Train train = live.OriginalPlayerTrain;
                 string stockPath = train.EndOfTrainDevice.WagFilePath;
                 double startClock = live.ClockTime;

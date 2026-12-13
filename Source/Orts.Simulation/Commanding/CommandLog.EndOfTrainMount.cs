@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -59,15 +60,28 @@ namespace Orts.Simulation.Commanding
                 try
                 {
                     byte[] stockPathHash = HashEndOfTrainStockPath(stockPath);
-                    byte[] stockDefinitionHash = mount ? HashEndOfTrainDefinition(FindJournalEndOfTrainStock(folder, stockPathHash)) : null;
-                    input = new EndOfTrainMountInput(clockTime)
+                    byte[] stockDefinitionHash = null;
+                    if (mount)
+                    {
+                        string resolved = ResolveJournalEndOfTrainStock(folder, stockPath);
+                        if (!string.Equals(Path.GetFullPath(filePath), resolved, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidDataException("The selected end-of-train stock does not match the journal locator.");
+                        stockDefinitionHash = HashEndOfTrainDefinition(filePath);
+                    }
+                    byte[] consistHash = Convert.FromHexString(request.ConsistFingerprint);
+                    input = CreateInput(mount ? stockPath : null);
+                    if (input.StockPath != null && JournalPayloadCodec.EncodeInput(input).Payload.Length >= JournalFile.MaxInputBytes)
+                        input = CreateInput(null);
+
+                    EndOfTrainMountInput CreateInput(string locator) => new EndOfTrainMountInput(clockTime)
                     {
                         MountedDeviceId = newDevice?.ID,
                         TrainNumber = request.TrainNumber.Value,
                         LeadIndex = request.LeadIndex.Value,
-                        ConsistHash = Convert.FromHexString(request.ConsistFingerprint),
+                        ConsistHash = consistHash,
                         StockPathHash = stockPathHash,
                         StockDefinitionHash = stockDefinitionHash,
+                        StockPath = locator,
                     };
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -139,7 +153,11 @@ namespace Orts.Simulation.Commanding
             if (mount ? input.StockDefinitionHash?.Length != SHA256.HashSizeInBytes : input.StockDefinitionHash != null)
                 throw new InvalidDataException("Invalid end-of-train journal stock definition fingerprint.");
             string stockFolder = Simulator.RouteFolder.ContentFolder.EndOfTrainDevicesFolder;
-            string filePath = mount ? FindJournalEndOfTrainStock(stockFolder, input.StockPathHash) : train.EndOfTrainDevice?.WagFilePath;
+            if (input.StockPath != null && (!mount || !EndOfTrainMountRequest.IsDevicePath(input.StockPath)
+                || !input.StockPathHash.AsSpan().SequenceEqual(HashEndOfTrainStockPath(input.StockPath))))
+                throw new InvalidDataException("Invalid end-of-train journal stock locator.");
+            string filePath = !mount ? train.EndOfTrainDevice?.WagFilePath : input.StockPath == null
+                ? FindJournalEndOfTrainStock(stockFolder, input.StockPathHash) : ResolveJournalEndOfTrainStock(stockFolder, input.StockPath);
             if (filePath == null || !EndOfTrainLayoutMatches(train) || !CanChangeFittedEndOfTrain(player, mount, filePath))
                 throw new InvalidDataException("End-of-train journal mount does not match the stopped consist or fitted device.");
 
@@ -184,6 +202,29 @@ namespace Orts.Simulation.Commanding
             using (FileStream stream = File.OpenRead(filePath))
             {
                 return SHA256.HashData(stream);
+            }
+        }
+
+        private static string ResolveJournalEndOfTrainStock(string stockFolder, string stockPath)
+        {
+            int separator = stockPath.IndexOf('/');
+            EnumerationOptions matching = new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, AttributesToSkip = 0, IgnoreInaccessible = false };
+            string fileName = stockPath[(separator + 1)..];
+            IEnumerable<string> paths = Directory.EnumerateDirectories(stockFolder, stockPath[..separator], matching)
+                .SelectMany(folder => Directory.EnumerateFiles(folder, fileName, matching));
+            return RequireUniqueStockMatch(paths);
+        }
+
+        private static string RequireUniqueStockMatch(IEnumerable<string> paths)
+        {
+            using (IEnumerator<string> matches = paths.GetEnumerator())
+            {
+                if (!matches.MoveNext())
+                    throw new InvalidDataException("The end-of-train stock recorded by the journal is missing.");
+                string path = matches.Current;
+                if (matches.MoveNext())
+                    throw new InvalidDataException("The end-of-train stock recorded by the journal is ambiguous.");
+                return path;
             }
         }
 
