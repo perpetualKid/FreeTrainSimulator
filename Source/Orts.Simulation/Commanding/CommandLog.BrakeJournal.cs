@@ -182,12 +182,13 @@ namespace Orts.Simulation.Commanding
             if (scan.Header.SessionId != baseline.SessionId || scan.Header.BaselineId != baseline.BaselineId || scan.Header.ClockTime != baseline.ClockTime)
                 throw new InvalidDataException("The journal header does not match the startup baseline.");
 
-            Simulator simulator = await RestoreJournalSegmentBaselineAsync(baseline, initializeSimulator, cancellationToken).ConfigureAwait(false);
+            Simulator simulator = await RestoreJournalSegmentBaselineAsync(baseline, baseline.Snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
             simulator.Log.journalPlayback = new JournalPlaybackState(simulator.PlayerLocomotive, batches);
             return (simulator, scan.IncompleteTail);
         }
 
-        private static async Task<Simulator> RestoreJournalSegmentBaselineAsync(JournalSegmentBaseline baseline, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        private static async Task<Simulator> RestoreJournalSegmentBaselineAsync(JournalSegmentBaseline baseline, SimulatorSaveState snapshot,
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Simulator simulator = await initializeSimulator(JournalSegmentBaseline.DetachSelections(baseline.ProfileSelections), cancellationToken).ConfigureAwait(false);
@@ -203,7 +204,7 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("The replay profile's external-vigilance setting does not match the recording.");
 
             simulator.BeforeRestore(baseline.PathName, baseline.InitialLocation);
-            await simulator.Restore(baseline.Snapshot, baseline.GameTime, baseline.OccupationDirections,
+            await simulator.Restore(snapshot, baseline.GameTime, baseline.OccupationDirections,
                 baseline.SignalCheckpoint).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             MSTSLocomotive locomotive = simulator.OriginalPlayerTrain?.LeadLocomotive;

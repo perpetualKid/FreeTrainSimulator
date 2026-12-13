@@ -190,7 +190,10 @@ namespace FreeTrainSimulator.SimulatorVerifier
             Option<int> startSegment = new Option<int>("--from-segment")
             {
                 Description = "Start at a retained baseline, numbered from one. Defaults to the origin.",
-                DefaultValueFactory = _ => 1,
+            };
+            Option<string> startSave = new Option<string>("--from-save")
+            {
+                Description = "Restore a marker-bound .save at an exact retained handoff before the destination marker.",
             };
             Option<string> profile = new Option<string>("--profile")
             {
@@ -201,13 +204,16 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 journalPath,
                 checkpoint,
                 startSegment,
+                startSave,
                 profile,
             };
             command.SetAction((parseResult, cancellationToken) =>
             {
                 string path = parseResult.GetRequiredValue(journalPath);
                 Guid checkpointId = parseResult.GetValue(checkpoint);
-                int segment = parseResult.GetValue(startSegment);
+                bool segmentSpecified = parseResult.GetResult("--from-segment") != null;
+                int segment = segmentSpecified ? parseResult.GetValue(startSegment) : 1;
+                string save = parseResult.GetValue(startSave);
                 string profileName = parseResult.GetValue(profile);
                 bool jsonOutput = parseResult.GetValue(json);
 
@@ -219,7 +225,11 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--profile requires a non-option profile name.", jsonOutput));
                 if (segment < 1)
                     return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-segment requires a positive segment number.", jsonOutput));
-                return JournalVerification.InspectMarkerAsync(path, checkpointId, segment, profileName, jsonOutput, cancellationToken);
+                if (save != null && (string.IsNullOrWhiteSpace(save) || !JournalVerification.IsSavePath(save)))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-save requires a .save path.", jsonOutput));
+                if (save != null && segmentSpecified)
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-save and --from-segment cannot be combined.", jsonOutput));
+                return JournalVerification.InspectMarkerAsync(path, checkpointId, segment, save, profileName, jsonOutput, cancellationToken);
             });
             return command;
         }

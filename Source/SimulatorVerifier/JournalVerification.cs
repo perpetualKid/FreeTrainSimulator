@@ -39,7 +39,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
             return RecoverAndReportAsync(VerificationCommand.InspectJournal, pathText, margin, null, profileName, json, cancellationToken);
         }
 
-        public static async Task<int> InspectMarkerAsync(string pathText, Guid checkpointId, int startSegment, string profileName, bool json, CancellationToken cancellationToken)
+        public static async Task<int> InspectMarkerAsync(string pathText, Guid checkpointId, int startSegment, string startSave, string profileName, bool json, CancellationToken cancellationToken)
         {
             try
             {
@@ -57,8 +57,9 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 }
                 ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: true);
                 StaticRandom.MakeDeterministic();
-                Simulator simulator = await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, checkpointId, expectedSession, startSegment,
-                    (selections, token) => InitializeExploreAsync(selections, profileName, token), cancellationToken).ConfigureAwait(false);
+                Simulator simulator = startSave == null
+                    ? await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, checkpointId, expectedSession, startSegment, InitializeAsync, cancellationToken).ConfigureAwait(false)
+                    : await CommandLog.ReplayJournalFromBoundSaveAsync(pairs, startSave, checkpointId, expectedSession, InitializeAsync, cancellationToken).ConfigureAwait(false);
                 CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
 
                 double clock = simulator.ClockTime;
@@ -79,6 +80,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
             {
                 return WriteResult(VerificationOutcome.Error, null, $"Journal marker replay failed: {error.GetBaseException().Message}");
             }
+
+            Task<Simulator> InitializeAsync(ProfileSelectionsModel selections, CancellationToken token) => InitializeExploreAsync(selections, profileName, token);
 
             int WriteResult(VerificationOutcome outcome, MarkerActual actual, string message)
             {
