@@ -71,6 +71,7 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.AIs;
 using Orts.Simulation.Activities;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Multiplayer;
@@ -6952,39 +6953,42 @@ namespace Orts.Simulation.Physics
         }
 
         // Request signal permission in explorer mode
-        private void RequestExplorerSignalPermission(Direction routeDirection, Action onAccepted)
+        private bool TryRequestExplorerSignalPermission(Direction routeDirection, Func<Signal, int, bool> accept)
         {
             // check route for first signal at danger, from present position
 
             Signal reqSignal = null;
-            bool signalFound = false;
+            int signalRouteIndex = -1;
 
             if (ValidRoutes[routeDirection] != null)
             {
-                for (int i = PresentPosition[routeDirection].RouteListIndex; i <= ValidRoutes[routeDirection].Count - 1 && !signalFound; i++)
+                for (int i = Math.Max(0, PresentPosition[routeDirection].RouteListIndex); i < ValidRoutes[routeDirection].Count; i++)
                 {
                     TrackCircuitSection section = ValidRoutes[routeDirection][i].TrackCircuitSection;
                     TrackDirection direction = ValidRoutes[routeDirection][i].Direction;
 
-                    if (section.EndSignals[direction] != null)
+                    Signal candidate = section.EndSignals[direction];
+                    if (candidate?.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop)
                     {
-                        reqSignal = section.EndSignals[direction];
-                        signalFound = reqSignal.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop;
+                        reqSignal = candidate;
+                        signalRouteIndex = i;
+                        break;
                     }
                 }
             }
 
             // if no signal at danger is found - report warning
-            if (!signalFound)
+            if (reqSignal == null)
             {
                 if (TrainType != TrainType.Remote) // As Confirmer may not be created until after a restore.
                     simulator.Confirmer?.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("No signal in train's path"));
-                return;
+                return false;
             }
 
             // signal at danger is found - set PERMISSION REQUESTED, and request clear signal
             // if signal has a route, set PERMISSION REQUESTED, and perform signal update
-            onAccepted?.Invoke();
+            if (!accept(reqSignal, signalRouteIndex))
+                return false;
             reqSignal.OverridePermission = SignalPermission.Requested;
 
             TrackCircuitPosition tempPos = new TrackCircuitPosition(PresentPosition[Direction.Backward], routeDirection != Direction.Forward);
@@ -6992,6 +6996,7 @@ namespace Orts.Simulation.Physics
             ValidRoutes[routeDirection] = newRouteR;
             //simulator.SoundNotify = reqSignal.OverridePermission == SignalPermission.Granted ? TrainEvent.PermissionGranted : TrainEvent.PermissionDenied;
             simulator.SoundNotify = TrainEvent.PermissionDenied;
+            return true;
         }
 
         internal void ProcessRequestExplorerSetSwitch(int reqSwitchIndex)
@@ -7683,7 +7688,7 @@ namespace Orts.Simulation.Physics
             }
             else if (ControlMode == TrainControlMode.Explorer)
             {
-                RequestExplorerSignalPermission(direction, () => AcceptSignalRequest(nameof(RequestSignalPermission), direction, onAccepted));
+                TryApplyExplorerSignalRequest(direction, false, (signal, index) => AcceptExplorerSignalRequest(direction, false, signal, index, onAccepted));
             }
             else
             {
@@ -7710,19 +7715,49 @@ namespace Orts.Simulation.Physics
             if (MultiPlayerManager.IsMultiPlayer() || ControlMode is not (TrainControlMode.Manual or TrainControlMode.Explorer))
                 return;
 
+            if (ControlMode == TrainControlMode.Explorer)
+                TryApplyExplorerSignalRequest(direction, true, (signal, index) => AcceptExplorerSignalRequest(direction, true, signal, index, onAccepted));
+            else
+                TryResetSignal(direction, (_, _) =>
+                {
+                    AcceptSignalRequest(nameof(RequestResetSignal), direction, onAccepted);
+                    return true;
+                });
+        }
+
+        internal bool TryApplyExplorerSignalRequest(Direction direction, bool reset, Func<Signal, int, bool> accept) =>
+            ControlMode == TrainControlMode.Explorer && (reset ? TryResetSignal(direction, accept) : TryRequestExplorerSignalPermission(direction, accept));
+
+        private bool AcceptExplorerSignalRequest(Direction direction, bool reset, Signal signal, int routeIndex, Action onAccepted)
+        {
+            CommandLog log = simulator.Log;
+            if (log?.ReplayOwnsInput == true)
+            {
+                onAccepted?.Invoke();
+                log.RecordExplorerSignalRequest(this, direction, reset, signal, routeIndex);
+            }
+            else
+            {
+                log?.RecordExplorerSignalRequest(this, direction, reset, signal, routeIndex);
+                onAccepted?.Invoke();
+            }
+            return true;
+        }
+
+        private bool TryResetSignal(Direction direction, Func<Signal, int, bool> accept)
+        {
             Signal signal = NextSignalObjects[direction];
             TrackCircuitPartialPathRoute route = ValidRoutes[direction];
             if (signal == null || route == null || signal.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop)
-                return;
+                return false;
 
             int routeIndex = route.GetRouteIndex(signal.TrackCircuitNextIndex, PresentPosition[direction].RouteListIndex);
-            if (routeIndex < 0)
-                return;
-
-            AcceptSignalRequest(nameof(RequestResetSignal), direction, onAccepted);
+            if (routeIndex < 0 || !accept(signal, routeIndex))
+                return false;
             Simulator.Instance.SignalEnvironment.BreakDownRouteList(route, routeIndex, RoutedForward);
             route.RemoveRange(routeIndex, route.Count - routeIndex);
             signal.ResetSignal(true);
+            return true;
         }
 
         private static void AcceptSignalRequest(string request, Direction direction, Action onAccepted)

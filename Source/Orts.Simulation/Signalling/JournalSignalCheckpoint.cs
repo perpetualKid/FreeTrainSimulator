@@ -1,0 +1,17 @@
+using System.Collections.Immutable;
+
+using FreeTrainSimulator.Common;
+
+using MemoryPack;
+
+namespace Orts.Simulation.Commanding.Journaling
+{
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    internal sealed partial class JournalSignalCheckpoint
+    {
+        public required byte[] TopologyDigest { get; init; }
+        public required ImmutableArray<Direction?> OwnerDirections { get; init; }
+        public required ImmutableArray<JournalSignalRuntimeState> RuntimeStates { get; init; }
+        public required int UpdateCursor { get; init; }
+    }
+}

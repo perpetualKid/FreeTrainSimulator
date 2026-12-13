@@ -517,9 +517,9 @@ namespace Orts.Simulation
             InitialLocation = initialLocation;
         }
 
-        public ValueTask Restore(SimulatorSaveState saveState) => Restore(saveState, null, default);
+        public ValueTask Restore(SimulatorSaveState saveState) => Restore(saveState, null, default, null);
 
-        internal async ValueTask Restore(SimulatorSaveState saveState, double? retainedGameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections)
+        internal async ValueTask Restore(SimulatorSaveState saveState, double? retainedGameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections, JournalSignalCheckpoint signalCheckpoint)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
@@ -538,6 +538,8 @@ namespace Orts.Simulation
             PoolHolder = new Poolholder();
             await PoolHolder.Pools.RestoreDictionaryCreateNewInstances(saveState.TimeTablePools, PoolHolder).ConfigureAwait(false);
             SignalEnvironment = new SignalEnvironment(false, CancellationToken.None);
+            if (signalCheckpoint != null && (SignalEnvironment.UsesScriptedSignals || !JournalSignalTopology.Capture(SignalEnvironment).AsSpan().SequenceEqual(signalCheckpoint.TopologyDigest)))
+                throw new InvalidDataException("Cannot restore the journal baseline: route signal topology has changed.");
             await SignalEnvironment.Restore(saveState.SignalEnvironmentSaveState, occupationDirections).ConfigureAwait(false);
 
             MovingTables.AddRange(MovingTableFile.ReadTurntableFile(Path.Combine(RouteFolder.OpenRailsRouteFolder, "turntables.dat")));
@@ -614,8 +616,11 @@ namespace Orts.Simulation
             OriginalPlayerTrain = Trains.Find(item => item.Number == 0);
             OriginalPlayerTrain ??= AI.AITrains.Where(item => item.Number == 0).FirstOrDefault();
 
-            SignalEnvironment.RestoreTrains(Trains);  // restore links to trains
-            SignalEnvironment.Update(true);           // update all signals once to set proper state
+            SignalEnvironment.RestoreTrains(Trains, signalCheckpoint?.OwnerDirections ?? default, signalCheckpoint == null);
+            if (signalCheckpoint == null)
+                SignalEnvironment.Update(true);
+            else
+                SignalEnvironment.RestoreJournalSignalState(signalCheckpoint.RuntimeStates, signalCheckpoint.UpdateCursor);
             LevelCrossings = new LevelCrossings();
         }
 

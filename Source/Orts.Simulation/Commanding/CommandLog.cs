@@ -1267,6 +1267,10 @@ namespace Orts.Simulation.Commanding
                             _ = journalPlayback.ResolveController(Simulator);
                             ApplyReplayJunctionSwitch(junction.Request);
                             break;
+                        case ExplorerSignalInput signal:
+                            _ = journalPlayback.ResolveController(Simulator);
+                            ApplyJournalExplorerSignalRequest(signal);
+                            break;
                         case PlayerPowerInput power:
                             ApplyJournalPlayerPower(power.Action);
                             break;

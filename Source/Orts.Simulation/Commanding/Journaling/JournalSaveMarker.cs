@@ -2,9 +2,7 @@ using System;
 
 using MemoryPack;
 
-using Orts.Simulation.Commanding.Journaling;
-
-namespace Orts.Simulation.Commanding.Operations
+namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     internal sealed partial class JournalSaveMarker : JournalInput

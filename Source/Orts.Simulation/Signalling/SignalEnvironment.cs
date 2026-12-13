@@ -61,6 +61,7 @@ namespace Orts.Simulation.Signalling
         public List<Signal> Signals { get; private set; }
 
         private readonly TrackDatabase trackDatabase;
+        internal bool UsesScriptedSignals { get; }
 
         public SignalConfigurationModel SignalConfig { get; }
 
@@ -203,6 +204,7 @@ namespace Orts.Simulation.Signalling
                 $"is already cleaned up by CreateTrackCircuits).");
 
             updateStep = (Signals.Count / 20) + 1;
+            UsesScriptedSignals = Signals.Exists(signal => signal.HasJournalUnsupportedScript);
 
             DeadlockInfoList = new Dictionary<int, DeadlockInfo>();
             DeadlockReference = new Dictionary<int, int>();
@@ -212,7 +214,9 @@ namespace Orts.Simulation.Signalling
         /// Restore Train links
         /// Train links must be restored separately as Trains is restored later as Signals
         /// </summary>
-        public void RestoreTrains(List<Train> trains)
+        public void RestoreTrains(List<Train> trains) => RestoreTrains(trains, default, true);
+
+        internal void RestoreTrains(List<Train> trains, ImmutableArray<Direction?> signalOwnerDirections, bool recalculateAspects)
         {
             ArgumentNullException.ThrowIfNull(trains);
 
@@ -225,17 +229,33 @@ namespace Orts.Simulation.Signalling
             // restore train information       
             if (Signals != null)
             {
-                foreach (Signal signal in Signals)
+                for (int i = 0; i < Signals.Count; i++)
                 {
-                    signal.RestoreTrains(trains);
+                    Signals[i].RestoreTrains(trains, signalOwnerDirections.IsDefault ? null : signalOwnerDirections[i]);
                 }
 
                 // restore correct aspects
-                foreach (Signal signal in Signals)
-                {
-                    signal.RestoreAspect();
-                }
+                if (recalculateAspects)
+                    foreach (Signal signal in Signals)
+                        signal.RestoreAspect();
             }
+        }
+
+        internal JournalSignalCheckpoint CaptureJournalSignalCheckpoint() => Signals.Count == 0 || UsesScriptedSignals ? null : new JournalSignalCheckpoint
+        {
+            TopologyDigest = JournalSignalTopology.Capture(this),
+            OwnerDirections = Signals.Select(signal => signal.EnabledTrain?.Direction).ToImmutableArray(),
+            RuntimeStates = Signals.Select(signal => signal.CaptureJournalRuntimeState()).ToImmutableArray(),
+            UpdateCursor = updateStart,
+        };
+
+        internal void RestoreJournalSignalState(ImmutableArray<JournalSignalRuntimeState> states, int cursor)
+        {
+            if (cursor < 0 || cursor >= Math.Max(1, Signals.Count) || states.Length != Signals.Count)
+                throw new InvalidDataException("Journal signal runtime state does not match the signal update cursor.");
+            for (int i = 0; i < Signals.Count; i++)
+                Signals[i].RestoreJournalRuntimeState(states[i]);
+            updateStart = cursor;
         }
 
         public async ValueTask<SignalEnvironmentSaveState> Snapshot()

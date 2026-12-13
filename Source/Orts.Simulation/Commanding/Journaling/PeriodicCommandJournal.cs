@@ -7,8 +7,6 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Models.Recovery;
 
-using Orts.Simulation.Commanding.Operations;
-
 namespace Orts.Simulation.Commanding.Journaling
 {
 

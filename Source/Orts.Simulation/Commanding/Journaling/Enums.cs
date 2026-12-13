@@ -46,5 +46,6 @@ namespace Orts.Simulation.Commanding.Journaling
         DynamicBrakeValue = 18,
         EndOfTrainControl = 19,
         EndOfTrainMount = 20,
+        ExplorerSignalRequest = 21,
     }
 }

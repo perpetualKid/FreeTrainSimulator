@@ -114,7 +114,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] inconsistentBaseline = await File.ReadAllBytesAsync(tip.BaselinePath, token).ConfigureAwait(false);
                 int digestOffset = inconsistentBaseline.Length - SHA256.HashSizeInBytes;
                 byte[] originalClock = MemoryPackSerializer.Serialize<double?>(handoffGameTime);
-                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length;
+                const int emptySignalCheckpointBytes = 1; // Null MemoryPack object header on this signal-free route.
+                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length - emptySignalCheckpointBytes;
                 Assert.IsTrue(inconsistentBaseline.AsSpan(clockOffset, originalClock.Length).SequenceEqual(originalClock));
                 MemoryPackSerializer.Serialize<double?>(handoffGameTime + 1).CopyTo(inconsistentBaseline, clockOffset);
                 int headerLength = RecoveryBaselineHeaderCodec.EncodeWithoutSummary().Length;
@@ -131,8 +132,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     rootHeaderLength = checked((int)baseline.Position);
                 }
                 byte[] currentRoot = await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false);
-                Assert.AreEqual((byte)12, currentRoot[rootHeaderLength]);
-                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length];
+                Assert.AreEqual((byte)13, currentRoot[rootHeaderLength]);
+                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length - emptySignalCheckpointBytes];
                 int legacyDigestOffset = legacyRoot.Length - SHA256.HashSizeInBytes;
                 currentRoot.AsSpan(0, legacyDigestOffset).CopyTo(legacyRoot);
                 legacyRoot[rootHeaderLength] = 10;

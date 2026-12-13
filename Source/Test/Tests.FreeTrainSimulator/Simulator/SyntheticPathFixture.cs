@@ -140,21 +140,24 @@ namespace Tests.FreeTrainSimulator.Simulator
 
         public Task<Simulation> CreateSimulator(TrackModel track, bool locationPassingPaths, string profileName, CancellationToken cancellationToken) => CreateSimulator(track, locationPassingPaths, profileName, ImmutableDictionary<string, SignalType>.Empty, cancellationToken);
 
-        public Task<Simulation> CreateSimulatorWithSignal(bool allowClear, Direction direction, CancellationToken cancellationToken)
+        public Task<Simulation> CreateSimulatorWithSignal(bool allowClear, Direction direction, CancellationToken cancellationToken) => CreateSimulatorWithSignals(allowClear, direction, false, 0, cancellationToken);
+
+        public Task<Simulation> CreateSimulatorWithSignals(bool allowClear, Direction direction, bool downstream, int positionDelta, CancellationToken cancellationToken)
         {
+            if (positionDelta != 0)
+            {
+                // Model handlers cache reads for this process. Reload this disposable route as a fresh launch would.
+                System.Reflection.FieldInfo field = typeof(ContentHandlerBase<TrackModel>).GetField("modelTaskCache", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                System.Collections.Concurrent.ConcurrentDictionary<string, Task<TrackModel>> cache = (System.Collections.Concurrent.ConcurrentDictionary<string, Task<TrackModel>>)field.GetValue(null);
+                _ = cache.TryRemove(Route.Hierarchy(Route.Id), out _);
+            }
+            SignalTrackItem first = SignalItem(0, (direction == Direction.Forward ? -20 : -80) + positionDelta);
             TrackDatabase database = Track.TrackDatabase with
             {
-                TrackItems = [new SignalTrackItem(Location(direction == Direction.Forward ? -20 : -80, 0))
-                {
-                    TrackItemIndex = 0,
-                    Direction = direction == Direction.Forward ? TrackDirection.Ahead : TrackDirection.Reverse,
-                    SignalType = TestSignalType,
-                    NormalSignal = true,
-                }],
-                TrackItemSelectors = ImmutableDictionary<int, TrackItemIndex>.Empty.Add(1, new TrackItemIndex { TrackItems = [0] }),
+                TrackItems = downstream ? [first, SignalItem(1, direction == Direction.Forward ? -5 : -95)] : [first],
+                TrackItemSelectors = ImmutableDictionary<int, TrackItemIndex>.Empty.Add(1, new TrackItemIndex { TrackItems = downstream ? [0, 1] : [0] }),
             };
-            ImmutableDictionary<string, SignalDrawState> drawStates = ImmutableDictionary<string, SignalDrawState>.Empty
-                .Add(StopDrawState, new SignalDrawState { Name = StopDrawState });
+            ImmutableDictionary<string, SignalDrawState> drawStates = ImmutableDictionary<string, SignalDrawState>.Empty.Add(StopDrawState, new SignalDrawState { Name = StopDrawState });
             ImmutableArray<SignalAspect> aspects = [new SignalAspect { Aspect = SignalAspectState.Stop, DrawStateName = StopDrawState }];
             if (allowClear)
             {
@@ -171,6 +174,14 @@ namespace Tests.FreeTrainSimulator.Simulator
                     DrawStates = drawStates,
                     SignalAspects = aspects,
                 }), cancellationToken);
+
+            SignalTrackItem SignalItem(int index, int x) => new SignalTrackItem(Location(x, 0))
+            {
+                TrackItemIndex = index,
+                Direction = direction == Direction.Forward ? TrackDirection.Ahead : TrackDirection.Reverse,
+                SignalType = TestSignalType,
+                NormalSignal = true,
+            };
         }
 
         private async Task<Simulation> CreateSimulator(TrackModel track, bool locationPassingPaths, string profileName,

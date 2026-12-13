@@ -203,7 +203,8 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("The replay profile's external-vigilance setting does not match the recording.");
 
             simulator.BeforeRestore(baseline.PathName, baseline.InitialLocation);
-            await simulator.Restore(baseline.Snapshot, baseline.GameTime, baseline.OccupationDirections).ConfigureAwait(false);
+            await simulator.Restore(baseline.Snapshot, baseline.GameTime, baseline.OccupationDirections,
+                baseline.SignalCheckpoint).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             MSTSLocomotive locomotive = simulator.OriginalPlayerTrain?.LeadLocomotive;
             ScriptedBrakeController controller = locomotive?.TrainBrakeController;

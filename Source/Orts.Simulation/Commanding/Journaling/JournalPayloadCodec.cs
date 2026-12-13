@@ -32,6 +32,7 @@ namespace Orts.Simulation.Commanding.Journaling
             DynamicBrakeValueInput dynamicValue => (JournalInputKind.DynamicBrakeValue, MemoryPackSerializer.Serialize(dynamicValue)),
             EndOfTrainControlInput endOfTrain => (JournalInputKind.EndOfTrainControl, MemoryPackSerializer.Serialize(endOfTrain)),
             EndOfTrainMountInput endOfTrainMount => (JournalInputKind.EndOfTrainMount, MemoryPackSerializer.Serialize(endOfTrainMount)),
+            ExplorerSignalInput signal => (JournalInputKind.ExplorerSignalRequest, MemoryPackSerializer.Serialize(signal)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -57,6 +58,7 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalInputKind.DynamicBrakeValue => Decode<DynamicBrakeValueInput>(payload),
             JournalInputKind.EndOfTrainControl => Decode<EndOfTrainControlInput>(payload),
             JournalInputKind.EndOfTrainMount => Decode<EndOfTrainMountInput>(payload),
+            JournalInputKind.ExplorerSignalRequest => Decode<ExplorerSignalInput>(payload),
             _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -42,10 +43,12 @@ namespace Orts.Simulation.Commanding.Journaling
         public double? GameTime { get; }
         /// <summary>Track occupation directions in snapshot section and occupation-row order; absent in older baselines.</summary>
         public ImmutableArray<ImmutableArray<Direction>> OccupationDirections { get; }
+        public JournalSignalCheckpoint SignalCheckpoint { get; }
 
         public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy, string pathName,
             WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, TrainBrakeMotionState engineBrakeMotion,
-            bool? externalVigilance, double? gameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections)
+            bool? externalVigilance, double? gameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections,
+            JournalSignalCheckpoint signalCheckpoint)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || !double.IsFinite(clockTime))
@@ -67,6 +70,7 @@ namespace Orts.Simulation.Commanding.Journaling
             ExternalVigilance = externalVigilance;
             GameTime = gameTime;
             OccupationDirections = occupationDirections;
+            SignalCheckpoint = signalCheckpoint;
         }
 
         internal static ProfileSelectionsModel DetachSelections(ProfileSelectionsModel selections)
@@ -116,7 +120,27 @@ namespace Orts.Simulation.Commanding.Journaling
                 await RecoveryBaselineHeaderCodec.SkipAsync(stream, cancellationToken).ConfigureAwait(false);
                 JournalSegmentBaseline baseline = await JournalSnapshotFile.ReadPayloadAsync<JournalSegmentBaseline>(stream, cancellationToken).ConfigureAwait(false);
                 baseline?.ValidateOccupationDirections();
+                baseline?.ValidateSignalTopology();
                 return baseline;
+            }
+        }
+
+        private void ValidateSignalTopology()
+        {
+            if (SignalCheckpoint == null)
+                return;
+
+            Collection<SignalSaveState> signals = Snapshot.SignalEnvironmentSaveState?.Signals;
+            ImmutableArray<Direction?> directions = SignalCheckpoint.OwnerDirections;
+            if (SignalCheckpoint.TopologyDigest?.Length != SHA256.HashSizeInBytes || directions.IsDefaultOrEmpty || directions.Length != (signals?.Count ?? 0) || SignalCheckpoint.RuntimeStates.IsDefault
+                || SignalCheckpoint.RuntimeStates.Length != directions.Length || SignalCheckpoint.UpdateCursor < 0 || SignalCheckpoint.UpdateCursor >= directions.Length)
+                throw new InvalidDataException("Journal signal topology or ownership metadata is invalid.");
+
+            for (int i = 0; i < directions.Length; i++)
+            {
+                Direction? direction = directions[i];
+                if (signals[i] == null || direction.HasValue != (signals[i].EnabledTrainNumber >= 0) || (direction.HasValue && direction.Value is not (Direction.Forward or Direction.Backward)))
+                    throw new InvalidDataException("Journal signal owner direction does not match the saved signal.");
             }
         }
 

@@ -224,9 +224,9 @@ namespace Orts.Simulation.Commanding
         {
             string fullJournalPath = Path.GetFullPath(journalPath);
             string fullBaselinePath = JournalSegmentBaseline.ResolvePath(baselinePath);
-            if (string.Equals(fullJournalPath, fullBaselinePath, StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("The journal and baseline must use different files.", nameof(baselinePath));
-            return (fullJournalPath, fullBaselinePath);
+            return string.Equals(fullJournalPath, fullBaselinePath, StringComparison.OrdinalIgnoreCase)
+                ? throw new ArgumentException("The journal and baseline must use different files.", nameof(baselinePath))
+                : ((string JournalPath, string BaselinePath))(fullJournalPath, fullBaselinePath);
         }
 
         private async Task<CommandJournalRecording> StartCommandJournalRecordingCoreAsync(string journalPath, string baselinePath, Guid sessionId, Guid baselineId, 
@@ -247,9 +247,8 @@ namespace Orts.Simulation.Commanding
                 ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
                 SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
-                baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName,
-                    Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion, externalVigilance, gameTime,
-                    SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState));
+                baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName, Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion, 
+                    externalVigilance, gameTime, SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState), Simulator.SignalEnvironment.CaptureJournalSignalCheckpoint());
                 ConfirmStartupBoundary();
             }
 
