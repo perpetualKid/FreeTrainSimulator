@@ -84,7 +84,7 @@ namespace Orts.Simulation.Commanding
                 return;
 
             beforeApply();
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(ApplyLivePowerInput));
             applyAndRecord(target);
             if (input == release)
                 livePowerButtons.Remove(release.Value);

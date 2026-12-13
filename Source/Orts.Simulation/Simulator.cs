@@ -1537,7 +1537,7 @@ namespace Orts.Simulation
             int i = train.Cars.IndexOf(car);
             if (i < 0 || i == train.Cars.Count - 1 || !beforeSplit())
                 return false;
-            Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(TryUncoupleBehind));
             ++i;
 
 //            TrainCar lead = train.LeadLocomotive;

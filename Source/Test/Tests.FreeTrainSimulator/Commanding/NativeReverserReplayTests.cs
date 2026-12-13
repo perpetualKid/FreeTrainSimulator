@@ -54,7 +54,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(live.Log.ReplayHistory[0]).Payload.Forward);
 
             double clock = live.ClockTime;
-            string path = Path.Combine("TestResults", $"reverser-{Guid.NewGuid():N}.replay");
+            string path = Path.Combine("TestResults", $"reverser-{Guid.NewGuid():N}{FileNameExtensions.ReplayFile}");
             try
             {
                 await live.Log.CaptureReplaySave(path, clock).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
@@ -99,7 +99,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Viewer viewer = CreateDrivingViewer(live);
             MSTSLocomotive lead = live.PlayerLocomotive;
             lead.SetDirection(MidpointDirection.N);
-            string path = Path.Combine("TestResults", "analog-reverser.replay");
+            string path = Path.Combine("TestResults", "analog-reverser" + FileNameExtensions.ReplayFile);
 
             TriggerAnalog(viewer, AnalogUserCommand.Direction, Percentage(0));
             lead.ThrottlePercent = 10;
@@ -133,7 +133,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             TriggerKey(viewer, UserCommand.ControlReverserBackward, KeyEventType.KeyPressed);
             Assert.AreEqual(MidpointDirection.N, lead.Direction);
             Assert.IsEmpty(live.Log.ReplayHistory);
-            Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave("unsupported-reverser.replay", live.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave("unsupported-reverser" + FileNameExtensions.ReplayFile, live.ClockTime));
         }
 
         [TestMethod]

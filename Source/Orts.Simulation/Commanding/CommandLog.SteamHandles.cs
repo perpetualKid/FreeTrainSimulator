@@ -49,7 +49,7 @@ namespace Orts.Simulation.Commanding
                 return;
             }
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(RecordSteamHandleInput));
             RecordAppliedReplayEntry(new ReplayEntry<SteamHandleRequest>(Simulator.ClockTime, request));
         }
 

@@ -7,6 +7,18 @@
         /// </summary>
         public const string SaveFile = ".save";
         /// <summary>
+        /// The file extension used for save-pack files.
+        /// </summary>
+        public const string SavePackFile = ".savepack";
+        /// <summary>
+        /// The file extension used for replay files.
+        /// </summary>
+        public const string ReplayFile = ".replay";
+        /// <summary>
+        /// The file name extension for timeline files.
+        /// </summary>
+        public const string TimelineFile = ".timeline";
+        /// <summary>
         /// Clear text reports
         /// </summary>
         public const string TextReport = ".txt";

@@ -3319,7 +3319,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (Direction != direction && ThrottlePercent < 1)
             {
-                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(SetDirection));
                 ApplyDirection(direction);
             }
         }
@@ -3463,7 +3463,7 @@ namespace Orts.Simulation.RollingStocks
         #region ThrottleController
         public void StartThrottleIncrease(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartThrottleIncrease));
             if (CruiseControl != null && target != null)
             {
                 if (CruiseControl.DisableCruiseControlOnThrottleAndZeroSpeed && AbsSpeedMpS == 0 && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
@@ -3517,7 +3517,7 @@ namespace Orts.Simulation.RollingStocks
 
         private void StartFallbackThrottleIncrease()
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartFallbackThrottleIncrease));
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
@@ -3635,7 +3635,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleDecrease(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartThrottleDecrease));
             if (CruiseControl != null)
             {
                 if (CruiseControl.UseThrottleAsSpeedSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedSpeedMpS > 0)
@@ -3670,7 +3670,7 @@ namespace Orts.Simulation.RollingStocks
 
         private void StartFallbackThrottleDecrease()
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartFallbackThrottleDecrease));
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
@@ -4012,7 +4012,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetThrottleValue(float value)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(SetThrottleValue));
             if (CruiseControl != null)
             {
                 if (CruiseControl.UseThrottleAsForceSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
@@ -4102,7 +4102,7 @@ namespace Orts.Simulation.RollingStocks
             }
 
             beforeChange?.Invoke();
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(ThrottleToZero));
             if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0
                 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                 return;
@@ -4156,7 +4156,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleToZero(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartThrottleToZero));
             if (ThrottleController.CurrentValue <= ThrottleController.MinimumValue)
                 return;
 
@@ -4202,7 +4202,7 @@ namespace Orts.Simulation.RollingStocks
         /// </summary>
         public void SetCombinedHandleValue(float value)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(SetCombinedHandleValue));
             bool ccUseCombinedControl = CruiseControl != null && (CruiseControl.UseThrottleAsForceSelector || CruiseControl.UseThrottleAsSpeedSelector) && CruiseControl.UseThrottleInCombinedControl;
             if (CombinedControlType == CombinedControl.ThrottleDynamic && DynamicBrake && !TrainControlSystem.FullDynamicBrakingOrder &&
                 !(ccUseCombinedControl && !CruiseControl.DynamicBrakePriority && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto))
@@ -4659,7 +4659,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartEngineBrakeIncrease(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartEngineBrakeIncrease));
             AlerterReset(TCSEvent.EngineBrakeChanged);
             if (EngineBrakeController == null)
                 return;
@@ -4690,7 +4690,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartEngineBrakeDecrease(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartEngineBrakeDecrease));
             if (EngineBrakeController == null)
                 return;
 
@@ -4805,7 +4805,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBrakemanBrakeIncrease(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartBrakemanBrakeIncrease));
             AlerterReset(TCSEvent.BrakemanBrakeChanged);
             if (BrakemanBrakeController == null)
                 return;
@@ -4835,7 +4835,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBrakemanBrakeDecrease(float? target)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(StartBrakemanBrakeDecrease));
             if (BrakemanBrakeController == null)
                 return;
 
@@ -5291,7 +5291,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetBailOff(bool bailOff)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(SetBailOff));
             if (bailOff != BailOff)
             {
                 BailOff = bailOff;

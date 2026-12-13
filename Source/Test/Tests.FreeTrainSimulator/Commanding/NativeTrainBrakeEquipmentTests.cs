@@ -53,7 +53,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsEmpty(simulator.Log.ReplayHistory);
 
             simulator.Log.RequestBrakeInitialization();
-            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("after-switch.replay", simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("after-switch" + FileNameExtensions.ReplayFile, simulator.ClockTime));
         }
 
         [TestMethod]
@@ -70,7 +70,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             typeof(Train).GetProperty(nameof(Train.SpeedMpS)).SetValue(train, 5f);
             double clock = simulator.ClockTime;
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-brake-initialize-");
-            string path = Path.Combine(directory.FullName, "initialize-brakes.replay");
+            string path = Path.Combine(directory.FullName, "initialize-brakes" + FileNameExtensions.ReplayFile);
             locomotiveViewer.RegisterUserCommandHandling();
             try
             {
@@ -161,8 +161,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             double origin = simulator.ClockTime;
             CommandLog log = simulator.Log;
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-brake-equipment-");
-            string pathA = Path.Combine(directory.FullName, "equipment-A.replay");
-            string pathB = Path.Combine(directory.FullName, "equipment-B.replay");
+            string pathA = Path.Combine(directory.FullName, "equipment-A" + FileNameExtensions.ReplayFile);
+            string pathB = Path.Combine(directory.FullName, "equipment-B" + FileNameExtensions.ReplayFile);
             locomotiveViewer.RegisterUserCommandHandling();
             try
             {

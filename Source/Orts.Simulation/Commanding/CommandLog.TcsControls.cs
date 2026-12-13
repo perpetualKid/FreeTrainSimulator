@@ -25,7 +25,7 @@ namespace Orts.Simulation.Commanding
 
         private void SetTcsControl(int index, TcsControl control, bool enabled)
         {
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(SetTcsControl));
             ScriptedTrainControlSystem target = ResolveCabSwitchTarget().TrainControlSystem;
             if (tcsPlayerChanged || index < 0)
             {

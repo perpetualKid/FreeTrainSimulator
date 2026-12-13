@@ -1,5 +1,6 @@
 ﻿using System;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
@@ -9,12 +10,12 @@ using MemoryPack;
 namespace FreeTrainSimulator.Models.Settings
 {
     /// <summary>
-    /// Represents metadata for a saved game state (save-point). Stored as <c>.save</c> files
+    /// Represents metadata for a saved game state (save-point). Stored using <see cref="FileNameExtensions.SaveFile"/>
     /// alongside the corresponding binary save data, under a route-specific path.
     /// Contains summary information displayed in the resume/replay UI.
     /// </summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    [ModelResolver(".save")]
+    [ModelResolver(FileNameExtensions.SaveFile)]
     public sealed partial record SavePointModel : ModelBase
     {
         public override RouteModelHeader Parent => _parent as RouteModelHeader;

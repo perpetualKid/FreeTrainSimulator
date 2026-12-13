@@ -19,7 +19,7 @@ namespace Orts.Simulation.Commanding
             if (!SupportsCarOperation(car, operation))
                 throw new InvalidOperationException($"The selected car does not support {operation}.");
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(SetCarOperation));
             if (CarOperationIsNativeNoOp(car, operation))
                 return;
 

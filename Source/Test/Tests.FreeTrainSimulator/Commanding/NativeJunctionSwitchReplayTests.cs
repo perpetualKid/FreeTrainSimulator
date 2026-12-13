@@ -36,13 +36,13 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
-                string path = Path.Combine(directory.FullName, "switches.replay");
+                string path = Path.Combine(directory.FullName, "switches" + FileNameExtensions.ReplayFile);
                 Simulation live = await StartJunctionExploreAsync(directory.FullName, direction, token).ConfigureAwait(false);
                 TrackCircuitSection split = live.SignalEnvironment.GetJunctionSection(3);
                 TrackCircuitSection rejoin = live.SignalEnvironment.GetJunctionSection(6);
                 int splitRoute = split.JunctionLastRoute;
                 int rejoinRoute = rejoin.JunctionLastRoute;
-                _ = live.Log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier.replay"), live.ClockTime);
+                _ = live.Log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier" + FileNameExtensions.ReplayFile), live.ClockTime);
                 live.Update(0.05);
                 int takeoverCount = 0;
                 Viewer viewer = CreateTrainRequestViewer(live);
@@ -124,7 +124,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(simulator.Log.ReplayOwnsInput);
                 Assert.AreEqual(1 - route, split.JunctionLastRoute);
                 Assert.IsEmpty(simulator.Log.ReplayHistory.OfType<ReplayEntry<JunctionSwitchRequest>>());
-                Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "resumed.replay"), simulator.ClockTime));
+                Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "resumed" + FileNameExtensions.ReplayFile), simulator.ClockTime));
             }
             finally
             {

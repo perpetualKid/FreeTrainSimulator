@@ -37,7 +37,7 @@ namespace Orts.Simulation.Commanding
                 }
             }
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(RequestEndOfTrainMount));
             if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || !ReferenceEquals(train, player.Train) || !CanChangeFittedEndOfTrain(player, mount, filePath))
                 return false;
 

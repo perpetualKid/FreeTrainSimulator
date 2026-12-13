@@ -16,7 +16,7 @@ namespace Orts.Simulation.Commanding
         public void SetAlerterButton(bool pressed)
         {
             MSTSLocomotive target = ResolveCabSwitchTarget();
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(pressed ? "Alerter (press)" : "Alerter (release)");
             ApplyAlerterButton(target, pressed);
             RecordSafetyControl(SafetyControl.Alerter, pressed);
         }
@@ -27,7 +27,7 @@ namespace Orts.Simulation.Commanding
             if (target.TrainBrakeController == null)
                 throw new InvalidOperationException("Emergency push button requires a train brake controller.");
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(ToggleEmergencyPushButton));
             bool pressed = !target.EmergencyButtonPressed;
             ApplyEmergencyPushButton(target, pressed);
             RecordSafetyControl(SafetyControl.EmergencyPushButton, pressed);

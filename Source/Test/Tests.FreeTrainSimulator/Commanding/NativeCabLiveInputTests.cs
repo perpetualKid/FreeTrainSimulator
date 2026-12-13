@@ -64,8 +64,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     CommandLog log = simulator.Log;
                     double origin = simulator.ClockTime;
-                    string path = Path.Combine(directory.FullName, "target.replay");
-                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier.replay"), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    string path = Path.Combine(directory.FullName, "target" + FileNameExtensions.ReplayFile);
+                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier" + FileNameExtensions.ReplayFile), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
                     simulator.Update(0.25);
                     double pressClock = simulator.ClockTime;
                     TriggerKey(viewer, UserCommand.ControlThrottleIncrease, KeyEventType.KeyPressed);
@@ -174,7 +174,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     hazards.Add(-1, hazard);
                     typeof(MSTSLocomotive).GetProperty(nameof(MSTSLocomotive.DoesHornTriggerBell)).SetValue(locomotive, true);
                     double origin = simulator.ClockTime;
-                    string path = Path.Combine(directory.FullName, "target.replay");
+                    string path = Path.Combine(directory.FullName, "target" + FileNameExtensions.ReplayFile);
                     simulator.Update(0.25);
                     double pressClock = simulator.ClockTime;
                     TriggerKey(viewer, UserCommand.ControlHorn, KeyEventType.KeyPressed);
@@ -189,7 +189,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     horn.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
                     Assert.IsFalse(locomotive.ManualHorn);
                     simulator.Update(0.25);
-                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier.replay"), simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier" + FileNameExtensions.ReplayFile), simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
                     simulator.Update(0.25);
                     double endpoint = simulator.ClockTime;
                     await log.CaptureReplaySave(path, endpoint).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
@@ -251,8 +251,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     CommandLog log = simulator.Log;
                     MSTSLocomotive locomotive = simulator.PlayerLocomotive;
                     double origin = simulator.ClockTime;
-                    string path = Path.Combine(directory.FullName, "target.replay");
-                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier.replay"), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    string path = Path.Combine(directory.FullName, "target" + FileNameExtensions.ReplayFile);
+                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier" + FileNameExtensions.ReplayFile), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
                     simulator.Update(0.25);
                     double pressClock = simulator.ClockTime;
                     TriggerKey(viewer, UserCommand.ControlBailOff, KeyEventType.KeyPressed);
@@ -346,8 +346,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     CommandLog log = simulator.Log;
                     double origin = simulator.ClockTime;
-                    string path = Path.Combine(directory.FullName, "target.replay");
-                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier.replay"), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    string path = Path.Combine(directory.FullName, "target" + FileNameExtensions.ReplayFile);
+                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "earlier" + FileNameExtensions.ReplayFile), origin).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
 
                     LocomotivePowerSupply script = Assert.IsInstanceOfType<Orts.Scripting.Api.PowerSupply.LocomotivePowerSupply>(typeof(ScriptedLocomotivePowerSupply)
                         .GetField("abstractScript", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(locomotive.LocomotivePowerSupply));
@@ -506,7 +506,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     CommandLog log = simulator.Log;
                     double origin = simulator.ClockTime;
-                    string PathFor(string stem) => Path.Combine(directory.FullName, stem + ".replay");
+                    string PathFor(string stem) => Path.Combine(directory.FullName, stem + FileNameExtensions.ReplayFile);
                     ScriptedCircuitBreaker breaker = (locomotive.LocomotivePowerSupply as ScriptedElectricPowerSupply)?.CircuitBreaker;
                     ScriptedTractionCutOffRelay relay = (locomotive.LocomotivePowerSupply as ScriptedDieselPowerSupply)?.TractionCutOffRelay;
                     List<PowerSupplyEvent> events = new List<PowerSupplyEvent>();
@@ -652,8 +652,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             double origin = simulator.ClockTime;
             CommandLog log = simulator.Log;
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-pantograph-replay-");
-            string pathA = Path.Combine(directory.FullName, "panto-A.replay");
-            string pathB = Path.Combine(directory.FullName, "panto-B.replay");
+            string pathA = Path.Combine(directory.FullName, "panto-A" + FileNameExtensions.ReplayFile);
+            string pathB = Path.Combine(directory.FullName, "panto-B" + FileNameExtensions.ReplayFile);
             locomotiveViewer.RegisterUserCommandHandling();
             try
             {
@@ -744,7 +744,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             locomotive.OnCarSound += (_, args) => soundEvents.Add(args.SoundEvent);
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-presentation-controls-");
             string journalPath = Path.Combine(directory.FullName, "controls.journal");
-            string replayPath = Path.Combine(directory.FullName, "controls.replay");
+            string replayPath = Path.Combine(directory.FullName, "controls" + FileNameExtensions.ReplayFile);
             Guid baseline = Guid.NewGuid();
             locomotiveViewer.RegisterUserCommandHandling();
             try

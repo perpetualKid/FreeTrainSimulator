@@ -33,7 +33,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
-                string path = Path.Combine(directory.FullName, "car.replay");
+                string path = Path.Combine(directory.FullName, "car" + FileNameExtensions.ReplayFile);
                 string batteryDefinition = $"ORTSBattery ( Mode ( {batteryMode} ) Delay ( 0s ) )";
                 Simulation simulator = await CreateDistributedPowerExploreAsync(directory.FullName, batteryDefinition, token).ConfigureAwait(false);
                 MSTSLocomotive lead = simulator.PlayerLocomotive;

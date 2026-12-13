@@ -218,6 +218,8 @@ namespace Orts.Simulation.Commanding
 
         internal void InvalidatePeriodicCommandJournal(CommandJournalStopReason reason) => periodicCommandJournal?.Invalidate(reason);
 
+        internal void InvalidatePeriodicCommandJournal(CommandJournalStopReason reason, string command) => periodicCommandJournal?.Invalidate(reason, command);
+
         private void ObservePeriodicJournalInputBoundary() => ObservePeriodicCommandBoundary(periodicNativeClock ?? periodicCommandClock);
 
         private void RecordPeriodicJournalInput(IJournalInput input) => periodicCommandJournal.Record(input);
@@ -240,34 +242,34 @@ namespace Orts.Simulation.Commanding
         private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;
 
         internal void RecordLiveThrottleKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
-            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleKeyInput(Simulator.ClockTime, increase, pressed) : null);
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleKeyInput(Simulator.ClockTime, increase, pressed) : null, nameof(RecordLiveThrottleKey));
 
         internal void RecordLiveThrottleToZero(MSTSLocomotive locomotive) =>
-            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleToZeroInput(Simulator.ClockTime) : null);
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleToZeroInput(Simulator.ClockTime) : null, nameof(RecordLiveThrottleToZero));
 
         internal void RecordLiveReverserStep(MSTSLocomotive locomotive, MidpointDirection direction) =>
-            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ReverserStepInput(Simulator.ClockTime, direction) : null);
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ReverserStepInput(Simulator.ClockTime, direction) : null, nameof(RecordLiveReverserStep));
 
         internal void RecordLiveEngineBrakeKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
-            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new EngineBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null);
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new EngineBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null, nameof(RecordLiveEngineBrakeKey));
 
         internal void RecordLiveDynamicBrakeKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
-            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new DynamicBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null);
+            RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new DynamicBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null, nameof(RecordLiveDynamicBrakeKey));
 
-        private void RecordLiveDiscreteCabInput(MSTSLocomotive locomotive, IJournalInput input)
+        private void RecordLiveDiscreteCabInput(MSTSLocomotive locomotive, IJournalInput input, string command)
         {
             if (executingReplay)
                 return;
 
             if (input == null)
             {
-                MarkReplayHistoryUnavailable();
-                CapturePeriodicCabInput(locomotive, true, false, null);
+                MarkReplayHistoryUnavailable(command);
+                CapturePeriodicCabInput(locomotive, true, false, null, command);
                 return;
             }
 
             RecordAppliedReplayEntry(input);
-            CapturePeriodicCabInput(locomotive, true, true, input);
+            CapturePeriodicCabInput(locomotive, true, true, input, command);
         }
 
         internal void RecordLiveThrottlePercent(MSTSLocomotive locomotive, float percent)
@@ -282,10 +284,10 @@ namespace Orts.Simulation.Commanding
             else
                 MarkManualHistoryIncomplete();
             CapturePeriodicCabInput(locomotive, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
-                ? new JournalThrottlePercentInput(Simulator.ClockTime, percent) : null);
+                ? new JournalThrottlePercentInput(Simulator.ClockTime, percent) : null, nameof(RecordLiveThrottlePercent));
         }
 
-        private void CapturePeriodicCabInput(MSTSLocomotive locomotive, bool supported, bool valid, IJournalInput input)
+        private void CapturePeriodicCabInput(MSTSLocomotive locomotive, bool supported, bool valid, IJournalInput input, string command)
         {
             brakeJournalRecording?.Invalidate("The brake-only recorder cannot capture this cab input.");
             if (!PeriodicCommandJournalAcceptingInputs)
@@ -295,9 +297,9 @@ namespace Orts.Simulation.Commanding
                 return;
             if (commandJournalSelections == null || !ReferenceEquals(locomotive, periodicBrakeLocomotive)
                 || !supported)
-                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, command);
             else if (!valid)
-                InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput);
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput, command);
             else
                 RecordPeriodicJournalInput(input);
         }

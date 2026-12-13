@@ -511,7 +511,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-native-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "brake.replay");
+                string path = Path.Combine(directory.FullName, "brake" + FileNameExtensions.ReplayFile);
                 await simulator.Log.CaptureReplaySave(path, simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
                 await simulator.Log.LoadReplayHistoryAsync(path, simulator.ClockTime, TestContext.CancellationToken).ConfigureAwait(false);
             }
@@ -673,7 +673,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(0f, controller.UpdateValue);
 
             locomotiveViewer.StartRefilling(PickupType.FuelDiesel, 0.5f);
-            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("unidentified.replay", simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("unidentified" + FileNameExtensions.ReplayFile, simulator.ClockTime));
         }
 
         private static Viewer CreateDrivingViewer(Simulation simulator)

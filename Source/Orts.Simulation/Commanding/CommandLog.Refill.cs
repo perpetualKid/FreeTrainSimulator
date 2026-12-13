@@ -59,7 +59,7 @@ namespace Orts.Simulation.Commanding
             ArgumentNullException.ThrowIfNull(notify);
 
             takeOverReplay();
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(RefillImmediately));
             double clock = Simulator.ClockTime;
             RefillRequest request = resumedFromSnapshot ? null : CaptureRefillRequest(player, null, null);
             ApplyImmediateRefill(targets, notify);
@@ -78,7 +78,7 @@ namespace Orts.Simulation.Commanding
             ArgumentNullException.ThrowIfNull(pickup);
             ArgumentNullException.ThrowIfNull(controller);
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(RecordLocomotiveRefillPress));
             Train train = player.Train;
             RefillPickupState pickupRequest = new RefillPickupState()
             {

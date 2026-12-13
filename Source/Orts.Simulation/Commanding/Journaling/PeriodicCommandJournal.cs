@@ -109,7 +109,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 if (!CanFreezeBatch || acknowledgedInputCount + bufferedInputs >= CommandJournalRecovery.MaxRetainedInputs)
                     Invalidate(CommandJournalStopReason.RetentionLimitReached);
                 else if (bufferedInputs >= JournalFile.MaxInputsPerBatch)
-                    Volatile.Write(ref failure, (int)CommandJournalStopReason.Overflow);
+                    Invalidate(CommandJournalStopReason.Overflow);
                 else
                     pending.Add(input);
             }
@@ -146,12 +146,19 @@ namespace Orts.Simulation.Commanding.Journaling
             }
         }
 
-        internal void Invalidate(CommandJournalStopReason reason)
+        internal void Invalidate(CommandJournalStopReason reason) => Invalidate(reason, null);
+
+        internal void Invalidate(CommandJournalStopReason reason, string command)
         {
             lock (submissionGate)
             {
                 if (failure == 0 && !finished)
+                {
                     Volatile.Write(ref failure, (int)reason);
+                    string commandField = command == null ? string.Empty : $"; command={command}";
+                    Trace.TraceWarning(FormattableString.Invariant(
+                        $"Recovery recording stopped early: session={SessionId:N}; journal='{stream.Name}'; reason={reason}{commandField}; last acknowledged clock={acknowledgedClock:R}."));
+                }
             }
         }
 

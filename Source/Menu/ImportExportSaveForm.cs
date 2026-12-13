@@ -1,27 +1,13 @@
-﻿// COPYRIGHT 2012 by the Open Rails project.
-// 
-// This file is part of Open Rails.
-// 
-// Open Rails is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// 
-// Open Rails is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-// 
-// You should have received a copy of the GNU General Public License
-// along with Open Rails.  If not, see <http://www.gnu.org/licenses/>.
-
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
-using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Settings;
 
@@ -33,9 +19,9 @@ namespace FreeTrainSimulator.Menu
     public partial class ImportExportSaveForm : Form
     {
         private readonly SavePointModel savePoint;
-        private const string SavePackFileExtension = "ORSavePack";  // Includes "OR" in the extension as this may be emailed, downloaded and mixed in with non-OR files.
 
         private readonly ICatalog catalog;
+        private bool transferInProgress;
 
         internal ImportExportSaveForm(SavePointModel savePoint, ICatalog catalog)
         {
@@ -49,32 +35,31 @@ namespace FreeTrainSimulator.Menu
                 Directory.CreateDirectory(RuntimeInfo.SavePackFolder);
             UpdateFileList(null);
             bExport.Enabled = (savePoint != null);
-            ofdImportSave.Filter = $"{RuntimeInfo.ProductName}{catalog.GetString("Save Packs")} (*.{SavePackFileExtension})|*.{SavePackFileExtension}|{catalog.GetString("All files")} (*.*)|*";
+            ofdImportSave.Filter = $"{RuntimeInfo.ProductName}{catalog.GetString("Save Packs")} (*{FileNameExtensions.SavePackFile})|*{FileNameExtensions.SavePackFile}|{catalog.GetString("All files")} (*.*)|*";
         }
 
         #region Event handlers
-        private void ButtonImportSave_Click(object sender, EventArgs e)
+        private async void ButtonImportSave_Click(object sender, EventArgs e)
         {
             // Show the dialog and get result.
             ofdImportSave.InitialDirectory = RuntimeInfo.SavePackFolder;
             if (ofdImportSave.ShowDialog() == DialogResult.OK)
             {
-                SavePackFile.Import(ofdImportSave.FileName, RuntimeInfo.UserDataFolder);
-                UpdateFileList(catalog.GetString("Save Pack '{0}' imported successfully.", Path.GetFileNameWithoutExtension(ofdImportSave.FileName)));
+                string path = ofdImportSave.FileName;
+                await TransferSavePackAsync(() => SavePackFile.ImportAsync(path, RuntimeInfo.UserDataFolder, CancellationToken.None),
+                    catalog.GetString("Save Pack '{0}' imported successfully.", Path.GetFileNameWithoutExtension(path))).ConfigureAwait(true);
             }
         }
 
-        private void BExport_Click(object sender, EventArgs e)
+        private async void BExportClick(object sender, EventArgs e)
         {
-            // Create a Zip-compatible file/compressed folder containing:
-            // all files with the same stem (i.e. *.save, *.png, *.replay, *.txt)
-            // Copy files to new package in folder save_packs
-            string fullZipFilePath = Path.Combine(RuntimeInfo.SavePackFolder, savePoint.Name + "." + SavePackFileExtension);
-            SavePackFile.Export(fullZipFilePath, savePoint.SourceFile());
-            UpdateFileList(catalog.GetString("Save Pack '{0}' exported successfully.", Path.GetFileNameWithoutExtension(savePoint.SourceFile())));
+            string savePath = savePoint.SourceFile();
+            string fullZipFilePath = Path.Combine(RuntimeInfo.SavePackFolder, savePoint.Name + FileNameExtensions.SavePackFile);
+            await TransferSavePackAsync(() => SavePackFile.ExportAsync(fullZipFilePath, savePath, CancellationToken.None),
+                catalog.GetString("Save Pack '{0}' exported successfully.", Path.GetFileNameWithoutExtension(savePath))).ConfigureAwait(true);
         }
 
-        private void ButtonViewSavePacksFolder_Click(object sender, EventArgs e)
+        private void ButtonViewSavePacksFolderClick(object sender, EventArgs e)
         {
             ProcessStartInfo processStart = new ProcessStartInfo
             {
@@ -83,7 +68,7 @@ namespace FreeTrainSimulator.Menu
             };
             if (savePoint != null)
             {
-                string targetFile = Path.GetFileNameWithoutExtension(savePoint.SourceFile()) + "." + SavePackFileExtension;
+                string targetFile = Path.GetFileNameWithoutExtension(savePoint.SourceFile()) + FileNameExtensions.SavePackFile;
                 string fullZipFilePath = Path.Combine(RuntimeInfo.SavePackFolder, targetFile);
                 if (File.Exists(fullZipFilePath))
                 {
@@ -94,9 +79,46 @@ namespace FreeTrainSimulator.Menu
         }
         #endregion
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            base.OnFormClosing(e);
+            if (transferInProgress && e.CloseReason == CloseReason.UserClosing)
+                e.Cancel = true;
+        }
+
+        private async Task TransferSavePackAsync(Func<Task> transfer, string successMessage)
+        {
+            transferInProgress = true;
+            bImportSave.Enabled = bExport.Enabled = false;
+            UseWaitCursor = true;
+            try
+            {
+                await transfer().ConfigureAwait(true);
+                if (!IsDisposed)
+                    UpdateFileList(successMessage);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Trace.TraceWarning($"Save pack transfer failed: {error}");
+                if (!IsDisposed)
+                    MessageBox.Show(this, catalog.GetString("Save pack transfer failed: {0}", error.Message), RuntimeInfo.ProductName,
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                transferInProgress = false;
+                if (!IsDisposed)
+                {
+                    UseWaitCursor = false;
+                    bImportSave.Enabled = true;
+                    bExport.Enabled = savePoint != null;
+                }
+            }
+        }
+
         private void UpdateFileList(string message)
         {
-            string[] files = Directory.GetFiles(RuntimeInfo.SavePackFolder, "*." + SavePackFileExtension);
+            string[] files = Directory.GetFiles(RuntimeInfo.SavePackFolder, "*" + FileNameExtensions.SavePackFile);
             textBoxSavePacks.Text = string.IsNullOrEmpty(message) ? "" : message + "\r\n";
             textBoxSavePacks.Text += catalog.GetPluralString("Save Pack folder contains {0} save pack:", "Save Pack folder contains {0} save packs:", files.Length);
             foreach (string s in files)

@@ -44,13 +44,13 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
 
             CancellationToken token = TestContext.CancellationToken;
-            string path = Path.Combine(contentRoot, "eot.replay");
+            string path = Path.Combine(contentRoot, "eot" + FileNameExtensions.ReplayFile);
             if (!playback)
             {
                 Simulation live = await CreateEndOfTrainExploreAsync(contentRoot, token).ConfigureAwait(false);
                 CommandLog log = live.Log;
                 EndOfTrainDevice eot = live.OriginalPlayerTrain.EndOfTrainDevice;
-                _ = log.CaptureReplaySave(Path.Combine(contentRoot, "checkpoint.replay"), live.ClockTime);
+                _ = log.CaptureReplaySave(Path.Combine(contentRoot, "checkpoint" + FileNameExtensions.ReplayFile), live.ClockTime);
                 live.Update(0.25);
 
                 live.OriginalPlayerTrain.EndOfTrainDevice = null;
@@ -161,7 +161,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
-                string path = Path.Combine(directory.FullName, "eot-mismatch.replay");
+                string path = Path.Combine(directory.FullName, "eot-mismatch" + FileNameExtensions.ReplayFile);
                 Simulation live = await CreateEndOfTrainExploreAsync(directory.FullName, token).ConfigureAwait(false);
                 live.Log.RequestEndOfTrainControl(EndOfTrainControl.CommTest, static () => { });
                 await live.Log.CaptureReplaySave(path, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
@@ -202,7 +202,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 simulator.Log.RequestEndOfTrainControl(EndOfTrainControl.CommTest, static () => { });
                 Assert.AreEqual(EndOfTrainState.CommTestOn, simulator.OriginalPlayerTrain.EndOfTrainDevice.State);
                 Assert.IsEmpty(simulator.Log.ReplayHistory.OfType<ReplayEntry<EndOfTrainControlRequest>>());
-                Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "resumed.replay"), simulator.ClockTime));
+                Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "resumed" + FileNameExtensions.ReplayFile), simulator.ClockTime));
             }
             finally
             {
@@ -232,7 +232,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             CancellationToken token = TestContext.CancellationToken;
             Simulation simulator = await CreateEndOfTrainExploreAsync(contentRoot, token).ConfigureAwait(false);
-            string replayPath = Path.Combine(contentRoot, "mount.replay");
+            string replayPath = Path.Combine(contentRoot, "mount" + FileNameExtensions.ReplayFile);
             EndOfTrainDevice initial = simulator.OriginalPlayerTrain.EndOfTrainDevice;
             int carCount = simulator.OriginalPlayerTrain.Cars.Count;
             if (!playback)

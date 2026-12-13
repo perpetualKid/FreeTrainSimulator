@@ -41,7 +41,7 @@ namespace Orts.Simulation.Commanding
                 beforeChange();
                 if (!ReferenceEquals(train, Simulator.PlayerLocomotive?.Train))
                     return false;
-                PrepareManualOnlyInput();
+                PrepareManualOnlyInput(nameof(ToggleJunction));
                 clockTime = Simulator.ClockTime;
                 if (!resumedFromSnapshot && CanReplayJunctionSwitch(train, section, direction))
                 {

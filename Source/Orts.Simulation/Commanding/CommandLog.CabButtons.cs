@@ -44,7 +44,7 @@ namespace Orts.Simulation.Commanding
             }
 
             beforeApply();
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput($"{button} ({(pressed ? "press" : "release")})");
             ApplyCabButton(target, button, pressed);
             RecordAppliedReplayEntry(new ReplayEntry<CabButtonRequest>(Simulator.ClockTime, request));
         }

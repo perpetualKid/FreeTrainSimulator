@@ -23,19 +23,22 @@ namespace Orts.ActivityRunner.Processes
         private bool successorStarted;
         private bool warningShown;
 
-        internal CommandJournalSession(CommandJournalRecording recording, Confirmer confirmer, string sessionFolder)
+        internal CommandJournalSession(CommandJournalRecording recording, Confirmer confirmer, Guid sessionId, string sessionFolder)
         {
             this.recording = recording;
             this.confirmer = confirmer;
+            SessionId = sessionId;
             this.sessionFolder = sessionFolder;
         }
+
+        internal Guid SessionId { get; }
 
         internal bool RecordingActive => recording.RecordingActive;
 
         internal bool CanStartSuccessor => !successorStarted && RecordingActive;
 
-        internal static bool IsPublicationFailure(Exception error) => error is IOException or UnauthorizedAccessException
-            or InvalidDataException or InvalidOperationException or ArgumentException or MemoryPackSerializationException;
+        internal static bool IsPublicationFailure(Exception error) => error is IOException or UnauthorizedAccessException or InvalidDataException 
+            or InvalidOperationException or ArgumentException or MemoryPackSerializationException;
 
         internal void StartSuccessor(CommandLog log)
         {

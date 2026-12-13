@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -17,6 +18,59 @@ namespace Tests.Orts.Commanding
     [OSCondition(OperatingSystems.Windows)]
     public sealed class PeriodicCommandJournalTests
     {
+        [TestMethod]
+        [DoNotParallelize]
+        [DataRow(false, null)]
+        [DataRow(true, null)]
+        [DataRow(true, "Alerter (press)")]
+        [DataRow(true, "Horn (release)")]
+        public async Task ReportsOnlyTheFirstEarlyStopInTraceAsync(bool stopEarly, string command)
+        {
+            CommandJournalStopReason reason = command == null ? CommandJournalStopReason.ClockDiscontinuity : CommandJournalStopReason.UnsupportedCommand;
+            string path = Path.GetFullPath($"periodic-trace-{Guid.NewGuid():N}.bin");
+            Guid sessionId = Guid.NewGuid();
+            try
+            {
+                using (StringWriter output = new StringWriter())
+                using (TextWriterTraceListener listener = new TextWriterTraceListener(output))
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    Trace.Listeners.Add(listener);
+                    try
+                    {
+                        PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
+                            new ManualTimeProvider(), TestContext.CancellationToken).ConfigureAwait(false);
+                        if (stopEarly)
+                        {
+                            if (command == null)
+                                journal.Invalidate(reason);
+                            else
+                                journal.Invalidate(reason, command);
+                            journal.Invalidate(CommandJournalStopReason.UnsupportedCommand, "Later input");
+                        }
+                        await journal.StopAsync(100).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        Trace.Listeners.Remove(listener);
+                    }
+
+                    string[] warnings = output.ToString().Split(Environment.NewLine)
+                        .Where(line => line.Contains($"Recovery recording stopped early: session={sessionId:N}", StringComparison.Ordinal)).ToArray();
+                    Assert.HasCount(stopEarly ? 1 : 0, warnings);
+                    if (stopEarly)
+                    {
+                        string commandField = command == null ? string.Empty : $"; command={command}";
+                        StringAssert.Contains(warnings[0], $"journal='{path}'; reason={reason}{commandField}; last acknowledged clock=100.");
+                    }
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
         [TestMethod]
         public async Task PeriodicFailureRetriesIdenticalFrameAndStopsOnThirdCycleAsync()
         {

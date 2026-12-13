@@ -27,7 +27,7 @@ namespace Orts.Simulation.Commanding
         public void ChangeDistributedPower(DistributedPowerAction action)
         {
             Train train = ResolveCabSwitchTarget().Train ?? throw new InvalidOperationException("Distributed power requires a player train.");
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(ChangeDistributedPower));
             DistributedPowerRequest request = new DistributedPowerRequest()
             {
                 Action = action,

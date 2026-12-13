@@ -25,6 +25,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 
 using Microsoft.Xna.Framework;
@@ -227,10 +228,12 @@ namespace Orts.ActivityRunner.Processes
             // Append the current date and time, so that each file is unique.
             // This is the "sortable" date format, ISO 8601, but with "." in place of the ":" which are not valid in filenames.
             string fileStem = $"{simulator.SavePointName()} {Guid.NewGuid():N}";
+            string savePath = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile);
 
             Viewer.PrepareSave(fileStem);
             // Snapshot providers must not require the updater to resume; the updater holds this boundary until both captures finish.
             GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
+            Guid? recoverySessionId = Viewer.RecoverySessionId;
 
             PendingReplaySave replaySave = null;
             Exception replayError = null;
@@ -238,7 +241,7 @@ namespace Orts.ActivityRunner.Processes
             {
                 if (Viewer.Camera.HasActiveCameraGesture)
                     throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
-                replaySave = simulator.Log.CaptureReplaySave(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + ".replay"), saveState.SimulatorSaveState.ClockTime);
+                replaySave = simulator.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime);
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
             {
@@ -248,13 +251,25 @@ namespace Orts.ActivityRunner.Processes
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             try
             {
-                await GameSaveState.ToFile(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile), saveState, CancellationToken.None).ConfigureAwait(false);
+                await GameSaveFile.PublishNewAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 Trace.TraceWarning($"Game save failed for {fileStem}: {error}");
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Could not save the game."));
                 return;
+            }
+
+            if (recoverySessionId.HasValue)
+            {
+                try
+                {
+                    await GameSaveFile.PublishTimelineLinkAsync(savePath, recoverySessionId.Value, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"Game saved without timeline metadata for {fileStem}: {error}");
+                }
             }
 
             try

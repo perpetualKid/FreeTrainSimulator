@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Content;
 
 using MemoryPack;
@@ -46,7 +47,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             activity.Update();
             Assert.IsTrue(activity.IsPendingEvent(activity.EventList[0]));
             Assert.IsTrue(simulator.GamePaused);
-            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("pending.replay", simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("pending" + FileNameExtensions.ReplayFile, simulator.ClockTime));
             Assert.IsFalse(simulator.Log.AcknowledgeActivity(activity.EventList[1], 60), "An identical label and ID do not make the second popup the first.");
             Assert.IsFalse(simulator.Log.AcknowledgeActivity(null, 60));
             Assert.IsEmpty(simulator.Log.ReplayHistory);
@@ -297,7 +298,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(simulator.Log.AcknowledgeActivity(runtimeMessage, 2));
             Assert.IsFalse(simulator.GamePaused);
             Assert.IsEmpty(simulator.Log.ReplayHistory);
-            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("activity.replay", simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("activity" + FileNameExtensions.ReplayFile, simulator.ClockTime));
         }
 
         [TestMethod]
@@ -362,7 +363,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Assert.IsTrue(simulator.Log.AcknowledgeActivity(activity.EventList[0], 0));
             Assert.IsEmpty(simulator.Log.ReplayHistory);
-            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("activity.replay", simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("activity" + FileNameExtensions.ReplayFile, simulator.ClockTime));
         }
 
         private static Activity AttachActivityEvents(Simulation simulator) => AttachActivityEvents(simulator, string.Empty);

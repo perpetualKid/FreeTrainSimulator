@@ -130,7 +130,7 @@ namespace FreeTrainSimulator.Menu
             // 
             // realTimeDataGridViewTextBoxColumn
             // 
-            realTimeDataGridViewTextBoxColumn.DataPropertyName = "RealTime";
+            realTimeDataGridViewTextBoxColumn.DataPropertyName = nameof(SavePointModel.RealTime);
             dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.TopCenter;
             dataGridViewCellStyle2.Format = "g";
             dataGridViewCellStyle2.NullValue = null;
@@ -143,7 +143,7 @@ namespace FreeTrainSimulator.Menu
             // 
             // pathNameDataGridViewTextBoxColumn
             // 
-            pathNameDataGridViewTextBoxColumn.DataPropertyName = "Path";
+            pathNameDataGridViewTextBoxColumn.DataPropertyName = nameof(SavePointModel.Path);
             pathNameDataGridViewTextBoxColumn.HeaderText = "Path";
             pathNameDataGridViewTextBoxColumn.MinimumWidth = 6;
             pathNameDataGridViewTextBoxColumn.Name = "pathNameDataGridViewTextBoxColumn";
@@ -152,7 +152,7 @@ namespace FreeTrainSimulator.Menu
             // 
             // gameTimeDataGridViewTextBoxColumn
             // 
-            gameTimeDataGridViewTextBoxColumn.DataPropertyName = "GameTime";
+            gameTimeDataGridViewTextBoxColumn.DataPropertyName = nameof(SavePointModel.GameTime);
             dataGridViewCellStyle3.Alignment = System.Windows.Forms.DataGridViewContentAlignment.TopCenter;
             dataGridViewCellStyle3.Format = "hh\\:mm\\:ss";
             dataGridViewCellStyle3.NullValue = null;
@@ -165,7 +165,7 @@ namespace FreeTrainSimulator.Menu
             // 
             // currentTileDataGridViewTextBoxColumn
             // 
-            currentTileDataGridViewTextBoxColumn.DataPropertyName = "CurrentTile";
+            currentTileDataGridViewTextBoxColumn.DataPropertyName = nameof(SavePointModel.CurrentTile);
             dataGridViewCellStyle4.Alignment = System.Windows.Forms.DataGridViewContentAlignment.TopRight;
             currentTileDataGridViewTextBoxColumn.DefaultCellStyle = dataGridViewCellStyle4;
             currentTileDataGridViewTextBoxColumn.HeaderText = "Tile";
@@ -176,7 +176,7 @@ namespace FreeTrainSimulator.Menu
             // 
             // validDataGridViewCheckBoxColumn
             // 
-            validDataGridViewCheckBoxColumn.DataPropertyName = "ValidState";
+            validDataGridViewCheckBoxColumn.DataPropertyName = nameof(SavePointModel.ValidState);
             validDataGridViewCheckBoxColumn.HeaderText = "Valid";
             validDataGridViewCheckBoxColumn.MinimumWidth = 6;
             validDataGridViewCheckBoxColumn.Name = "validDataGridViewCheckBoxColumn";

@@ -11,6 +11,7 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -71,8 +72,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             ProfileSelectionsModel selections = StartupSelections(setup);
             string saveAPath = ExploreSnapshotPath(dataRoot, "explore-A");
             string saveBPath = ExploreSnapshotPath(dataRoot, "explore-B");
-            string replayAPath = Path.ChangeExtension(saveAPath, ".replay");
-            string replayBPath = Path.ChangeExtension(saveBPath, ".replay");
+            string replayAPath = Path.ChangeExtension(saveAPath, FileNameExtensions.ReplayFile);
+            string replayBPath = Path.ChangeExtension(saveBPath, FileNameExtensions.ReplayFile);
 
             Simulation live = await StartExploreReplayScenarioAsync(settings, selections, token).ConfigureAwait(false);
             double origin = live.ClockTime;
@@ -249,8 +250,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 },
                 SimulatorSaveState = await simulator.Snapshot().ConfigureAwait(false),
             };
-            PendingReplaySave replay = simulator.Log.CaptureReplaySave(Path.ChangeExtension(path, ".replay"), state.SimulatorSaveState.ClockTime);
-            await GameSaveState.ToFile(path, state, token).ConfigureAwait(false);
+            PendingReplaySave replay = simulator.Log.CaptureReplaySave(Path.ChangeExtension(path, FileNameExtensions.ReplayFile), state.SimulatorSaveState.ClockTime);
+            await GameSaveFile.PublishNewAsync(path, state, token).ConfigureAwait(false);
             await replay.PublishAsync(token).ConfigureAwait(false);
         }
 

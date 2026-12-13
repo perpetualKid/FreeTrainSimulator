@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
@@ -51,7 +52,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 DateTimeOffset startTime = DateTimeOffset.Now;
                 Simulator simulator = await ScenarioSimulatorFactory.CreateAsync(userSettings, saveState.ProfileSelections, cancellationToken).ConfigureAwait(false);
                 simulator.Start(cancellationToken);
-                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(saveFile, "replay"), saveState.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
+                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(saveFile, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
 
                 simulator.Log.PrepareHeadlessReplay();
                 simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;

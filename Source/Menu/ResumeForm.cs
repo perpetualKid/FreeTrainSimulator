@@ -219,9 +219,6 @@ namespace FreeTrainSimulator.Menu
             GridSaves_SelectionChanged(null, null);
             // Show warning after the list has been updated as this is more useful.
 
-            if (savePoints.Length == 0)
-                gridSaves.Rows.Clear();
-
             int invalidCount = 0;
             foreach (SavePointModel item in savePoints)
             {
@@ -238,6 +235,10 @@ namespace FreeTrainSimulator.Menu
                      "To prevent crashes and unexpected behaviour, saved states from older versions may be invalid and fail to restore.\n") +
                      catalog.GetString("{0} of {1} saves for this route can not be validated.", invalidCount, savePoints.Length);
                 MessageBox.Show(warnings.ToString(), $"{RuntimeInfo.ProductName} {VersionInfo.Version}");
+            }
+            else
+            {
+                labelInvalidSaves.Text = string.Empty;
             }
         }
 
@@ -286,7 +287,7 @@ namespace FreeTrainSimulator.Menu
 
                     buttonDelete.Enabled = true;
                     buttonResume.Enabled = (savePoint.ValidState != false); // I.e. either true or null
-                    string replayFileName = Path.ChangeExtension(savePoint.SourceFile(), "replay");
+                    string replayFileName = Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.ReplayFile);
                     buttonReplayFromPreviousSave.Enabled = (savePoint.ValidState != false) && File.Exists(replayFileName) && !multiplayer;
                     buttonReplayFromStart.Enabled = File.Exists(replayFileName) && !multiplayer; // can Replay From Start even if SavePoint is invalid.
                 }

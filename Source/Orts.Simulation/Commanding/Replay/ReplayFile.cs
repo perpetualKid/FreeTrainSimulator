@@ -96,7 +96,7 @@ namespace Orts.Simulation.Commanding.Replay
         {
             cancellationToken.ThrowIfCancellationRequested();
             string destination = Path.GetFullPath(filePath);
-            string temporary = Path.Combine(Path.GetDirectoryName(destination), $"{Guid.NewGuid():N}.replay.tmp");
+            string temporary = Path.Combine(Path.GetDirectoryName(destination), $"{Guid.NewGuid():N}{FileNameExtensions.ReplayFile}.tmp");
             bool created = false;
             try
             {

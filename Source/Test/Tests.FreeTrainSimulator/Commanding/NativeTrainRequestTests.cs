@@ -149,7 +149,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-reset-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "reset.replay");
+                string path = Path.Combine(directory.FullName, "reset" + FileNameExtensions.ReplayFile);
                 Simulation live = await CreateExploreAsync().ConfigureAwait(false);
                 Viewer viewer = CreateTrainRequestViewer(live);
                 EnterOutOfControl(viewer.PlayerTrain, 17);

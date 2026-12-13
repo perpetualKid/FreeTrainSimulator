@@ -92,7 +92,7 @@ namespace Orts.Simulation.Commanding
                 return;
             ObservePeriodicJournalInputBoundary();
             if (!ReferenceEquals(locomotive, periodicBrakeLocomotive))
-                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, kind.ToString());
             else if (value.HasValue && !float.IsFinite(value.Value))
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput);
             else

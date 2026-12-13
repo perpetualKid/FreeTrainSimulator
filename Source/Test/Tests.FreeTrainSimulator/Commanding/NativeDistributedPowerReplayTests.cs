@@ -72,7 +72,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     simulator.Update(0.125);
                     double end = simulator.ClockTime;
-                    string path = Path.Combine(directory.FullName, "distributed-power.replay");
+                    string path = Path.Combine(directory.FullName, "distributed-power" + FileNameExtensions.ReplayFile);
                     CommandLog log = simulator.Log;
                     await log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
                     await log.LoadReplayHistoryAsync(path, end, token).ConfigureAwait(false);

@@ -570,6 +570,12 @@ namespace FreeTrainSimulator.Menu
                         DialogResult = DialogResult.OK;
                         return;
                     }
+                    if (form.SelectedLinkedSavePath != null)
+                    {
+                        selectedLinkedSavePath = form.SelectedLinkedSavePath;
+                        DialogResult = DialogResult.OK;
+                        return;
+                    }
                     ProfileSelections.GamePlayAction = form.SelectedAction;
                     ProfileSelections.GameSaveFile = form.SelectedSaveFile;
                     await SaveOptions().ConfigureAwait(true);

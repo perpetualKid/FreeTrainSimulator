@@ -36,8 +36,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 CancellationToken token = TestContext.CancellationToken;
                 Simulation live = await StartConsistOperationsAsync(directory.FullName, false, token).ConfigureAwait(false);
-                string path = Path.Combine(directory.FullName, "consist.replay");
-                _ = live.Log.CaptureReplaySave(Path.Combine(directory.FullName, "before.replay"), live.ClockTime);
+                string path = Path.Combine(directory.FullName, "consist" + FileNameExtensions.ReplayFile);
+                _ = live.Log.CaptureReplaySave(Path.Combine(directory.FullName, "before" + FileNameExtensions.ReplayFile), live.ClockTime);
                 live.Update(0.05);
                 Train train = live.PlayerLocomotive.Train;
                 TrainCar front = train.Cars[0];
@@ -129,7 +129,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(simulator.Log.ReplayOwnsInput);
                 Assert.IsEmpty(simulator.Log.ReplayHistory.OfType<ReplayEntry<CabChangeRequest>>());
                 Assert.IsEmpty(simulator.Log.ReplayHistory.OfType<ReplayEntry<UncoupleRequest>>());
-                string path = Path.Combine(directory.FullName, "resumed.replay");
+                string path = Path.Combine(directory.FullName, "resumed" + FileNameExtensions.ReplayFile);
                 Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave(path, simulator.ClockTime));
             }
             finally

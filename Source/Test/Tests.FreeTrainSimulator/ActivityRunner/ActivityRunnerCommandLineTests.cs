@@ -44,6 +44,20 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             Assert.IsEmpty(commandLine.GameplayArguments);
         }
 
+        [TestMethod]
+        public void ReadsLinkedCheckpointResumeArgumentsProducedForMenu()
+        {
+            const string profile = "-Night Shift";
+            const string savePath = @"C:\Save Folder\Two Trains" + FileNameExtensions.SaveFile;
+            ActivityRunnerCommandLine commandLine = Parse([.. ActivityRunnerLaunchArguments.CreateResumeArguments(profile, savePath)]);
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.RecoveryFolder);
+            Assert.AreEqual(profile, commandLine.ProfileName);
+            Assert.AreSequenceEqual(new[] { "-SingleplayerResume", savePath }, commandLine.GameplayArguments);
+        }
+
         private static readonly string[] expectedArraySinglePlayerResume = new[] { "-SingleplayerResume", "false" };
         private static readonly string[] expectedArraySingleplayerNewGame = new[] { "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear" };
         private static readonly string[] expectedArraySingleplayerResumeSave = new[] { "-SingleplayerResume", "@existing-save" };

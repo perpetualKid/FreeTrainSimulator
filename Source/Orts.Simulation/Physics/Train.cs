@@ -7727,7 +7727,7 @@ namespace Orts.Simulation.Physics
 
         private static void AcceptSignalRequest(Action onAccepted)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(AcceptSignalRequest));
             onAccepted?.Invoke();
         }
 

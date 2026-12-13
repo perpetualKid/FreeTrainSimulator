@@ -38,7 +38,7 @@ namespace Orts.Simulation.Commanding
                 return;
 
             beforeChange();
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(HandleMovingTableInput));
             double clockTime = Simulator.ClockTime;
             bool canCapture = !resumedFromSnapshot && (pressed ? movingTableInteraction == null && !IsMovingTableInMotion(table)
                 : ReferenceEquals(table, movingTableInteraction) && lastMovingTableEdge.Pressed == true)

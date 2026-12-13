@@ -351,7 +351,7 @@ namespace Orts.ActivityRunner.Processes
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
                 CommandJournalRecording recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), profileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
                 Trace.TraceInformation($"Command journal recording started: {journalPath}");
-                Viewer.BeginCommandJournalSession(recording, sessionFolder);
+                Viewer.BeginCommandJournalSession(recording, sessionId, sessionFolder);
             }
             catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
             {
@@ -385,8 +385,7 @@ namespace Orts.ActivityRunner.Processes
 
             try
             {
-                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(profileSelections.GameSaveFile, "replay"), saveState.SimulatorSaveState.ClockTime,
-                    Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(profileSelections.GameSaveFile, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
             {
@@ -419,7 +418,7 @@ namespace Orts.ActivityRunner.Processes
             InitializeViewer();
 
             // Load command log to replay
-            string replayFile = Path.ChangeExtension(profileSelections.GameSaveFile, "replay");
+            string replayFile = Path.ChangeExtension(profileSelections.GameSaveFile, FileNameExtensions.ReplayFile);
             await LoadReplayLogAsync(simulator.Log, replayFile, saveState.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             PrepareReplayLog(simulator.Log, replayFile, 0);
             CommandLog.ReportReplayCommands(simulator.PendingReplayEntries);
@@ -441,7 +440,7 @@ namespace Orts.ActivityRunner.Processes
             GameSaveState targetSave = await GameSaveState.FromFile<GameSaveState>(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             // Find previous save file and then move commands to be replayed into replay list.
             CommandLog log = new CommandLog(null);
-            string logFile = Path.ChangeExtension(profileSelections.GameSaveFile, "replay");
+            string logFile = Path.ChangeExtension(profileSelections.GameSaveFile, FileNameExtensions.ReplayFile);
             await LoadReplayLogAsync(log, logFile, targetSave.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             // Checkpoints do not restore the external vigilance countdown or penalty phase.
             int checkpoint = Game.UserSettings.Alerter && Game.UserSettings.AlerterExternal
@@ -497,7 +496,7 @@ namespace Orts.ActivityRunner.Processes
 #pragma warning restore CA2000 // Dispose objects before losing scope
         }
 
-        private static bool IsReplayLoadError(FileLoadException error) => string.Equals(Path.GetExtension(error.FileName), ".replay", StringComparison.OrdinalIgnoreCase);
+        private static bool IsReplayLoadError(FileLoadException error) => string.Equals(Path.GetExtension(error.FileName), FileNameExtensions.ReplayFile, StringComparison.OrdinalIgnoreCase);
 
         private static void PrepareReplayLog(CommandLog log, string path, int startIndex)
         {
@@ -884,7 +883,7 @@ namespace Orts.ActivityRunner.Processes
                 DirectoryInfo directory = new DirectoryInfo(RuntimeInfo.UserDataFolder);
                 FileInfo file = directory.EnumerateFiles("*" + FileNameExtensions.SaveFile).OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
                 return file == null
-                    ? throw new FileNotFoundException($"No activity save file '*.save' not found in folder {directory}")
+                    ? throw new FileNotFoundException($"No activity save file '*{FileNameExtensions.SaveFile}' found in folder {directory}")
                     : file.FullName;
             }
             string saveFile = fileName;

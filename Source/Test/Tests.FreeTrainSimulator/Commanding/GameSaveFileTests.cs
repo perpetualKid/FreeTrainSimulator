@@ -1,0 +1,191 @@
+using System;
+using System.Collections.Immutable;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.Imported.Persistence;
+using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Recovery;
+using FreeTrainSimulator.Models.Settings;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Tests.FreeTrainSimulator.Commanding
+{
+    [TestClass]
+    public class GameSaveFileTests
+    {
+        public TestContext TestContext { get; set; }
+
+        [TestMethod]
+        public async Task PublishedSaveRoundTripsThroughExistingReaderAndSavePackWithoutJournalAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-timeline-save-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string savePath = Path.Combine(directory.FullName, "checkpoint" + FileNameExtensions.SaveFile);
+                string timelinePath = Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile);
+                string packPath = Path.Combine(directory.FullName, "export" + FileNameExtensions.SavePackFile);
+                GameSaveState snapshot = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 42 } };
+                Guid sessionId = Guid.Parse("f25fe0fd-0664-4c30-8eee-e019fe5bf68d");
+
+                await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
+                Assert.IsFalse(File.Exists(timelinePath));
+                await GameSaveFile.PublishTimelineLinkAsync(savePath, sessionId, token).ConfigureAwait(false);
+
+                byte[] link = await File.ReadAllBytesAsync(timelinePath, token).ConfigureAwait(false);
+                Assert.HasCount(22, link);
+                CollectionAssert.AreEqual("FTSTL1"u8.ToArray(), link[..6]);
+                Assert.AreEqual(sessionId, new Guid(link.AsSpan(6)));
+                Assert.HasCount(2, directory.GetFiles());
+
+                await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
+                string destination = directory.CreateSubdirectory("import").FullName;
+                await SavePackFile.ImportAsync(packPath, destination, token).ConfigureAwait(false);
+                string importedSavePath = Path.Combine(destination, "checkpoint" + FileNameExtensions.SaveFile);
+                string importedLinkPath = Path.ChangeExtension(importedSavePath, FileNameExtensions.TimelineFile);
+                CollectionAssert.AreEqual(link, await File.ReadAllBytesAsync(importedLinkPath, token).ConfigureAwait(false));
+                await AssertReadableCheckpointAsync(importedSavePath, token).ConfigureAwait(false);
+                File.Delete(timelinePath);
+                await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
+                await SavePackFile.ImportAsync(packPath, destination, token).ConfigureAwait(false);
+                Assert.IsFalse(File.Exists(importedLinkPath));
+                await AssertReadableCheckpointAsync(importedSavePath, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task PreCanceledSavePackTransfersLeaveExistingFilesUntouchedAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-pack-cancel-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                CancellationToken canceled = new CancellationToken(true);
+                string savePath = Path.Combine(directory.FullName, "checkpoint" + FileNameExtensions.SaveFile);
+                string packPath = Path.ChangeExtension(savePath, FileNameExtensions.SavePackFile);
+                await File.WriteAllBytesAsync(savePath, new byte[] { 1 }, token).ConfigureAwait(false);
+                await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
+                byte[] originalPack = await File.ReadAllBytesAsync(packPath, token).ConfigureAwait(false);
+
+                await File.WriteAllBytesAsync(savePath, new byte[] { 2 }, token).ConfigureAwait(false);
+                await Assert.ThrowsAsync<OperationCanceledException>(() => SavePackFile.ExportAsync(packPath, savePath, canceled)).ConfigureAwait(false);
+                await Assert.ThrowsAsync<OperationCanceledException>(() => SavePackFile.ImportAsync(packPath, directory.FullName, canceled)).ConfigureAwait(false);
+
+                CollectionAssert.AreEqual(originalPack, await File.ReadAllBytesAsync(packPath, token).ConfigureAwait(false));
+                CollectionAssert.AreEqual(new byte[] { 2 }, await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
+                Assert.HasCount(2, directory.GetFiles());
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task FailedPublicationsPreserveExistingCheckpointAndLeaveNoStagingFilesAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-timeline-failure-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string savePath = Path.Combine(directory.FullName, "checkpoint" + FileNameExtensions.SaveFile);
+                string canceledPath = Path.Combine(directory.FullName, "canceled" + FileNameExtensions.SaveFile);
+                GameSaveState snapshot = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 42 } };
+                await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
+
+                GameSaveState replacement = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 99 } };
+                await Assert.ThrowsAsync<IOException>(() => GameSaveFile.PublishNewAsync(savePath, replacement, token)).ConfigureAwait(false);
+                await Assert.ThrowsAsync<OperationCanceledException>(() => GameSaveFile.PublishNewAsync(canceledPath, snapshot, new CancellationToken(true))).ConfigureAwait(false);
+                Assert.HasCount(1, directory.GetFiles());
+                await AssertReadableCheckpointAsync(savePath, token).ConfigureAwait(false);
+
+                Guid sessionId = Guid.NewGuid();
+                await GameSaveFile.PublishTimelineLinkAsync(savePath, sessionId, token).ConfigureAwait(false);
+                await Assert.ThrowsAsync<IOException>(() => GameSaveFile.PublishTimelineLinkAsync(savePath, Guid.NewGuid(), token)).ConfigureAwait(false);
+                byte[] link = await File.ReadAllBytesAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), token).ConfigureAwait(false);
+                Assert.AreEqual(sessionId, new Guid(link.AsSpan(6)));
+                Assert.HasCount(2, directory.GetFiles());
+                await AssertReadableCheckpointAsync(savePath, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task DiscoversOnlyValidPinnedSavesForAdmittedRunsAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-timeline-catalog-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                DirectoryInfo recovery = directory.CreateSubdirectory("Recovery");
+                Guid sessionId = Guid.NewGuid();
+                Guid missingSessionId = Guid.NewGuid();
+                DirectoryInfo session = recovery.CreateSubdirectory(sessionId.ToString("N"));
+                // Discovery checks framing only; the fixture is not used to restore a journal.
+                byte[] baseline = [.. RecoveryBaselineHeaderCodec.EncodeWithoutSummary(), .. new byte[33]];
+                await File.WriteAllBytesAsync(Path.Combine(session.FullName, "0001.baseline"), baseline, token).ConfigureAwait(false);
+                string journalPath = Path.Combine(session.FullName, "0001.journal");
+                await File.WriteAllBytesAsync(journalPath, [1], token).ConfigureAwait(false);
+                ImmutableArray<RecoveryCandidate> candidates = RecoveryCatalog.DiscoverCandidates(recovery.FullName);
+                Assert.HasCount(1, candidates);
+
+                string older = await PublishCheckpointAsync("older", sessionId, 1, ActivityType.Explorer).ConfigureAwait(false);
+                string newer = await PublishCheckpointAsync("newer", sessionId, 2, ActivityType.Explorer).ConfigureAwait(false);
+                await PublishCheckpointAsync("non-explore", sessionId, 3, ActivityType.Activity).ConfigureAwait(false);
+                await PublishCheckpointAsync("unmatched-run", missingSessionId, 4, ActivityType.Explorer).ConfigureAwait(false);
+                string corruptLink = await PublishCheckpointAsync("corrupt-link", sessionId, 5, ActivityType.Explorer).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.ChangeExtension(corruptLink, FileNameExtensions.TimelineFile), new byte[22], token).ConfigureAwait(false);
+                string missingSnapshot = await PublishCheckpointAsync("missing-snapshot", sessionId, 6, ActivityType.Explorer).ConfigureAwait(false);
+                File.Delete(missingSnapshot);
+                string corruptSnapshot = await PublishCheckpointAsync("corrupt-snapshot", sessionId, 7, ActivityType.Explorer).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(corruptSnapshot, [0], token).ConfigureAwait(false);
+
+                ILookup<Guid, string> result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, token).ConfigureAwait(false);
+                Assert.AreSequenceEqual(new[] { newer, older }, result[sessionId]);
+                Assert.IsEmpty(result[missingSessionId]);
+                File.Delete(journalPath);
+                result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, RecoveryCatalog.DiscoverCandidates(recovery.FullName), token).ConfigureAwait(false);
+                Assert.IsEmpty(result);
+                await AssertReadableCheckpointAsync(newer, token).ConfigureAwait(false);
+
+                async Task<string> PublishCheckpointAsync(string name, Guid id, int order, ActivityType mode)
+                {
+                    string path = Path.Combine(directory.FullName, name + FileNameExtensions.SaveFile);
+                    GameSaveState snapshot = new GameSaveState
+                    {
+                        RealSaveTime = DateTime.UnixEpoch.AddSeconds(order),
+                        SimulatorSaveState = new SimulatorSaveState { ClockTime = 42 },
+                        ViewerSaveState = new ViewerSaveState(),
+                        ProfileSelections = new ProfileSelectionsModel { ActivityType = mode },
+                    };
+                    await GameSaveFile.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
+                    await GameSaveFile.PublishTimelineLinkAsync(path, id, token).ConfigureAwait(false);
+                    return path;
+                }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        private static async Task AssertReadableCheckpointAsync(string path, CancellationToken token)
+        {
+            GameSaveState restored = await GameSaveState.FromFile<GameSaveState>(path, token).ConfigureAwait(false);
+            Assert.IsTrue(restored.Valid);
+            Assert.AreEqual(42d, restored.SimulatorSaveState.ClockTime);
+        }
+    }
+}

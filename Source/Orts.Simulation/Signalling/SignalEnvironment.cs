@@ -3755,7 +3755,7 @@ namespace Orts.Simulation.Signalling
             if (train.ControlMode != TrainControlMode.Manual && train.ControlMode != TrainControlMode.Explorer)
                 return false;
 
-            Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(RequestSetSwitch));
             return train.TryToggleRelativeSwitch(direction, static _ => true);
         }
 
@@ -3775,7 +3775,7 @@ namespace Orts.Simulation.Signalling
             TrackCircuitSection switchSection = TrackCircuitSection.TrackCircuitList[trackCircuitIndex];
             TryToggleDirectSwitch(switchSection, static _ =>
             {
-                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(RequestSetSwitch));
                 return true;
             });
         }
@@ -3822,7 +3822,7 @@ namespace Orts.Simulation.Signalling
 
             if (!switchSection.CircuitState.Occupied())
             {
-                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(RequestSetSwitch));
                 if (!MultiPlayerManager.IsMultiPlayer())
                     Simulator.Instance?.Log?.MarkReplayHistoryUnavailable();
                 switchSection.JunctionSetManual = targetState == SwitchState.SideRoute ? 1 - switchSection.JunctionDefaultRoute : switchSection.JunctionDefaultRoute;

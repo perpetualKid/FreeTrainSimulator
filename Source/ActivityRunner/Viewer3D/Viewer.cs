@@ -1403,9 +1403,11 @@ namespace Orts.ActivityRunner.Viewer3D
             : !UserSettings.RecoveryRecording ? Catalog.GetString("Recovery: recording disabled by profile")
             : Catalog.GetString("Recovery: recording unavailable for this session");
 
-        internal void BeginCommandJournalSession(CommandJournalRecording recording, string sessionFolder)
+        internal Guid? RecoverySessionId => commandJournalSession?.SessionId;
+
+        internal void BeginCommandJournalSession(CommandJournalRecording recording, Guid sessionId, string sessionFolder)
         {
-            commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionFolder);
+            commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionId, sessionFolder);
             Game.FinishSessionShutdown = commandJournalSession.DrainOnShutdown;
             Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Recovery recording started."));
         }
@@ -1462,7 +1464,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 CommandJournalRecording recording = Log.BranchRecoveredCommandJournalAsync(journalPath,
                     Path.ChangeExtension(journalPath, ".baseline"), sessionId, CancellationToken.None).GetAwaiter().GetResult();
                 Trace.TraceInformation($"Command journal branch started: {journalPath}");
-                BeginCommandJournalSession(recording, sessionFolder);
+                BeginCommandJournalSession(recording, sessionId, sessionFolder);
             }
             catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
             {

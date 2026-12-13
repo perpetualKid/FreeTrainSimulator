@@ -15,7 +15,7 @@ namespace Orts.Simulation.Commanding
             if (activityEvent == null || activity?.IsPendingEvent(activityEvent) != true)
                 return false;
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(AcknowledgeActivity));
             ActivityAcknowledgementRequest request = activity.CaptureAcknowledgement(activityEvent, pauseDurationSeconds);
             if (!activity.AcknowledgeEvent(activityEvent))
                 return false;

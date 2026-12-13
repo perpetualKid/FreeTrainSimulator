@@ -45,7 +45,7 @@ namespace Orts.Simulation.Commanding
             beforeChange();
             if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || !ReferenceEquals(train, player.Train))
                 return;
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(RequestCabChange));
             double clockTime = Simulator.ClockTime;
             CabChangeRequest request = resumedFromSnapshot ? null : DescribeCabChange(player);
             Simulator.PlayerLocomotive = train.GetNextCab();
@@ -121,7 +121,7 @@ namespace Orts.Simulation.Commanding
                 beforeChange();
                 if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || !ReferenceEquals(train, player.Train) || !IsPlayerCouplerEdge(train, front, rear))
                     return false;
-                PrepareManualOnlyInput();
+                PrepareManualOnlyInput(nameof(RequestUncouple));
                 clockTime = Simulator.ClockTime;
                 request = resumedFromSnapshot ? null : DescribeUncouple(player, front, rear);
                 return true;

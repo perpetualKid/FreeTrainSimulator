@@ -62,7 +62,8 @@ namespace FreeTrainSimulator.Menu
                 while (MainForm.ShowDialog() == DialogResult.OK)
                 {
                     (RecoveryCandidate recovery, string recoveryProfile) = MainForm.TakeRecoverySelection();
-                    if (recovery == null && (Control.ModifierKeys & Keys.Alt) == Keys.Alt)
+                    string linkedSavePath = MainForm.TakeLinkedSaveSelection();
+                    if (recovery == null && linkedSavePath == null && (Control.ModifierKeys & Keys.Alt) == Keys.Alt)
                     {
                         string joinedParameters = ResolveParameters(MainForm.ProfileSelections);
                         Clipboard.SetText(joinedParameters);
@@ -82,6 +83,11 @@ namespace FreeTrainSimulator.Menu
                         if (recovery != null)
                         {
                             foreach (string argument in ActivityRunnerLaunchArguments.CreateRecoveryArguments(recoveryProfile, recovery.FolderPath))
+                                processStartInfo.ArgumentList.Add(argument);
+                        }
+                        else if (linkedSavePath != null)
+                        {
+                            foreach (string argument in ActivityRunnerLaunchArguments.CreateResumeArguments(MainForm.SelectedProfile.Name, linkedSavePath))
                                 processStartInfo.ArgumentList.Add(argument);
                         }
 

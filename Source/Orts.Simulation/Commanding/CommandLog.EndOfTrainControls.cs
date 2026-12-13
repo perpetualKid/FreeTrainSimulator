@@ -23,7 +23,7 @@ namespace Orts.Simulation.Commanding
                 || !device.CanApplyControl(control))
                 return;
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(RequestEndOfTrainControl));
             bool? emergencyEnabled = control == EndOfTrainControl.EmergencyBrake ? !device.EOTEmergencyBrakingOn : null;
             double clock = Simulator.ClockTime;
             device.ApplyControl(control, emergencyEnabled);

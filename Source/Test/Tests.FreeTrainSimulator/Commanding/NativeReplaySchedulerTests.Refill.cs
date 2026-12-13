@@ -59,7 +59,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(57u, press.Payload.Pickup.ObjectId);
             Assert.AreEqual(0.4f, press.Payload.Pickup.InitialFraction);
             Assert.AreEqual(locomotive.FuelController.StepSize, press.Payload.Pickup.StepSize);
-            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("held.replay", pressClock));
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("held" + FileNameExtensions.ReplayFile, pressClock));
 
             simulator.ClockTime += 1;
             locomotiveViewer.StopRefillingOrUnloading();
@@ -69,7 +69,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             ReplayEntry<RefillRequest> release = Assert.IsInstanceOfType<ReplayEntry<RefillRequest>>(simulator.Log.ReplayHistory[1]);
             Assert.AreEqual(pressClock + 1, release.ClockTime);
             Assert.AreEqual(press.Payload with { Pressed = false }, release.Payload);
-            Assert.IsNotNull(simulator.Log.CaptureReplaySave("released.replay", simulator.ClockTime));
+            Assert.IsNotNull(simulator.Log.CaptureReplaySave("released" + FileNameExtensions.ReplayFile, simulator.ClockTime));
 
             simulator.ClockTime = pressClock;
             locomotive.FuelController.SetValue(0.4f);
@@ -103,7 +103,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             if (playback == "takeover")
             {
                 simulator.Log.TakeOverReplay();
-                Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("interrupted.replay", simulator.ClockTime));
+                Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("interrupted" + FileNameExtensions.ReplayFile, simulator.ClockTime));
             }
             else
             {

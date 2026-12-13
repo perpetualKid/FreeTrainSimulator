@@ -142,7 +142,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-headlight-replay-");
                 try
                 {
-                    string path = Path.Combine(directory.FullName, "headlight.replay");
+                    string path = Path.Combine(directory.FullName, "headlight" + FileNameExtensions.ReplayFile);
                     log.CaptureReplaySave(path, 12).Publish();
                     locomotive.Headlight = initial;
                     sounds.Clear();
@@ -197,8 +197,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-odometer-replay-");
                 try
                 {
-                    string checkpoint = Path.Combine(directory.FullName, "settled.replay");
-                    string target = Path.Combine(directory.FullName, "target.replay");
+                    string checkpoint = Path.Combine(directory.FullName, "settled" + FileNameExtensions.ReplayFile);
+                    string target = Path.Combine(directory.FullName, "target" + FileNameExtensions.ReplayFile);
                     PropertyInfo distance = typeof(Train).GetProperty(nameof(Train.DistanceTravelledM));
                     distance.SetValue(fixture.Train, 60f);
                     fixture.Simulator.ClockTime = 12;
@@ -292,8 +292,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-key-replay-");
                 try
                 {
-                    string first = Path.Combine(directory.FullName, "earlier.replay");
-                    string last = Path.Combine(directory.FullName, "later.replay");
+                    string first = Path.Combine(directory.FullName, "earlier" + FileNameExtensions.ReplayFile);
+                    string last = Path.Combine(directory.FullName, "later" + FileNameExtensions.ReplayFile);
                     fixture.Simulator.ClockTime = 12;
                     log.SetMasterKey(true);
                     Assert.IsTrue(key.CommandSwitch);
@@ -428,7 +428,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 AssertCabSwitchConfirmations(fixture, enabled);
 
                 DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-cab-switches-");
-                string path = Path.Combine(directory.FullName, "switches.replay");
+                string path = Path.Combine(directory.FullName, "switches" + FileNameExtensions.ReplayFile);
                 try
                 {
                     log.CaptureReplaySave(path, 12).PublishAsync(TestContext.CancellationToken).GetAwaiter().GetResult();

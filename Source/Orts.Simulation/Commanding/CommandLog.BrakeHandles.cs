@@ -24,7 +24,7 @@ namespace Orts.Simulation.Commanding
                 return;
             }
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(RecordManualBrakeHandle));
             RecordAppliedReplayEntry(new ReplayEntry<BrakeHandleRequest>(Simulator.ClockTime, request));
         }
 
@@ -33,7 +33,7 @@ namespace Orts.Simulation.Commanding
             if (executingReplay)
                 return;
             brakeJournalRecording?.Invalidate("An automatic dynamic brake transition is not journaled.");
-            InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(InvalidateBrakeJournalsForAutomaticDynamicBrake));
         }
 
         private static bool SupportsManualBrakeHandle(MSTSLocomotive locomotive, BrakeHandle handle) => locomotive != null && (handle switch

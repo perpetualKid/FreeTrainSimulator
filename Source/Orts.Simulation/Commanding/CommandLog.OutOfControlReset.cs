@@ -25,7 +25,7 @@ namespace Orts.Simulation.Commanding
                 || !train.ValidateOutOfControlReset())
                 return;
 
-            PrepareManualOnlyInput();
+            PrepareManualOnlyInput(nameof(RequestOutOfControlReset));
             OutOfControlResetRequest request = new OutOfControlResetRequest()
             {
                 TrainNumber = train.Number,

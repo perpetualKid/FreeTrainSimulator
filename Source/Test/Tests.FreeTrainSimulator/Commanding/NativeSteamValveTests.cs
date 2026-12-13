@@ -129,7 +129,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 AssertValves(live, true, openEffort);
                 Assert.HasCount(6, simulator.Log.ReplayHistory);
                 byte[] checkpoint = MemoryPackSerializer.Serialize(await simulator.Snapshot().ConfigureAwait(false));
-                await simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "steam-A.replay"), origin).PublishAsync(token).ConfigureAwait(false);
+                await simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "steam-A" + FileNameExtensions.ReplayFile), origin).PublishAsync(token).ConfigureAwait(false);
 
                 simulator.Update(1);
                 double end = simulator.ClockTime;
@@ -144,7 +144,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.HasCount(10, simulator.Log.ReplayHistory);
                 ClickValves();
                 AssertValves(live, false, closedEffort);
-                string path = Path.Combine(directory.FullName, "steam-B.replay");
+                string path = Path.Combine(directory.FullName, "steam-B" + FileNameExtensions.ReplayFile);
                 await simulator.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
 
                 Simulation fromOrigin = await RestoreSteamAsync(simulator, baseline, token).ConfigureAwait(false);
@@ -264,7 +264,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(before.FireMass + 14, after.FireMass, 0.001);
 
                 byte[] checkpoint = MemoryPackSerializer.Serialize(await simulator.Snapshot().ConfigureAwait(false));
-                await simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "fire-A.replay"), first).PublishAsync(token).ConfigureAwait(false);
+                await simulator.Log.CaptureReplaySave(Path.Combine(directory.FullName, "fire-A" + FileNameExtensions.ReplayFile), first).PublishAsync(token).ConfigureAwait(false);
                 simulator.Update(1);
                 double end = simulator.ClockTime;
                 double massBeforeSuffix = (await ReadSteamAsync(simulator).ConfigureAwait(false)).FireMass;
@@ -274,7 +274,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(massBeforeSuffix + 7, final.FireMass, 0.001);
                 Assert.AreEqual(AiFiringOrder.None, final.AiFiringOrder);
                 Assert.IsTrue(final.AiFiringOverride);
-                string path = Path.Combine(directory.FullName, "fire-B.replay");
+                string path = Path.Combine(directory.FullName, "fire-B" + FileNameExtensions.ReplayFile);
                 await simulator.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
 
                 Simulation fromOrigin = await RestoreSteamAsync(simulator, baseline, token).ConfigureAwait(false);
@@ -363,7 +363,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(high ? SteamGearPosition.High : SteamGearPosition.Neutral, first.SteamGearPosition);
                 Assert.AreEqual(high ? 4.5f : 0f, first.Gearing.GearRatio);
                 byte[] checkpoint = MemoryPackSerializer.Serialize(await live.Snapshot().ConfigureAwait(false));
-                await live.Log.CaptureReplaySave(Path.Combine(directory.FullName, "gear-A.replay"), origin).PublishAsync(token).ConfigureAwait(false);
+                await live.Log.CaptureReplaySave(Path.Combine(directory.FullName, "gear-A" + FileNameExtensions.ReplayFile), origin).PublishAsync(token).ConfigureAwait(false);
 
                 live.Update(1);
                 double end = live.ClockTime;
@@ -371,7 +371,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 SteamLocomotiveSaveState last = await ReadGearingAsync(live).ConfigureAwait(false);
                 Assert.AreEqual(SteamGearPosition.Low, last.SteamGearPosition);
                 Assert.AreEqual(9f, last.Gearing.GearRatio);
-                string path = Path.Combine(directory.FullName, "gear-B.replay");
+                string path = Path.Combine(directory.FullName, "gear-B" + FileNameExtensions.ReplayFile);
                 await live.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
 
                 Simulation fromOrigin = await RestoreSteamAsync(live, baseline, token).ConfigureAwait(false);
@@ -490,7 +490,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 steam.SetFireboxDoorValue(0.75f);
                 Assert.AreEqual(-0.375f, steam.CutoffController.CurrentValue);
                 byte[] checkpoint = MemoryPackSerializer.Serialize(await live.Snapshot().ConfigureAwait(false));
-                string path = Path.Combine(directory.FullName, "handles-A.replay");
+                string path = Path.Combine(directory.FullName, "handles-A" + FileNameExtensions.ReplayFile);
                 await live.Log.CaptureReplaySave(path, origin).PublishAsync(token).ConfigureAwait(false);
 
                 live.Update(1);
@@ -509,7 +509,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(0f, steam.FireboxDoorController.UpdateValue);
                 Assert.AreEqual(0f, steam.DamperController.UpdateValue);
                 Assert.IsLessThan(0.75f, steam.FireboxDoorController.CurrentValue);
-                path = Path.Combine(directory.FullName, "handles-B.replay");
+                path = Path.Combine(directory.FullName, "handles-B" + FileNameExtensions.ReplayFile);
                 await live.Log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
 
                 foreach (bool fromSave in new[] { false, true })
@@ -586,7 +586,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(0f, steam.BlowerController.UpdateValue);
             Assert.AreEqual(0f, steam.DamperController.UpdateValue);
             Assert.AreEqual(-0.25f, steam.CutoffController.CurrentValue);
-            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("unused.replay", simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("unused" + FileNameExtensions.ReplayFile, simulator.ClockTime));
         }
 
         [TestMethod]
@@ -610,7 +610,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(simulator.Log.ReplayOwnsInput);
             steam.StopDamperIncrease();
             Assert.AreEqual(0f, steam.DamperController.UpdateValue);
-            Assert.IsNotNull(simulator.Log.CaptureReplaySave("unused.replay", simulator.ClockTime));
+            Assert.IsNotNull(simulator.Log.CaptureReplaySave("unused" + FileNameExtensions.ReplayFile, simulator.ClockTime));
         }
 
         private static MSTSSteamLocomotiveViewer CreateSteamViewer(Simulation simulator, out Viewer viewer)

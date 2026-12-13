@@ -8,7 +8,8 @@ namespace FreeTrainSimulator.Common
         public const string RecoveryOption = "--recover";
 
         // Inline values allow leading hyphens; pass each token unquoted to ArgumentList.
-        public static ImmutableArray<string> CreateRecoveryArguments(string profileName, string sessionFolder) =>
-            [$"{ProfileOption}={profileName}", $"{RecoveryOption}={sessionFolder}"];
+        public static ImmutableArray<string> CreateRecoveryArguments(string profileName, string sessionFolder) => [$"{ProfileOption}={profileName}", $"{RecoveryOption}={sessionFolder}"];
+
+        public static ImmutableArray<string> CreateResumeArguments(string profileName, string savePath) => [$"{ProfileOption}={profileName}", $"-{GamePlayAction.SingleplayerResume}", savePath];
     }
 }

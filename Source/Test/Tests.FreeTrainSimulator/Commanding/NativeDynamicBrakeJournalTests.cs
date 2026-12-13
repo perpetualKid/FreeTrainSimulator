@@ -3,6 +3,8 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding.Journaling;
@@ -78,7 +80,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 recovered.Log.TakeOverReplay();
                 Assert.AreEqual(0f, recovered.PlayerLocomotive.DynamicBrakeController.UpdateValue);
 
-                string path = Path.Combine(directory, "manual.replay");
+                string path = Path.Combine(directory, "manual" + FileNameExtensions.ReplayFile);
                 await live.Log.CaptureReplaySave(path, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
                 Simulation manual = await CreateBrakeJournalExploreAsync(true, token).ConfigureAwait(false);
                 await manual.Log.LoadReplayHistoryAsync(path, live.ClockTime, token).ConfigureAwait(false);

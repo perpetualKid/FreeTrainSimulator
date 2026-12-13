@@ -18,7 +18,9 @@ using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Online.Operations;
@@ -317,7 +319,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 float held = live.PlayerLocomotive.EngineBrakeController.CurrentValue;
                 Assert.IsGreaterThan(initial, held);
                 double releaseClock = live.ClockTime;
-                string replayPath = Path.Combine(directory.FullName, "engine-brake.replay");
+                string replayPath = Path.Combine(directory.FullName, "engine-brake" + FileNameExtensions.ReplayFile);
                 Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(replayPath, releaseClock));
                 (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "successor");
                 await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token)).ConfigureAwait(false);
@@ -440,7 +442,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 live.PlayerLocomotive.StartThrottleIncrease();
                 live.PlayerLocomotive.StopThrottleIncrease();
                 live.PlayerLocomotive.SetThrottlePercentWithSound(60);
-                string path = Path.Combine(directory.FullName, "mixed.replay");
+                string path = Path.Combine(directory.FullName, "mixed" + FileNameExtensions.ReplayFile);
                 live.PlayerLocomotive.ThrottleToZero();
                 Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(path, clock));
                 live.Update(0.5);
@@ -541,6 +543,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 double start = live.ClockTime;
                 live.PlayerLocomotive.SetTrainBrakeValue(0.2f);
                 CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                string checkpointPath = Path.Combine(dataRoot, $"Pinned {sessionId:N}{FileNameExtensions.SaveFile}");
                 CommandJournalDrainResult drainResult;
                 try
                 {
@@ -556,6 +559,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                     live.PlayerLocomotive.SetTrainBrakeValue(0.65f);
                     live.PlayerLocomotive.SetTrainBrakeValue(0.75f);
                     live.Update(0.5);
+                    GameSaveState checkpoint = new GameSaveState
+                    {
+                        Path = live.PathName,
+                        InitialLocation = live.InitialLocation,
+                        ProfileSelections = selections,
+                        SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                        ViewerSaveState = new ViewerSaveState
+                        {
+                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        },
+                    };
+                    await GameSaveFile.PublishNewAsync(checkpointPath, checkpoint, token).ConfigureAwait(false);
+                    await GameSaveFile.PublishTimelineLinkAsync(checkpointPath, sessionId, token).ConfigureAwait(false);
                     live.PlayerLocomotive.SetTrainBrakeValue(0.85f);
                     if (includeThrottle)
                         live.PlayerLocomotive.SetThrottlePercentWithSound(80);
@@ -566,6 +583,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     drainResult = await recording.StopAsync().ConfigureAwait(false);
                 }
                 Assert.IsTrue(drainResult.CompletedCleanly);
+
+                ILookup<Guid, string> checkpoints = await SaveTimelineCatalog.DiscoverAsync(dataRoot,
+                    RecoveryCatalog.DiscoverCandidates(Path.Combine(dataRoot, "Recovery")), token).ConfigureAwait(false);
+                Assert.AreEqual(checkpointPath, checkpoints[sessionId].Single());
 
                 Directory.CreateDirectory(tornSession);
 
@@ -599,6 +620,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 VerifierProcessResult inspected = await RunVerifierProcessAsync(executable, sessionRoot,
                     ["inspect-journal", sessionId.ToString("N"), "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
                 AssertVerifierResult(inspected, 0, start, 0.2, false, 10, null);
+
+                GameSaveState pinned = await GameSaveState.FromFile<GameSaveState>(checkpoints[sessionId].Single(), token).ConfigureAwait(false);
+                Simulation resumed = await RestoreExploreSaveAsync(settings, pinned, token).ConfigureAwait(false);
+                Assert.AreEqual(start + 0.75, resumed.ClockTime, 1e-6, "Pinned Resume must not apply the journal rewind.");
+                Assert.AreEqual(0.75f, resumed.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f,
+                    "Pinned Resume must not apply the later journal input.");
 
                 VerifierProcessResult inspectedTorn = await RunVerifierProcessAsync(executable, sessionRoot,
                     ["inspect-journal", "torn", "--margin", "0.125", "--profile", profileName, "--data-root", relativeDataRoot, "--json"], token).ConfigureAwait(false);
@@ -777,7 +804,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         private static async Task VerifySaveComparisonAsync(string executable, string dataRoot, string directory, string profileName,
             Simulation live, ProfileSelectionsModel selections, CancellationToken cancellationToken)
         {
-            string savePath = Path.Combine(directory, "snapshot.save");
+            string savePath = Path.Combine(directory, "snapshot" + FileNameExtensions.SaveFile);
             GameSaveState state = new GameSaveState
             {
                 ProfileSelections = selections,
@@ -785,7 +812,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 PlayerLocation = live.Trains[0].FrontLocation,
                 GameTime = live.GameTime,
             };
-            await live.Log.CaptureReplaySave(Path.ChangeExtension(savePath, ".replay"), live.ClockTime).PublishAsync(cancellationToken).ConfigureAwait(false);
+            await live.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), live.ClockTime).PublishAsync(cancellationToken).ConfigureAwait(false);
             await GameSaveState.ToFile(savePath, state, cancellationToken).ConfigureAwait(false);
             await AssertSaveResultAsync(0, "passed", "Save/replay matched").ConfigureAwait(false);
 

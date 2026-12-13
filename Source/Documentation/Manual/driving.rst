@@ -1937,6 +1937,11 @@ other players.
 Exporting and Importing Save Files
 ----------------------------------
 
+.. note::
+   The instructions below describe the original Open Rails release. For current
+   FreeTrainSimulator save packs (``.savepack``), see
+   `Game saves and manual replay <https://github.com/perpetualKid/FreeTrainSimulator/wiki/Content-Storage#game-saves-and-manual-replay>`_.
+
 To export a Save file, use the command: ``Menu`` > ``Options`` > 
 ``Resume`` > ``Import/export saves`` > ``Export to Save Pack``
 

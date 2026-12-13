@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding.Operations;
@@ -31,7 +33,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-brake-handles-");
             try
             {
-                string path = Path.Combine(directory.FullName, "manual.replay");
+                string path = Path.Combine(directory.FullName, "manual" + FileNameExtensions.ReplayFile);
                 Simulation live = await CreateBrakeJournalExploreAsync(false, brakeman, false, token).ConfigureAwait(false);
                 MSTSLocomotive locomotive = live.PlayerLocomotive;
                 ScriptedBrakeController controller = SelectController(locomotive);
@@ -138,7 +140,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-dynamic-handle-");
             try
             {
-                string path = Path.Combine(directory.FullName, "manual.replay");
+                string path = Path.Combine(directory.FullName, "manual" + FileNameExtensions.ReplayFile);
                 Simulation live = await CreateBrakeJournalExploreAsync(true, token).ConfigureAwait(false);
                 MSTSLocomotive locomotive = live.PlayerLocomotive;
                 double start = live.ClockTime;

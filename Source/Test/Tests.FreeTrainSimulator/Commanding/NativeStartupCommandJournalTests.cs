@@ -63,7 +63,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     if (overflowManualHistory)
                     {
                         Assert.IsEmpty(live.Log.ReplayHistory);
-                        Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(Path.ChangeExtension(journalPath, ".replay"), live.ClockTime));
+                        Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave(Path.ChangeExtension(journalPath, FileNameExtensions.ReplayFile), live.ClockTime));
                     }
                 }
                 finally
@@ -223,7 +223,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             PathId = simulator.PlayerPath.Id,
             WagonSetId = "Bridge",
             LocomotiveId = "BridgeEngine",
-            GameSaveFile = "unrelated.save",
+            GameSaveFile = "unrelated" + FileNameExtensions.SaveFile,
         };
 
         private static Func<string, string, Func<ProfileSelectionsModel, CancellationToken, Task<Simulation>>, CancellationToken, Task<(Simulation, bool)>> StartupRecoveryOperation() =>
