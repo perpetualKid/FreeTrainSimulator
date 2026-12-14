@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,6 +15,7 @@ using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.Track;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -23,6 +25,125 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task StationaryUncouplingReplaysFromOriginAndPreSplitHandoffAsync(bool passiveRear)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StationaryUncouplingReplaysFromOriginAndPreSplitHandoffAsync), [passiveRear], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-uncouple-journal-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) preSplit = RetainedPair(directory.FullName, "0002");
+            (string JournalPath, string BaselinePath) rejected = RetainedPair(directory.FullName, "0003");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await StartConsistOperationsAsync(directory.FullName, false, token, passiveRear).ConfigureAwait(false);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Update(0.05);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, preSplit.JournalPath, preSplit.BaselinePath, token).ConfigureAwait(false);
+                Guid before = Guid.NewGuid();
+                Guid after = Guid.NewGuid();
+                Guid nextStep = Guid.NewGuid();
+                Train original = live.OriginalPlayerTrain;
+                TrainCar front = original.Cars[0];
+                TrainCar rear = original.Cars[1];
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(before));
+                Assert.IsFalse(live.Log.RequestUncouple(rear, front, static () => Assert.Fail("A reversed edge must not take over input.")));
+                Assert.IsTrue(live.Log.RequestUncouple(front, rear, static () => { }));
+                Assert.HasCount(1, live.Log.ReplayHistory.OfType<ReplayEntry<UncoupleRequest>>());
+                if (!passiveRear)
+                {
+                    Assert.AreNotSame(original, rear.Train);
+                    Assert.IsTrue(recording.RecordingFailed);
+                    Assert.IsFalse(live.Log.CaptureJournalSaveMarker(after));
+                    return;
+                }
+                Assert.IsTrue(recording.RecordingActive);
+                int detachedNumber = rear.Train.Number;
+                double splitClock = live.ClockTime;
+                string[] atSplit = CaptureSplit(live, detachedNumber);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(after));
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, rejected.JournalPath, rejected.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsFalse(File.Exists(rejected.JournalPath));
+                Assert.IsFalse(File.Exists(rejected.BaselinePath));
+                live.Update(0);
+                live.Update(0.05);
+                string[] afterStep = CaptureSplit(live, detachedNumber);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(nextStep));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    Simulation replay = await RestoreMarkerAsync(before, segment).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.AreEqual(splitClock, replay.ClockTime);
+                    Assert.HasCount(2, replay.OriginalPlayerTrain.Cars);
+
+                    replay = await RestoreMarkerAsync(after, segment).ConfigureAwait(false);
+                    Assert.IsGreaterThan(detachedNumber, Train.TotalNumber);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.AreEqual(splitClock, replay.ClockTime);
+                    Assert.AreSequenceEqual(atSplit, CaptureSplit(replay, detachedNumber));
+
+                    replay = await RestoreMarkerAsync(nextStep, segment).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.AreEqual(live.ClockTime, replay.ClockTime);
+                    Assert.AreSequenceEqual(afterStep, CaptureSplit(replay, detachedNumber));
+                }
+
+                Simulation collision = await RestoreMarkerAsync(after, 2).ConfigureAwait(false);
+                collision.TrainDictionary.Add(detachedNumber, collision.OriginalPlayerTrain);
+                Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(collision, token));
+                Assert.HasCount(2, collision.OriginalPlayerTrain.Cars);
+
+                Simulation takeover = await RestoreMarkerAsync(after, 2).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(takeover, token);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => takeover.Log.BranchRecoveredCommandJournalAsync(rejected.JournalPath, rejected.BaselinePath, Guid.NewGuid(), token)).ConfigureAwait(false);
+                Assert.IsFalse(takeover.Log.ReplayOwnsInput);
+                Assert.IsFalse(File.Exists(rejected.JournalPath));
+                Assert.IsFalse(File.Exists(rejected.BaselinePath));
+
+                Task<Simulation> RestoreMarkerAsync(Guid marker, int segment) => CommandLog.ReplayCommandJournalToMarkerAsync([root, preSplit], marker, null, segment, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+
+            static string[] CaptureSplit(Simulation simulator, int detachedNumber)
+            {
+                Train original = simulator.OriginalPlayerTrain;
+                Train detached = simulator.Trains.Single(train => train.Number == detachedNumber);
+                Assert.AreSame(original, simulator.PlayerLocomotive.Train);
+                Assert.AreSame(simulator.PlayerLocomotive, original.LeadLocomotive);
+                PropertyInfo splitLink = typeof(Train).GetProperty("UncoupledFrom", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.AreSame(detached, splitLink.GetValue(original));
+                Assert.AreSame(original, splitLink.GetValue(detached));
+                Assert.AreEqual(TrainType.Static, detached.TrainType);
+                Assert.IsNull(detached.LeadLocomotive);
+                Assert.HasCount(1, original.Cars);
+                Assert.HasCount(1, detached.Cars);
+                Assert.AreSame(detached, detached.Cars[0].Train);
+                Assert.IsFalse(detached.Cars[0].BrakeSystem.FrontBrakeHoseConnected);
+                TrackCircuitSection section = original.OccupiedTrack.Single();
+                Assert.AreSame(section, detached.OccupiedTrack.Single());
+                Assert.HasCount(2, section.CircuitState.TrainsOccupying());
+                return [.. new[] { original, detached }.Select(train => FormattableString.Invariant(
+                    $"{train.Number}:{train.Name}:{train.Cars[0].CarID}:{train.PresentPosition[Direction.Forward].Offset:R}:{train.PresentPosition[Direction.Backward].Offset:R}:{train.SpeedMpS:R}:{train.Cars[0].BrakeSystem.BrakeLine1PressurePSI:R}")),
+                    .. new[] { Direction.Forward, Direction.Backward }.SelectMany(direction => section.CircuitState.TrainsOccupying(direction)
+                        .OrderBy(row => row.Train.Number).Select(row => $"{section.Index}:{row.Train.Number}:{row.Direction}:{direction}"))];
+            }
+        }
+
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
@@ -266,21 +387,40 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        private async Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token)
+        private Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token) =>
+            StartConsistOperationsAsync(contentRoot, flipRear, token, passiveRear: false);
+
+        private async Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token, bool passiveRear)
         {
             SyntheticPathFixture fixture = new(TestContext, contentRoot);
             string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
-            await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", $$"""
-                EngineData ( BridgeEngine BridgeEngine ) )
-                Engine ( UiD ( 1 ) {{(flipRear ? "Flip ( ) " : string.Empty)}}EngineData ( BridgeEngine BridgeEngine ) )
-                """, StringComparison.Ordinal), token).ConfigureAwait(false);
+            string rearCar = passiveRear ? "Wagon ( UiD ( 1 ) WagonData ( SplitCar BridgeEngine ) )"
+                : $"Engine ( UiD ( 1 ) {(flipRear ? "Flip ( ) " : string.Empty)}EngineData ( BridgeEngine BridgeEngine ) )";
+            if (passiveRear)
+            {
+                await File.WriteAllTextAsync(Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "SplitCar.wag"), """
+                    SIMISA@@@@@@@@@@JINX0D0t______
+                    Wagon ( SplitCar
+                        Type ( Freight )
+                        Size ( 3m 4m 8m )
+                        Mass ( 20t )
+                        WheelRadius ( 0.5m )
+                        NumWheels ( 4 )
+                        BrakeSystemType ( Air_single_pipe )
+                        BrakeEquipmentType ( "Triple_valve, Auxilary_reservoir, Handbrake" )
+                        MaxBrakeForce ( 20kN )
+                    )
+                    """, token).ConfigureAwait(false);
+            }
+            await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )",
+                "EngineData ( BridgeEngine BridgeEngine ) )\n" + rearCar, StringComparison.Ordinal), token).ConfigureAwait(false);
 
             Simulation simulator = await fixture.CreateSimulator(false, token).ConfigureAwait(false);
             simulator.SetExplore(await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false), fixture.ConsistFile,
                 TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
             simulator.Start(token);
             simulator.GamePaused = false;
-            foreach (MSTSLocomotive locomotive in simulator.PlayerLocomotive.Train.Cars.Cast<MSTSLocomotive>())
+            foreach (MSTSLocomotive locomotive in simulator.PlayerLocomotive.Train.Cars.OfType<MSTSLocomotive>())
                 locomotive.CabViews[CabViewType.Front] = new CabView(null, [new ViewPoint()], null, CabViewType.Front);
             simulator.Update(0.05);
             return simulator;

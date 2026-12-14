@@ -1536,25 +1536,40 @@ namespace Orts.Simulation
         }
 
         public void UncoupleBehind(TrainCar car, bool keepFront) =>
-            TryUncoupleBehind(car, keepFront, static () => true);
+            TryUncoupleBehind(car, keepFront, static () => (true, null));
 
-        internal bool TryUncoupleBehind(TrainCar car, bool keepFront, Func<bool> beforeSplit)
+        internal bool DetachedTrainNumberAvailable(int number) => UncoupleInput.IsValidDetachedTrainNumber(number)
+            && !TrainDictionary.ContainsKey(number) && !Trains.Exists(train => train.Number == number);
+
+        internal bool TryUncoupleBehind(TrainCar car, bool keepFront, Func<(bool Apply, int? JournalTrainNumber)> beforeSplit)
         {
             Train train = car.Train;
 
             if (MultiPlayerManager.IsMultiPlayer() && !MultiPlayerManager.TrainOK2Decouple(Confirmer, train))
                 return false;
             int i = train.Cars.IndexOf(car);
-            if (i < 0 || i == train.Cars.Count - 1 || !beforeSplit())
+            if (i < 0 || i == train.Cars.Count - 1)
                 return false;
-            Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(TryUncoupleBehind));
+            (bool apply, int? journalTrainNumber) = beforeSplit();
+            i = train.Cars.IndexOf(car);
+            if (!apply || i < 0 || i == train.Cars.Count - 1)
+                return false;
+            if (journalTrainNumber.HasValue)
+            {
+                if (train.IncorporatedTrainNo != -1 || !DetachedTrainNumberAvailable(journalTrainNumber.Value))
+                    return false;
+            }
+            else
+            {
+                Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(TryUncoupleBehind));
+            }
             ++i;
 
 //            TrainCar lead = train.LeadLocomotive;
             Train train2;
             if (train.IncorporatedTrainNo == -1)
             {
-                train2 = new Train(train);
+                train2 = new Train(train, journalTrainNumber);
                 Trains.Add(train2);
             }
             else

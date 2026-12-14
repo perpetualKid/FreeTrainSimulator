@@ -491,6 +491,8 @@ namespace Orts.Simulation.Commanding
 
         private void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
+            if (Simulator.Trains.Exists(train => train.UncoupledFrom != null))
+                throw new InvalidOperationException("A journal baseline cannot restore an active uncoupling link.");
             foreach (TrainCar car in locomotive.Train.Cars)
                 if (car is MSTSWagon wagon && wagon.BrakeSystemConvertedForSimplifiedControls)
                     throw new InvalidOperationException("A journal baseline cannot restore a brake system converted by Simplified Controls.");

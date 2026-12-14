@@ -1325,6 +1325,9 @@ namespace Orts.Simulation.Commanding
                         case CabChangeInput cabChange:
                             ApplyJournalCabChange(cabChange.Request);
                             break;
+                        case UncoupleInput uncouple:
+                            ApplyJournalUncouple(uncouple);
+                            break;
                         case PlayerPowerInput power:
                             ApplyJournalPlayerPower(power.Action);
                             break;

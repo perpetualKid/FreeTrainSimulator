@@ -4,7 +4,7 @@ using System.Linq;
 
 using FreeTrainSimulator.Common;
 
-using Orts.Simulation.Commanding.Journaling;
+using Orts.Formats.Msts;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
@@ -149,21 +149,31 @@ namespace Orts.Simulation.Commanding
 
             double clockTime = 0;
             UncoupleRequest request = null;
+            UncoupleInput input = null;
             if (!Simulator.TryUncoupleBehind(front, true, () =>
             {
                 beforeChange();
                 if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || !ReferenceEquals(train, player.Train) || !IsPlayerCouplerEdge(train, front, rear))
-                    return false;
-                PrepareManualOnlyInput(nameof(RequestUncouple));
+                    return (false, null);
+                if (ReplayOwnsInput)
+                    TakeOverReplay();
                 clockTime = Simulator.ClockTime;
-                request = resumedFromSnapshot ? null : DescribeUncouple(player, front, rear);
-                return true;
+                bool supported = PeriodicCommandJournalAcceptingInputs && commandJournalSelections != null && SupportsJournalUncouple(player, front);
+                request = supported || !resumedFromSnapshot ? DescribeUncouple(player, front, rear) : null;
+                int detachedNumber = Train.TotalNumber;
+                if (supported && double.IsFinite(clockTime) && request?.IsValid() == true && Simulator.DetachedTrainNumberAvailable(detachedNumber))
+                    input = new UncoupleInput(clockTime) { Request = request, DetachedTrainNumber = detachedNumber };
+                if (input == null)
+                    PrepareManualOnlyInput(nameof(RequestUncouple));
+                return (true, input?.DetachedTrainNumber);
             }))
                 return false;
-            if (request?.IsValid() == true)
+            if (input != null)
+                CapturePeriodicCabInput(player, true, true, input, nameof(RequestUncouple));
+            if (!resumedFromSnapshot && request?.IsValid() == true)
                 RecordAppliedReplayEntry(new ReplayEntry<UncoupleRequest>(clockTime, request));
             else
-                MarkReplayHistoryUnavailable();
+                MarkManualHistoryIncomplete();
             return true;
         }
 
@@ -174,17 +184,53 @@ namespace Orts.Simulation.Commanding
             if (resumedFromSnapshot || request?.IsValid() != true || train == null)
                 throw new InvalidDataException("Uncouple replay requires a valid origin request and player train.");
 
+            TrainCar front = ValidateRecordedUncouple(player, request, UncouplePositionToleranceM);
+            Simulator.UncoupleBehind(front, true);
+            notifyReplayUncoupled?.Invoke();
+        }
+
+        private void ApplyJournalUncouple(UncoupleInput input)
+        {
+            MSTSLocomotive player = journalPlayback.ResolveController(Simulator);
+            TrainCar front = ValidateRecordedUncouple(player, input.Request, 0);
+            if (!SupportsJournalUncouple(player, front) || !Simulator.TryUncoupleBehind(front, true, () => (true, input.DetachedTrainNumber)))
+                throw new InvalidDataException("Journal uncoupling requires the original controller and an unused detached train number.");
+            notifyReplayUncoupled?.Invoke();
+        }
+
+        private TrainCar ValidateRecordedUncouple(MSTSLocomotive player, UncoupleRequest request, float positionTolerance)
+        {
+            Train train = player.Train;
             int frontIndex = train.Cars.FindIndex(car => car.CarID == request.FrontCarId);
             TrainCar front = frontIndex >= 0 ? train.Cars[frontIndex] : null;
             TrainCar rear = frontIndex >= 0 && frontIndex < train.Cars.Count - 1 ? train.Cars[frontIndex + 1] : null;
             UncoupleRequest actual = IsPlayerCouplerEdge(train, front, rear) ? DescribeUncouple(player, front, rear) : null;
-            if (actual?.IsValid() != true || Math.Abs(actual.FrontOffset.Value - request.FrontOffset.Value) > UncouplePositionToleranceM
-                || Math.Abs(actual.RearOffset.Value - request.RearOffset.Value) > UncouplePositionToleranceM
+            if (actual?.IsValid() != true || Math.Abs(actual.FrontOffset.Value - request.FrontOffset.Value) > positionTolerance
+                || Math.Abs(actual.RearOffset.Value - request.RearOffset.Value) > positionTolerance
                 || (actual with { FrontOffset = request.FrontOffset, RearOffset = request.RearOffset }) != request)
                 throw new InvalidDataException("Uncouple replay does not match the recorded coupler edge, position, or player authority.");
+            return front;
+        }
 
-            Simulator.UncoupleBehind(front, true);
-            notifyReplayUncoupled?.Invoke();
+        private bool SupportsJournalUncouple(MSTSLocomotive player, TrainCar front)
+        {
+            if (!IsOriginalExploreLocomotive(player) || player is not MSTSDieselLocomotive || !player.TrainControlSystem.BuiltInVigilance
+                || Simulator.SignalEnvironment.UsesScriptedSignals || Simulator.TrainSwitcher.ClickedSelectedAsPlayer)
+                return false;
+            Train train = player.Train;
+            int cut = train.Cars.IndexOf(front);
+            if (train.ControlMode != TrainControlMode.Explorer || train.SpeedMpS != 0 || player.ThrottlePercent != 0
+                || train.EndOfTrainDevice != null || train.LeadLocomotiveIndex < 0 || train.LeadLocomotiveIndex > cut
+                || train.OccupiedTrack.Count != 1 || train.OccupiedTrack[0].Index != train.PresentPosition[Direction.Forward].TrackCircuitSectionIndex
+                || !train.OccupiedTrack[0].CircuitState.OccupationState.Any(row => ReferenceEquals(row.Key.Train, train)))
+                return false;
+            for (int i = 0; i < train.Cars.Count; i++)
+            {
+                if (train.Cars[i] is not MSTSWagon wagon || wagon.SpeedMpS != 0 || wagon.BrakeSystemConvertedForSimplifiedControls
+                    || (i > cut && (wagon is MSTSLocomotive || wagon.WagonType is WagonType.Tender or WagonType.Engine)))
+                    return false;
+            }
+            return true;
         }
 
         private UncoupleRequest DescribeUncouple(MSTSLocomotive player, TrainCar front, TrainCar rear)

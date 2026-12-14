@@ -548,15 +548,26 @@ namespace Orts.Simulation.Physics
 
         // Constructor for uncoupled trains
         // copy path info etc. from original train
-        public Train(Train source)
+        public Train(Train source) : this(source, null)
+        {
+        }
+
+        internal Train(Train source, int? recordedNumber)
         {
             ArgumentNullException.ThrowIfNull(source);
 
             Init();
             BrakeSystem = new TrainBrakeSystem();
-            Number = TotalNumber;
-            Name = $"{source.Name}{TotalNumber}";
-            TotalNumber++;
+            if (recordedNumber.HasValue)
+            {
+                Number = recordedNumber.Value;
+                TotalNumber = Math.Max(TotalNumber, Number + 1);
+            }
+            else
+            {
+                Number = TotalNumber++;
+            }
+            Name = $"{source.Name}{Number}";
             SignalObjectItems = new List<SignalItemInfo>();
 
             AuxActionsContainer = new AuxActionsContainer(this);

@@ -41,6 +41,7 @@ namespace Orts.Simulation.Commanding.Journaling
             TractionSwitchInput traction => (JournalInputKind.TractionSwitch, MemoryPackSerializer.Serialize(traction)),
             ImmediateRefillInput refill => (JournalInputKind.ImmediateRefill, MemoryPackSerializer.Serialize(refill)),
             CabChangeInput cabChange => (JournalInputKind.CabChange, MemoryPackSerializer.Serialize(cabChange)),
+            UncoupleInput uncouple => (JournalInputKind.Uncouple, MemoryPackSerializer.Serialize(uncouple)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -73,8 +74,17 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalInputKind.TractionSwitch => DecodeTractionSwitch(payload),
             JournalInputKind.ImmediateRefill => DecodeImmediateRefill(payload),
             JournalInputKind.CabChange => DecodeCabChange(payload),
+            JournalInputKind.Uncouple => DecodeUncouple(payload),
             _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
+
+        private static UncoupleInput DecodeUncouple(ReadOnlySpan<byte> payload)
+        {
+            UncoupleInput input = Decode<UncoupleInput>(payload);
+            if (!input.IsValid())
+                throw new InvalidDataException("Invalid journal uncoupling request.");
+            return input;
+        }
 
         private static CabChangeInput DecodeCabChange(ReadOnlySpan<byte> payload)
         {

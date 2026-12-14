@@ -7,9 +7,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
 
 namespace Tests.Orts.Commanding
 {
@@ -17,6 +20,29 @@ namespace Tests.Orts.Commanding
     [OSCondition(OperatingSystems.Windows)]
     public sealed class PeriodicCommandJournalTests
     {
+        [TestMethod]
+        [DataRow(int.MaxValue - 2, true)]
+        [DataRow(int.MaxValue - 1, false)]
+        [DataRow(int.MaxValue, false)]
+        public void UncouplePayloadRejectsNumbersThatExhaustNativeAllocation(int number, bool valid)
+        {
+            UncoupleInput input = new UncoupleInput(100)
+            {
+                DetachedTrainNumber = number,
+                Request = new UncoupleRequest
+                {
+                    TrainNumber = 0, ControlMode = TrainControlMode.Explorer, ConsistFingerprint = "consist",
+                    LeadCarId = "front", LeadRearCab = false, FrontCarId = "front", RearCarId = "rear", CircuitIndex = 1,
+                    FrontDirection = (TrackDirection)0, RearDirection = (TrackDirection)0, FrontOffset = 10, RearOffset = 5,
+                },
+            };
+            (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+            if (valid)
+                Assert.AreEqual(number, Assert.IsInstanceOfType<UncoupleInput>(JournalPayloadCodec.DecodeInput(kind, payload)).DetachedTrainNumber);
+            else
+                Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(kind, payload));
+        }
+
         [TestMethod]
         [DataRow(false, false)]
         [DataRow(false, true)]

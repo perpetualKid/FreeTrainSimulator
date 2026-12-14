@@ -54,5 +54,6 @@ namespace Orts.Simulation.Commanding.Journaling
         TractionSwitch = 25,
         ImmediateRefill = 26,
         CabChange = 27,
+        Uncouple = 28,
     }
 }
