@@ -13,10 +13,9 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
-
-using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler
 {
@@ -101,7 +100,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 try
                 {
-                    GameSaveState saveState = await Common.Api.SaveStateBase.FromFile<GameSaveState>(filePath, cancellationToken).ConfigureAwait(false);
+                    GameSaveState saveState = await GameSaveFile.ReadAsync(filePath, cancellationToken).ConfigureAwait(false);
                     SavePointModel result = new SavePointModel()
                     {
                         Name = Path.GetFileNameWithoutExtension(filePath),
@@ -120,10 +119,10 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                     };
                     return result;
                 }
-                catch (MemoryPackSerializationException)
+                catch (InvalidDataException error)
                 {
                     //not a valid savepoint
-                    Trace.TraceWarning($"Savepoint file {filePath} is not a valid save point file.");
+                    Trace.TraceWarning($"Savepoint file {filePath} is not a valid save point file: {error.Message}");
 
                     DateTime createdTime = DateTime.MinValue;
                     string[] nameParts = Path.GetFileNameWithoutExtension(filePath).Split(' ');

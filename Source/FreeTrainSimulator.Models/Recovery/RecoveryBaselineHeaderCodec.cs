@@ -16,7 +16,7 @@ namespace FreeTrainSimulator.Models.Recovery
     /// <summary>Frames a baseline's optional display metadata separately from its snapshot.</summary>
     public static class RecoveryBaselineHeaderCodec
     {
-        private static readonly byte[] signature = "FTSBASE3"u8.ToArray();
+        private static readonly byte[] signature = "FTSBASE4"u8.ToArray();
         private const int MaxBytes = 8 * 1024;
         private const int MaxNameLength = 256;
 

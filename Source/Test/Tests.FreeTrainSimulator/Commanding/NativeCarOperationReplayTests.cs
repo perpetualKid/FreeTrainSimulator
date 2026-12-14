@@ -8,8 +8,6 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 
-using MemoryPack;
-
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding.Journaling;
@@ -154,7 +152,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
                     };
                     await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
-                    GameSaveState saved = MemoryPackSerializer.Deserialize<GameSaveState>(await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
+                    GameSaveState saved = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
                     CarManager.LoadedCars.Remove(rear.WagFilePath);
                     Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.ProfileSelections, token).ConfigureAwait(false);
                     resumed.BeforeRestore(saved.Path, saved.InitialLocation);

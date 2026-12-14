@@ -12,14 +12,14 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.Persistence
 {
-    /// <summary>Publishes a new manual checkpoint and its optional timeline association.</summary>
+    /// <summary>Reads and publishes native saves and their optional timeline associations.</summary>
     public static class GameSaveFile
     {
         private const int GuidSize = 16;
         private static ReadOnlySpan<byte> TimelineSignature => "FTSTL1"u8;
         private static ReadOnlySpan<byte> MarkerTimelineSignature => "FTSTL2"u8;
 
-        /// <summary>Publishes an unchanged native save payload without replacing an existing checkpoint.</summary>
+        /// <summary>Publishes a native save without replacing an existing checkpoint.</summary>
         public static Task PublishNewAsync(string path, GameSaveState snapshot, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(snapshot);
@@ -46,6 +46,30 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                 }
             }, cancellationToken).ConfigureAwait(false);
             return digest;
+        }
+
+        /// <summary>Reads a native save in the current format.</summary>
+        public static async Task<GameSaveState> ReadAsync(string path, CancellationToken cancellationToken)
+        {
+            FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
+            await using (stream.ConfigureAwait(false))
+            {
+                return await ReadSaveAsync(stream, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private static async Task<GameSaveState> ReadSaveAsync(FileStream stream, CancellationToken cancellationToken)
+        {
+            GameSaveState state;
+            try
+            {
+                state = await MemoryPackSerializer.DeserializeAsync<GameSaveState>(stream, null, cancellationToken).ConfigureAwait(false);
+            }
+            catch (MemoryPackSerializationException error)
+            {
+                throw new InvalidDataException("The native save payload could not be decoded.", error);
+            }
+            return state?.Valid == true ? state : throw new InvalidDataException("The native save payload is missing its end marker.");
         }
 
         /// <summary>Associates a published save with a recovery session, without claiming journal coverage.</summary>
@@ -121,16 +145,8 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                 if (!observed.AsSpan().SequenceEqual(digest))
                     throw new InvalidDataException("The save bytes do not match the journal marker binding.");
                 stream.Position = 0;
-                GameSaveState state;
-                try
-                {
-                    state = await MemoryPackSerializer.DeserializeAsync<GameSaveState>(stream, null, cancellationToken).ConfigureAwait(false);
-                }
-                catch (MemoryPackSerializationException error)
-                {
-                    throw new InvalidDataException("The marker-bound native checkpoint could not be decoded.", error);
-                }
-                if (state?.Valid != true || state.SimulatorSaveState == null)
+                GameSaveState state = await ReadSaveAsync(stream, cancellationToken).ConfigureAwait(false);
+                if (state.SimulatorSaveState == null)
                     throw new InvalidDataException("The marker binding does not identify a valid native checkpoint.");
                 return (sessionId, checkpointId, state);
             }

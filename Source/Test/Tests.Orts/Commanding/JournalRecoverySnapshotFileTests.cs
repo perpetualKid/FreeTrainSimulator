@@ -17,7 +17,7 @@ namespace Tests.Orts.Commanding
     public sealed class JournalRecoverySnapshotFileTests
     {
         [TestMethod]
-        public async Task RecoveryFileRoundTripsDetachedSnapshotAndRejectsUnknownVersionAsync()
+        public async Task RecoveryFileRoundTripsDetachedSnapshotAndRejectsPreviousVersionAsync()
         {
             string path = JournalRecoverySnapshotFile.ResolvePath($"journal-{Guid.NewGuid():N}.recovery");
             try
@@ -43,7 +43,7 @@ namespace Tests.Orts.Commanding
                 Assert.IsFalse(recovered.Checkpoint.MatchesBrake(null));
 
                 byte[] bytes = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
-                bytes[7] = (byte)'2';
+                bytes[7] = (byte)'1';
                 await File.WriteAllBytesAsync(path, bytes, TestContext.CancellationToken).ConfigureAwait(false);
                 InvalidDataException failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => JournalRecoverySnapshotFile.ReadAsync(path, CancellationToken.None)).ConfigureAwait(false);
                 Assert.Contains("version", failure.Message);

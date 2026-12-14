@@ -6,9 +6,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Common.Api
 {
-    // Base class for save states
-    // All derived classed will be serialized using MemoryPack
-    // New properties must be added last, backwards compatibility is assumed as long property order is kept
+    // Raw MemoryPack helpers for standalone state files, not framed game saves.
     public abstract class SaveStateBase
     {
         public static async ValueTask<T> FromFile<T>(string fileName, CancellationToken cancellationToken) where T : SaveStateBase

@@ -1379,7 +1379,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     }
                 }
 
-                GameSaveState pinned = await GameSaveState.FromFile<GameSaveState>(listedCheckpoint.SavePath, token).ConfigureAwait(false);
+                GameSaveState pinned = await GameSaveFile.ReadAsync(listedCheckpoint.SavePath, token).ConfigureAwait(false);
                 Simulation resumed = await RestoreExploreSaveAsync(settings, pinned, token).ConfigureAwait(false);
                 Assert.AreEqual(beforeState.Clock, resumed.ClockTime, 1e-6, "Pinned Resume must not apply the journal rewind.");
                 Assert.AreEqual(0.75f, resumed.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f,
@@ -1448,7 +1448,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await markerBranch.StopAsync().ConfigureAwait(false);
                 }
 
-                GameSaveState savedPrefix = await GameSaveState.FromFile<GameSaveState>(duringReplayPath, token).ConfigureAwait(false);
+                GameSaveState savedPrefix = await GameSaveFile.ReadAsync(duringReplayPath, token).ConfigureAwait(false);
                 Simulation resumedPrefix = await RestoreExploreSaveAsync(settings, savedPrefix, token).ConfigureAwait(false);
                 Assert.AreEqual(start, resumedPrefix.ClockTime);
                 Assert.IsFalse(resumedPrefix.Log.ReplayOwnsInput);
@@ -1757,11 +1757,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 GameTime = live.GameTime,
             };
             await live.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), live.ClockTime).PublishAsync(cancellationToken).ConfigureAwait(false);
-            await GameSaveState.ToFile(savePath, state, cancellationToken).ConfigureAwait(false);
+            await GameSaveFile.PublishNewAsync(savePath, state, cancellationToken).ConfigureAwait(false);
             await AssertSaveResultAsync(0, "passed", "Save/replay matched").ConfigureAwait(false);
 
             state.GameTime = 0;
-            await GameSaveState.ToFile(savePath, state, cancellationToken).ConfigureAwait(false);
+            File.Delete(savePath);
+            await GameSaveFile.PublishNewAsync(savePath, state, cancellationToken).ConfigureAwait(false);
             await AssertSaveResultAsync(3, "error", "does not match the replay save marker").ConfigureAwait(false);
 
             await File.WriteAllBytesAsync(savePath, [127, 1, 2], cancellationToken).ConfigureAwait(false);

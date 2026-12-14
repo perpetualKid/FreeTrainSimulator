@@ -4,7 +4,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class DynamicWeatherPropertyState : SaveStateBase
     {
         public double Timer { get; set; }
@@ -13,7 +13,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public int TransitionTime { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class DynamicWeatherSaveState : SaveStateBase
     {
         public DynamicWeatherPropertyState Overcast { get; private set; } = new DynamicWeatherPropertyState();

@@ -288,8 +288,8 @@ namespace FreeTrainSimulator.Menu
                     buttonDelete.Enabled = true;
                     buttonResume.Enabled = (savePoint.ValidState != false); // I.e. either true or null
                     string replayFileName = Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.ReplayFile);
-                    buttonReplayFromPreviousSave.Enabled = (savePoint.ValidState != false) && File.Exists(replayFileName) && !multiplayer;
-                    buttonReplayFromStart.Enabled = File.Exists(replayFileName) && !multiplayer; // can Replay From Start even if SavePoint is invalid.
+                    bool replayAvailable = savePoint.ValidState != false && !multiplayer && File.Exists(replayFileName);
+                    buttonReplayFromPreviousSave.Enabled = buttonReplayFromStart.Enabled = replayAvailable;
                 }
                 else
                 {

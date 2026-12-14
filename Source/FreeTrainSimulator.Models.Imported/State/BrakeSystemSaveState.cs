@@ -5,7 +5,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class BrakeSystemSaveState : SaveStateBase
     {
         public float BrakeLine1Pressure { get; set; }

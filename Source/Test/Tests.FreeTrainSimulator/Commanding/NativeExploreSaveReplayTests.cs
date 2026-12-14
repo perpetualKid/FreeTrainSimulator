@@ -208,8 +208,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(File.Exists(saveBPath));
             Assert.IsTrue(File.Exists(replayAPath));
             Assert.IsTrue(File.Exists(replayBPath));
-            GameSaveState saveA = await GameSaveState.FromFile<GameSaveState>(saveAPath, token).ConfigureAwait(false);
-            GameSaveState saveB = await GameSaveState.FromFile<GameSaveState>(saveBPath, token).ConfigureAwait(false);
+            GameSaveState saveA = await GameSaveFile.ReadAsync(saveAPath, token).ConfigureAwait(false);
+            GameSaveState saveB = await GameSaveFile.ReadAsync(saveBPath, token).ConfigureAwait(false);
             CommandLog historyA = new CommandLog(null);
             await historyA.LoadReplayHistoryAsync(replayAPath, saveA.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
             Assert.AreEqual(omitCameraHistory, historyA.CameraHistoryOmitted, "Save A camera omission flag after reload");
@@ -285,7 +285,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 int checkpoint = log.FindReplayCheckpoint(marker => File.Exists(ExploreSnapshotPath(dataRoot, marker.FileStem)));
                 Assert.IsGreaterThanOrEqualTo(0, checkpoint, "Replay From Save must find A, not fall back to the origin.");
                 ReplaySaveMarker marker = AssertExploreMarker(log.ReplayHistory[checkpoint], "explore-A", clockA);
-                GameSaveState previous = await GameSaveState.FromFile<GameSaveState>(ExploreSnapshotPath(dataRoot, marker.FileStem), token).ConfigureAwait(false);
+                GameSaveState previous = await GameSaveFile.ReadAsync(ExploreSnapshotPath(dataRoot, marker.FileStem), token).ConfigureAwait(false);
                 Assert.AreEqual(marker.ClockTime, previous.SimulatorSaveState.ClockTime);
                 Simulation fromSave = await RestoreExploreSaveAsync(replaySettings, previous, token).ConfigureAwait(false);
                 AssertExploreControls(fromSave, clockA, true, CheckpointBrake, "Restored checkpoint A");

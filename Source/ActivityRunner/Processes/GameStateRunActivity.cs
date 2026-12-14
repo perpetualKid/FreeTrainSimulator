@@ -32,6 +32,7 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Native;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
@@ -379,7 +380,7 @@ namespace Orts.ActivityRunner.Processes
         private async ValueTask Resume(ProfileSelectionsModel profileSelections)
         {
             // First use the .save file to check the validity and extract the route and activity.
-            GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+            GameSaveState saveState = await GameSaveFile.ReadAsync(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             if (saveState?.Valid != true || saveState.ProfileSelections == null || saveState.SimulatorSaveState == null || saveState.ViewerSaveState == null)
                 throw new InvalidDataException($"The save '{profileSelections.GameSaveFile}' does not contain a valid game snapshot.");
             saveState.ProfileSelections.Log();
@@ -429,7 +430,7 @@ namespace Orts.ActivityRunner.Processes
         private async ValueTask Replay(ProfileSelectionsModel profileSelections)
         {
             // First use the .save file to extract the route and activity.
-            GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+            GameSaveState saveState = await GameSaveFile.ReadAsync(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             await Restore(saveState).ConfigureAwait(false);
             saveState.ProfileSelections.Log();
 
@@ -458,7 +459,7 @@ namespace Orts.ActivityRunner.Processes
         {
             static string SnapshotPath(ReplaySaveMarker marker) => Path.Combine(RuntimeInfo.UserDataFolder, marker.FileStem + FileNameExtensions.SaveFile);
 
-            GameSaveState targetSave = await GameSaveState.FromFile<GameSaveState>(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+            GameSaveState targetSave = await GameSaveFile.ReadAsync(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             // Find previous save file and then move commands to be replayed into replay list.
             CommandLog log = new CommandLog(null);
             string logFile = Path.ChangeExtension(profileSelections.GameSaveFile, FileNameExtensions.ReplayFile);
@@ -469,7 +470,17 @@ namespace Orts.ActivityRunner.Processes
             while (checkpoint >= 0)
             {
                 ReplaySaveMarker marker = (ReplaySaveMarker)log.ReplayHistory[checkpoint];
-                GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(SnapshotPath(marker), Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                GameSaveState saveState;
+                try
+                {
+                    saveState = await GameSaveFile.ReadAsync(SnapshotPath(marker), Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                }
+                catch (InvalidDataException error)
+                {
+                    Trace.TraceWarning($"Skipping unreadable replay checkpoint '{marker.FileStem}': {error.Message}");
+                    checkpoint = log.FindReplayCheckpoint(candidate => candidate.ClockTime < marker.ClockTime && File.Exists(SnapshotPath(candidate)));
+                    continue;
+                }
                 if (saveState.SimulatorSaveState.ClockTime != marker.ClockTime)
                     throw new FileLoadException("The previous snapshot clock does not match its replay marker.", logFile);
                 saveState.ProfileSelections.Log();

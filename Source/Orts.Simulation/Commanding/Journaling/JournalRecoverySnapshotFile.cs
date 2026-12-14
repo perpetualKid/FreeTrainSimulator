@@ -8,7 +8,7 @@ namespace Orts.Simulation.Commanding.Journaling
 
     internal static class JournalRecoverySnapshotFile
     {
-        private static readonly byte[] signature = "FTSREC01"u8.ToArray();
+        private static readonly byte[] signature = "FTSREC02"u8.ToArray();
 
         internal static string ResolvePath(string path)
         {

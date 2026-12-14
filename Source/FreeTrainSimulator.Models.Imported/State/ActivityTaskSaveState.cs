@@ -6,7 +6,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class ActivityTaskSaveState : SaveStateBase
     {
         public bool? Completed { get; set; }

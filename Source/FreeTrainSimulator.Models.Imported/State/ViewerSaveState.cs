@@ -7,7 +7,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class ViewerSaveState : SaveStateBase
     {
         public int PlayerTrainIndex { get; set; }

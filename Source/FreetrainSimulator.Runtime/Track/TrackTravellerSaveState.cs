@@ -12,7 +12,7 @@ namespace FreeTrainSimulator.Runtime.Track
     /// <see cref="TrackTraveller.InitializeTraveller(TrackTravellerSaveState)"/>.
     /// Properties must stay in declaration order for MemoryPack version tolerance.
     /// </summary>
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrackTravellerSaveState : SaveStateBase, ISaveStateRestoreApi<TrackTravellerSaveState, TrackTraveller>
     {
         /// <summary>Zero-based node index into the rail or road <c>TrackDatabase.TrackNodes</c> array.</summary>

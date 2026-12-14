@@ -140,7 +140,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string reportPath = Path.ChangeExtension(savePath, FileNameExtensions.TextReport);
                 string packPath = Path.ChangeExtension(savePath, FileNameExtensions.SavePackFile);
                 GameSaveState snapshot = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 100 } };
-                await GameSaveState.ToFile(savePath, snapshot, token).ConfigureAwait(false);
+                await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
                 CommandLog log = CreateLog();
                 log.RecordAppliedTrainBrakeValue(0.35f);
                 await log.CaptureReplaySave(replayPath, 100).PublishAsync(token).ConfigureAwait(false);
@@ -164,7 +164,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.HasCount(3, directory.GetFiles());
                 Assert.AreSequenceEqual(saveBytes, await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(replayBytes, await File.ReadAllBytesAsync(replayPath, token).ConfigureAwait(false));
-                GameSaveState imported = await GameSaveState.FromFile<GameSaveState>(savePath, token).ConfigureAwait(false);
+                GameSaveState imported = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
                 Assert.IsTrue(imported.Valid);
                 Assert.AreEqual(100d, imported.SimulatorSaveState.ClockTime);
                 CommandLog replay = new CommandLog(null);

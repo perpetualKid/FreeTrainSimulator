@@ -51,7 +51,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 selections.Weather = WeatherType.Snow;
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
                 byte[] originalBaseline = await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false);
-                Assert.AreSequenceEqual("FTSBASE3"u8.ToArray(), originalBaseline[..signatureLength]);
+                Assert.AreSequenceEqual("FTSBASE4"u8.ToArray(), originalBaseline[..signatureLength]);
                 int headerLength = BinaryPrimitives.ReadInt32LittleEndian(originalBaseline.AsSpan(signatureLength));
                 Assert.IsTrue(headerLength is > 0 and <= 8192);
 

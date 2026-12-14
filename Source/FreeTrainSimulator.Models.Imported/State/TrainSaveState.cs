@@ -13,7 +13,7 @@ using Orts.Formats.OpenRails.Models;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrainSaveState : SaveStateBase
     {
 #pragma warning disable CA2227 // Collection properties should be read only
@@ -92,7 +92,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public float? MultiUnitReverser { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class AiTrainSaveState : SaveStateBase
     {
         public int PlayerLocomotiveIndex { get; set; }
@@ -113,7 +113,7 @@ namespace FreeTrainSimulator.Models.Imported.State
 #pragma warning restore CA2227 // Collection properties should be read only
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TimetableTrainSaveState : SaveStateBase
     {
         public bool CloseUpStabling { get; set; }

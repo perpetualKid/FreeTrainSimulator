@@ -9,7 +9,7 @@ using Microsoft.Xna.Framework;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class FreightAnimationsSetSaveState : SaveStateBase
     {
         public float FreightWeight { get; set; }
@@ -20,7 +20,7 @@ namespace FreeTrainSimulator.Models.Imported.State
 #pragma warning restore CA2227 // Collection properties should be read only
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class FreightAnimationSaveState : SaveStateBase
     {
         public float IntakeOffset { get; set; }

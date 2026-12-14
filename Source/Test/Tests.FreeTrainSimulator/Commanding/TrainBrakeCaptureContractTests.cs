@@ -144,7 +144,7 @@ namespace Tests.FreeTrainSimulator.Commanding
     }
 
     // Independent pre-extension outer layout, intentionally not VersionTolerant.
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     internal sealed partial class ControllerSaveStateV1
     {
         public ControllerType ControllerType { get; set; }

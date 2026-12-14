@@ -2,6 +2,7 @@ using System;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -10,6 +11,8 @@ using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
+
+using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -23,7 +26,50 @@ namespace Tests.FreeTrainSimulator.Commanding
         private static readonly bool[] expected = new[] { false, true, false };
 
         [TestMethod]
-        public async Task PublishedSaveRoundTripsThroughExistingReaderAndSavePackWithoutJournalAsync()
+        public async Task BothPublishersWriteOnlyTheMemoryPackSnapshotAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-payload-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                GameSaveState snapshot = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 42 } };
+                byte[] payload = MemoryPackSerializer.Serialize(snapshot);
+                string path = Path.Combine(directory.FullName, "manual" + FileNameExtensions.SaveFile);
+                string boundPath = Path.Combine(directory.FullName, "bound" + FileNameExtensions.SaveFile);
+                await GameSaveFile.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
+                byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(boundPath, snapshot, token).ConfigureAwait(false);
+
+                Assert.AreSequenceEqual(payload, await File.ReadAllBytesAsync(path, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(payload, await File.ReadAllBytesAsync(boundPath, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(SHA256.HashData(payload), digest);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task SaveWithoutEndMarkerIsRejectedAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-empty-save-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string path = Path.Combine(directory.FullName, "empty" + FileNameExtensions.SaveFile);
+                await File.WriteAllBytesAsync(path, [0], token).ConfigureAwait(false);
+
+                InvalidDataException failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveFile.ReadAsync(path, token)).ConfigureAwait(false);
+                Assert.Contains("end marker", failure.Message);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task PublishedSaveRoundTripsThroughSavePackWithoutJournalAsync()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-timeline-save-");
             try
@@ -196,7 +242,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private static async Task AssertReadableCheckpointAsync(string path, CancellationToken token)
         {
-            GameSaveState restored = await GameSaveState.FromFile<GameSaveState>(path, token).ConfigureAwait(false);
+            GameSaveState restored = await GameSaveFile.ReadAsync(path, token).ConfigureAwait(false);
             Assert.IsTrue(restored.Valid);
             Assert.AreEqual(42d, restored.SimulatorSaveState.ClockTime);
         }

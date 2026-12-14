@@ -8,7 +8,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class StationStopSaveState : SaveStateBase
     {
         public StationStopType StationStopType { get; set; }

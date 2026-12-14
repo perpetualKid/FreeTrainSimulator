@@ -49,7 +49,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     IndexedSwitches = switches,
                     IndexedLatchedButtons = buttons,
                 })
-                : MemoryPackSerializer.Serialize(new ReleaseTrainControlSnapshot
+                : MemoryPackSerializer.Serialize(new MinimalTrainControlSnapshot
                 {
                     ScriptName = "Example.cs",
                     ScriptState = new ReadOnlySequence<byte>(scriptBytes),
@@ -73,15 +73,14 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        // Mirrors the 2.0.2 RC TCS layout (bb4f2df4b), not the modern save model.
-        [MemoryPackable]
-        private sealed partial class ReleaseTrainControlSnapshot
+        [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+        private sealed partial class MinimalTrainControlSnapshot
         {
             public string ScriptName { get; init; }
             public ReadOnlySequence<byte> ScriptState { get; init; }
         }
 
-        [MemoryPackable]
+        [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
         private sealed partial class PreVigilanceTrainControlSnapshot
         {
             public string ScriptName { get; init; }

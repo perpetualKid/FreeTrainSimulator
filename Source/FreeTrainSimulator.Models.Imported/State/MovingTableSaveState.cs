@@ -43,7 +43,7 @@ namespace FreeTrainSimulator.Models.Imported.State
     }
 
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class MovingTableSaveState : SaveStateBase
     {
         public int Index { get; set; }

@@ -7,7 +7,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class CameraSaveState : SaveStateBase
     {
         public WorldLocation Location { get; set; }

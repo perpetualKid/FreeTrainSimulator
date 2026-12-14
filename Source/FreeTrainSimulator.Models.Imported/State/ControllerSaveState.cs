@@ -8,7 +8,7 @@ using MemoryPack;
 namespace FreeTrainSimulator.Models.Imported.State
 {
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class NotchSaveState : SaveStateBase
     {
         public float CurrentValue { get; set; }
@@ -16,7 +16,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public ControllerState NotchStateType { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class ControllerSaveState : SaveStateBase
     {
         public ControllerType ControllerType { get; set; }

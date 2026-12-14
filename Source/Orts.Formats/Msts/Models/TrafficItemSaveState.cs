@@ -4,7 +4,7 @@ using MemoryPack;
 
 namespace Orts.Formats.Msts.Models
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrafficItemSaveState : SaveStateBase
     {
         public float Efficiency { get; set; }

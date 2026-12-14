@@ -6,7 +6,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class DieselLocomotiveSaveState : SaveStateBase
     {
         public ControllerSaveState GearboxControllerSaveState { get; set; }

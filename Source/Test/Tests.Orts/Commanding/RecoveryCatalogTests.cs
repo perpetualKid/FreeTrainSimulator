@@ -62,7 +62,7 @@ namespace Tests.Orts.Commanding
             WritePair(gap, "0003", laterWriteUtc);
             WritePair(incompatible, "0001", laterWriteUtc);
             WritePair(incompatible, "0002", laterWriteUtc);
-            File.WriteAllBytes(Path.Combine(incompatible, "0002.baseline"), "FTSBASE1\0\0\0\0"u8.ToArray());
+            File.WriteAllBytes(Path.Combine(incompatible, "0002.baseline"), "FTSBASE3\0\0\0\0"u8.ToArray());
             WritePair(truncated, "0001", laterWriteUtc);
             File.WriteAllBytes(Path.Combine(truncated, "0001.baseline"), RecoveryBaselineHeaderCodec.EncodeWithoutSummary());
             File.WriteAllText(Path.Combine(missing, "0001.journal"), "journal");

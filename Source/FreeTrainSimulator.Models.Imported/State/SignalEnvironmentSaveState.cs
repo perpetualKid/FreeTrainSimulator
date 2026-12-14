@@ -7,7 +7,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class SignalEnvironmentSaveState : SaveStateBase
     {
 #pragma warning disable CA2227 // Collection properties should be read only
