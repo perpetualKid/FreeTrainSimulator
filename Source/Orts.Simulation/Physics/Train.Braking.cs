@@ -67,6 +67,7 @@ namespace Orts.Simulation.Physics
                                 throw new InvalidDataException("Unknown brake type");
 
                             car.MSTSBrakeSystem.InitializeFrom(lead.BrakeSystem);
+                            car.BrakeSystemConvertedForSimplifiedControls = true;
                             Trace.TraceInformation($"Car and Locomotive Brake System Types Incompatible on Car {car.CarID} - Car brakesystem type changed to {car.BrakeSystemType}");
                         }
                     }

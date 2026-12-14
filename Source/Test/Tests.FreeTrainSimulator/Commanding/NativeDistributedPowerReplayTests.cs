@@ -127,7 +127,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, CancellationToken token) =>
             CreateDistributedPowerExploreAsync(contentRoot, string.Empty, token);
 
-        private async Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, string batteryDefinition, CancellationToken token)
+        private Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, string batteryDefinition, CancellationToken token) =>
+            CreateDistributedPowerExploreAsync(contentRoot, batteryDefinition, false, token);
+
+        private async Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, string batteryDefinition, bool vacuumTrailer, CancellationToken token)
         {
             SyntheticPathFixture fixture = new(TestContext, contentRoot);
             string enginePath = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -142,10 +145,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 4 Notch ( 0 0 Dummy ) Notch ( 0.25 0 Dummy ) Notch ( 0.5 0 Dummy ) Notch ( 1 0 Dummy ) ) )
                 )
                 """, StringComparison.Ordinal).Replace("Emergency_brake_reservoir\"", "Emergency_brake_reservoir, Handbrake\"", StringComparison.Ordinal), token).ConfigureAwait(false);
+            string rearEngine = vacuumTrailer ? "VacuumEngine" : "BridgeEngine";
+            if (vacuumTrailer)
+            {
+                string stockFolder = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", rearEngine);
+                Directory.CreateDirectory(stockFolder);
+                string rearDefinition = (await File.ReadAllTextAsync(enginePath, token).ConfigureAwait(false))
+                    .Replace("BridgeEngine", rearEngine, StringComparison.Ordinal)
+                    .Replace("Air_single_pipe", "Vacuum_single_pipe", StringComparison.Ordinal);
+                await File.WriteAllTextAsync(Path.Combine(stockFolder, rearEngine + ".eng"), rearDefinition, token).ConfigureAwait(false);
+            }
             string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
-            await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", """
+            await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", $$"""
                 EngineData ( BridgeEngine BridgeEngine ) )
-                Engine ( UiD ( 1 ) EngineData ( BridgeEngine BridgeEngine ) )
+                Engine ( UiD ( 1 ) EngineData ( {{rearEngine}} {{rearEngine}} ) )
                 """, StringComparison.Ordinal), token).ConfigureAwait(false);
 
             Simulation simulator = await fixture.CreateSimulator(false, token).ConfigureAwait(false);

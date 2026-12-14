@@ -49,6 +49,9 @@ namespace Orts.Simulation.Commanding.Operations
                 case JournalBrakeInputKind.SetValue:
                     locomotive.ApplyTrainBrakeValue(input.Value.Value);
                     break;
+                case JournalBrakeInputKind.SetPercent:
+                    locomotive.SetTrainBrakePercent(input.Value.Value);
+                    break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(input));
             }

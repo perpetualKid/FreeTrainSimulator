@@ -44,11 +44,18 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Track occupation directions in snapshot section and occupation-row order; absent in older baselines.</summary>
         public ImmutableArray<ImmutableArray<Direction>> OccupationDirections { get; }
         public JournalSignalCheckpoint SignalCheckpoint { get; }
+        /// <summary>Fuel used but not yet debited from the lead diesel's tank, absent in older baselines.</summary>
+        public float? LeadDieselPendingFuelConsumption { get; }
+        /// <summary>Last reported built-in relay state, absent if the journal does not carry relay timing.</summary>
+        public TractionCutOffRelayState? LeadDieselRelayPreviousState { get; }
+        /// <summary>Remaining game time for an active automatic relay deadline.</summary>
+        public double? LeadDieselRelayClosingTimeRemaining { get; }
 
         public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy, string pathName,
             WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, TrainBrakeMotionState engineBrakeMotion,
             bool? externalVigilance, double? gameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections,
-            JournalSignalCheckpoint signalCheckpoint)
+            JournalSignalCheckpoint signalCheckpoint, float? leadDieselPendingFuelConsumption,
+            TractionCutOffRelayState? leadDieselRelayPreviousState, double? leadDieselRelayClosingTimeRemaining)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || !double.IsFinite(clockTime))
@@ -71,6 +78,9 @@ namespace Orts.Simulation.Commanding.Journaling
             GameTime = gameTime;
             OccupationDirections = occupationDirections;
             SignalCheckpoint = signalCheckpoint;
+            LeadDieselPendingFuelConsumption = leadDieselPendingFuelConsumption;
+            LeadDieselRelayPreviousState = leadDieselRelayPreviousState;
+            LeadDieselRelayClosingTimeRemaining = leadDieselRelayClosingTimeRemaining;
         }
 
         internal static ProfileSelectionsModel DetachSelections(ProfileSelectionsModel selections)

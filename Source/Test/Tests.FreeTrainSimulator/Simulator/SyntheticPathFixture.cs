@@ -143,6 +143,9 @@ namespace Tests.FreeTrainSimulator.Simulator
         public Task<Simulation> CreateSimulatorWithSignal(bool allowClear, Direction direction, CancellationToken cancellationToken) => CreateSimulatorWithSignals(allowClear, direction, false, 0, cancellationToken);
 
         public Task<Simulation> CreateSimulatorWithSignals(bool allowClear, Direction direction, bool downstream, int positionDelta, CancellationToken cancellationToken)
+            => CreateSimulatorWithSignals(allowClear, direction, downstream, positionDelta, false, cancellationToken);
+
+        public Task<Simulation> CreateSimulatorWithSignals(bool allowClear, Direction direction, bool downstream, int positionDelta, bool straight, CancellationToken cancellationToken)
         {
             if (positionDelta != 0)
             {
@@ -152,7 +155,16 @@ namespace Tests.FreeTrainSimulator.Simulator
                 _ = cache.TryRemove(Route.Hierarchy(Route.Id), out _);
             }
             SignalTrackItem first = SignalItem(0, (direction == Direction.Forward ? -20 : -80) + positionDelta);
-            TrackDatabase database = Track.TrackDatabase with
+            TrackDatabase infrastructure = straight ? new TrackDatabase
+            {
+                TrackNodes = ImmutableArray.Create<TrackNodeBase>(null, Track.TrackDatabase.TrackNodes[1],
+                    new EndNode(Location(-100, 0), tile, Vector3.Zero) { NodeIndex = 2 },
+                    new EndNode(Location(0, 0), tile, Vector3.Zero) { NodeIndex = 3 }),
+                TrackNodeConnectors = ImmutableArray.Create(new TrackNodeConnectorIndex(),
+                    Pins(1, 1, (2, TrackDirection.Ahead), (3, TrackDirection.Reverse)),
+                    Pins(2, 0, (1, TrackDirection.Reverse)), Pins(3, 1, (1, TrackDirection.Ahead))),
+            } : Track.TrackDatabase;
+            TrackDatabase database = infrastructure with
             {
                 TrackItems = downstream ? [first, SignalItem(1, direction == Direction.Forward ? -5 : -95)] : [first],
                 TrackItemSelectors = ImmutableDictionary<int, TrackItemIndex>.Empty.Add(1, new TrackItemIndex { TrackItems = downstream ? [0, 1] : [0] }),
@@ -182,6 +194,18 @@ namespace Tests.FreeTrainSimulator.Simulator
                 SignalType = TestSignalType,
                 NormalSignal = true,
             };
+        }
+
+        public Task<PathModel> GenerateStraightSignalPathAsync(CancellationToken cancellationToken)
+        {
+            PathModel source = new PathModel
+            {
+                Id = "Signal" + Guid.NewGuid().ToString("N"),
+                Name = "Synthetic straight signal route",
+                PathNodes = ImmutableArray.Create(Node(PathNodeType.Start, 1, -50, 0, 1, -1),
+                    Node(PathNodeType.End, 1, -10, 0, -1, -1)),
+            };
+            return GeneratePathAsync(source, 0, 1, cancellationToken);
         }
 
         private async Task<Simulation> CreateSimulator(TrackModel track, bool locationPassingPaths, string profileName,

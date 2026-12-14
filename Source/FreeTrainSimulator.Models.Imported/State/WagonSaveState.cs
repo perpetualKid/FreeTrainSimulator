@@ -40,6 +40,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public PowerSupplySaveState PowerSupplySaveStates { get; set; }
         public FreightAnimationsSetSaveState FreightAnimationsSaveState { get; set; }
         public ControllerSaveState WeightControllerSaveState { get; set; }
+        public bool BrakeSystemConvertedForSimplifiedControls { get; set; }
 
     }
 }

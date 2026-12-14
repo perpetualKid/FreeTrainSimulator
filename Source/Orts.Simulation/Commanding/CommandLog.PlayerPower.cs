@@ -61,8 +61,11 @@ namespace Orts.Simulation.Commanding
             ApplyReplayPowerInput(FindPlayerPowerTarget(request.Action), request.Event, GetButtonRelease(request));
         }
 
-        private static bool CanJournalPower(MSTSLocomotive locomotive, ILocomotivePowerSupply supply, PlayerPowerAction action)
+        private bool CanJournalPower(MSTSLocomotive locomotive, ILocomotivePowerSupply supply, PlayerPowerAction action)
         {
+            if (action == PlayerPowerAction.ToggleDieselEngine)
+                return SupportsJournalDieselEngineToggle(locomotive, supply);
+
             if (locomotive?.Train?.Cars.Count != 1 || supply is not ScriptedLocomotivePowerSupply scripted || !ReferenceEquals(locomotive.LocomotivePowerSupply, supply) || !scripted.JournalPowerRequestsSupported)
                 return false;
 
@@ -74,6 +77,14 @@ namespace Orts.Simulation.Commanding
                 && battery != null && battery.Mode is BatterySwitch.ModeType.Switch or BatterySwitch.ModeType.PushButtons
                 && float.IsFinite(battery.DelayS) && battery.DelayS >= 0;
         }
+
+        private bool SupportsJournalDieselEngineToggle(MSTSLocomotive locomotive, ILocomotivePowerSupply supply) =>
+            locomotive is MSTSDieselLocomotive diesel && !diesel.IsSteamHeatFitted
+            && diesel.DieselTransmissionType != DieselTransmissionType.Mechanic
+            && diesel.DieselEngines.Count == 1 && !diesel.DieselEngines[0].HasGearBox
+            && IsOriginalExploreLocomotive(diesel) && ReferenceEquals(diesel.LocomotivePowerSupply, supply)
+            && GetJournalDieselRelay(diesel) is ScriptedTractionCutOffRelay relay
+            && (relay.UsesBuiltInManualRelay || relay.UsesBuiltInAutomaticRelay);
 
         private void ApplyJournalPlayerPower(PlayerPowerAction action)
         {

@@ -415,12 +415,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private protected virtual void ApplyLiveDirectionHandle(float value)
         {
             MidpointDirection direction = value > 50 ? MidpointDirection.Forward : value < -50 ? MidpointDirection.Reverse : MidpointDirection.N;
-            if (locomotive.Direction != direction && locomotive.ThrottlePercent < 1)
-            {
-                Viewer.TakeOverReplayForLiveInput();
-                Viewer.Log.MarkReplayHistoryUnavailable();
-                locomotive.SetDirection(direction);
-            }
+            Viewer.Log.SetPlayerReverserPosition(locomotive, direction, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ThrottleHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
@@ -447,8 +442,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (commandArgs is UserCommandArgs<float> handleCommandArgs && float.IsFinite(handleCommandArgs.Value) && locomotive.TrainBrakeController?.IsValid() == true)
             {
                 Viewer.TakeOverReplayForLiveInput();
-                Viewer.Log.MarkReplayHistoryUnavailable();
-                locomotive.SetTrainBrakePercent(handleCommandArgs.Value);
+                Viewer.Log.SetPlayerTrainBrakePercent(locomotive, handleCommandArgs.Value);
             }
         }
 

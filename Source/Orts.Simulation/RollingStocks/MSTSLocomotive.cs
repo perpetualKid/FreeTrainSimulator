@@ -3317,14 +3317,16 @@ namespace Orts.Simulation.RollingStocks
         #region Reverser
         public void SetDirection(MidpointDirection direction)
         {
-            if (Direction != direction && ThrottlePercent < 1)
+            if (CanSetDirection(direction))
             {
                 simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(SetDirection));
                 ApplyDirection(direction);
             }
         }
 
-        private protected void ApplyDirection(MidpointDirection direction)
+        internal bool CanSetDirection(MidpointDirection direction) => Direction != direction && ThrottlePercent < 1;
+
+        internal void ApplyDirection(MidpointDirection direction)
         {
             Direction = direction;
             if (direction is MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward)

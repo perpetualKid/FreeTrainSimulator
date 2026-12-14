@@ -234,16 +234,20 @@ namespace Orts.ActivityRunner.Processes
             Viewer.PrepareSave(fileStem);
             // Snapshot providers must not require the updater to resume; the updater holds this boundary until both captures finish.
             GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
-            bool markerAccepted = simulator.Log.CaptureJournalSaveMarker(checkpointId);
+            Task<bool> markerDurability = simulator.Log.CaptureDurableJournalSaveMarkerAsync(checkpointId);
             Guid? recoverySessionId = Viewer.RecoverySessionId;
+            bool journalOnlyReplay = simulator.Log.JournalOnlyReplay;
 
             PendingReplaySave replaySave = null;
             Exception replayError = null;
             try
             {
-                if (Viewer.Camera.HasActiveCameraGesture)
-                    throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
-                replaySave = simulator.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime);
+                if (!journalOnlyReplay)
+                {
+                    if (Viewer.Camera.HasActiveCameraGesture)
+                        throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
+                    replaySave = simulator.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime);
+                }
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
             {
@@ -254,7 +258,7 @@ namespace Orts.ActivityRunner.Processes
             byte[] saveDigest = null;
             try
             {
-                if (markerAccepted && recoverySessionId.HasValue)
+                if (recoverySessionId.HasValue && (!markerDurability.IsCompletedSuccessfully || await markerDurability.ConfigureAwait(false)))
                     saveDigest = await GameSaveFile.PublishNewWithDigestAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
                 else
                     await GameSaveFile.PublishNewAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
@@ -266,14 +270,18 @@ namespace Orts.ActivityRunner.Processes
                 return;
             }
 
+            bool markerLinked = false;
             if (recoverySessionId.HasValue)
             {
                 try
                 {
-                    if (saveDigest == null)
+                    if (saveDigest == null || !await markerDurability.ConfigureAwait(false))
                         await GameSaveFile.PublishTimelineLinkAsync(savePath, recoverySessionId.Value, CancellationToken.None).ConfigureAwait(false);
                     else
+                    {
                         await GameSaveFile.PublishMarkerTimelineLinkAsync(savePath, recoverySessionId.Value, checkpointId, saveDigest, CancellationToken.None).ConfigureAwait(false);
+                        markerLinked = true;
+                    }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
@@ -291,8 +299,9 @@ namespace Orts.ActivityRunner.Processes
                 replayError = error;
             }
             if (replayError != null)
-            {
                 Trace.TraceWarning($"Replay not saved for {fileStem}: {replayError}");
+            if ((journalOnlyReplay || replayError != null) && !markerLinked)
+            {
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game saved, but replay is unavailable for this save."));
             }
 

@@ -128,6 +128,10 @@ namespace Orts.Simulation.RollingStocks
         /// </summary>        
         private float partialFuelConsumption;
 
+        internal float PendingFuelConsumption => partialFuelConsumption;
+
+        internal void RestorePendingFuelConsumption(float pendingFuelConsumption) => partialFuelConsumption = pendingFuelConsumption;
+
         private const float GearBoxControllerBoost = 1; // Slow boost to enable easy single gear up/down commands
 
         public DetailInfoBase DistributedPowerInformation => distributedPowerStatus;

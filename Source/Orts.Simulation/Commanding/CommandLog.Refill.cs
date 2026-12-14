@@ -12,9 +12,10 @@ using Orts.Formats.Msts.Models;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
-using Orts.Simulation.RollingStocks.SubSystems.Controllers;
-using Orts.Simulation.RollingStocks.SubSystems;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.Simulation.Commanding
 {
@@ -59,14 +60,34 @@ namespace Orts.Simulation.Commanding
             ArgumentNullException.ThrowIfNull(notify);
 
             takeOverReplay();
-            PrepareManualOnlyInput(nameof(RefillImmediately));
+            if (ReplayOwnsInput)
+                TakeOverReplay();
             double clock = Simulator.ClockTime;
-            RefillRequest request = resumedFromSnapshot ? null : CaptureRefillRequest(player, null, null);
+            bool supported = PeriodicCommandJournalAcceptingInputs && SupportsJournalImmediateRefill(player);
+            RefillRequest request = supported || (!resumedFromSnapshot && !JournalOnlyReplay)
+                ? CaptureRefillRequest(player, null, null) : null;
+            bool valid = request != null && double.IsFinite(clock);
+            CapturePeriodicCabInput(player, supported, valid,
+                supported && valid ? new ImmediateRefillInput(clock) { Request = request } : null, nameof(RefillImmediately));
             ApplyImmediateRefill(targets, notify);
-            if (request == null)
-                MarkReplayHistoryUnavailable();
+            if (request == null || resumedFromSnapshot)
+                MarkManualHistoryIncomplete();
             else
                 RecordAppliedReplayEntry(new ReplayEntry<RefillRequest>(clock, request));
+        }
+
+        private bool SupportsJournalImmediateRefill(MSTSLocomotive player) => IsOriginalExploreLocomotive(player)
+            && player is MSTSDieselLocomotive diesel && diesel.Train?.Cars.Count == 1 && ReferenceEquals(diesel.Train.Cars[0], diesel)
+            && diesel.TrainControlSystem.BuiltInVigilance && diesel.LocomotivePowerSupply is ScriptedDieselPowerSupply supply && supply.JournalPowerRequestsSupported
+            && !diesel.IsSteamHeatFitted && float.IsFinite(diesel.MaxDieselLevelL) && diesel.MaxDieselLevelL > 0
+            && diesel.FuelController.UpdateValue == 0 && diesel.WaterController.UpdateValue == 0;
+
+        private void ApplyJournalImmediateRefill(RefillRequest request)
+        {
+            MSTSLocomotive player = journalPlayback.ResolveController(Simulator);
+            if (request == null || request.Pressed.HasValue || !SupportsJournalImmediateRefill(player))
+                throw new InvalidDataException("Journal immediate refill does not match the supported player locomotive.");
+            ApplyReplayRefill(request);
         }
 
         /// <summary>Records an accepted live locomotive pickup press after its controller has been initialized.</summary>

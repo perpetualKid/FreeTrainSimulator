@@ -24,6 +24,7 @@ using Microsoft.Xna.Framework;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
@@ -42,6 +43,101 @@ namespace Tests.FreeTrainSimulator.Commanding
         private const float CheckpointBrake = 0.25f;
         private const float TargetBrake = 0.45f;
         private const float ExploreBrakeTolerance = 0.001f;
+
+        [TestMethod]
+        [DataRow("journal")]
+        [DataRow("disabled")]
+        [DataRow("failed-start")]
+        public async Task ExploreJournalOnlyReplayDoesNotFallBackToPartialHistoryAsync(string mode)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalOnlyReplayDoesNotFallBackToPartialHistoryAsync), [mode], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-journal-only-");
+            (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "0001");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName).ConfigureAwait(false);
+                CommandLog log = live.Log;
+                ProfileSelectionsModel selections = StartupSelections(live);
+                string replayPath = Path.Combine(directory.FullName, "checkpoint" + FileNameExtensions.ReplayFile);
+                log.SetAlerterButton(true);
+                log.SetAlerterButton(false);
+                Assert.HasCount(2, log.ReplayHistory);
+                if (mode == "failed-start")
+                {
+                    await File.WriteAllTextAsync(pair.BaselinePath, "occupied", token).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<IOException>(() => log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                        Guid.NewGuid(), Guid.NewGuid(), selections, token)).ConfigureAwait(false);
+                }
+
+                if (mode != "journal")
+                {
+                    Assert.IsFalse(log.JournalOnlyReplay);
+                    Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                    await log.CaptureReplaySave(replayPath, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
+                    Assert.IsTrue(File.Exists(replayPath));
+                    await log.LoadReplayHistoryAsync(replayPath, live.ClockTime, token).ConfigureAwait(false);
+                    Assert.HasCount(3, log.ReplayHistory);
+                    return;
+                }
+
+                recording = await log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                Assert.IsFalse(log.JournalOnlyReplay, "Fresh Explore still supports the legacy companion.");
+                Guid takeoverMarker = Guid.NewGuid();
+                Assert.IsTrue(log.CaptureJournalSaveMarker(takeoverMarker));
+                await recording.StopAsync().ConfigureAwait(false);
+                recording = null;
+                Simulation source = live;
+                live = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], takeoverMarker,
+                    (profile, ct) => InitializeRetainedRecoveryAsync(source, profile, ct), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(live, token);
+                log = live.Log;
+                Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                pair = RetainedPair(directory.FullName, "branch");
+                recording = await log.BranchRecoveredCommandJournalAsync(pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), token).ConfigureAwait(false);
+                Assert.IsTrue(log.JournalOnlyReplay);
+                log.SetAlerterButton(true);
+                Guid marker = Guid.NewGuid();
+                Task<bool> markerDurability = log.CaptureDurableJournalSaveMarkerAsync(marker);
+                Assert.IsFalse(markerDurability.IsCompleted);
+                live.Update(0);
+                while (!markerDurability.IsCompleted)
+                {
+                    await Task.Delay(1, token).ConfigureAwait(false);
+                    live.Update(0);
+                }
+                Assert.IsTrue(await markerDurability.ConfigureAwait(false));
+                Assert.IsEmpty(log.ReplayHistory);
+
+                log.SetAlerterButton(false);
+                // Begin a legacy playback: the remaining live run can never regain an origin replay.
+                BeginQueuedReplay(live);
+                Assert.IsTrue(log.ReplayOwnsInput);
+                Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                log.TakeOverReplay();
+                log.SetAlerterButton(true);
+                log.SetAlerterButton(false);
+                Assert.IsTrue(log.JournalOnlyReplay);
+                Assert.IsEmpty(log.ReplayHistory);
+                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(replayPath, live.ClockTime));
+                Assert.IsFalse(File.Exists(replayPath));
+                await recording.StopAsync().ConfigureAwait(false);
+                recording = null;
+
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker, (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                Assert.IsTrue(replay.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
 
         [TestMethod]
         [DataRow(false)]

@@ -9,13 +9,13 @@ using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 
 using Orts.Simulation.Commanding.Journaling;
-using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
+using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
-using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.Simulation.Commanding
 {
@@ -98,6 +98,28 @@ namespace Orts.Simulation.Commanding
             if (brakeJournalRecording?.CommitInProgress == true)
                 throw new InvalidOperationException("Wait for the in-flight brake journal commit before stopping.");
             brakeJournalRecording = null;
+        }
+
+        /// <summary>Applies the analog driving request without feeding AI brake updates into live history.</summary>
+        public void SetPlayerTrainBrakePercent(MSTSLocomotive locomotive, float percent)
+        {
+            ArgumentNullException.ThrowIfNull(locomotive);
+            if (!float.IsFinite(percent))
+                throw new ArgumentOutOfRangeException(nameof(percent));
+            if (locomotive.TrainBrakeController?.IsValid() != true)
+                return;
+
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            MarkManualHistoryIncomplete();
+            double clock = Simulator.ClockTime;
+            bool supported = PeriodicCommandJournalAcceptingInputs && IsOriginalExploreLocomotive(locomotive)
+                && locomotive.TrainBrakeController.TrainBrakeCaptureSupported;
+            bool valid = double.IsFinite(clock);
+            CapturePeriodicCabInput(locomotive, supported, valid,
+                supported && valid ? new JournalBrakeInput(clock, JournalBrakeInputKind.SetPercent, percent, false) : null,
+                nameof(SetPlayerTrainBrakePercent));
+            locomotive.SetTrainBrakePercent(percent);
         }
 
         internal void RecordJournalBrakeInput(MSTSLocomotive locomotive, JournalBrakeInputKind kind, float? value, bool toZero)
@@ -216,6 +238,22 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("The startup baseline does not contain a settled, supported end-of-train layout.");
             if (baseline.ExternalVigilance == true && (!locomotive.TrainControlSystem.BuiltInVigilance || locomotive.TrainControlSystem.VigilanceRestoreRejected))
                 throw new InvalidDataException("The startup baseline does not match the built-in vigilance monitor.");
+
+            if (baseline.LeadDieselPendingFuelConsumption.HasValue)
+            {
+                float pending = baseline.LeadDieselPendingFuelConsumption.Value;
+                if (locomotive is not MSTSDieselLocomotive diesel || !float.IsFinite(pending) || pending < 0 || pending >= 0.1)
+                    throw new InvalidDataException("The startup baseline does not match a valid pending diesel fuel debit.");
+                diesel.RestorePendingFuelConsumption(pending);
+            }
+
+            if (baseline.LeadDieselRelayPreviousState.HasValue || baseline.LeadDieselRelayClosingTimeRemaining.HasValue)
+            {
+                ScriptedTractionCutOffRelay relay = GetJournalDieselRelay(locomotive);
+                if (relay == null || !baseline.LeadDieselRelayPreviousState.HasValue || !baseline.GameTime.HasValue)
+                    throw new InvalidDataException("The startup baseline does not match the built-in diesel relay.");
+                relay.RestoreJournalTiming(baseline.LeadDieselRelayPreviousState.Value, baseline.LeadDieselRelayClosingTimeRemaining);
+            }
 
             if (baseline.EngineBrakeMotion != null)
             {

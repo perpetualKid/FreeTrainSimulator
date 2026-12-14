@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 
+using FreeTrainSimulator.Common;
+
 using MemoryPack;
 
 using Orts.Simulation.Commanding.Operations;
@@ -33,6 +35,12 @@ namespace Orts.Simulation.Commanding.Journaling
             EndOfTrainControlInput endOfTrain => (JournalInputKind.EndOfTrainControl, MemoryPackSerializer.Serialize(endOfTrain)),
             EndOfTrainMountInput endOfTrainMount => (JournalInputKind.EndOfTrainMount, MemoryPackSerializer.Serialize(endOfTrainMount)),
             ExplorerSignalInput signal => (JournalInputKind.ExplorerSignalRequest, MemoryPackSerializer.Serialize(signal)),
+            CarOperationInput car => (JournalInputKind.CarOperation, MemoryPackSerializer.Serialize(car)),
+            ReverserPositionInput position => (JournalInputKind.ReverserPosition, MemoryPackSerializer.Serialize(position)),
+            PantographInput pantograph => (JournalInputKind.Pantograph, MemoryPackSerializer.Serialize(pantograph)),
+            TractionSwitchInput traction => (JournalInputKind.TractionSwitch, MemoryPackSerializer.Serialize(traction)),
+            ImmediateRefillInput refill => (JournalInputKind.ImmediateRefill, MemoryPackSerializer.Serialize(refill)),
+            CabChangeInput cabChange => (JournalInputKind.CabChange, MemoryPackSerializer.Serialize(cabChange)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -59,8 +67,62 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalInputKind.EndOfTrainControl => Decode<EndOfTrainControlInput>(payload),
             JournalInputKind.EndOfTrainMount => Decode<EndOfTrainMountInput>(payload),
             JournalInputKind.ExplorerSignalRequest => Decode<ExplorerSignalInput>(payload),
+            JournalInputKind.CarOperation => DecodeCarOperation(payload),
+            JournalInputKind.ReverserPosition => DecodeReverserPosition(payload),
+            JournalInputKind.Pantograph => DecodePantograph(payload),
+            JournalInputKind.TractionSwitch => DecodeTractionSwitch(payload),
+            JournalInputKind.ImmediateRefill => DecodeImmediateRefill(payload),
+            JournalInputKind.CabChange => DecodeCabChange(payload),
             _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
+
+        private static CabChangeInput DecodeCabChange(ReadOnlySpan<byte> payload)
+        {
+            CabChangeInput input = Decode<CabChangeInput>(payload);
+            if (input.Request?.IsSameLocomotiveJournalChange() != true)
+                throw new InvalidDataException("Invalid journal cab change request.");
+            return input;
+        }
+
+        private static ImmediateRefillInput DecodeImmediateRefill(ReadOnlySpan<byte> payload)
+        {
+            ImmediateRefillInput input = Decode<ImmediateRefillInput>(payload);
+            if (input.Request?.IsValid() != true || input.Request.Pressed.HasValue)
+                throw new InvalidDataException("Invalid journal immediate refill request.");
+            return input;
+        }
+
+        private static TractionSwitchInput DecodeTractionSwitch(ReadOnlySpan<byte> payload)
+        {
+            TractionSwitchInput input = Decode<TractionSwitchInput>(payload);
+            if (input.Request?.IsValid() != true || input.Request.Device != TractionSwitchDevice.TractionCutOffRelay)
+                throw new InvalidDataException("Invalid journal traction switch request.");
+            return input;
+        }
+
+        private static PantographInput DecodePantograph(ReadOnlySpan<byte> payload)
+        {
+            PantographInput input = Decode<PantographInput>(payload);
+            if (input.Request?.IsValid() != true)
+                throw new InvalidDataException("Invalid journal pantograph request.");
+            return input;
+        }
+
+        private static CarOperationInput DecodeCarOperation(ReadOnlySpan<byte> payload)
+        {
+            CarOperationInput input = Decode<CarOperationInput>(payload);
+            if (input.Request?.IsValid() != true || !CarOperationInput.SupportsOperation(input.Request.Operation))
+                throw new InvalidDataException("Invalid journal car operation.");
+            return input;
+        }
+
+        private static ReverserPositionInput DecodeReverserPosition(ReadOnlySpan<byte> payload)
+        {
+            ReverserPositionInput input = Decode<ReverserPositionInput>(payload);
+            if (input.Direction is not (MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward))
+                throw new InvalidDataException("Invalid journal reverser position.");
+            return input;
+        }
 
         internal static T Decode<T>(ReadOnlySpan<byte> payload) where T : class
         {

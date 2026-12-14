@@ -342,6 +342,8 @@ namespace Orts.Simulation.RollingStocks
             set { base.BrakeSystem = value; } // value needs to be set to allow trailing cars to have same brake system as locomotive when in simple brake mode
         }
 
+        internal bool BrakeSystemConvertedForSimplifiedControls { get; set; }
+
         public MSTSWagon(string wagFilePath)
             : base(wagFilePath)
         {
@@ -1576,6 +1578,7 @@ namespace Orts.Simulation.RollingStocks
             frictionBearing = source.frictionBearing;
             greaseFrictionBearing = source.greaseFrictionBearing;
             BrakeSystemType = source.BrakeSystemType;
+            BrakeSystemConvertedForSimplifiedControls = source.BrakeSystemConvertedForSimplifiedControls;
             BrakeSystem = MSTSBrakeSystem.Create(BrakeSystemType, this);
             EmergencyReservoirPresent = source.EmergencyReservoirPresent;
             BrakeValve = source.BrakeValve;
@@ -1735,6 +1738,7 @@ namespace Orts.Simulation.RollingStocks
                 PowerSupplySaveStates = PassengerCarPowerSupply == null ? null : await PassengerCarPowerSupply.Snapshot().ConfigureAwait(false),
                 FreightAnimationsSaveState = FreightAnimations == null ? null : await FreightAnimations.Snapshot().ConfigureAwait(false),                
                 WeightControllerSaveState = WeightLoadController == null ? null : await WeightLoadController.Snapshot().ConfigureAwait(false),
+                BrakeSystemConvertedForSimplifiedControls = BrakeSystemConvertedForSimplifiedControls,
             };
             return saveState;
         }
@@ -1746,6 +1750,7 @@ namespace Orts.Simulation.RollingStocks
 
             WagonSaveState wagonSaveState = saveState.WagonSaveState;
 
+            BrakeSystemConvertedForSimplifiedControls = wagonSaveState.BrakeSystemConvertedForSimplifiedControls;
             soundDebugValues = wagonSaveState.SoundValues;
             Friction0N = wagonSaveState.Friction;
             DavisAN = wagonSaveState.DavisA;

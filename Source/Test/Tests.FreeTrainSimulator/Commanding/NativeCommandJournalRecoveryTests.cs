@@ -785,6 +785,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(recovered.GamePaused);
                 if (recordingEnabled && !blockPublication)
                 {
+                    Assert.IsTrue(recovered.Log.JournalOnlyReplay);
+                    Assert.IsEmpty(recovered.Log.ReplayHistory);
                     Action drain = Assert.IsInstanceOfType<Action>(shutdown.GetValue(game));
                     continuation = Assert.IsInstanceOfType<CommandJournalRecording>(drain.Target.GetType().GetField("recording", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(drain.Target));
                     string branchJournal = Path.Combine(Directory.GetDirectories(RuntimeInfo.RecoveryFolder).Single(), "0001.journal");
@@ -793,10 +795,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
                 else
                 {
+                    Assert.IsFalse(recovered.Log.JournalOnlyReplay);
+                    Assert.HasCount(1, recovered.Log.ReplayHistory);
                     Assert.IsNull(shutdown.GetValue(game));
                     Assert.IsFalse(Directory.Exists(RuntimeInfo.RecoveryFolder));
                 }
-                Assert.HasCount(1, recovered.Log.ReplayHistory);
                 recovered.Update(0.25);
                 Assert.AreEqual(start + 0.5, recovered.ClockTime);
                 Assert.IsTrue(increase ? recovered.PlayerLocomotive.ThrottleController.CurrentValue > held : recovered.PlayerLocomotive.ThrottleController.CurrentValue < held);
@@ -806,6 +809,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsTrue(branchDrain.CompletedCleanly);
                     Assert.AreEqual(1, branchDrain.FinalBatchInputCount);
                 }
+                TriggerKey(viewer, key, KeyEventType.KeyReleased);
+                Assert.ThrowsExactly<NotSupportedException>(() => recovered.Log.CaptureReplaySave(Path.Combine(directory.FullName, "takeover.replay"), recovered.ClockTime));
                 Assert.AreSequenceEqual(originalJournal, await File.ReadAllBytesAsync(source.JournalPath, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(originalBaseline, await File.ReadAllBytesAsync(source.BaselinePath, token).ConfigureAwait(false));
             }

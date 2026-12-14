@@ -55,8 +55,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Request(EndOfTrainControl.CommTest);
                 live.Update(0.375);
                 (Guid Marker, double GameTime, EndOfTrainState State, bool Latch, bool Cock, float Pressure) comm = Capture();
-                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
-                    recording, tip.JournalPath, tip.BaselinePath, token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, tip.JournalPath, tip.BaselinePath, token)).ConfigureAwait(false);
                 Assert.IsTrue(recording.RecordingActive);
                 Request(EndOfTrainControl.Disarm);
                 double handoffGameTime = live.GameTime;
@@ -87,8 +86,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Request(EndOfTrainControl.EmergencyBrake);
                 Request(EndOfTrainControl.Disarm);
                 Assert.IsTrue(device.EOTEmergencyBrakingOn);
-                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
-                    recording, rejected.JournalPath, rejected.BaselinePath, token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, rejected.JournalPath, rejected.BaselinePath, token)).ConfigureAwait(false);
                 Assert.IsTrue(recording.RecordingActive);
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
 
@@ -102,12 +100,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await AssertMarkerAsync(released, start).ConfigureAwait(false);
                 }
 
-                Simulation invalidReceiver = await CommandLog.ReplayCommandJournalToMarkerAsync([root, tip], local.Marker, sessionId, 2,
-                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                Simulation invalidReceiver = await CommandLog.ReplayCommandJournalToMarkerAsync([root, tip], local.Marker, sessionId, 2, (selections, cancellation) 
+                    => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
                 EndOfTrainDevice invalidDevice = invalidReceiver.OriginalPlayerTrain.EndOfTrainDevice;
                 invalidDevice.InitializeLevel();
-                InvalidDataException dispatchError = Assert.ThrowsExactly<InvalidDataException>(
-                    () => CommandJournalRecovery.AdvanceToMarker(invalidReceiver, token));
+                InvalidDataException dispatchError = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(invalidReceiver, token));
                 Assert.Contains("required arming state", dispatchError.Message);
                 Assert.AreEqual(EndOfTrainState.ArmedTwoWay, invalidDevice.State);
 
@@ -115,7 +112,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 int digestOffset = inconsistentBaseline.Length - SHA256.HashSizeInBytes;
                 byte[] originalClock = MemoryPackSerializer.Serialize<double?>(handoffGameTime);
                 const int emptySignalCheckpointBytes = 1; // Null MemoryPack object header on this signal-free route.
-                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length - emptySignalCheckpointBytes;
+                int dieselStateBytes = MemoryPackSerializer.Serialize<float?>(0f).Length + MemoryPackSerializer.Serialize<TractionCutOffRelayState?>(null).Length + MemoryPackSerializer.Serialize<double?>(null).Length;
+                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes;
                 Assert.IsTrue(inconsistentBaseline.AsSpan(clockOffset, originalClock.Length).SequenceEqual(originalClock));
                 MemoryPackSerializer.Serialize<double?>(handoffGameTime + 1).CopyTo(inconsistentBaseline, clockOffset);
                 int headerLength = RecoveryBaselineHeaderCodec.EncodeWithoutSummary().Length;
@@ -132,8 +130,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     rootHeaderLength = checked((int)baseline.Position);
                 }
                 byte[] currentRoot = await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false);
-                Assert.AreEqual((byte)13, currentRoot[rootHeaderLength]);
-                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length - emptySignalCheckpointBytes];
+                Assert.AreEqual((byte)16, currentRoot[rootHeaderLength]);
+                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes];
                 int legacyDigestOffset = legacyRoot.Length - SHA256.HashSizeInBytes;
                 currentRoot.AsSpan(0, legacyDigestOffset).CopyTo(legacyRoot);
                 legacyRoot[rootHeaderLength] = 10;
@@ -187,8 +185,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         private static async Task<ImmutableArray<ImmutableArray<Direction>>> JournalOccupationPayloadShapeAsync(Simulation simulator)
-            => (await simulator.SignalEnvironment.Snapshot().ConfigureAwait(false)).TrackCircuitSections
-                .Select(section => new Direction[section.TrackCircuitState.OccupationStates.Count].ToImmutableArray()).ToImmutableArray();
+            => (await simulator.SignalEnvironment.Snapshot().ConfigureAwait(false)).TrackCircuitSections.Select(section => new Direction[section.TrackCircuitState.OccupationStates.Count].ToImmutableArray()).ToImmutableArray();
 
         [TestMethod]
         public async Task LongEndOfTrainStockPathRoundTripsWithoutStoppingRecordingAsync()
@@ -453,8 +450,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await simulator.Log.LoadReplayHistoryAsync(replayPath, simulator.ClockTime, token).ConfigureAwait(false);
                 EndOfTrainMountRequest[] requests = simulator.Log.ReplayHistory.OfType<ReplayEntry<EndOfTrainMountRequest>>().Select(entry => entry.Payload).ToArray();
                 Assert.HasCount(2, requests);
-                Assert.AreEqual(false, requests[0].Mount);
-                Assert.AreEqual(true, requests[1].Mount);
+                Assert.IsFalse(requests[0].Mount);
+                Assert.IsTrue(requests[1].Mount);
                 simulator.Log.PrepareManualReplay(0);
                 simulator.Log.BeginReplay(false, 0);
                 simulator.Update(0);
@@ -477,8 +474,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 simulator.Update(Math.Min(step, seconds - elapsed));
         }
 
-        private Task<Simulation> CreateEndOfTrainExploreAsync(string contentRoot, CancellationToken token) =>
-            CreateEndOfTrainExploreAsync(contentRoot, "ReplayEot", token);
+        private Task<Simulation> CreateEndOfTrainExploreAsync(string contentRoot, CancellationToken token) => CreateEndOfTrainExploreAsync(contentRoot, "ReplayEot", token);
 
         private async Task<Simulation> CreateEndOfTrainExploreAsync(string contentRoot, string stockName, CancellationToken token)
         {

@@ -1,5 +1,7 @@
 using MemoryPack;
 
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
+
 namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>A request to raise or lower a numbered pantograph on the player train.</summary>
@@ -11,5 +13,7 @@ namespace Orts.Simulation.Commanding.Operations
 
         /// <summary>Gets the requested position; null denotes a missing wire value.</summary>
         public required bool? Raised { get; init; }
+
+        internal bool IsValid() => Number >= 1 && Number <= Pantographs.MaxPantoID && Raised.HasValue;
     }
 }

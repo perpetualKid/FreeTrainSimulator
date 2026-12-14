@@ -55,6 +55,8 @@ namespace Orts.Simulation.Commanding.Journaling
         private int acknowledgedInputCount;
         private int acknowledgedStepCount;
         private int failedCycles;
+        private JournalSaveMarker awaitedMarker;
+        private TaskCompletionSource<bool> markerAcknowledgement;
         private int failure;
         private volatile bool finished;
         private Task<CommandJournalStopResult> stop;
@@ -66,6 +68,28 @@ namespace Orts.Simulation.Commanding.Journaling
                 int reason = Volatile.Read(ref failure);
                 return reason == 0 ? null : (CommandJournalStopReason)reason;
             }
+        }
+
+        internal Task<bool> RecordSaveMarkerUntilDurable(JournalSaveMarker marker)
+        {
+            lock (submissionGate)
+            {
+                if (stop != null)
+                    return Task.FromResult(false);
+                CollectCompletedCycle();
+                if (markerAcknowledgement != null || !TryRecordSaveMarker(marker))
+                    return Task.FromResult(false);
+                awaitedMarker = marker;
+                markerAcknowledgement = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                return markerAcknowledgement.Task;
+            }
+        }
+
+        private void CompleteMarkerAcknowledgement(bool durable)
+        {
+            markerAcknowledgement?.SetResult(durable);
+            markerAcknowledgement = null;
+            awaitedMarker = null;
         }
 
         internal bool Stopped => finished;
@@ -188,7 +212,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     bool inputBudgetFilled = pending.Count > 0 && acknowledgedInputCount + pending.Count == CommandJournalRecovery.MaxRetainedInputs;
                     bool stepBudgetFilled = pendingSteps.Count > 0 && acknowledgedStepCount + pendingSteps.Count == CommandJournalRecovery.MaxRetainedSteps;
                     if (failure != 0 || !HasPendingBoundary(clock)
-                        || (pending.Count < batchThreshold && pendingSteps.Count < stepBatchThreshold && !inputBudgetFilled && !stepBudgetFilled && !intervalElapsed))
+                        || (awaitedMarker == null && pending.Count < batchThreshold && pendingSteps.Count < stepBatchThreshold && !inputBudgetFilled && !stepBudgetFilled && !intervalElapsed))
                         return;
                     if (!TryFreezeBatch(clock))
                         return;
@@ -213,6 +237,8 @@ namespace Orts.Simulation.Commanding.Journaling
                 if (failure == 0 && !finished)
                 {
                     Volatile.Write(ref failure, (int)reason);
+                    if (writeCycle == null || !FrozenBatchContainsAwaitedMarker())
+                        CompleteMarkerAcknowledgement(false);
                     string commandField = command == null ? string.Empty : $"; command={command}";
                     Trace.TraceWarning(FormattableString.Invariant(
                         $"Recovery recording stopped early: session={SessionId:N}; journal='{stream.Name}'; reason={reason}{commandField}; last acknowledged clock={acknowledgedClock:R}."));
@@ -287,6 +313,8 @@ namespace Orts.Simulation.Commanding.Journaling
                 acknowledgedBatchCount++;
                 acknowledgedInputCount += frozen.Count;
                 acknowledgedStepCount += frozenSteps.Count;
+                if (FrozenBatchContainsAwaitedMarker())
+                    CompleteMarkerAcknowledgement(true);
                 frozen = null;
                 frozenSteps = null;
                 frozenPositions = null;
@@ -297,8 +325,12 @@ namespace Orts.Simulation.Commanding.Journaling
                 Trace.TraceWarning($"Command journal write cycle failed: {error}");
                 if (++failedCycles == maxFailedCycles)
                     Invalidate(CommandJournalStopReason.WriteFailure);
+                if (failure != 0 && !CanRetryFrozenBatch)
+                    CompleteMarkerAcknowledgement(false);
             }
         }
+
+        private bool FrozenBatchContainsAwaitedMarker() => awaitedMarker != null && frozen?.Exists(input => ReferenceEquals(input, awaitedMarker)) == true;
 
         internal Task<CommandJournalStopResult> StopAsync(double clock)
         {
@@ -336,6 +368,11 @@ namespace Orts.Simulation.Commanding.Journaling
                 {
                     Trace.TraceWarning($"Command journal close failed: {error}");
                     Invalidate(CommandJournalStopReason.WriteFailure);
+                }
+                finally
+                {
+                    lock (submissionGate)
+                        CompleteMarkerAcknowledgement(false);
                 }
             }
 

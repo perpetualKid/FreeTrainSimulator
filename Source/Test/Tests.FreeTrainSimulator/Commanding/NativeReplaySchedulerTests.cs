@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -20,6 +21,8 @@ using Microsoft.Xna.Framework;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
+using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
@@ -616,6 +619,73 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public async Task ImmediateDieselRefillReplaysFromOriginAndSuccessorAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImmediateDieselRefillReplaysFromOriginAndSuccessorAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-refill-journal-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName).ConfigureAwait(false);
+                MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(live, out Viewer viewer);
+                locomotiveViewer.RegisterUserCommandHandling();
+                MSTSDieselLocomotive diesel = (MSTSDieselLocomotive)live.PlayerLocomotive;
+                diesel.FuelController.SetValue(0.25f);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Update(0.125);
+                FieldInfo pendingFuel = typeof(MSTSDieselLocomotive).GetField("partialFuelConsumption", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsGreaterThan(0f, (float)pendingFuel.GetValue(diesel));
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                Guid before = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(before));
+                float partialFuel = diesel.FuelController.CurrentValue;
+                Assert.IsLessThan(1f, partialFuel);
+                TriggerKey(viewer, UserCommand.ControlImmediateRefill, KeyEventType.KeyPressed);
+                Assert.AreEqual(1f, diesel.FuelController.CurrentValue);
+                Assert.AreEqual(1f, diesel.WaterController.CurrentValue);
+                Guid after = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(after));
+                for (int step = 0; step < 400 && diesel.FuelController.CurrentValue == 1f; step++)
+                    live.Update(1);
+                float fuelAfterDebit = diesel.FuelController.CurrentValue;
+                Assert.IsLessThan(1f, fuelAfterDebit);
+                Guid afterDebit = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(afterDebit));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    Assert.AreEqual(partialFuel, (await ReplayAsync(before, segment).ConfigureAwait(false)).FuelController.CurrentValue, 0.00001f);
+                    MSTSDieselLocomotive replay = await ReplayAsync(after, segment).ConfigureAwait(false);
+                    Assert.AreEqual(1f, replay.FuelController.CurrentValue);
+                    Assert.AreEqual(1f, replay.WaterController.CurrentValue);
+                    Assert.AreEqual(fuelAfterDebit, (await ReplayAsync(afterDebit, segment).ConfigureAwait(false)).FuelController.CurrentValue);
+                }
+
+                async Task<MSTSDieselLocomotive> ReplayAsync(Guid marker, int segment)
+                {
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    return (MSTSDieselLocomotive)playback.PlayerLocomotive;
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public async Task ContinuousRefillStopsBeforeRecordingAndRepeatedReleaseIsInertAsync(bool container)
@@ -753,11 +823,18 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds) =>
             CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, fitPlayerPowerControls, fitVigilance, auxiliaryPowerDelaySeconds, null);
 
-        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName)
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName) =>
+            CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, fitPlayerPowerControls, fitVigilance, auxiliaryPowerDelaySeconds, profileName, string.Empty);
+
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName, string wagonDefinition) =>
+            CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, fitPlayerPowerControls, fitVigilance, auxiliaryPowerDelaySeconds, profileName, wagonDefinition, string.Empty);
+
+        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName, string wagonDefinition, string engineDefinition)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, contentBaseRoot);
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
             string engineText = await File.ReadAllTextAsync(engineFile, TestContext.CancellationToken).ConfigureAwait(false);
+            engineText = engineText.Replace("MaxBrakeForce ( 40kN )", $"MaxBrakeForce ( 40kN ) {wagonDefinition}", StringComparison.Ordinal);
             if (tractionDevice == TractionSwitchDevice.CircuitBreaker)
                 engineText = engineText.Replace("Type ( Diesel )", "Type ( Electric )", StringComparison.Ordinal);
             string tractionSwitch = tractionDevice switch
@@ -791,6 +868,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {{masterKey}}
                 {{powerControls}}
                 {{vigilance}}
+                {{engineDefinition}}
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )
                 DieselEngineMaxRPMChangeRate ( 100 )

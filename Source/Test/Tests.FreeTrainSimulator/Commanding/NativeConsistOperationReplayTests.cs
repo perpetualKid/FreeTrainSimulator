@@ -8,6 +8,8 @@ using FreeTrainSimulator.Common;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
@@ -21,6 +23,132 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task JournalCabChangePreservesTheOriginalControllerAsync(bool transferLocomotive)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(JournalCabChangePreservesTheOriginalControllerAsync), [transferLocomotive], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-cab-journal-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live;
+                if (transferLocomotive)
+                    live = await StartConsistOperationsAsync(directory.FullName, false, token).ConfigureAwait(false);
+                else
+                {
+                    SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, directory.FullName);
+                    string stockDirectory = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine");
+                    string engineFile = Path.Combine(stockDirectory, "BridgeEngine.eng");
+                    string engine = await File.ReadAllTextAsync(engineFile, token).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(engineFile, engine.Replace("MaxDieselLevel ( 100l )", "MaxDieselLevel ( 100l ) CabView ( Test.cvf )", StringComparison.Ordinal), token).ConfigureAwait(false);
+                    string cabDirectory = Directory.CreateDirectory(Path.Combine(stockDirectory, "CABVIEW")).FullName;
+                    await File.WriteAllTextAsync(Path.Combine(cabDirectory, "Test.cvf"), "SIMISA@@@@@@@@@@JINX0h0t______\n\nTr_CabViewFile ( Position ( 0 0 0 ) Direction ( 0 0 0 ) CabViewControls ( 0 ) )", token).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(Path.Combine(cabDirectory, "Test_rv.cvf"), "SIMISA@@@@@@@@@@JINX0h0t______\n\nTr_CabViewFile ( Position ( 0 0 0 ) Direction ( 0 180 0 ) CabViewControls ( 0 ) )", token).ConfigureAwait(false);
+
+                    live = await fixture.CreateSimulator(false, token).ConfigureAwait(false);
+                    live.SetExplore(await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false), fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
+                    live.Start(token);
+                    live.GamePaused = false;
+                    Assert.IsTrue(live.PlayerLocomotive.HasFrontCab);
+                    Assert.IsTrue(live.PlayerLocomotive.HasRearCab);
+                }
+
+                MSTSLocomotive player = live.PlayerLocomotive;
+                Assert.IsFalse(player.UsingRearCab);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Guid beforeTransfer = Guid.Empty;
+                if (transferLocomotive)
+                {
+                    beforeTransfer = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(beforeTransfer));
+                    recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                }
+                else
+                {
+                    int notifications = 0;
+                    live.Log.SetCabChangedNotifier(() => notifications++);
+                    CabView rearCab = player.CabViews[CabViewType.Rear];
+                    live.Log.RequestCabChange(() => player.CabViews[CabViewType.Rear] = null);
+                    Assert.IsFalse(player.UsingRearCab);
+                    Assert.IsTrue(recording.RecordingActive);
+                    Assert.AreEqual(0, notifications);
+                    player.CabViews[CabViewType.Rear] = rearCab;
+
+                    System.Reflection.PropertyInfo cab3D = typeof(MSTSLocomotive).GetProperty(nameof(MSTSLocomotive.CabView3D));
+                    cab3D.SetValue(player, new CabView3D(null, [], null, CabViewType.Front, null));
+                    live.Log.RequestCabChange(static () => Assert.Fail("A no-op must not request takeover."));
+                    Assert.IsFalse(player.UsingRearCab);
+                    Assert.IsTrue(recording.RecordingActive);
+                    Assert.AreEqual(0, notifications);
+                    cab3D.SetValue(player, null);
+                    live.Log.SetCabChangedNotifier(null);
+                }
+                live.Log.RequestCabChange(static () => { });
+                if (transferLocomotive)
+                {
+                    Assert.AreNotSame(player, live.PlayerLocomotive);
+                    Assert.IsFalse(recording.RecordingActive);
+                    Assert.HasCount(1, live.Log.ReplayHistory.OfType<ReplayEntry<CabChangeRequest>>());
+                    Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                    await AssertCabAsync(beforeTransfer, 1, false).ConfigureAwait(false);
+                    return;
+                }
+
+                Assert.AreSame(player, live.PlayerLocomotive);
+                Assert.IsTrue(player.UsingRearCab);
+                Guid rearMarker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(rearMarker));
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                Guid rearSuccessor = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(rearSuccessor));
+                live.Log.RequestCabChange(static () => { });
+                Assert.AreSame(player, live.PlayerLocomotive);
+                Assert.IsFalse(player.UsingRearCab);
+                Guid frontMarker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(frontMarker));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                await AssertCabAsync(rearMarker, 1, true).ConfigureAwait(false);
+                await AssertCabAsync(rearSuccessor, 2, true).ConfigureAwait(false);
+                await AssertCabAsync(frontMarker, 1, false).ConfigureAwait(false);
+                await AssertCabAsync(frontMarker, 2, false).ConfigureAwait(false);
+
+                Simulation changed = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], rearMarker,
+                    (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                MSTSLocomotive changedTarget = changed.PlayerLocomotive;
+                changedTarget.CabViews[CabViewType.Rear] = null;
+                Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(changed, token));
+                Assert.AreSame(changedTarget, changed.PlayerLocomotive);
+                Assert.IsFalse(changedTarget.UsingRearCab);
+
+                async Task AssertCabAsync(Guid marker, int segment, bool usingRearCab)
+                {
+                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    MSTSLocomotive target = replay.PlayerLocomotive;
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.AreSame(target, replay.PlayerLocomotive);
+                    Assert.AreSame(target, replay.OriginalPlayerTrain.LeadLocomotive);
+                    Assert.AreEqual(usingRearCab, target.UsingRearCab);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
         [TestMethod]
         [DataRow(true, false)]
         [DataRow(true, true)]

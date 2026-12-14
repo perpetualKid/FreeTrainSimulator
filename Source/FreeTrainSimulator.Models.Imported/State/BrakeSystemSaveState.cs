@@ -32,5 +32,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public float ManualBraking { get; set; }
         // Older manual brake snapshots did not populate the hose, cock, or pipe fields.
         public bool ManualBrakePipeStateSaved { get; set; }
+        public float? AirCylinderPressure { get; set; }
+        public float? PreviousAirBrakePipePressure { get; set; }
     }
 }

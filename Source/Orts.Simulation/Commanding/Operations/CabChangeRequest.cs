@@ -34,6 +34,8 @@ namespace Orts.Simulation.Commanding.Operations
             && !string.IsNullOrWhiteSpace(TargetCarId) && SourceRearCab.HasValue && TargetRearCab.HasValue
             && (SourceCarId != TargetCarId || SourceRearCab != TargetRearCab);
 
+        internal bool IsSameLocomotiveJournalChange() => IsValid() && ControlMode == TrainControlMode.Explorer && SourceCarId == TargetCarId;
+
         internal static bool IsSupportedMode(TrainControlMode? mode) => mode is TrainControlMode.Explorer or TrainControlMode.Manual
             or TrainControlMode.AutoSignal or TrainControlMode.AutoNode;
     }

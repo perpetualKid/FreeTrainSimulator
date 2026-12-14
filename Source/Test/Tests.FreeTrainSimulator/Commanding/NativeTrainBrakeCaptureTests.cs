@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Online.Operations;
@@ -14,6 +15,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Scripting.Api;
+using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Physics;
@@ -28,6 +31,119 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task AnalogTrainBrakeReplaysNativePercentageAtExactMarkersAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AnalogTrainBrakeReplaysNativePercentageAtExactMarkersAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-brake-percent-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                CreateRefillViewer(live, out Viewer viewer).RegisterUserCommandHandling();
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(60));
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+
+                Guid before = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(before));
+                Assert.AreEqual(0.6f, live.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(105));
+                Guid after = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(after));
+                float maximum = live.PlayerLocomotive.TrainBrakeController.MaximumValue;
+                Assert.AreEqual(maximum, live.PlayerLocomotive.TrainBrakeController.CurrentValue);
+                live.Update(0.125);
+                float pressure = live.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI;
+                Guid advanced = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(advanced));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    Assert.AreEqual(0.6f, (await ReplayAsync(before, segment).ConfigureAwait(false)).TrainBrakeController.CurrentValue, 0.001f);
+                    Assert.AreEqual(maximum, (await ReplayAsync(after, segment).ConfigureAwait(false)).TrainBrakeController.CurrentValue);
+                    Assert.AreEqual(pressure, (await ReplayAsync(advanced, segment).ConfigureAwait(false)).BrakeSystem.BrakeLine1PressurePSI, 0.001f);
+                }
+
+                async Task<MSTSLocomotive> ReplayAsync(Guid marker, int segment)
+                {
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    return playback.PlayerLocomotive;
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task AnalogTrainBrakeReplaysRateSensitiveEmergencyValveFromColdCheckpointAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AnalogTrainBrakeReplaysRateSensitiveEmergencyValveFromColdCheckpointAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-brake-rate-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName, TractionSwitchDevice.None, false, false, 3, null,
+                    "ORTSEmergencyValveActuationRate ( 0.1 )").ConfigureAwait(false);
+                CreateRefillViewer(live, out Viewer viewer).RegisterUserCommandHandling();
+                MSTSLocomotive lead = live.PlayerLocomotive;
+                live.Update(0.125);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Update(0.125);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                BrakeSystemSaveState charged = await lead.BrakeSystem.Snapshot().ConfigureAwait(false);
+                Assert.AreNotEqual(ValveState.Emergency, charged.TripleValveState);
+                TriggerAnalog(viewer, AnalogUserCommand.TrainBrake, Percentage(105));
+                live.Update(0.25);
+                BrakeSystemSaveState applied = await lead.BrakeSystem.Snapshot().ConfigureAwait(false);
+                Assert.AreEqual(ValveState.Emergency, applied.TripleValveState,
+                    $"Pipe {charged.BrakeLine1Pressure} → {applied.BrakeLine1Pressure}, aux {charged.AuxReservoirPressure}, previous {charged.PreviousAirBrakePipePressure}");
+                Assert.IsGreaterThan(charged.AirCylinderPressure.Value, applied.AirCylinderPressure.Value);
+                Guid marker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    CarManager.LoadedCars.Remove(lead.WagFilePath);
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    BrakeSystemSaveState restored = await playback.PlayerLocomotive.BrakeSystem.Snapshot().ConfigureAwait(false);
+                    Assert.AreEqual(applied.TripleValveState, restored.TripleValveState);
+                    Assert.AreEqual(applied.BrakeLine1Pressure, restored.BrakeLine1Pressure, 0.001f);
+                    Assert.AreEqual(applied.AirCylinderPressure.Value, restored.AirCylinderPressure.Value, 0.001f);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
         [TestMethod]
         [DataRow(true)]
         [DataRow(false)]

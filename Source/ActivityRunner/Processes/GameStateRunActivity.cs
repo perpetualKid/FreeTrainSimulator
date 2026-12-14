@@ -398,6 +398,7 @@ namespace Orts.ActivityRunner.Processes
             }
             await Viewer.Restore(saveState.ViewerSaveState).ConfigureAwait(false);
 
+            bool legacyHistoryUnavailable = false;
             try
             {
                 await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(profileSelections.GameSaveFile, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
@@ -406,7 +407,7 @@ namespace Orts.ActivityRunner.Processes
             {
                 Trace.TraceWarning($"Resuming without replay history: {error}");
                 simulator.Log.MarkReplayHistoryUnavailable();
-                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game resumed without replay history. New saves from this session will not have a replay."));
+                legacyHistoryUnavailable = true;
             }
 
             simulator.Log.NoteSnapshotResume();
@@ -414,6 +415,8 @@ namespace Orts.ActivityRunner.Processes
             if (Game.UserSettings.RecoveryRecording && saveState.ProfileSelections.ActivityType == ActivityType.Explorer
                 && !MultiPlayerManager.IsMultiPlayer())
                 await StartCommandJournalAsync(saveState.ProfileSelections).ConfigureAwait(false);
+            if (legacyHistoryUnavailable && !Viewer.RecoverySessionId.HasValue)
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game resumed without replay history. New saves from this session will not have a replay."));
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
             Game.ReplaceState(new GameStateViewer3D(Viewer));

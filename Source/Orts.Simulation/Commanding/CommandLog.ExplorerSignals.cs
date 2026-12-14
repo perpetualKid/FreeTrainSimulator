@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 
@@ -69,12 +70,22 @@ namespace Orts.Simulation.Commanding
                         return null;
                     if (!reset)
                     {
-                        // CheckExplorerPath can request a fresh extension. Only admit a clear with no
-                        // other facing signal in its current or prospective route (no propagation).
+                        // An earlier facing signal can cause CheckExplorerPath to initiate a different clear.
                         if (target.TrackCircuitNextIndex <= 0 || HasOtherFacingSignal(route))
                             return null;
+                        // Without the native path origin, CheckExplorerPath rescans instead of trimming.
+                        TrackCircuitPosition pathPosition = train.ExplorerSignalRequestPathPosition(direction);
+                        int pathIndex = route.GetRouteIndex(pathPosition.TrackCircuitSectionIndex, 0);
+                        if (pathIndex < 0 || route[pathIndex].Direction != pathPosition.Direction)
+                            return null;
+                        int targetIndex = route.GetRouteIndex(target.TrackCircuitIndex, pathIndex);
+                        if (targetIndex < pathIndex)
+                            return null;
                         TrackCircuitPartialPathRoute extension = target.GetExplorerClearRoute(train);
-                        if (extension.Count == 0 || HasOtherFacingSignal(extension) || !WriteRoute(extension))
+                        if (extension.Count == 0 || !WriteRoute(extension))
+                            return null;
+                        if (HasOtherFacingSignal(extension) ? !WriteDownstreamClearBoundary(extension, pathPosition)
+                            : target.NormalNextSignalIndex >= 0 || extension[^1].TrackCircuitSection.EndSignals[extension[^1].Direction] != null)
                             return null;
                     }
                     else
@@ -95,6 +106,52 @@ namespace Orts.Simulation.Commanding
                     }
                     return SHA256.HashData(bytes.GetBuffer().AsSpan(0, checked((int)bytes.Length)));
 
+                    bool WriteDownstreamClearBoundary(TrackCircuitPartialPathRoute extension, TrackCircuitPosition pathPosition)
+                    {
+                        TrackCircuitRouteElement last = extension[^1];
+                        Signal downstream = last.TrackCircuitSection.EndSignals[last.Direction];
+                        if (downstream == null || downstream == target || downstream.TrackCircuitNextIndex <= 0
+                            || downstream.NormalNextSignalIndex >= 0)
+                            return false;
+                        for (int index = 0; index < extension.Count - 1; index++)
+                            if (extension[index].TrackCircuitSection.EndSignals[extension[index].Direction] != null)
+                                return false;
+
+                        HashSet<int> sections = new HashSet<int>();
+                        if (!AddUnbranchedSections(route, sections) || !AddUnbranchedSections(extension, sections))
+                            return false;
+                        writer.Write(pathPosition.TrackCircuitSectionIndex);
+                        writer.Write(pathPosition.Offset);
+                        writer.Write((int)pathPosition.Direction);
+
+                        if (!WriteSignal(downstream) || !WriteRoute(downstream.SignalRoute))
+                            return false;
+                        TrackCircuitPartialPathRoute continuation = downstream.GetExplorerClearRoute(train);
+                        if (continuation.Count == 0 || !AddUnbranchedSections(continuation, sections))
+                            return false;
+                        foreach (TrackCircuitRouteElement element in continuation)
+                            if (element.TrackCircuitSection.EndSignals[element.Direction] != null)
+                                return false;
+                        TrackCircuitRouteElement terminal = continuation[^1];
+                        if (terminal.TrackCircuitSection.CircuitType != TrackCircuitType.EndOfTrack)
+                        {
+                            // Fixed signal routes omit the end-of-track circuit that terminates the scan.
+                            int next = terminal.TrackCircuitSection.Pins[terminal.Direction, SignalLocation.NearEnd].Link;
+                            if (!downstream.FixedRoute || next <= 0 || TrackCircuitSection.TrackCircuitList[next].CircuitType != TrackCircuitType.EndOfTrack)
+                                return false;
+                        }
+                        return WriteRoute(continuation);
+                    }
+
+                    static bool AddUnbranchedSections(TrackCircuitPartialPathRoute path, HashSet<int> sections)
+                    {
+                        foreach (TrackCircuitRouteElement element in path)
+                            if (element.TrackCircuitSection.CircuitType is TrackCircuitType.Junction or TrackCircuitType.Crossover
+                                || !sections.Add(element.TrackCircuitSection.Index))
+                                return false;
+                        return true;
+                    }
+
                     bool HasOtherFacingSignal(TrackCircuitPartialPathRoute path)
                     {
                         foreach (TrackCircuitRouteElement element in path)
@@ -112,6 +169,8 @@ namespace Orts.Simulation.Commanding
                         if (candidate == null)
                             return true;
                         if (candidate.HasJournalUnsupportedScript || (candidate.EnabledTrain != null && !ReferenceEquals(candidate.EnabledTrain.Train, train)))
+                            return false;
+                        if (!reset && train.HoldingSignals.Contains(candidate.Index))
                             return false;
                         writer.Write(candidate.EnabledTrain?.Train.Number ?? -1);
                         writer.Write((int?)candidate.EnabledTrain?.Direction ?? -1);

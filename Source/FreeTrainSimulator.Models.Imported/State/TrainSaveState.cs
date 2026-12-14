@@ -8,7 +8,6 @@ using FreeTrainSimulator.Runtime.Track;
 
 using MemoryPack;
 
-using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Formats.OpenRails.Models;
 
@@ -90,6 +89,7 @@ namespace FreeTrainSimulator.Models.Imported.State
 #pragma warning restore CA2227 // Collection properties should be read only
         public AiTrainSaveState AiTrainSaveState { get; set; }
         public TimetableTrainSaveState TimetableTrainSaveState { get; set; }
+        public float? MultiUnitReverser { get; set; }
     }
 
     [MemoryPackable]

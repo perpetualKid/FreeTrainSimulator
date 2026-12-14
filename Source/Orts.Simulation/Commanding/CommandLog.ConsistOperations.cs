@@ -4,6 +4,7 @@ using System.Linq;
 
 using FreeTrainSimulator.Common;
 
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
@@ -39,20 +40,27 @@ namespace Orts.Simulation.Commanding
                 Simulator.Confirmer.Warning(CabControl.ChangeCab, CabSetting.Warn2);
                 return;
             }
-            if (!train.IsChangeCabAvailable())
+            if (!train.IsChangeCabAvailable() || !HasDifferentCabDestination(player, train))
                 return;
 
             beforeChange();
-            if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || !ReferenceEquals(train, player.Train))
+            if (!ReferenceEquals(player, Simulator.PlayerLocomotive) || !ReferenceEquals(train, player.Train)
+                || !ReferenceEquals(player, train.LeadLocomotive) || !CanSwitchCabWithCurrentControls(player) || !HasDifferentCabDestination(player, train))
                 return;
-            PrepareManualOnlyInput(nameof(RequestCabChange));
+            if (ReplayOwnsInput)
+                TakeOverReplay();
             double clockTime = Simulator.ClockTime;
-            CabChangeRequest request = resumedFromSnapshot ? null : DescribeCabChange(player);
+            bool supported = PeriodicCommandJournalAcceptingInputs && SupportsJournalCabChange(player);
+            CabChangeRequest request = supported || (!resumedFromSnapshot && !JournalOnlyReplay) ? DescribeCabChange(player) : null;
+            bool valid = double.IsFinite(clockTime);
+            supported &= request?.IsSameLocomotiveJournalChange() == true;
+            CapturePeriodicCabInput(player, supported, valid,
+                supported && valid ? new CabChangeInput(clockTime) { Request = request } : null, nameof(RequestCabChange));
             Simulator.PlayerLocomotive = train.GetNextCab();
-            if (request?.IsValid() == true)
+            if (!resumedFromSnapshot && request?.IsValid() == true)
                 RecordAppliedReplayEntry(new ReplayEntry<CabChangeRequest>(clockTime, request));
             else
-                MarkReplayHistoryUnavailable();
+                MarkManualHistoryIncomplete();
             notifyCabChanged?.Invoke();
             if (MultiPlayerManager.IsMultiPlayer())
                 MultiPlayerManager.LocoChange(Simulator.PlayerLocomotive);
@@ -61,8 +69,26 @@ namespace Orts.Simulation.Commanding
 
         private void ApplyReplayCabChange(CabChangeRequest request)
         {
-            MSTSLocomotive player = Simulator.PlayerLocomotive;
-            if (resumedFromSnapshot || request?.IsValid() != true || player?.Train == null
+            if (resumedFromSnapshot)
+                throw new InvalidDataException("Cab change replay requires its recorded origin.");
+            ApplyRecordedCabChange(Simulator.PlayerLocomotive, request);
+        }
+
+        private bool SupportsJournalCabChange(MSTSLocomotive player) => IsOriginalExploreLocomotive(player)
+            && player is MSTSDieselLocomotive && player.TrainControlSystem.BuiltInVigilance
+            && player.Train.Cars.Count == 1 && ReferenceEquals(player.Train.Cars[0], player);
+
+        private void ApplyJournalCabChange(CabChangeRequest request)
+        {
+            MSTSLocomotive player = journalPlayback.ResolveController(Simulator);
+            if (!SupportsJournalCabChange(player) || request?.IsSameLocomotiveJournalChange() != true)
+                throw new InvalidDataException("Journal cab change requires the original locomotive to keep control.");
+            ApplyRecordedCabChange(player, request);
+        }
+
+        private void ApplyRecordedCabChange(MSTSLocomotive player, CabChangeRequest request)
+        {
+            if (request?.IsValid() != true || player?.Train == null
                 || !CanSwitchCabWithCurrentControls(player) || request != DescribeCabChange(player))
                 throw new InvalidDataException("Cab change replay does not match the recorded source, target, or player authority.");
 
@@ -102,6 +128,13 @@ namespace Orts.Simulation.Commanding
 
         private static bool CanSwitchCabWithCurrentControls(MSTSLocomotive player) => player.ThrottlePercent < 1
             && player.AbsSpeedMpS <= 1 && (player.Direction == MidpointDirection.N || Math.Abs(player.Train.MUReverserPercent) <= 1);
+
+        private static bool HasDifferentCabDestination(MSTSLocomotive player, Train train)
+        {
+            int destination = train.GetNextCabIndex();
+            int current = (train.LeadLocomotiveIndex + 1) * (player.UsingRearCab ? -1 : 1);
+            return destination != 0 && destination != current;
+        }
 
         public bool RequestUncouple(TrainCar front, TrainCar rear, Action beforeChange)
         {

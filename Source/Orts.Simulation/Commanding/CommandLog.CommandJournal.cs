@@ -35,6 +35,9 @@ namespace Orts.Simulation.Commanding
         private bool PeriodicCommandJournalActive => periodicCommandJournal != null && !periodicCommandJournal.Stopped;
         private bool PeriodicCommandJournalAcceptingInputs => PeriodicCommandJournalActive && !CommandJournalFailure.HasValue;
 
+        /// <summary>Whether this run has permanently switched from legacy live replay capture to journal capture.</summary>
+        public bool JournalOnlyReplay { get; private set; }
+
         /// <summary>Starts command journal recording while the simulation is idle.</summary>
         /// <remarks>Serialize recording lifecycle calls and await startup before handing the simulator to the updater.</remarks>
         public Task<CommandJournalRecording> StartCommandJournalRecordingAsync(string journalPath, Guid sessionId, Guid baselineId, CancellationToken cancellationToken) =>
@@ -205,7 +208,7 @@ namespace Orts.Simulation.Commanding
             BranchRecoveredCommandJournalAsync(journalPath, baselinePath, sessionId, null, cancellationToken);
 
         /// <summary>Starts a recovery branch with the live viewer's cab occupancy when available.</summary>
-        public Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, Guid sessionId, bool? insideCab, CancellationToken cancellationToken)
+        public async Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, Guid sessionId, bool? insideCab, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!JournalTakeoverReady)
@@ -216,8 +219,12 @@ namespace Orts.Simulation.Commanding
             TakeOverReplay();
             if (insideCab.HasValue)
                 SetLiveCabOccupancy(insideCab.Value);
-            return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, Guid.NewGuid(),
-                selections, null, default, cancellationToken);
+            CommandJournalRecording recording = await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, Guid.NewGuid(),
+                selections, null, default, cancellationToken).ConfigureAwait(false);
+            // Journal playback has no legacy origin history to continue.
+            JournalOnlyReplay = true;
+            DiscardManualReplayHistory();
+            return recording;
         }
 
         private static (string JournalPath, string BaselinePath) ResolveCommandJournalPair(string journalPath, string baselinePath)
@@ -247,8 +254,11 @@ namespace Orts.Simulation.Commanding
                 ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
                 SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
+                MSTSDieselLocomotive diesel = Simulator.PlayerLocomotive as MSTSDieselLocomotive;
+                (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = GetJournalDieselRelay(diesel)?.CaptureJournalTiming() ?? default;
                 baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName, Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion, 
-                    externalVigilance, gameTime, SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState), Simulator.SignalEnvironment.CaptureJournalSignalCheckpoint());
+                    externalVigilance, gameTime, SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState), Simulator.SignalEnvironment.CaptureJournalSignalCheckpoint(),
+                    diesel?.PendingFuelConsumption, previousState, closingTimeRemaining);
                 ConfirmStartupBoundary();
             }
 
@@ -352,11 +362,20 @@ namespace Orts.Simulation.Commanding
 
         public bool CaptureJournalSaveMarker(Guid checkpointId)
         {
+            return CanCaptureJournalSaveMarker()
+                && periodicCommandJournal.TryRecordSaveMarker(new JournalSaveMarker(Simulator.ClockTime, checkpointId));
+        }
+
+        /// <summary>Captures a marker at the current simulation boundary and acknowledges it only after the journal batch is durable.</summary>
+        public Task<bool> CaptureDurableJournalSaveMarkerAsync(Guid checkpointId) => CanCaptureJournalSaveMarker()
+            ? periodicCommandJournal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(Simulator.ClockTime, checkpointId)) : Task.FromResult(false);
+
+        private bool CanCaptureJournalSaveMarker()
+        {
             if (!PeriodicCommandJournalAcceptingInputs || commandJournalSelections == null || ReplayOwnsInput || periodicNativeClock.HasValue)
                 return false;
             ObservePeriodicJournalInputBoundary();
-            return PeriodicCommandJournalAcceptingInputs
-                && periodicCommandJournal.TryRecordSaveMarker(new JournalSaveMarker(Simulator.ClockTime, checkpointId));
+            return PeriodicCommandJournalAcceptingInputs;
         }
 
         private bool IsOriginalExploreLocomotive(MSTSLocomotive locomotive) => locomotive != null
@@ -367,6 +386,37 @@ namespace Orts.Simulation.Commanding
         internal bool SupportsRecordedThrottle(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive) && locomotive.StandaloneJournalThrottleAvailable;
 
         internal bool SupportsRecordedReverser(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive) && locomotive is not MSTSSteamLocomotive;
+
+        public void SetPlayerReverserPosition(MSTSLocomotive locomotive, MidpointDirection direction, Action beforeApply)
+        {
+            ArgumentNullException.ThrowIfNull(locomotive);
+            ArgumentNullException.ThrowIfNull(beforeApply);
+            if (direction is not (MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward))
+                throw new ArgumentOutOfRangeException(nameof(direction));
+            if (!locomotive.CanSetDirection(direction))
+                return;
+
+            beforeApply();
+            MarkManualHistoryIncomplete();
+            if (!locomotive.CanSetDirection(direction))
+                return;
+            double clock = Simulator.ClockTime;
+            bool supported = PeriodicCommandJournalAcceptingInputs && SupportsRecordedReverser(locomotive);
+            bool valid = double.IsFinite(clock);
+            CapturePeriodicCabInput(locomotive, supported, valid,
+                supported && valid ? new ReverserPositionInput(clock) { Direction = direction } : null, nameof(SetPlayerReverserPosition));
+            locomotive.ApplyDirection(direction);
+        }
+
+        private void ApplyJournalReverserPosition(MidpointDirection direction)
+        {
+            MSTSLocomotive locomotive = journalPlayback.ResolveController(Simulator);
+            if (direction is not (MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward)
+                || !SupportsRecordedReverser(locomotive) || !locomotive.CanSetDirection(direction))
+                throw new InvalidDataException("Journal analog reverser does not match the recorded target or throttle state.");
+
+            locomotive.ApplyDirection(direction);
+        }
 
         internal bool SupportsRecordedEngineBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
             && locomotive.CruiseControl == null && locomotive.EngineBrakeController?.BuiltInEngineBrake == true;
@@ -441,6 +491,9 @@ namespace Orts.Simulation.Commanding
 
         private void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
+            foreach (TrainCar car in locomotive.Train.Cars)
+                if (car is MSTSWagon wagon && wagon.BrakeSystemConvertedForSimplifiedControls)
+                    throw new InvalidOperationException("A journal baseline cannot restore a brake system converted by Simplified Controls.");
             if (!EndOfTrainReadyForJournalBaseline(locomotive.Train))
                 throw new InvalidOperationException("A journal baseline requires a settled, supported end-of-train device with emergency released.");
             if (PlayerTrainDoorsMoving())
@@ -453,12 +506,20 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidOperationException("A journal baseline requires the odometer reset button to be released.");
             if (locomotive.LocomotivePowerSupply?.MasterKey?.ShutoffTimerRunning == true)
                 throw new InvalidOperationException("A journal baseline requires a settled master key.");
+            RequireRestorableDieselRelayTiming(locomotive);
             if (locomotive.LocomotivePowerSupply is ScriptedLocomotivePowerSupply supply && supply.JournalPowerRequestsSupported
                 && locomotive.Train.Cars.Count == 1
                 && (supply.BatterySwitch?.Mode is BatterySwitch.ModeType.Switch or BatterySwitch.ModeType.PushButtons
                     || supply.ElectricTrainSupplySwitch?.Mode == ElectricTrainSupplySwitch.ModeType.Switch)
-                && (livePowerButtons.Count != 0 || supply.BatterySwitch?.JournalCheckpointIncomplete == true || TractionSwitchCheckpointIncomplete()))
+                && (livePowerButtons.Count != 0 || supply.BatterySwitch?.JournalCheckpointIncomplete == true
+                    || (GetJournalDieselRelay(locomotive)?.UsesBuiltInAutomaticRelay != true && TractionSwitchCheckpointIncomplete())))
                 throw new InvalidOperationException("A journal baseline requires settled player power controls.");
+            if (CanJournalTractionSwitch(locomotive, locomotive.LocomotivePowerSupply, TractionSwitchDevice.TractionCutOffRelay)
+                && (livePowerButtons.Count != 0 || TractionSwitchCheckpointIncomplete()))
+                throw new InvalidOperationException("A journal baseline requires a settled traction cut-off relay.");
+            if (locomotive is MSTSDieselLocomotive diesel && SupportsJournalDieselEngineToggle(diesel, diesel.LocomotivePowerSupply)
+                && diesel.DieselEngines[0].State is DieselEngineState.Starting or DieselEngineState.Stopping)
+                throw new InvalidOperationException("A journal baseline requires a settled diesel engine.");
             if (locomotive.StandaloneJournalThrottleAvailable && (locomotive.ThrottleController.UpdateValue != 0
                 || !float.IsFinite(locomotive.ThrottleController.CurrentValue)
                 || locomotive.ThrottleController.CurrentValue != locomotive.ThrottleController.IntermediateValue))

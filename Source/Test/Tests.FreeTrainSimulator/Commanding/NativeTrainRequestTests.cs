@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
+using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Signalling;
 
@@ -164,13 +165,15 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow(false, Direction.Forward)]
-        [DataRow(false, Direction.Backward)]
-        [DataRow(true, Direction.Forward)]
-        [DataRow(true, Direction.Backward)]
-        public async Task ExploreSignalRequestReplaysToExactMarkerAsync(bool reset, Direction direction)
+        [DataRow(false, Direction.Forward, false)]
+        [DataRow(false, Direction.Backward, false)]
+        [DataRow(true, Direction.Forward, false)]
+        [DataRow(true, Direction.Backward, false)]
+        [DataRow(false, Direction.Forward, true)]
+        [DataRow(false, Direction.Backward, true)]
+        public async Task ExploreSignalRequestReplaysToExactMarkerAsync(bool reset, Direction direction, bool propagates)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreSignalRequestReplaysToExactMarkerAsync), [reset, direction], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreSignalRequestReplaysToExactMarkerAsync), [reset, direction, propagates], TestContext).ConfigureAwait(false))
                 return;
 
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-signal-replay-");
@@ -178,8 +181,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, directory.FullName);
-                Simulation live = await fixture.CreateSimulatorWithSignals(reset, direction, reset, 0, TestContext.CancellationToken).ConfigureAwait(false);
-                await StartSignalExploreAsync(live, fixture).ConfigureAwait(false);
+                Simulation live = await fixture.CreateSimulatorWithSignals(reset || propagates, direction, reset || propagates, 0, propagates, TestContext.CancellationToken).ConfigureAwait(false);
+                await StartSignalExploreAsync(live, fixture, propagates).ConfigureAwait(false);
                 if (reset)
                 {
                     Signal propagated = live.SignalEnvironment.Signals.Single(signal => signal.SignalHeads[0].TDBIndex == 1);
@@ -190,12 +193,17 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "signal-checkpoint");
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), TestContext.CancellationToken).ConfigureAwait(false);
                 live.Update(0.05);
+                Viewer viewer = CreateTrainRequestViewer(live);
+                if (propagates)
+                {
+                    TriggerKey(viewer, direction == Direction.Forward ? UserCommand.GameResetSignalForward : UserCommand.GameResetSignalBackward, KeyEventType.KeyPressed);
+                    Assert.IsTrue(live.SignalEnvironment.Signals.All(signal => signal.EnabledTrain == null));
+                }
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, TestContext.CancellationToken).ConfigureAwait(false);
                 Guid before = Guid.NewGuid();
                 Guid after = Guid.NewGuid();
                 Assert.IsTrue(live.Log.CaptureJournalSaveMarker(before));
                 string initial = Observe(live);
-                Viewer viewer = CreateTrainRequestViewer(live);
                 UserCommand key = direction == Direction.Forward
                     ? (reset ? UserCommand.GameResetSignalForward : UserCommand.GameClearSignalForward)
                     : (reset ? UserCommand.GameResetSignalBackward : UserCommand.GameClearSignalBackward);
@@ -204,15 +212,27 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string applied = Observe(live);
                 if (reset)
                     Assert.IsTrue(live.SignalEnvironment.Signals.All(signal => signal.EnabledTrain == null));
+                if (propagates)
+                {
+                    Signal downstream = live.SignalEnvironment.Signals.Single(signal => signal.SignalHeads[0].TDBIndex == 1);
+                    Assert.AreSame(live.OriginalPlayerTrain, downstream.EnabledTrain?.Train);
+                    Assert.AreEqual(direction, downstream.EnabledTrain.Direction);
+                }
                 Assert.IsTrue(live.Log.CaptureJournalSaveMarker(after));
+                live.Update(0.05);
+                Guid later = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(later));
+                string advanced = Observe(live);
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
 
                 await AssertMarkerAsync(before, initial, 2).ConfigureAwait(false);
                 await AssertMarkerAsync(after, applied, 1).ConfigureAwait(false);
                 await AssertMarkerAsync(after, applied, 2).ConfigureAwait(false);
+                await AssertMarkerAsync(later, advanced, 1).ConfigureAwait(false);
+                await AssertMarkerAsync(later, advanced, 2).ConfigureAwait(false);
 
                 Simulation mismatched = await ReplayAsync(after, 2).ConfigureAwait(false);
-                Signal target = mismatched.SignalEnvironment.Signals.Single(signal => signal.SignalHeads[0].TDBIndex == 0);
+                Signal target = mismatched.SignalEnvironment.Signals.Single(signal => signal.SignalHeads[0].TDBIndex == (propagates ? 1 : 0));
                 target.OverridePermission = target.OverridePermission == SignalPermission.Granted ? SignalPermission.Denied : SignalPermission.Granted;
                 string changed = Observe(mismatched);
                 InvalidDataException authority = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(mismatched, TestContext.CancellationToken));
@@ -220,7 +240,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(changed, Observe(mismatched), "The native mutation must not run when the recorded authority differs.");
 
                 // Same track items, circuit count and IDs, but move one head within its vector.
-                _ = await fixture.CreateSimulatorWithSignals(reset, direction, reset, 1, TestContext.CancellationToken).ConfigureAwait(false);
+                _ = await fixture.CreateSimulatorWithSignals(reset || propagates, direction, reset || propagates, 1, propagates, TestContext.CancellationToken).ConfigureAwait(false);
                 InvalidDataException topology = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ReplayAsync(after, 2)).ConfigureAwait(false);
                 Assert.Contains("route signal topology has changed", topology.Message);
 
@@ -371,7 +391,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] current = await File.ReadAllBytesAsync(pair.BaselinePath, TestContext.CancellationToken).ConfigureAwait(false);
                 int occupationOffset = headerLength + current.AsSpan(headerLength).LastIndexOf(MemoryPackSerializer.Serialize(occupationShape));
                 Assert.IsGreaterThan(headerLength, occupationOffset);
-                Assert.AreEqual((byte)13, current[headerLength]);
+                Assert.AreEqual((byte)16, current[headerLength]);
+                int dieselStateBytes = MemoryPackSerializer.Serialize<float?>(0f).Length
+                    + MemoryPackSerializer.Serialize<TractionCutOffRelayState?>(null).Length + MemoryPackSerializer.Serialize<double?>(null).Length;
+                byte[] previous = current.AsSpan(0, current.Length - dieselStateBytes).ToArray();
+                previous[headerLength] = 13;
+                await AssertOccupationAsync(await WriteBaselineAsync("previous", previous).ConfigureAwait(false), Direction.Forward).ConfigureAwait(false);
                 byte[] prior = new byte[occupationOffset + SHA256.HashSizeInBytes];
                 current.AsSpan(0, occupationOffset).CopyTo(prior);
                 prior[headerLength] = 11;
@@ -433,13 +458,15 @@ namespace Tests.FreeTrainSimulator.Commanding
         private async Task<Simulation> StartSignalExploreAsync(SyntheticPathFixture fixture, bool allowClear, Direction direction)
         {
             Simulation simulator = await fixture.CreateSimulatorWithSignal(allowClear, direction, TestContext.CancellationToken).ConfigureAwait(false);
-            await StartSignalExploreAsync(simulator, fixture).ConfigureAwait(false);
+            await StartSignalExploreAsync(simulator, fixture, false).ConfigureAwait(false);
             return simulator;
         }
 
-        private async Task StartSignalExploreAsync(Simulation simulator, SyntheticPathFixture fixture)
+        private async Task StartSignalExploreAsync(Simulation simulator, SyntheticPathFixture fixture, bool straight)
         {
-            simulator.SetExplore(await fixture.GenerateSelectedPath(4, TestContext.CancellationToken).ConfigureAwait(false),
+            PathModel path = straight ? await fixture.GenerateStraightSignalPathAsync(TestContext.CancellationToken).ConfigureAwait(false)
+                : await fixture.GenerateSelectedPath(4, TestContext.CancellationToken).ConfigureAwait(false);
+            simulator.SetExplore(path,
                 fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
             simulator.Start(TestContext.CancellationToken);
             simulator.GamePaused = false;

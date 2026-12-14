@@ -10,7 +10,9 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Online.Operations;
 
 using MemoryPack;
@@ -637,6 +639,296 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public async Task DieselRelayJournalReplaysFromOriginAndSettledSuccessorAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DieselRelayJournalReplaysFromOriginAndSettledSuccessorAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-relay-journal-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName, TractionSwitchDevice.TractionCutOffRelay).ConfigureAwait(false);
+                CreateRefillViewer(live, out Viewer viewer);
+                CreatePowerKeyboardViewer(live.PlayerLocomotive, false).RegisterUserCommandHandling();
+                ScriptedTractionCutOffRelay relay = GetRelay(live);
+                Assert.AreEqual(TractionCutOffRelayState.Open, relay.State);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                TriggerKey(viewer, UserCommand.ControlTractionCutOffRelayClosingOrder, KeyEventType.KeyPressed);
+                Assert.IsTrue(relay.DriverClosingOrder);
+                TriggerKey(viewer, UserCommand.ControlTractionCutOffRelayClosingOrder, KeyEventType.KeyReleased);
+                live.Update(0.125);
+                Assert.AreEqual(TractionCutOffRelayState.Closing, relay.State);
+                InvalidOperationException error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token)).ConfigureAwait(false);
+                Assert.Contains("settled traction cut-off relay", error.Message);
+                Assert.IsTrue(recording.RecordingActive);
+                Guid closing = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(closing));
+                
+                for (int step = 0; step < 20; step++)
+                    live.Update(0.125);
+
+                Assert.AreEqual(TractionCutOffRelayState.Closed, relay.State);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                live.Update(0.125);
+                Guid stillClosed = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(stillClosed));
+                TriggerKey(viewer, UserCommand.ControlTractionCutOffRelayClosingOrder, KeyEventType.KeyPressed);
+                TriggerKey(viewer, UserCommand.ControlTractionCutOffRelayClosingOrder, KeyEventType.KeyReleased);
+                live.Update(0.125);
+                Assert.AreEqual(TractionCutOffRelayState.Open, relay.State);
+                Assert.IsTrue(relay.DriverOpeningOrder);
+                Guid opened = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(opened));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                ScriptedTractionCutOffRelay closingReplay = await ReplayAsync(closing, 1).ConfigureAwait(false);
+                Assert.AreEqual(TractionCutOffRelayState.Closing, closingReplay.State);
+                Assert.IsTrue(closingReplay.DriverClosingOrder);
+                Assert.AreEqual(TractionCutOffRelayState.Closed, (await ReplayAsync(stillClosed, 2).ConfigureAwait(false)).State);
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    ScriptedTractionCutOffRelay openedReplay = await ReplayAsync(opened, segment).ConfigureAwait(false);
+                    Assert.AreEqual(TractionCutOffRelayState.Open, openedReplay.State);
+                    Assert.IsTrue(openedReplay.DriverOpeningOrder);
+                    Assert.IsFalse(openedReplay.DriverClosingOrder);
+                }
+
+                async Task<ScriptedTractionCutOffRelay> ReplayAsync(Guid marker, int segment)
+                {
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    if (marker == stillClosed)
+                    {
+                        FieldInfo scriptField = typeof(ScriptedTractionCutOffRelay).GetField("Script", BindingFlags.Instance | BindingFlags.NonPublic);
+                        TractionCutOffRelay script = (TractionCutOffRelay)scriptField.GetValue(GetRelay(playback));
+                        Action<TrainEvent> signal = script.SignalEvent;
+                        script.SignalEvent = evt =>
+                        {
+                            Assert.AreNotEqual(TrainEvent.CircuitBreakerClosed, evt, "A retained closed relay must not report a new closure.");
+                            signal(evt);
+                        };
+                    }
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    return GetRelay(playback);
+                }
+
+                static ScriptedTractionCutOffRelay GetRelay(Simulation simulator) =>
+                    ((ScriptedDieselPowerSupply)simulator.PlayerLocomotive.LocomotivePowerSupply).TractionCutOffRelay;
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("2s", false, null)]
+        [DataRow("2s", true, "settled traction cut-off relay")]
+        [DataRow("1e100s", false, "valid diesel relay closing deadline")]
+        public async Task AutomaticDieselRelayKeepsClosingDeadlineAcrossJournalHandoffAsync(string closingDelay, bool overspeedMonitor, string rejection)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AutomaticDieselRelayKeepsClosingDeadlineAcrossJournalHandoffAsync), [closingDelay, overspeedMonitor, rejection], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-automatic-relay-journal-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            CommandJournalRecording recording = null;
+            try
+            {
+                string engineDefinition = $"ORTSTractionCutOffRelayClosingDelay ( {closingDelay} )";
+                if (overspeedMonitor)
+                    engineDefinition += " OverspeedMonitor ( MonitoringDeviceAppliesCutsPower ( 1 ) )";
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName, TractionSwitchDevice.None,
+                    !overspeedMonitor, false, 0, null, string.Empty, engineDefinition).ConfigureAwait(false);
+                ScriptedDieselPowerSupply supply = GetSupply(live);
+                Assert.AreEqual(TractionCutOffRelayState.Open, supply.TractionCutOffRelay.State);
+                Guid sessionId = Guid.NewGuid();
+                ProfileSelectionsModel selections = StartupSelections(live);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                live.Update(0.125);
+                Assert.AreEqual(TractionCutOffRelayState.Closing, supply.TractionCutOffRelay.State);
+                live.Update(0.125);
+                double timerStart = live.GameTime;
+                live.Update(0.75);
+                if (rejection != null)
+                {
+                    InvalidOperationException error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token)).ConfigureAwait(false);
+                    Assert.Contains(rejection, error.Message);
+                    Assert.IsTrue(recording.RecordingActive);
+                    Assert.IsFalse(File.Exists(successor.BaselinePath));
+                    return;
+                }
+
+                Guid handoff = Guid.NewGuid();
+                string savePath = Path.Combine(directory.FullName, "relay-handoff.save");
+                GameSaveState checkpoint = new GameSaveState
+                {
+                    Path = live.PathName,
+                    InitialLocation = live.InitialLocation,
+                    GameTime = live.GameTime,
+                    ProfileSelections = selections,
+                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                    ViewerSaveState = new ViewerSaveState
+                    {
+                        PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                        PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                    },
+                };
+                byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(savePath, checkpoint, token).ConfigureAwait(false);
+                await GameSaveFile.PublishMarkerTimelineLinkAsync(savePath, sessionId, handoff, digest, token).ConfigureAwait(false);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(handoff));
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                live.Update(1.125);
+                Assert.AreEqual(timerStart + 1.875, live.GameTime);
+                Assert.AreEqual(TractionCutOffRelayState.Closing, supply.TractionCutOffRelay.State);
+                Assert.IsFalse(supply.MainPowerSupplyOn);
+                Guid beforeClosure = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(beforeClosure));
+
+                live.Update(0.125);
+                Assert.AreEqual(timerStart + 2, live.GameTime);
+                Assert.AreEqual(TractionCutOffRelayState.Closed, supply.TractionCutOffRelay.State);
+                Assert.IsTrue(supply.MainPowerSupplyOn);
+                Guid atClosure = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(atClosure));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    await AssertMarkerAsync(beforeClosure, segment, timerStart + 1.875, TractionCutOffRelayState.Closing, false).ConfigureAwait(false);
+                    await AssertMarkerAsync(atClosure, segment, timerStart + 2, TractionCutOffRelayState.Closed, true).ConfigureAwait(false);
+                }
+
+                Simulation pinned = await CommandLog.ReplayJournalFromBoundSaveAsync([root, successor], savePath, atClosure, sessionId, (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
+                Assert.AreEqual(TractionCutOffRelayState.Closing, GetSupply(pinned).TractionCutOffRelay.State);
+                CommandJournalRecovery.AdvanceToMarker(pinned, token);
+                Assert.AreEqual(timerStart + 2, pinned.GameTime);
+                Assert.AreEqual(TractionCutOffRelayState.Closed, GetSupply(pinned).TractionCutOffRelay.State);
+                Assert.IsTrue(GetSupply(pinned).MainPowerSupplyOn);
+
+                async Task AssertMarkerAsync(Guid marker, int segment, double gameTime, TractionCutOffRelayState state, bool mainPower)
+                {
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    Assert.AreEqual(gameTime, playback.GameTime);
+                    Assert.AreEqual(state, GetSupply(playback).TractionCutOffRelay.State);
+                    Assert.AreEqual(mainPower, GetSupply(playback).MainPowerSupplyOn);
+                }
+
+                static ScriptedDieselPowerSupply GetSupply(Simulation simulator) => (ScriptedDieselPowerSupply)simulator.PlayerLocomotive.LocomotivePowerSupply;
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task DieselEngineToggleJournalReplaysFromOriginAndSuccessorAsync(bool manualRelay)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DieselEngineToggleJournalReplaysFromOriginAndSuccessorAsync), [manualRelay], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-engine-toggle-journal-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            (string JournalPath, string BaselinePath) rejected = RetainedPair(directory.FullName, "0003");
+            CommandJournalRecording recording = null;
+            try
+            {
+                TractionSwitchDevice device = manualRelay ? TractionSwitchDevice.TractionCutOffRelay : TractionSwitchDevice.None;
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName, device).ConfigureAwait(false);
+                CreateRefillViewer(live, out Viewer viewer);
+                CreatePowerKeyboardViewer(live.PlayerLocomotive, false).RegisterUserCommandHandling();
+                DieselEngine engine = GetEngine(live);
+                live.Update(0.125);
+                live.Update(0.125);
+                if (!manualRelay)
+                    Assert.AreEqual(TractionCutOffRelayState.Closed, GetDieselRelayState(live));
+                Assert.AreEqual(DieselEngineState.Running, engine.State);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                TriggerKey(viewer, UserCommand.ControlDieselPlayer, KeyEventType.KeyPressed);
+                Assert.AreEqual(DieselEngineState.Stopping, engine.State);
+
+                for (int step = 0; step < 240 && engine.State != DieselEngineState.Stopped; step++)
+                    live.Update(0.125);
+                
+                Assert.AreEqual(DieselEngineState.Stopped, engine.State);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                live.Log.SetCabPlayerPower(PlayerPowerAction.ToggleDieselEngine, () => { });
+                Assert.AreEqual(DieselEngineState.Starting, engine.State);
+                live.Update(0.125);
+                Assert.IsGreaterThan(0f, engine.RealRPM);
+                float crankingRpm = engine.RealRPM;
+                Guid cranking = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(cranking));
+                InvalidOperationException error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
+                    recording, rejected.JournalPath, rejected.BaselinePath, token)).ConfigureAwait(false);
+                Assert.Contains("settled diesel engine", error.Message);
+                Assert.IsTrue(recording.RecordingActive);
+                for (int step = 0; step < 240 && engine.State != DieselEngineState.Running; step++)
+                    live.Update(0.125);
+                Assert.AreEqual(DieselEngineState.Running, engine.State);
+                live.Update(0.125);
+                live.Update(0.125);
+                Assert.AreEqual(DieselEngineState.Running, engine.State);
+                float runningRpm = engine.RealRPM;
+                TractionCutOffRelayState runningRelay = GetDieselRelayState(live);
+                Assert.AreEqual(manualRelay ? TractionCutOffRelayState.Open : TractionCutOffRelayState.Closed, runningRelay);
+                Guid running = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(running));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    DieselEngine crankingEngine = GetEngine(await ReplayAsync(cranking, segment).ConfigureAwait(false));
+                    Assert.AreEqual(DieselEngineState.Starting, crankingEngine.State);
+                    Assert.AreEqual(crankingRpm, crankingEngine.RealRPM, 0.00001f);
+                    Simulation runningReplay = await ReplayAsync(running, segment).ConfigureAwait(false);
+                    DieselEngine runningEngine = GetEngine(runningReplay);
+                    Assert.AreEqual(DieselEngineState.Running, runningEngine.State);
+                    Assert.AreEqual(runningRpm, runningEngine.RealRPM, 0.00001f);
+                    Assert.AreEqual(runningRelay, GetDieselRelayState(runningReplay));
+                }
+
+                async Task<Simulation> ReplayAsync(Guid marker, int segment)
+                {
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    return playback;
+                }
+
+                static DieselEngine GetEngine(Simulation simulator) => ((MSTSDieselLocomotive)simulator.PlayerLocomotive).DieselEngines[0];
+                static TractionCutOffRelayState GetDieselRelayState(Simulation simulator) => ((ScriptedDieselPowerSupply)simulator.PlayerLocomotive.LocomotivePowerSupply).TractionCutOffRelay.State;
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public async Task PantographReplayPreservesInFlightCheckpointAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(PantographReplayPreservesInFlightCheckpointAsync), [], TestContext).ConfigureAwait(false))
@@ -726,6 +1018,70 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(PantographState.Lowering, state.PantographState);
                 Assert.AreEqual(0.75, state.Time, 1e-8);
                 Assert.AreEqual(PantographState.Down, locomotive.Pantographs[2].State);
+            }
+        }
+
+        [TestMethod]
+        public async Task PantographJournalReplaysInFlightFromOriginAndSuccessorAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(PantographJournalReplaysInFlightFromOriginAndSuccessorAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-pantograph-journal-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName).ConfigureAwait(false);
+                CreateRefillViewer(live, out Viewer viewer).RegisterUserCommandHandling();
+                Pantograph pantograph = live.PlayerLocomotive.Pantographs[1];
+                await pantograph.Restore(new PantographSaveState { PantographState = PantographState.Down, Delay = 2 }).ConfigureAwait(false);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                TriggerKey(viewer, UserCommand.ControlPantograph1, KeyEventType.KeyPressed);
+                live.Update(0.5);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                Guid raising = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(raising));
+                Assert.AreEqual(PantographState.Raising, pantograph.State);
+                CabViewDiscreteRenderer selector = CreateCabPointerControl(viewer, CabViewControlType.Pantograph, CabViewControlStyle.OnOff, out _);
+                selector.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
+                Guid lowering = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(lowering));
+                Assert.AreEqual(PantographState.Lowering, pantograph.State);
+                live.Update(0.25);
+                Guid advanced = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(advanced));
+                Assert.AreEqual(PantographState.Lowering, pantograph.State);
+                Assert.AreEqual(0.25, (await pantograph.Snapshot().ConfigureAwait(false)).Time, 1e-8);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    await AssertMarkerAsync(raising, segment, PantographState.Raising, 0.5).ConfigureAwait(false);
+                    await AssertMarkerAsync(lowering, segment, PantographState.Lowering, 0.5).ConfigureAwait(false);
+                    await AssertMarkerAsync(advanced, segment, PantographState.Lowering, 0.25).ConfigureAwait(false);
+                }
+
+                async Task AssertMarkerAsync(Guid marker, int segment, PantographState state, double time)
+                {
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    PantographSaveState restored = await playback.PlayerLocomotive.Pantographs[1].Snapshot().ConfigureAwait(false);
+                    Assert.AreEqual(state, restored.PantographState);
+                    Assert.AreEqual(time, restored.Time, 1e-8);
+                    Assert.AreEqual(PantographState.Down, playback.PlayerLocomotive.Pantographs[2].State);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
             }
         }
 

@@ -19,7 +19,7 @@ namespace Orts.Simulation.Commanding.Journaling
         {
             if (!Enum.IsDefined(kind))
                 throw new ArgumentOutOfRangeException(nameof(kind));
-            if ((value.HasValue && !float.IsFinite(value.Value)) || (kind == JournalBrakeInputKind.SetValue && !value.HasValue)
+            if ((value.HasValue && !float.IsFinite(value.Value)) || (kind is JournalBrakeInputKind.SetValue or JournalBrakeInputKind.SetPercent && !value.HasValue)
                 || (kind is JournalBrakeInputKind.StopIncrease or JournalBrakeInputKind.StopDecrease && value.HasValue))
                 throw new ArgumentException("The journal brake input has an invalid value for its kind.", nameof(value));
             if (toZero && kind != JournalBrakeInputKind.StartDecrease)

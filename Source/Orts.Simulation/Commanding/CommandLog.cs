@@ -126,7 +126,7 @@ namespace Orts.Simulation.Commanding
         public void RecordCameraOperation(double clockTime, CameraReplayRequest request)
         {
             ArgumentNullException.ThrowIfNull(request);
-            if (executingReplay || ReplayActive)
+            if (JournalOnlyReplay || executingReplay || ReplayActive)
                 return;
             if (!double.IsFinite(clockTime) || clockTime > Simulator.ClockTime || !request.IsValid(clockTime))
             {
@@ -137,14 +137,16 @@ namespace Orts.Simulation.Commanding
             AppendManualHistory(new ReplayEntry<CameraReplayRequest>(clockTime, request));
         }
 
-        /// <summary>Applies a cab or fallback keyboard request, outside the journal-supported keyboard path.</summary>
+        /// <summary>Applies a cab or fallback keyboard request with the native cab interlocks.</summary>
         public void RequestReverserStep(bool forward)
         {
             MSTSLocomotive target = ResolveCabSwitchTarget();
-            PrepareManualOnlyInput(nameof(RequestReverserStep));
+            if (ReplayOwnsInput)
+                TakeOverReplay();
             if (target is MSTSSteamLocomotive)
             {
                 // The native overrides capture continuous cutoff input, not a discrete step.
+                PrepareManualOnlyInput(nameof(RequestReverserStep));
                 target.ApplyReverserRequest(forward);
                 return;
             }
@@ -160,11 +162,25 @@ namespace Orts.Simulation.Commanding
                 StartingDirection = target.Train == null ? null : target.Direction,
             };
             bool replayable = !resumedFromSnapshot && MatchesDiscreteReverserTarget(target, request);
-            target.ApplyReverserRequest(forward);
+            MidpointDirection direction = target.Direction == MidpointDirection.N
+                ? (forward ? MidpointDirection.Forward : MidpointDirection.Reverse) : MidpointDirection.N;
+            bool supported = SupportsRecordedReverser(target) && target.CanApplyReverserStep(direction)
+                && target.Direction != (forward ? MidpointDirection.Forward : MidpointDirection.Reverse);
+            if (supported && PeriodicCommandJournalAcceptingInputs)
+            {
+                bool valid = double.IsFinite(clockTime);
+                CapturePeriodicCabInput(target, true, valid, valid ? new ReverserStepInput(clockTime, direction) : null, nameof(RequestReverserStep));
+                target.ApplyReverserStep(direction);
+            }
+            else
+            {
+                PrepareManualOnlyInput(nameof(RequestReverserStep));
+                target.ApplyReverserRequest(forward);
+            }
             if (replayable)
                 RecordAppliedReplayEntry(new ReplayEntry<ReverserRequest>(clockTime, request));
             else
-                MarkReplayHistoryUnavailable();
+                MarkManualHistoryIncomplete();
         }
 
         private bool MatchesDiscreteReverserTarget(MSTSLocomotive target, ReverserRequest request) =>
@@ -327,9 +343,29 @@ namespace Orts.Simulation.Commanding
                 throw new ArgumentOutOfRangeException(nameof(number));
 
             MSTSLocomotive target = ResolveTrainSwitchTarget();
-            PrepareManualOnlyInput(nameof(SetPantograph));
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            double clock = Simulator.ClockTime;
+            PantographRequest request = new PantographRequest { Number = number, Raised = raised };
+            bool supported = PeriodicCommandJournalAcceptingInputs && CanJournalPantograph(target, number);
+            bool valid = double.IsFinite(clock);
+            CapturePeriodicCabInput(target, supported, valid,
+                supported && valid ? new PantographInput(clock) { Request = request } : null, nameof(SetPantograph));
             ApplyPantograph(target, number, raised);
-            RecordAppliedReplayEntry(new ReplayEntry<PantographRequest>(Simulator.ClockTime, new PantographRequest { Number = number, Raised = raised }));
+            RecordAppliedReplayEntry(new ReplayEntry<PantographRequest>(clock, request));
+        }
+
+        private bool CanJournalPantograph(MSTSLocomotive target, int number) => IsOriginalExploreLocomotive(target)
+            && target is MSTSDieselLocomotive && target.Train.Cars.Count == 1
+            && target.LocomotivePowerSupply is ScriptedLocomotivePowerSupply supply && supply.UsesBuiltInDieselSupply
+            && target.Pantographs[number] != null;
+
+        private void ApplyJournalPantograph(PantographRequest request)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            if (!CanJournalPantograph(target, request.Number))
+                throw new InvalidDataException("Journal pantograph request does not match the supported player train and equipment.");
+            ApplyPantograph(target, request.Number, request.Raised.Value);
         }
 
         private static void ApplyPantograph(MSTSLocomotive target, int number, bool raised)
@@ -630,7 +666,7 @@ namespace Orts.Simulation.Commanding
 
         private void AppendManualHistory(IReplayEntry entry)
         {
-            if (manualHistoryState == ManualHistoryState.Overflowed)
+            if (JournalOnlyReplay || manualHistoryState == ManualHistoryState.Overflowed)
                 return;
             if (ReplayHistory.Count >= ReplayFile.MaxEntries)
             {
@@ -1271,6 +1307,24 @@ namespace Orts.Simulation.Commanding
                             _ = journalPlayback.ResolveController(Simulator);
                             ApplyJournalExplorerSignalRequest(signal);
                             break;
+                        case CarOperationInput carOperation:
+                            ApplyJournalCarOperation(carOperation.Request);
+                            break;
+                        case ReverserPositionInput reverserPosition:
+                            ApplyJournalReverserPosition(reverserPosition.Direction);
+                            break;
+                        case PantographInput pantograph:
+                            ApplyJournalPantograph(pantograph.Request);
+                            break;
+                        case TractionSwitchInput traction:
+                            ApplyJournalTractionSwitch(traction.Request);
+                            break;
+                        case ImmediateRefillInput refill:
+                            ApplyJournalImmediateRefill(refill.Request);
+                            break;
+                        case CabChangeInput cabChange:
+                            ApplyJournalCabChange(cabChange.Request);
+                            break;
                         case PlayerPowerInput power:
                             ApplyJournalPlayerPower(power.Action);
                             break;
@@ -1369,6 +1423,8 @@ namespace Orts.Simulation.Commanding
         /// <summary>Freezes the recorded prefix before asynchronous snapshot-file I/O starts.</summary>
         public PendingReplaySave CaptureReplaySave(string filePath, double snapshotClock)
         {
+            if (JournalOnlyReplay)
+                throw new NotSupportedException("This session records replay to its command journal only.");
             if (manualHistoryState == ManualHistoryState.Overflowed)
                 throw new NotSupportedException("The session exceeded the manual replay history limit.");
             if (manualHistoryState == ManualHistoryState.Incomplete)

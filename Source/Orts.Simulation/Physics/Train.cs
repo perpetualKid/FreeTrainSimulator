@@ -624,6 +624,7 @@ namespace Orts.Simulation.Physics
                 Acceleration = AccelerationMpSpS.SmoothedValue,
                 TrainType = TrainType,
                 MultiUnitDirection = MUDirection,
+                MultiUnitReverser = MUReverserPercent,
                 MultiUnitThrottle = MUThrottlePercent,
                 MultiUnitGearboxIndex = MUGearboxGearIndex,
                 MultiUnitDynamicBrake = MUDynamicBrakePercent,
@@ -713,6 +714,7 @@ namespace Orts.Simulation.Physics
                 ColdStart = true;
 
             MUDirection = saveState.MultiUnitDirection;
+            MUReverserPercent = saveState.MultiUnitReverser ?? MUReverserPercent;
             MUThrottlePercent = saveState.MultiUnitThrottle;
             DPThrottlePercent = saveState.DistributedPowerThrottle;
             MUGearboxGearIndex = saveState.MultiUnitGearboxIndex;
@@ -6991,13 +6993,15 @@ namespace Orts.Simulation.Physics
                 return false;
             reqSignal.OverridePermission = SignalPermission.Requested;
 
-            TrackCircuitPosition tempPos = new TrackCircuitPosition(PresentPosition[Direction.Backward], routeDirection != Direction.Forward);
+            TrackCircuitPosition tempPos = ExplorerSignalRequestPathPosition(routeDirection);
             TrackCircuitPartialPathRoute newRouteR = CheckExplorerPath(routeDirection, tempPos, ValidRoutes[routeDirection], true);
             ValidRoutes[routeDirection] = newRouteR;
             //simulator.SoundNotify = reqSignal.OverridePermission == SignalPermission.Granted ? TrainEvent.PermissionGranted : TrainEvent.PermissionDenied;
             simulator.SoundNotify = TrainEvent.PermissionDenied;
             return true;
         }
+
+        internal TrackCircuitPosition ExplorerSignalRequestPathPosition(Direction direction) => new TrackCircuitPosition(PresentPosition[Direction.Backward], direction != Direction.Forward);
 
         internal void ProcessRequestExplorerSetSwitch(int reqSwitchIndex)
         {

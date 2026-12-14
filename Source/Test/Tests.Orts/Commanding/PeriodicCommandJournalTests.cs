@@ -18,6 +18,98 @@ namespace Tests.Orts.Commanding
     public sealed class PeriodicCommandJournalTests
     {
         [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        public async Task SaveMarkerAcknowledgementRequiresDurableBatchAsync(bool invalidate, bool shutdown)
+        {
+            string path = Path.GetFullPath($"periodic-marker-{Guid.NewGuid():N}.bin");
+            CancellationToken token = TestContext.CancellationToken;
+            Guid checkpoint = Guid.NewGuid();
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100,
+                        new ManualTimeProvider(), token).ConfigureAwait(false);
+                    stream.BlockFirstBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    try
+                    {
+                        Task<bool> marker = journal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(100, checkpoint));
+                        await PulseUntilAsync(journal, 100, () => stream.Attempts.Count == 1).ConfigureAwait(false);
+                        Assert.IsFalse(marker.IsCompleted, "A submitted but blocked batch is not durable.");
+                        if (invalidate)
+                            journal.Invalidate(CommandJournalStopReason.UnsupportedCommand);
+                        Task<CommandJournalStopResult> stopping = shutdown ? journal.StopAsync(100) : null;
+                        stream.BlockFirstBatch.TrySetResult();
+                        if (stopping != null)
+                            await stopping.WaitAsync(token).ConfigureAwait(false);
+                        else
+                            await PulseUntilAsync(journal, 100, () => marker.IsCompleted).ConfigureAwait(false);
+                        Assert.IsTrue(await marker.WaitAsync(token).ConfigureAwait(false));
+                    }
+                    finally
+                    {
+                        stream.BlockFirstBatch.TrySetResult();
+                        await journal.StopAsync(100).ConfigureAwait(false);
+                    }
+                }
+
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.AreEqual(checkpoint, batches.SelectMany(batch => batch.Inputs).OfType<JournalSaveMarker>().Single().CheckpointId);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task SaveMarkerAcknowledgementRejectsUnpersistedMarkerAsync(bool rejectWrite)
+        {
+            string path = Path.GetFullPath($"periodic-marker-failure-{Guid.NewGuid():N}.bin");
+            CancellationToken token = TestContext.CancellationToken;
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100,
+                        new ManualTimeProvider(), token).ConfigureAwait(false);
+                    try
+                    {
+                        Task<bool> marker = journal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(100, Guid.NewGuid()));
+                        Assert.IsFalse(marker.IsCompleted);
+                        stream.RejectWrites = rejectWrite;
+                        if (!rejectWrite)
+                            journal.Invalidate(CommandJournalStopReason.UnsupportedCommand);
+
+                        CommandJournalStopResult result = await journal.StopAsync(100).WaitAsync(token).ConfigureAwait(false);
+                        Assert.AreEqual(rejectWrite ? CommandJournalStopReason.WriteFailure : CommandJournalStopReason.UnsupportedCommand, result.Reason);
+                        Assert.AreEqual(rejectWrite, !stream.Attempts.IsEmpty);
+                        Assert.IsFalse(await marker.WaitAsync(token).ConfigureAwait(false));
+                    }
+                    finally
+                    {
+                        await journal.StopAsync(100).ConfigureAwait(false);
+                    }
+                }
+
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.IsEmpty(batches);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
         [DoNotParallelize]
         [DataRow(false, null)]
         [DataRow(true, null)]

@@ -97,6 +97,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
         }
         public bool AlerterButtonPressed { get; private set; }
         internal bool BuiltInVigilance => script is MSTSTrainControlSystem;
+        internal bool HasOverspeedMonitor => OverspeedMonitor != null;
         internal bool VigilanceRestoreRejected { get; private set; }
         public bool PowerAuthorization { get; private set; }
         public bool CircuitBreakerClosingOrder { get; private set; }

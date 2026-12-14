@@ -121,7 +121,7 @@ namespace Orts.Simulation.Commanding
                 || !MemoryPackSerializer.Serialize(snapshot.SimulatorSaveState).AsSpan().SequenceEqual(MemoryPackSerializer.Serialize(baseline.Snapshot)))
                 throw new InvalidDataException("The starting save does not match the retained handoff snapshot.");
 
-            return await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken, snapshot.SimulatorSaveState).ConfigureAwait(false);
+            return await StageValidatedJournalAsync(prefix, true, initializeSimulator, snapshot.SimulatorSaveState, cancellationToken).ConfigureAwait(false);
         }
 
         private static async Task<(Simulator Simulator, bool IncompleteTail)> StageCommandJournalAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs,
@@ -337,10 +337,10 @@ namespace Orts.Simulation.Commanding
         }
 
         private static Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken) =>
-            StageValidatedJournalAsync(prefix, exact, initializeSimulator, cancellationToken, prefix.Baseline.Snapshot);
+            StageValidatedJournalAsync(prefix, exact, initializeSimulator, prefix.Baseline.Snapshot, cancellationToken);
 
         private static async Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator,
-            CancellationToken cancellationToken, SimulatorSaveState snapshot)
+            SimulatorSaveState snapshot, CancellationToken cancellationToken)
         {
             Simulator simulator = await RestoreJournalSegmentBaselineAsync(prefix.Baseline, snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;

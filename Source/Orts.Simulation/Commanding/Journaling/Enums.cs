@@ -21,6 +21,7 @@ namespace Orts.Simulation.Commanding.Journaling
         StopIncrease = 3,
         StopDecrease = 4,
         SetValue = 5,
+        SetPercent = 6,
     }
 
     // The journal frame stores the input kind as a one-byte payload marker.
@@ -47,5 +48,11 @@ namespace Orts.Simulation.Commanding.Journaling
         EndOfTrainControl = 19,
         EndOfTrainMount = 20,
         ExplorerSignalRequest = 21,
+        CarOperation = 22,
+        ReverserPosition = 23,
+        Pantograph = 24,
+        TractionSwitch = 25,
+        ImmediateRefill = 26,
+        CabChange = 27,
     }
 }
