@@ -1,7 +1,9 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
@@ -173,12 +175,9 @@ namespace Orts.Simulation.Commanding.Journaling
         internal static ReadOnlyMemory<byte> EncodeMarkerBatch(JournalBatch batch, int markerIndex, double previousClock, bool recordsSteps)
         {
             int count = markerIndex + 1;
-            IJournalInput[] inputs = new IJournalInput[count];
-            for (int index = 0; index < count; index++)
-                inputs[index] = batch.Inputs[index];
-            double[] steps = recordsSteps ? batch.Steps[..batch.InputStepPositions[markerIndex]] : [];
+            ImmutableArray<double> steps = recordsSteps ? batch.Steps[..batch.InputStepPositions[markerIndex]] : [];
             return EncodeBatch(batch.Number, batch.FirstSequence, previousClock, batch.Inputs[markerIndex].ClockTime, recordsSteps,
-                inputs, steps, recordsSteps ? batch.InputStepPositions[..count] : []);
+                batch.Inputs[..count], steps, recordsSteps ? batch.InputStepPositions[..count] : []);
         }
 
         private static ReadOnlyMemory<byte> EncodeBatch(long number, long sequence, double previousClock, double clockTime, bool recordsSteps,
@@ -289,7 +288,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     if (!continueScanning)
                         break;
                     number++;
-                    firstSequence += batch.Inputs.Count;
+                    firstSequence += batch.Inputs.Length;
                     clock = batch.ClockTime;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
@@ -374,13 +373,15 @@ namespace Orts.Simulation.Commanding.Journaling
                 throw new InvalidDataException("Unexpected bytes after the final journal input.");
             if (recordsSteps)
                 ValidateStepTimeline(previousClock, clock, inputs, steps, inputStepPositions);
-            return new JournalBatch(inputs)
+            // These arrays are owned by the decoder and are no longer mutated after validation.
+            return new JournalBatch
             {
                 Number = number,
                 FirstSequence = firstSequence,
                 ClockTime = clock,
-                Steps = steps,
-                InputStepPositions = inputStepPositions,
+                Inputs = ImmutableCollectionsMarshal.AsImmutableArray(inputs),
+                Steps = ImmutableCollectionsMarshal.AsImmutableArray(steps),
+                InputStepPositions = ImmutableCollectionsMarshal.AsImmutableArray(inputStepPositions),
             };
         }
 

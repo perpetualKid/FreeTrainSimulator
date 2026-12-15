@@ -538,7 +538,7 @@ namespace Orts.Simulation
             PoolHolder = new Poolholder();
             await PoolHolder.Pools.RestoreDictionaryCreateNewInstances(saveState.TimeTablePools, PoolHolder).ConfigureAwait(false);
             SignalEnvironment = new SignalEnvironment(false, CancellationToken.None);
-            if (signalCheckpoint != null && (SignalEnvironment.UsesScriptedSignals || !JournalSignalTopology.Capture(SignalEnvironment).AsSpan().SequenceEqual(signalCheckpoint.TopologyDigest)))
+            if (signalCheckpoint != null && (SignalEnvironment.UsesScriptedSignals || !JournalSignalTopology.Capture(SignalEnvironment).AsSpan().SequenceEqual(signalCheckpoint.TopologyDigest.AsSpan())))
                 throw new InvalidDataException("Cannot restore the journal baseline: route signal topology has changed.");
             await SignalEnvironment.Restore(saveState.SignalEnvironmentSaveState, occupationDirections).ConfigureAwait(false);
 

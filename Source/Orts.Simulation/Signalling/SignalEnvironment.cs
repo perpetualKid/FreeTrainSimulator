@@ -243,7 +243,7 @@ namespace Orts.Simulation.Signalling
 
         internal JournalSignalCheckpoint CaptureJournalSignalCheckpoint() => Signals.Count == 0 || UsesScriptedSignals ? null : new JournalSignalCheckpoint
         {
-            TopologyDigest = JournalSignalTopology.Capture(this),
+            TopologyDigest = JournalSignalTopology.Capture(this).ToImmutableArray(),
             OwnerDirections = Signals.Select(signal => signal.EnabledTrain?.Direction).ToImmutableArray(),
             RuntimeStates = Signals.Select(signal => signal.CaptureJournalRuntimeState()).ToImmutableArray(),
             UpdateCursor = updateStart,

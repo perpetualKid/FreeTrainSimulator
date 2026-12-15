@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -49,7 +50,7 @@ namespace Orts.Simulation.Commanding
                     EmergencyEnabled = emergencyEnabled,
                     CarIndex = request.CarIndex.Value,
                     Flipped = device.Flipped,
-                    ReceiverHash = HashEndOfTrainReceiver(request.CarId, request.StockPath),
+                    ReceiverHash = HashEndOfTrainReceiver(request.CarId, request.StockPath).ToImmutableArray(),
                 } : null;
             CapturePeriodicCabInput(Simulator.PlayerLocomotive, supported, validClock, input, $"End-of-train ({control})");
             device.ApplyControl(control, emergencyEnabled);
@@ -106,7 +107,7 @@ namespace Orts.Simulation.Commanding
             Train train = Simulator.PlayerLocomotive?.Train;
             EndOfTrainDevice device = train?.EndOfTrainDevice;
             if (!ReferenceEquals(train, Simulator.OriginalPlayerTrain) || !HasJournalEndOfTrainLayout(train, device) || !ReferenceEquals(train, device.Train)
-                || input.CarIndex != train.Cars.Count - 1 || input.Flipped != device.Flipped || input.ReceiverHash?.Length != SHA256.HashSizeInBytes
+                || input.CarIndex != train.Cars.Count - 1 || input.Flipped != device.Flipped || input.ReceiverHash.IsDefault || input.ReceiverHash.Length != SHA256.HashSizeInBytes
                 || input.Control is < EndOfTrainControl.CommTest or > EndOfTrainControl.EmergencyBrake
                 || input.EmergencyEnabled.HasValue != (input.Control == EndOfTrainControl.EmergencyBrake)
                 || !input.ReceiverHash.AsSpan().SequenceEqual(HashEndOfTrainReceiver(device.CarID, GetEndOfTrainStockPath(device)))

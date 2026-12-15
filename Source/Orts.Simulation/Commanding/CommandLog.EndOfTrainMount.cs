@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -59,16 +60,16 @@ namespace Orts.Simulation.Commanding
             {
                 try
                 {
-                    byte[] stockPathHash = HashEndOfTrainStockPath(stockPath);
-                    byte[] stockDefinitionHash = null;
+                    ImmutableArray<byte> stockPathHash = HashEndOfTrainStockPath(stockPath).ToImmutableArray();
+                    ImmutableArray<byte> stockDefinitionHash = default;
                     if (mount)
                     {
                         string resolved = ResolveJournalEndOfTrainStock(folder, stockPath);
                         if (!string.Equals(Path.GetFullPath(filePath), resolved, StringComparison.OrdinalIgnoreCase))
                             throw new InvalidDataException("The selected end-of-train stock does not match the journal locator.");
-                        stockDefinitionHash = HashEndOfTrainDefinition(filePath);
+                        stockDefinitionHash = HashEndOfTrainDefinition(filePath).ToImmutableArray();
                     }
-                    byte[] consistHash = Convert.FromHexString(request.ConsistFingerprint);
+                    ImmutableArray<byte> consistHash = Convert.FromHexString(request.ConsistFingerprint).ToImmutableArray();
                     input = CreateInput(mount ? stockPath : null);
                     if (input.StockPath != null && JournalPayloadCodec.EncodeInput(input).Payload.Length >= JournalFile.MaxInputBytes)
                         input = CreateInput(null);
@@ -144,13 +145,13 @@ namespace Orts.Simulation.Commanding
         private void ApplyJournalEndOfTrainMount(EndOfTrainMountInput input)
         {
             MSTSLocomotive player = Simulator.PlayerLocomotive;
-            if (!IsOriginalExploreLocomotive(player) || input.StockPathHash?.Length != SHA256.HashSizeInBytes
-                || input.ConsistHash?.Length != SHA256.HashSizeInBytes || input.MountedDeviceId is < 0 or >= 99999)
+            if (!IsOriginalExploreLocomotive(player) || input.StockPathHash.IsDefault || input.StockPathHash.Length != SHA256.HashSizeInBytes
+                || input.ConsistHash.IsDefault || input.ConsistHash.Length != SHA256.HashSizeInBytes || input.MountedDeviceId is < 0 or >= 99999)
                 throw new InvalidDataException("Invalid end-of-train journal mount request.");
 
             Train train = player.Train;
             bool mount = input.MountedDeviceId.HasValue;
-            if (mount ? input.StockDefinitionHash?.Length != SHA256.HashSizeInBytes : input.StockDefinitionHash != null)
+            if (mount ? input.StockDefinitionHash.IsDefault || input.StockDefinitionHash.Length != SHA256.HashSizeInBytes : !input.StockDefinitionHash.IsDefault)
                 throw new InvalidDataException("Invalid end-of-train journal stock definition fingerprint.");
             string stockFolder = Simulator.RouteFolder.ContentFolder.EndOfTrainDevicesFolder;
             if (input.StockPath != null && (!mount || !EndOfTrainMountRequest.IsDevicePath(input.StockPath)
@@ -227,7 +228,7 @@ namespace Orts.Simulation.Commanding
             }
         }
 
-        private static string FindJournalEndOfTrainStock(string stockFolder, byte[] stockPathHash)
+        private static string FindJournalEndOfTrainStock(string stockFolder, ImmutableArray<byte> stockPathHash)
         {
             string match = null;
             if (Directory.Exists(stockFolder))

@@ -593,7 +593,7 @@ namespace Tests.Orts.Commanding
                 JournalScanResult tipScan = await JournalFile.ScanAsync(tipPath, batches.Add, token).ConfigureAwait(false);
                 Assert.IsFalse(tipScan.IncompleteTail);
                 Assert.AreEqual(maxInputs - 1L, tipScan.Header.Predecessor.InputSequence);
-                Assert.AreEqual(maxInputs, batches.Sum(batch => batch.Inputs.Count));
+                Assert.AreEqual(maxInputs, batches.Sum(batch => batch.Inputs.Length));
                 Assert.HasCount(1, batches[^1].Inputs);
                 Assert.AreEqual(1L, batches[^1].FirstSequence, "Persisted input numbering remains segment-local.");
                 Assert.AreEqual(0.5f, Assert.IsInstanceOfType<JournalBrakeInput>(batches[^1].Inputs[0]).Value);

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using FreeTrainSimulator.Common;
 
 using MemoryPack;
@@ -15,6 +17,6 @@ namespace Orts.Simulation.Commanding.Operations
         public required bool Reset { get; init; }
         public required int SignalIndex { get; init; }
         public required int RouteIndex { get; init; }
-        public required byte[] BoundaryDigest { get; init; }
+        public required ImmutableArray<byte> BoundaryDigest { get; init; }
     }
 }

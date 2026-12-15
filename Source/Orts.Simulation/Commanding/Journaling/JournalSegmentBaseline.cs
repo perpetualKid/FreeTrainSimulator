@@ -133,7 +133,8 @@ namespace Orts.Simulation.Commanding.Journaling
 
             Collection<SignalSaveState> signals = Snapshot.SignalEnvironmentSaveState?.Signals;
             ImmutableArray<Direction?> directions = SignalCheckpoint.OwnerDirections;
-            if (SignalCheckpoint.TopologyDigest?.Length != SHA256.HashSizeInBytes || directions.IsDefaultOrEmpty || directions.Length != (signals?.Count ?? 0) || SignalCheckpoint.RuntimeStates.IsDefault
+            if (SignalCheckpoint.TopologyDigest.IsDefault || SignalCheckpoint.TopologyDigest.Length != SHA256.HashSizeInBytes
+                || directions.IsDefaultOrEmpty || directions.Length != (signals?.Count ?? 0) || SignalCheckpoint.RuntimeStates.IsDefault
                 || SignalCheckpoint.RuntimeStates.Length != directions.Length || SignalCheckpoint.UpdateCursor < 0 || SignalCheckpoint.UpdateCursor >= directions.Length)
                 throw new InvalidDataException("Journal signal topology or ownership metadata is invalid.");
 

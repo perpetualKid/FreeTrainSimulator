@@ -82,11 +82,11 @@ namespace Orts.Simulation.Commanding
                         string archivePath = Path.Combine(staging.FullName, "prefix" + FileNameExtensions.JournalReplayFile);
                         using (ZipArchive archive = await ZipFile.OpenAsync(archivePath, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false))
                         {
-                            for (int index = 0; index < prefix.JournalLengths.Count; index++)
+                            for (int index = 0; index < prefix.JournalLengths.Length; index++)
                             {
                                 (string journalPath, string baselinePath) = pairs[index];
                                 await AddPrefixAsync(archive, baselinePath, new FileInfo(baselinePath).Length, PortableBaselineLimit, default, cancellationToken).ConfigureAwait(false);
-                                ReadOnlyMemory<byte> terminal = index == prefix.JournalLengths.Count - 1 ? prefix.TerminalFrame : default;
+                                ReadOnlyMemory<byte> terminal = index == prefix.JournalLengths.Length - 1 ? prefix.TerminalFrame : default;
                                 await AddPrefixAsync(archive, journalPath, prefix.JournalLengths[index], PortableJournalLimit, terminal, cancellationToken).ConfigureAwait(false);
                             }
                         }

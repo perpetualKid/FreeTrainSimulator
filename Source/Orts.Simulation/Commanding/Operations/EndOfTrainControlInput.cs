@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using MemoryPack;
 
 using Orts.Simulation.Commanding.Journaling;
@@ -16,6 +18,6 @@ namespace Orts.Simulation.Commanding.Operations
         public required bool Flipped { get; init; }
 
         /// <summary>SHA-256 of the UTF-8 car ID, a NUL separator, and the normalized relative stock path.</summary>
-        public required byte[] ReceiverHash { get; init; }
+        public required ImmutableArray<byte> ReceiverHash { get; init; }
     }
 }

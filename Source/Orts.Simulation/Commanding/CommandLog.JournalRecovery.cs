@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -28,12 +30,12 @@ namespace Orts.Simulation.Commanding
         {
             public required JournalSegmentBaseline Baseline { get; init; }
             public required ReplayEntryBuffer Entries { get; init; }
-            public required int[] PlaybackPositions { get; init; }
-            public required double[] Steps { get; init; }
+            public required ImmutableArray<int> PlaybackPositions { get; init; }
+            public required ImmutableArray<double> Steps { get; init; }
             public required double Cutoff { get; init; }
             public required bool RecordsSteps { get; init; }
             public required bool IncompleteTail { get; init; }
-            public required List<long> JournalLengths { get; init; }
+            public required ImmutableArray<long> JournalLengths { get; init; }
             public ReadOnlyMemory<byte> TerminalFrame { get; init; }
         }
 
@@ -204,7 +206,7 @@ namespace Orts.Simulation.Commanding
                 JournalBatch finalBatch = null;
                 JournalScanResult scan = await JournalFile.ScanUntilAsync(journalPath, batch =>
                 {
-                    if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputs.Count + batch.Inputs.Count > CommandJournalRecovery.MaxRetainedInputs
+                    if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputs.Count + batch.Inputs.Length > CommandJournalRecovery.MaxRetainedInputs
                         || steps.Count + batch.Steps.Length > CommandJournalRecovery.MaxRetainedSteps)
                         throw new InvalidDataException("Retained command journals exceed the supported playback window.");
 
@@ -259,7 +261,7 @@ namespace Orts.Simulation.Commanding
                 segments.Add((header, baselinePath, firstInput, firstStep));
                 journalLengths.Add(scan.ValidLength);
                 lastBatch = finalBatch?.Number ?? 0;
-                lastSequence = finalBatch == null ? 0 : finalBatch.FirstSequence + finalBatch.Inputs.Count - 1;
+                lastSequence = finalBatch == null ? 0 : finalBatch.FirstSequence + finalBatch.Inputs.Length - 1;
                 horizon = finalBatch?.ClockTime ?? header.ClockTime;
                 incompleteTail = scan.IncompleteTail;
                 
@@ -269,7 +271,7 @@ namespace Orts.Simulation.Commanding
                         throw new InvalidDataException("A portable replay must end at its bound save marker.");
                     if (encodePortableTerminal)
                     {
-                        terminalFrame = JournalFile.EncodeMarkerBatch(finalBatch, markerIndex - (inputs.Count - finalBatch.Inputs.Count), scan.LastBatchStartClock, recordsSteps);
+                        terminalFrame = JournalFile.EncodeMarkerBatch(finalBatch, markerIndex - (inputs.Count - finalBatch.Inputs.Length), scan.LastBatchStartClock, recordsSteps);
                         journalLengths[^1] = scan.LastBatchOffset;
                     }
                     break;
@@ -359,23 +361,23 @@ namespace Orts.Simulation.Commanding
 
             // Advance through an input-free tail, even when no command falls at the terminal clock.
             entries.Add(new JournalPlaybackBoundary(cutoff));
-            double[] playbackSteps = [];
+            ImmutableArray<double> playbackSteps = [];
             if (recordsSteps)
             {
                 int endStep = exact ? positions[endInput] : steps.Count;
                 playbackPositions.Add(endStep - firstSelectedStep);
-                playbackSteps = steps.GetRange(firstSelectedStep, endStep - firstSelectedStep).ToArray();
+                playbackSteps = ImmutableArray.Create<double>(CollectionsMarshal.AsSpan(steps)[firstSelectedStep..endStep]);
             }
             return new ValidatedJournalPrefix
             {
                 Baseline = selected,
                 Entries = entries,
-                PlaybackPositions = playbackPositions.ToArray(),
+                PlaybackPositions = playbackPositions.ToImmutableArray(),
                 Steps = playbackSteps,
                 Cutoff = cutoff,
                 RecordsSteps = recordsSteps,
                 IncompleteTail = incompleteTail,
-                JournalLengths = journalLengths,
+                JournalLengths = journalLengths.ToImmutableArray(),
                 TerminalFrame = terminalFrame,
             };
         }

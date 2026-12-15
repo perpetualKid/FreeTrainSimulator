@@ -1,5 +1,4 @@
-using System;
-using System.Collections.Generic;
+using System.Collections.Immutable;
 
 namespace Orts.Simulation.Commanding.Journaling
 {
@@ -12,15 +11,10 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Gets the simulation clock at the end of the committed boundary.</summary>
         public required double ClockTime { get; init; }
         /// <summary>Gets the passive inputs; their sequences are FirstSequence plus their indices.</summary>
-        public IReadOnlyList<IJournalInput> Inputs { get; }
+        public required ImmutableArray<IJournalInput> Inputs { get; init; }
         /// <summary>Gets the recorded step durations, or an empty array in a legacy batch.</summary>
-        public required double[] Steps { get; init; }
+        public required ImmutableArray<double> Steps { get; init; }
         /// <summary>Gets the number of completed steps before each input, or an empty array in a legacy batch.</summary>
-        public required int[] InputStepPositions { get; init; }
-
-        internal JournalBatch(IJournalInput[] inputs)
-        {
-            Inputs = Array.AsReadOnly(inputs);
-        }
+        public required ImmutableArray<int> InputStepPositions { get; init; }
     }
 }

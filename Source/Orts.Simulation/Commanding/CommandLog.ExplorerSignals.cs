@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Security.Cryptography;
 
@@ -32,16 +33,17 @@ namespace Orts.Simulation.Commanding
                 Reset = reset,
                 SignalIndex = signal.Index,
                 RouteIndex = routeIndex,
-                BoundaryDigest = digest,
+                BoundaryDigest = digest.ToImmutableArray(),
             } : null, $"{(reset ? nameof(Train.RequestResetSignal) : nameof(Train.RequestSignalPermission))} ({direction})");
         }
 
         private void ApplyJournalExplorerSignalRequest(ExplorerSignalInput input)
         {
             Train train = Simulator.PlayerLocomotive?.Train;
-            if (input.Direction is not (Direction.Forward or Direction.Backward) || input.SignalIndex < 0 || input.RouteIndex < 0 || input.BoundaryDigest?.Length != SHA256.HashSizeInBytes || !CanJournalExplorerSignal(train)
+            if (input.Direction is not (Direction.Forward or Direction.Backward) || input.SignalIndex < 0 || input.RouteIndex < 0
+                || input.BoundaryDigest.IsDefault || input.BoundaryDigest.Length != SHA256.HashSizeInBytes || !CanJournalExplorerSignal(train)
                 || !train.TryApplyExplorerSignalRequest(input.Direction, input.Reset, (signal, index) =>
-                signal.Index == input.SignalIndex && index == input.RouteIndex && CaptureSignalBoundary(train, input.Direction, input.Reset, signal).AsSpan().SequenceEqual(input.BoundaryDigest)))
+                signal.Index == input.SignalIndex && index == input.RouteIndex && CaptureSignalBoundary(train, input.Direction, input.Reset, signal).AsSpan().SequenceEqual(input.BoundaryDigest.AsSpan())))
                 throw new InvalidDataException("Explore signal replay does not match the recorded target, route, or authority.");
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
 
 using Orts.Simulation.Commanding.Replay;
@@ -76,8 +77,8 @@ namespace Orts.Simulation.Commanding
 
         private sealed class RecordedJournalPlayback
         {
-            private readonly double[] steps;
-            private readonly int[] inputPositions;
+            private readonly ImmutableArray<double> steps;
+            private readonly ImmutableArray<int> inputPositions;
             private int stepIndex;
             private int inputIndex;
 
@@ -86,7 +87,7 @@ namespace Orts.Simulation.Commanding
             internal double NextStep => steps[stepIndex];
             internal bool InputDue => inputIndex < inputPositions.Length && inputPositions[inputIndex] == stepIndex;
 
-            internal RecordedJournalPlayback(double[] steps, int[] inputPositions, double clock)
+            internal RecordedJournalPlayback(ImmutableArray<double> steps, ImmutableArray<int> inputPositions, double clock)
             {
                 this.steps = steps;
                 this.inputPositions = inputPositions;

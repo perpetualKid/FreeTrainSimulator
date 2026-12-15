@@ -322,7 +322,7 @@ namespace Orts.Simulation.Commanding
                 foreach (IJournalInput input in batch.Inputs)
                     if (input is not JournalBrakeInput)
                         throw new InvalidDataException("Brake-only playback does not support this journal input.");
-                inputCount += batch.Inputs.Count;
+                inputCount += batch.Inputs.Length;
                 stepCount += batch.Steps.Length;
                 if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputCount > CommandJournalRecovery.MaxRetainedInputs
                     || stepCount > CommandJournalRecovery.MaxRetainedSteps)
