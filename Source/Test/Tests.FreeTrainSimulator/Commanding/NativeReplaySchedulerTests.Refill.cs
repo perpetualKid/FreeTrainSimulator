@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -13,6 +14,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock;
 using Orts.Formats.Msts.Models;
+using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.RollingStocks;
@@ -27,6 +30,124 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task JournalDieselRefillReplaysFromRouteTileWithoutViewerAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(JournalDieselRefillReplaysFromRouteTileWithoutViewerAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-diesel-pickup-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) preHold = RetainedPair(directory.FullName, "0002");
+            (string JournalPath, string BaselinePath) rejected = RetainedPair(directory.FullName, "0003");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName, TractionSwitchDevice.None,
+                    false, false, 3, null, "IntakePoint ( 0 10 FuelDiesel )").ConfigureAwait(false);
+                MSTSDieselLocomotive diesel = (MSTSDieselLocomotive)live.PlayerLocomotive;
+                Assert.HasCount(1, diesel.IntakePointList);
+                const float initialFuel = 0.007f;
+                diesel.FuelController.SetValue(initialFuel);
+                Assert.AreNotEqual(initialFuel, diesel.DieselLevelL / diesel.MaxDieselLevelL);
+                WorldPosition position = diesel.WorldPosition;
+                WorldLocation location = position.WorldLocation;
+                string worldFolder = Directory.CreateDirectory(live.RouteFolder.WorldFolder).FullName;
+                string worldPath = Path.Combine(worldFolder, TileHelper.WorldFileName(position.Tile));
+                string pickupText = FormattableString.Invariant($"""
+                    Pickup ( UiD ( 57 ) Position ( {location.Location.X:R} {location.Location.Y:R} {location.Location.Z:R} )
+                        QDirection ( 0 0 0 1 ) PickupType ( 7 0 ) SpeedRange ( 0 100 ) PickupCapacity ( 10000 45 ) )
+                    """);
+                await WriteTileAsync(pickupText).ConfigureAwait(false);
+                Orts.Formats.Msts.Files.WorldFile parsed = new Orts.Formats.Msts.Files.WorldFile(worldPath);
+                PickupObject pickup = Assert.IsInstanceOfType<PickupObject>(parsed.Objects[0]);
+                MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(live, out Viewer viewer);
+                List<WorldFile> worldFiles = [CreatePickupTile(position.Tile, pickup)];
+                SetRefillScenery(viewer, worldFiles);
+                live.Log.SetReplayRefillPickupResolver(request => MSTSLocomotiveViewer.ResolveRefillPickup(worldFiles, request));
+
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Update(0.125);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, preHold.JournalPath, preHold.BaselinePath, token).ConfigureAwait(false);
+                Guid held = Guid.NewGuid();
+                Guid released = Guid.NewGuid();
+                locomotiveViewer.AttemptToRefillOrUnload();
+                Assert.AreEqual(1f, diesel.FuelController.UpdateValue);
+                Assert.IsTrue(recording.RecordingActive);
+                live.Update(0.125);
+                (float Current, float Intermediate, float Update) heldState = ReadFuel(live);
+                Assert.IsGreaterThan(initialFuel, heldState.Current);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(held));
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync( recording, rejected.JournalPath, rejected.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsFalse(File.Exists(rejected.JournalPath));
+                MSTSLocomotiveViewer replacementViewer = CreateRefillViewer(live, out Viewer replacement);
+                SetRefillScenery(replacement, worldFiles);
+                replacementViewer.AttemptToRefillOrUnload();
+                Assert.AreEqual(heldState, ReadFuel(live));
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsTrue(live.Log.IsActiveRefillPickup(pickup.UiD, position.Tile));
+                Assert.IsFalse(live.Log.IsActiveRefillPickup(pickup.UiD, new Tile(position.Tile.X + 1, position.Tile.Z)));
+                replacementViewer.StopRefillingOrUnloading();
+                replacementViewer.StopRefillingOrUnloading();
+                Assert.AreEqual(0f, diesel.FuelController.UpdateValue);
+                live.Update(0.125);
+                (float Current, float Intermediate, float Update) releasedState = ReadFuel(live);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(released));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    Simulation playback = await RestoreMarkerAsync(held, segment).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    Assert.AreEqual(heldState, ReadFuel(playback));
+                    playback.Log.TakeOverReplay();
+                    Assert.AreEqual(0f, ReadFuel(playback).Update);
+                    Assert.IsFalse(MSTSWagon.RefillProcess.OkToRefill);
+
+                    playback = await RestoreMarkerAsync(released, segment).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    Assert.AreEqual(releasedState, ReadFuel(playback));
+                }
+
+                foreach (string changedTile in new[] { string.Empty, pickupText + "\n" + pickupText, pickupText.Replace("10000 45", "10000 46", StringComparison.Ordinal) })
+                {
+                    await WriteTileAsync(changedTile).ConfigureAwait(false);
+                    Simulation playback = await RestoreMarkerAsync(held, 2).ConfigureAwait(false);
+                    Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(playback, token));
+                    Assert.AreEqual(0f, ReadFuel(playback).Update);
+                }
+
+                await WriteTileAsync(pickupText).ConfigureAwait(false);
+                Simulation malformedOverlay = await RestoreMarkerAsync(held, 2).ConfigureAwait(false);
+                string overlayFolder = Directory.CreateDirectory(Path.Combine(worldFolder, "Openrails")).FullName;
+                await File.WriteAllTextAsync(Path.Combine(overlayFolder, Path.GetFileName(worldPath)), "INVALID@@@@@@@@@JINX0w0t______\n\nTr_Worldfile ( )", token).ConfigureAwait(false);
+                Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(malformedOverlay, token));
+                Assert.AreEqual(0f, ReadFuel(malformedOverlay).Update);
+
+                Task WriteTileAsync(string contents) => File.WriteAllTextAsync(worldPath,
+                    "SIMISA@@@@@@@@@@JINX0w0t______\n\nTr_Worldfile (\n" + contents + "\n)", token);
+
+                Task<Simulation> RestoreMarkerAsync(Guid marker, int segment) => CommandLog.ReplayCommandJournalToMarkerAsync(
+                    [root, preHold], marker, null, segment, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+
+            static (float Current, float Intermediate, float Update) ReadFuel(Simulation simulator)
+            {
+                MSTSDieselLocomotive diesel = (MSTSDieselLocomotive)simulator.PlayerLocomotive;
+                return (diesel.FuelController.CurrentValue, diesel.FuelController.IntermediateValue, diesel.FuelController.UpdateValue);
+            }
+        }
+
         [TestMethod]
         [DataRow("exact")]
         [DataRow("wrong-id")]

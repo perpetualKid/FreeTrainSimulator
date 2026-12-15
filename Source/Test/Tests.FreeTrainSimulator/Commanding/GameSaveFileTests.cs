@@ -98,10 +98,23 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string importedLinkPath = Path.ChangeExtension(importedSavePath, FileNameExtensions.TimelineFile);
                 Assert.AreSequenceEqual(link, await File.ReadAllBytesAsync(importedLinkPath, token).ConfigureAwait(false));
                 await AssertReadableCheckpointAsync(importedSavePath, token).ConfigureAwait(false);
+                string importedPortable = Path.ChangeExtension(importedSavePath, FileNameExtensions.JournalReplayFile);
+                string importedReplay = Path.ChangeExtension(importedSavePath, FileNameExtensions.ReplayFile);
+                await File.WriteAllBytesAsync(importedPortable, [1], token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(importedReplay, [1], token).ConfigureAwait(false);
                 File.Delete(timelinePath);
                 await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
+                using (FileStream openSave = File.Open(importedSavePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    await Assert.ThrowsAsync<UnauthorizedAccessException>(() => SavePackFile.ImportAsync(packPath, destination, token)).ConfigureAwait(false);
+                    Assert.IsTrue(File.Exists(importedLinkPath));
+                    Assert.IsTrue(File.Exists(importedPortable));
+                    Assert.IsTrue(File.Exists(importedReplay));
+                }
                 await SavePackFile.ImportAsync(packPath, destination, token).ConfigureAwait(false);
                 Assert.IsFalse(File.Exists(importedLinkPath));
+                Assert.IsFalse(File.Exists(importedPortable));
+                Assert.IsFalse(File.Exists(importedReplay));
                 await AssertReadableCheckpointAsync(importedSavePath, token).ConfigureAwait(false);
             }
             finally
@@ -163,6 +176,49 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(sessionId, new Guid(link.AsSpan(6)));
                 Assert.HasCount(2, directory.GetFiles());
                 await AssertReadableCheckpointAsync(savePath, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task DiscoversLocalExactReplayProfilesWithoutOpeningSaveOrJournalAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-local-replay-catalog-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                DirectoryInfo recovery = directory.CreateSubdirectory("Recovery");
+                Guid sessionId = Guid.NewGuid();
+                DirectoryInfo origin = recovery.CreateSubdirectory(sessionId.ToString("N"));
+                ProfileSelectionsModel selections = new ProfileSelectionsModel { ActivityType = ActivityType.Explorer, FolderName = "Test content" };
+                byte[] metadata = RecoveryBaselineHeaderCodec.Encode(sessionId, selections, "Recording profile", "Route", "Path", "Consist");
+                await File.WriteAllBytesAsync(Path.Combine(origin.FullName, "0001.baseline"), metadata, token).ConfigureAwait(false);
+                string journal = Path.Combine(origin.FullName, "0001.journal");
+                string exact = Path.Combine(directory.FullName, "exact" + FileNameExtensions.SaveFile);
+                string associationOnly = Path.Combine(directory.FullName, "association" + FileNameExtensions.SaveFile);
+                string unavailable = Path.Combine(directory.FullName, "unavailable" + FileNameExtensions.SaveFile);
+                string corrupt = Path.Combine(directory.FullName, "corrupt" + FileNameExtensions.SaveFile);
+                await File.WriteAllBytesAsync(journal, [0], token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(exact, [0], token).ConfigureAwait(false);
+                await GameSaveFile.PublishMarkerTimelineLinkAsync(exact, sessionId, Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
+                await GameSaveFile.PublishTimelineLinkAsync(associationOnly, sessionId, token).ConfigureAwait(false);
+                await GameSaveFile.PublishMarkerTimelineLinkAsync(unavailable, Guid.NewGuid(), Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.ChangeExtension(corrupt, FileNameExtensions.TimelineFile), [0], token).ConfigureAwait(false);
+
+                using (FileStream lockedSave = File.Open(exact, FileMode.Open, FileAccess.Read, FileShare.None))
+                using (FileStream lockedJournal = File.Open(journal, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    ImmutableDictionary<string, string> result = await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync(
+                        [associationOnly, corrupt, unavailable, exact], recovery.FullName, token).ConfigureAwait(false);
+                    Assert.HasCount(1, result);
+                    Assert.AreEqual("Recording profile", result[exact]);
+                }
+
+                File.Delete(journal);
+                Assert.IsEmpty(await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync([exact], recovery.FullName, token).ConfigureAwait(false));
             }
             finally
             {

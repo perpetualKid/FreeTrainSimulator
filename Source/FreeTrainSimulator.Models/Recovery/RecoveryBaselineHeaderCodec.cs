@@ -134,6 +134,19 @@ namespace FreeTrainSimulator.Models.Recovery
 
         private static bool ValidName(string value) => !string.IsNullOrWhiteSpace(value) && value.Length <= MaxNameLength;
 
+        /// <summary>Reads only the bounded metadata prefix, including from a packaged baseline.</summary>
+        public static async Task<RecoverySummary> ReadSummaryAsync(Stream stream, long length, Guid sessionId, CancellationToken cancellationToken)
+        {
+            byte[] prefix = new byte[signature.Length + sizeof(int)];
+            await stream.ReadExactlyAsync(prefix, cancellationToken).ConfigureAwait(false);
+            int metadataLength = ReadLength(prefix, length - prefix.Length);
+            if (metadataLength == 0)
+                return null;
+            byte[] bytes = new byte[metadataLength];
+            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            return Decode(bytes, sessionId.ToString("N"));
+        }
+
         private static RecoverySummary Decode(byte[] bytes, string folderName)
         {
             RecoveryBaselineHeader header = null;

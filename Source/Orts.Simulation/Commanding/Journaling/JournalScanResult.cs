@@ -11,13 +11,17 @@ namespace Orts.Simulation.Commanding.Journaling
         public bool IncompleteTail { get; }
         /// <summary>Gets whether the journal records simulation step durations and input positions.</summary>
         public bool RecordsSteps { get; }
+        public long LastBatchOffset { get; }
+        public double LastBatchStartClock { get; }
 
-        internal JournalScanResult(JournalHeader header, long validLength, bool incompleteTail, bool recordsSteps)
+        internal JournalScanResult(JournalHeader header, long validLength, bool incompleteTail, bool recordsSteps, long lastBatchOffset, double lastBatchStartClock)
         {
             Header = header;
             ValidLength = validLength;
             IncompleteTail = incompleteTail;
             RecordsSteps = recordsSteps;
+            LastBatchOffset = lastBatchOffset;
+            LastBatchStartClock = lastBatchStartClock;
         }
     }
 }

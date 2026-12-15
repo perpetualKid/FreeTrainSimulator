@@ -83,8 +83,11 @@ namespace FreeTrainSimulator.Menu
                         };
                         if (replayCheckpointPath != null)
                         {
-                            foreach (string argument in ActivityRunnerLaunchArguments.CreateCheckpointReplayArguments(replayProfile, replayCheckpointPath))
-                                processStartInfo.ArgumentList.Add(argument);
+                            if (replayProfile == null)
+                                processStartInfo.ArgumentList.Add($"{ActivityRunnerLaunchArguments.ReplayPortableCheckpointOption}={replayCheckpointPath}");
+                            else
+                                foreach (string argument in ActivityRunnerLaunchArguments.CreateCheckpointReplayArguments(replayProfile, replayCheckpointPath))
+                                    processStartInfo.ArgumentList.Add(argument);
                         }
                         else if (recovery != null)
                         {

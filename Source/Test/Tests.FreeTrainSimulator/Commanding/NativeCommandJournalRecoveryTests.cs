@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -1433,6 +1434,69 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue(desktopReplay.Log.JournalTakeoverReady);
                 Assert.AreEqual(beforeState.Clock, desktopReplay.ClockTime);
                 Assert.AreEqual(beforeState.Brake, desktopReplay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                string packPath = Path.Combine(sessionRoot, "portable.savepack");
+                string importedRoot = Directory.CreateDirectory(Path.Combine(sessionRoot, "imported")).FullName;
+                await CommandLog.ExportCheckpointSavePackAsync(checkpointPath, packPath, recoveryRoot, token).ConfigureAwait(false);
+                await SavePackFile.ImportAsync(packPath, importedRoot, token).ConfigureAwait(false);
+                string importedSave = Path.Combine(importedRoot, Path.GetFileName(checkpointPath));
+                string importedReplay = Path.ChangeExtension(importedSave, FileNameExtensions.JournalReplayFile);
+                Assert.IsTrue(File.Exists(importedReplay));
+                string absentRecovery = Path.Combine(importedRoot, "Recovery");
+                string repack = Path.Combine(sessionRoot, "repacked.savepack");
+                await CommandLog.ExportCheckpointSavePackAsync(importedSave, repack, absentRecovery, token).ConfigureAwait(false);
+                string reimportRoot = Directory.CreateDirectory(Path.Combine(sessionRoot, "reimported")).FullName;
+                await SavePackFile.ImportAsync(repack, reimportRoot, token).ConfigureAwait(false);
+                string reimportedSave = Path.Combine(reimportRoot, Path.GetFileName(checkpointPath));
+                Assert.AreEqual(profileName, await CommandLog.ReadPortableCheckpointProfileAsync(reimportedSave, token).ConfigureAwait(false));
+                Simulation imported = await CommandLog.ReplayBoundJournalMarkerAsync(reimportedSave, absentRecovery, profileName, true, (launch, cancellation) => InitializeRetainedRecoveryAsync(live, launch, cancellation), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(imported, token);
+                Assert.AreEqual(beforeState.Clock, imported.ClockTime);
+                Assert.AreEqual(beforeState.Brake, imported.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                Assert.IsFalse(Directory.Exists(absentRecovery));
+                string extracted = Directory.CreateDirectory(Path.Combine(importedRoot, "extracted")).FullName;
+                ZipFile.ExtractToDirectory(Path.ChangeExtension(reimportedSave, FileNameExtensions.JournalReplayFile), extracted);
+                (string JournalPath, string BaselinePath)[] packedPairs = [RetainedPair(extracted, "0001"), RetainedPair(extracted, "0002")];
+                Assert.IsLessThan(new FileInfo(tip.JournalPath).Length, new FileInfo(packedPairs[1].JournalPath).Length);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync(
+                    packedPairs, afterLaterInput, (_, _) => throw new AssertFailedException("The later marker must not be exported."), token)).ConfigureAwait(false);
+                byte[] originalRepack = await File.ReadAllBytesAsync(repack, token).ConfigureAwait(false);
+                using (ZipArchive archive = ZipFile.Open(importedReplay, ZipArchiveMode.Update))
+                using (Stream journal = archive.GetEntry("0002.journal").Open())
+                {
+                    journal.Position = journal.Length;
+                    journal.WriteByte(0);
+                }
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ExportCheckpointSavePackAsync(importedSave, repack, recoveryRoot, token)).ConfigureAwait(false);
+                Assert.AreSequenceEqual(originalRepack, await File.ReadAllBytesAsync(repack, token).ConfigureAwait(false));
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(importedSave, recoveryRoot, profileName, true,
+                    (_, _) => throw new AssertFailedException("A portable tail after the marker must not start playback."), token)).ConfigureAwait(false);
+
+                await File.WriteAllBytesAsync(importedReplay, [0], token).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ExportCheckpointSavePackAsync(importedSave, repack, recoveryRoot, token)).ConfigureAwait(false);
+                Assert.AreSequenceEqual(originalRepack, await File.ReadAllBytesAsync(repack, token).ConfigureAwait(false));
+                string withoutReplay = Path.Combine(sessionRoot, "without-replay.savepack");
+                string legacyReplay = Path.ChangeExtension(importedSave, FileNameExtensions.ReplayFile);
+                CommandLog legacyLog = new CommandLog(desktopReplay);
+                await legacyLog.CaptureReplaySave(legacyReplay, beforeState.Clock).PublishAsync(token).ConfigureAwait(false);
+                await SavePackFile.ExportAsync(withoutReplay, importedSave, token).ConfigureAwait(false);
+                using (ZipArchive archive = ZipFile.OpenRead(withoutReplay))
+                {
+                    Assert.IsNotNull(archive.GetEntry(Path.GetFileName(importedSave)));
+                    Assert.IsNotNull(archive.GetEntry(Path.GetFileName(legacyReplay)));
+                    Assert.IsNull(archive.GetEntry(Path.GetFileName(importedReplay)));
+                }
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(importedSave, recoveryRoot, profileName, true,
+                    (_, _) => throw new AssertFailedException("Invalid portable data must not start playback."), token)).ConfigureAwait(false);
+                Simulation local = await CommandLog.ReplayBoundJournalMarkerAsync(importedSave, recoveryRoot, profileName,
+                    (launch, cancellation) => InitializeRetainedRecoveryAsync(live, launch, cancellation), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(local, token);
+                Assert.AreEqual(beforeState.Clock, local.ClockTime);
+                File.Delete(importedReplay);
+                GameSaveState importedSnapshot = await GameSaveFile.ReadAsync(importedSave, token).ConfigureAwait(false);
+                Simulation importedResume = await RestoreExploreSaveAsync(settings, importedSnapshot, token).ConfigureAwait(false);
+                Assert.AreEqual(beforeState.Clock, importedResume.ClockTime);
+                Assert.IsFalse(importedResume.Log.ReplayOwnsInput);
+
                 (string branchJournal, string branchBaseline) = RetainedPair(dataRoot, "marker-takeover");
                 CommandJournalRecording markerBranch = await desktopReplay.Log.BranchRecoveredCommandJournalAsync(branchJournal, branchBaseline,
                     Guid.NewGuid(), token).ConfigureAwait(false);

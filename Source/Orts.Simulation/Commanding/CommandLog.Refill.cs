@@ -8,7 +8,9 @@ using FreeTrainSimulator.Common.Position;
 using Microsoft.Xna.Framework;
 
 using Orts.Formats.Msts;
+using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Models;
+using Orts.Formats.Msts.Parsers;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
@@ -22,17 +24,22 @@ namespace Orts.Simulation.Commanding
     public partial class CommandLog
     {
         private RefillRequest liveRefillPress;
+        private DieselRefillInput liveJournalRefillPress;
+        private MSTSNotchController liveJournalRefillController;
         private RefillRequest replayRefillPress;
         private MSTSNotchController replayRefillController;
         private Func<RefillPickupState, PickupObject> resolveReplayRefillPickup;
         private Action<bool> notifyReplayRefillStarted;
 
-        private bool RefillReplayInteractionActive => liveRefillPress != null || replayRefillPress != null;
+        private bool RefillReplayInteractionActive => liveRefillPress != null || liveJournalRefillPress != null || replayRefillPress != null;
+
+        /// <summary>Whether the journal already owns a live refill press, even if its original viewer was replaced.</summary>
+        public bool JournaledLocomotiveRefillActive => liveJournalRefillPress != null;
 
         /// <summary>Matches the tile-local pickup used by an active refill, falling back to native UID matching for other live refills.</summary>
         public bool IsActiveRefillPickup(uint objectId, in Tile tile)
         {
-            RefillPickupState pickup = (replayRefillPress ?? liveRefillPress)?.Pickup;
+            RefillPickupState pickup = (replayRefillPress ?? liveJournalRefillPress?.Request ?? liveRefillPress)?.Pickup;
             return pickup == null ? objectId == MSTSWagon.RefillProcess.ActivePickupObjectUID
                 : objectId == pickup.ObjectId && tile.X == pickup.TileX && tile.Z == pickup.TileZ;
         }
@@ -76,11 +83,13 @@ namespace Orts.Simulation.Commanding
                 RecordAppliedReplayEntry(new ReplayEntry<RefillRequest>(clock, request));
         }
 
-        private bool SupportsJournalImmediateRefill(MSTSLocomotive player) => IsOriginalExploreLocomotive(player)
+        private bool SupportsJournalDieselRefill(MSTSLocomotive player) => IsOriginalExploreLocomotive(player)
             && player is MSTSDieselLocomotive diesel && diesel.Train?.Cars.Count == 1 && ReferenceEquals(diesel.Train.Cars[0], diesel)
             && diesel.TrainControlSystem.BuiltInVigilance && diesel.LocomotivePowerSupply is ScriptedDieselPowerSupply supply && supply.JournalPowerRequestsSupported
             && !diesel.IsSteamHeatFitted && float.IsFinite(diesel.MaxDieselLevelL) && diesel.MaxDieselLevelL > 0
-            && diesel.FuelController.UpdateValue == 0 && diesel.WaterController.UpdateValue == 0;
+            && diesel.WaterController.UpdateValue == 0;
+
+        private bool SupportsJournalImmediateRefill(MSTSLocomotive player) => SupportsJournalDieselRefill(player) && ((MSTSDieselLocomotive)player).FuelController.UpdateValue == 0;
 
         private void ApplyJournalImmediateRefill(RefillRequest request)
         {
@@ -99,7 +108,6 @@ namespace Orts.Simulation.Commanding
             ArgumentNullException.ThrowIfNull(pickup);
             ArgumentNullException.ThrowIfNull(controller);
 
-            PrepareManualOnlyInput(nameof(RecordLocomotiveRefillPress));
             Train train = player.Train;
             RefillPickupState pickupRequest = new RefillPickupState()
             {
@@ -115,13 +123,25 @@ namespace Orts.Simulation.Commanding
                 StepSize = controller.StepSize,
                 Maximum = controller.MaximumValue,
             };
-            RefillRequest request = resumedFromSnapshot ? null : CaptureRefillRequest(player, true, pickupRequest);
-            if (!controllerWasIdle || liveRefillPress != null || request == null
-                || !ReferenceEquals(resolveReplayRefillPickup?.Invoke(pickupRequest), pickup)
-                || !ReferenceEquals(ResolveLocomotiveRefillController(player, pickupRequest, pickup), controller))
+            RefillRequest request = CaptureRefillRequest(player, true, pickupRequest);
+            bool accepted = controllerWasIdle && liveRefillPress == null && liveJournalRefillPress == null && request != null
+                && ReferenceEquals(resolveReplayRefillPickup?.Invoke(pickupRequest), pickup)
+                && ReferenceEquals(ResolveLocomotiveRefillController(player, pickupRequest, pickup), controller);
+            DieselRefillInput input = new DieselRefillInput(clock) { Request = request };
+            bool supported = PeriodicCommandJournalAcceptingInputs && accepted && input.IsValid()
+                && SupportsJournalDieselRefill(player) && player.SpeedMpS == 0 && train.SpeedMpS == 0
+                && ReferenceEquals(ResolveLocomotiveRefillController(player, pickupRequest, ResolveJournalRefillPickup(pickupRequest)), controller);
+            CapturePeriodicCabInput(player, supported, double.IsFinite(clock), input, nameof(RecordLocomotiveRefillPress));
+            if (supported && PeriodicCommandJournalAcceptingInputs)
+            {
+                liveJournalRefillPress = input;
+                liveJournalRefillController = controller;
+            }
+
+            if (!accepted || resumedFromSnapshot || JournalOnlyReplay)
             {
                 liveRefillPress = null;
-                MarkReplayHistoryUnavailable();
+                MarkManualHistoryIncomplete();
                 return;
             }
 
@@ -129,9 +149,29 @@ namespace Orts.Simulation.Commanding
             RecordAppliedReplayEntry(new ReplayEntry<RefillRequest>(clock, request));
         }
 
+        /// <summary>Stops a journaled refill even if the viewer no longer owns its original pickup match.</summary>
+        public void StopJournaledLocomotiveRefill()
+        {
+            if (liveJournalRefillController == null)
+                return;
+            liveJournalRefillController.StopIncrease();
+            MSTSWagon.RefillProcess.OkToRefill = false;
+            MSTSWagon.RefillProcess.ActivePickupObjectUID = 0;
+            RecordLocomotiveRefillRelease();
+        }
+
         /// <summary>Records release at the current clock, after the live controller has been stopped.</summary>
         public void RecordLocomotiveRefillRelease()
         {
+            DieselRefillInput journalPress = liveJournalRefillPress;
+            liveJournalRefillPress = null;
+            liveJournalRefillController = null;
+            if (journalPress != null)
+            {
+                double clock = Simulator.ClockTime;
+                CapturePeriodicCabInput(Simulator.PlayerLocomotive, true, double.IsFinite(clock),
+                    new DieselRefillInput(clock) { Request = journalPress.Request with { Pressed = false } }, nameof(RecordLocomotiveRefillRelease));
+            }
             RefillRequest press = liveRefillPress;
             liveRefillPress = null;
             if (press != null)
@@ -164,13 +204,64 @@ namespace Orts.Simulation.Commanding
                 return;
             }
 
-            if (resolveReplayRefillPickup == null)
+            ApplyContinuousRefill(player, request, resolveReplayRefillPickup);
+        }
+
+        private void ApplyJournalDieselRefill(RefillRequest request)
+        {
+            MSTSLocomotive player = journalPlayback.ResolveController(Simulator);
+            if (!request.Pressed.Value)
+            {
+                ApplyReplayRefill(request);
+                return;
+            }
+            if (!SupportsJournalImmediateRefill(player) || player.SpeedMpS != 0 || player.Train.SpeedMpS != 0
+                || CaptureRefillRequest(player, true, request.Pickup) != request)
+                throw new InvalidDataException("Journal refill does not match the recorded stationary diesel locomotive.");
+            ApplyContinuousRefill(player, request, ResolveJournalRefillPickup);
+        }
+
+        private PickupObject ResolveJournalRefillPickup(RefillPickupState request)
+        {
+            Tile tile = new Tile(request.TileX.Value, request.TileZ.Value);
+            string fileName = TileHelper.WorldFileName(tile);
+            string worldFolder = Simulator.RouteFolder.WorldFolder;
+            string path = Path.Combine(worldFolder, fileName);
+            if (!File.Exists(path))
+                return null;
+            try
+            {
+                WorldFile world = new WorldFile(path);
+                string overlay = Path.Combine(worldFolder, "Openrails", fileName);
+                if (File.Exists(overlay))
+                    world.InsertORSpecificData(overlay, null);
+                PickupObject pickup = null;
+                foreach (WorldObject item in world.Objects)
+                {
+                    if (item.UiD != request.ObjectId.Value)
+                        continue;
+                    if (pickup != null || item is not PickupObject match)
+                        return null;
+                    pickup = match;
+                }
+                return pickup;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or SBRException or STFException)
+            {
+                System.Diagnostics.Trace.TraceWarning("Unable to resolve journal refill pickup on tile {0}: {1}", fileName, error.Message);
+                return null;
+            }
+        }
+
+        private void ApplyContinuousRefill(MSTSLocomotive player, RefillRequest request, Func<RefillPickupState, PickupObject> resolver)
+        {
+            if (resolver == null)
                 throw new NotSupportedException("Continuous refill replay requires a viewer that can resolve route pickups.");
             if (replayRefillPress != null)
                 throw new InvalidDataException("Overlapping refill holds are not supported.");
 
             RefillPickupState pickupRequest = request.Pickup;
-            PickupObject pickup = resolveReplayRefillPickup(pickupRequest);
+            PickupObject pickup = resolver(pickupRequest);
             MSTSNotchController controller = ResolveLocomotiveRefillController(player, pickupRequest, pickup);
             if (controller == null || controller.UpdateValue != 0 || controller.MaximumValue != pickupRequest.Maximum.Value)
                 throw new InvalidDataException("Continuous refill replay does not match the recorded pickup or controller.");

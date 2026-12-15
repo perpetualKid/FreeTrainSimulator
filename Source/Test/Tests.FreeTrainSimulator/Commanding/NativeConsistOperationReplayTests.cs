@@ -26,6 +26,125 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
+        public async Task JournalLeadTransferRebindsBrakeAndThrottleAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(JournalLeadTransferRebindsBrakeAndThrottleAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-lead-transfer-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            (string JournalPath, string BaselinePath) afterTransfer = RetainedPair(directory.FullName, "0003");
+            (string JournalPath, string BaselinePath) refused = RetainedPair(directory.FullName, "0004");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await StartConsistOperationsAsync(directory.FullName, false, token, false,
+                    """
+                    ORTSTractionCutOffRelay ( Manual )
+                    DieselUsedPerHourAtIdle ( 3600l )
+                    EngineControllers (
+                        Throttle ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )
+                        Brake_Engine ( 0 1 0.1 0 NumNotches ( 2
+                            Notch ( 0 1 EngineBrakesControllerReleaseStart )
+                            Notch ( 1 0 EngineBrakesControllerApplyStart )
+                        ) )
+                        Brake_Train ( 0 1 0.1 0 NumNotches ( 3
+                            Notch ( 0 0 TrainBrakesControllerReleaseStart )
+                            Notch ( 0.1 1 TrainBrakesControllerApplyStart )
+                            Notch ( 1 0 TrainBrakesControllerEmergencyStart )
+                        ) )
+                    )
+                    """).ConfigureAwait(false);
+                MSTSDieselLocomotive original = (MSTSDieselLocomotive)live.PlayerLocomotive;
+                MSTSDieselLocomotive target = (MSTSDieselLocomotive)original.Train.Cars[1];
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                live.Log.RequestCabChange(static () => { });
+                Assert.AreSame(target, live.PlayerLocomotive);
+                Assert.IsTrue(recording.RecordingActive);
+                Guid transferred = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(transferred));
+                target.SetTrainBrakeValue(0.5f);
+                target.SetThrottlePercentWithSound(25);
+                Assert.AreEqual(0.5f, target.TrainBrakeController.IntermediateValue);
+                Assert.AreEqual(0.25f, target.ThrottleController.CurrentValue);
+                live.Update(0.01);
+                Guid controls = Guid.NewGuid();
+                float[] afterControlStep = CaptureDieselPair(live);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(controls));
+                target.SetThrottlePercentWithSound(0);
+                original.EngineBrakeController.UpdateValue = 1;
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, refused.JournalPath, refused.BaselinePath, token)).ConfigureAwait(false);
+                original.EngineBrakeController.UpdateValue = 0;
+                float fuel = original.FuelController.CurrentValue;
+                original.DieselLevelL = -0.01f;
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, refused.JournalPath, refused.BaselinePath, token)).ConfigureAwait(false);
+                original.FuelController.SetValue(fuel);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsFalse(File.Exists(refused.JournalPath));
+                Assert.IsFalse(File.Exists(refused.BaselinePath));
+                float[] beforeDebit = CaptureDieselPair(live);
+                Assert.IsGreaterThan(0, beforeDebit[1]);
+                Assert.IsGreaterThan(0, beforeDebit[5]);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, afterTransfer.JournalPath, afterTransfer.BaselinePath, token).ConfigureAwait(false);
+                live.Update(0.05);
+                float[] afterDebit = CaptureDieselPair(live);
+                Assert.IsLessThan(beforeDebit[0], afterDebit[0]);
+                Assert.IsLessThan(beforeDebit[4], afterDebit[4]);
+                Assert.AreEqual(0f, afterDebit[1]);
+                Assert.AreEqual(0f, afterDebit[5]);
+                Guid debit = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(debit));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    Simulation replay = await RestoreMarkerAsync(transferred, segment).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.AreSame(replay.OriginalPlayerTrain.Cars[1], replay.PlayerLocomotive);
+                    Assert.AreEqual(0f, replay.PlayerLocomotive.ThrottleController.CurrentValue);
+
+                    replay = await RestoreMarkerAsync(controls, segment).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.AreSame(replay.OriginalPlayerTrain.Cars[1], replay.PlayerLocomotive);
+                    Assert.AreSequenceEqual(afterControlStep, CaptureDieselPair(replay));
+
+                    replay = await RestoreMarkerAsync(debit, segment).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.AreSequenceEqual(afterDebit, CaptureDieselPair(replay));
+                }
+
+                Simulation fromNewLead = await RestoreMarkerAsync(debit, 3).ConfigureAwait(false);
+                Assert.AreSame(fromNewLead.OriginalPlayerTrain.Cars[1], fromNewLead.PlayerLocomotive);
+                Assert.AreSequenceEqual(beforeDebit, CaptureDieselPair(fromNewLead));
+                CommandJournalRecovery.AdvanceToMarker(fromNewLead, token);
+                Assert.AreSequenceEqual(afterDebit, CaptureDieselPair(fromNewLead));
+
+                Task<Simulation> RestoreMarkerAsync(Guid marker, int segment) => CommandLog.ReplayCommandJournalToMarkerAsync(
+                    [root, successor, afterTransfer], marker, null, segment, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        private static float[] CaptureDieselPair(Simulation simulator)
+        {
+            PropertyInfo pendingFuel = typeof(MSTSDieselLocomotive).GetProperty("PendingFuelConsumption", BindingFlags.Instance | BindingFlags.NonPublic);
+            return simulator.OriginalPlayerTrain.Cars.Cast<MSTSDieselLocomotive>().SelectMany(diesel => new[]
+            {
+                diesel.FuelController.CurrentValue, (float)pendingFuel.GetValue(diesel), diesel.TrainBrakeController.CurrentValue, diesel.ThrottleController.CurrentValue,
+            }).ToArray();
+        }
+
+        [TestMethod]
         [DataRow(true)]
         [DataRow(false)]
         public async Task StationaryUncouplingReplaysFromOriginAndPreSplitHandoffAsync(bool passiveRear)
@@ -161,7 +280,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 Simulation live;
                 if (transferLocomotive)
-                    live = await StartConsistOperationsAsync(directory.FullName, false, token).ConfigureAwait(false);
+                    live = await StartConsistOperationsAsync(directory.FullName, true, token).ConfigureAwait(false);
                 else
                 {
                     SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, directory.FullName);
@@ -390,9 +509,18 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token) =>
             StartConsistOperationsAsync(contentRoot, flipRear, token, passiveRear: false);
 
-        private async Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token, bool passiveRear)
+        private Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token, bool passiveRear) =>
+            StartConsistOperationsAsync(contentRoot, flipRear, token, passiveRear, string.Empty);
+
+        private async Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token, bool passiveRear, string engineOptions)
         {
             SyntheticPathFixture fixture = new(TestContext, contentRoot);
+            string stockDirectory = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine");
+            string enginePath = Path.Combine(stockDirectory, "BridgeEngine.eng");
+            string engine = await File.ReadAllTextAsync(enginePath, token).ConfigureAwait(false);
+            await File.WriteAllTextAsync(enginePath, engine.Replace("MaxDieselLevel ( 100l )", $"MaxDieselLevel ( 100l ) CabView ( Test.cvf ) {engineOptions}", StringComparison.Ordinal), token).ConfigureAwait(false);
+            string cabDirectory = Directory.CreateDirectory(Path.Combine(stockDirectory, "CABVIEW")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(cabDirectory, "Test.cvf"), "SIMISA@@@@@@@@@@JINX0h0t______\n\nTr_CabViewFile ( Position ( 0 0 0 ) Direction ( 0 0 0 ) CabViewControls ( 0 ) )", token).ConfigureAwait(false);
             string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
             string rearCar = passiveRear ? "Wagon ( UiD ( 1 ) WagonData ( SplitCar BridgeEngine ) )"
                 : $"Engine ( UiD ( 1 ) {(flipRear ? "Flip ( ) " : string.Empty)}EngineData ( BridgeEngine BridgeEngine ) )";
@@ -421,7 +549,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             simulator.Start(token);
             simulator.GamePaused = false;
             foreach (MSTSLocomotive locomotive in simulator.PlayerLocomotive.Train.Cars.OfType<MSTSLocomotive>())
-                locomotive.CabViews[CabViewType.Front] = new CabView(null, [new ViewPoint()], null, CabViewType.Front);
+                Assert.IsTrue(locomotive.HasFrontCab);
             simulator.Update(0.05);
             return simulator;
         }

@@ -77,6 +77,8 @@ namespace FreeTrainSimulator.Common.Position
             return new Tile(tileX, tileZ);
         }
 
+        public static string WorldFileName(in Tile tile) => FormattableString.Invariant($"w{tile.X:+000000;-000000;+000000}{tile.Z:+000000;-000000;+000000}.w");
+
         public static Tile FromWorldFileName(string fileName)
         {
             ArgumentException.ThrowIfNullOrEmpty(fileName);

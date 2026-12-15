@@ -10,6 +10,7 @@ using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.Track;
 
 namespace Orts.Simulation.Commanding
@@ -21,6 +22,7 @@ namespace Orts.Simulation.Commanding
 
         private Action notifyCabChanged;
         private Action notifyReplayUncoupled;
+        private bool journalLeadTransferAvailable;
 
         /// <summary>Sets the callback that refreshes cab presentation after the native handoff, or clears it with null.</summary>
         public void SetCabChangedNotifier(Action notifier) => notifyCabChanged = notifier;
@@ -50,13 +52,16 @@ namespace Orts.Simulation.Commanding
             if (ReplayOwnsInput)
                 TakeOverReplay();
             double clockTime = Simulator.ClockTime;
-            bool supported = PeriodicCommandJournalAcceptingInputs && SupportsJournalCabChange(player);
+            MSTSLocomotive target = train.Cars[Math.Abs(train.GetNextCabIndex()) - 1] as MSTSLocomotive;
+            bool supported = PeriodicCommandJournalAcceptingInputs && commandJournalSelections != null && SupportsJournalCabChange(player, target);
             CabChangeRequest request = supported || (!resumedFromSnapshot && !JournalOnlyReplay) ? DescribeCabChange(player) : null;
             bool valid = double.IsFinite(clockTime);
-            supported &= request?.IsSameLocomotiveJournalChange() == true;
+            supported &= request?.IsValid() == true && request.ControlMode == TrainControlMode.Explorer;
             CapturePeriodicCabInput(player, supported, valid,
                 supported && valid ? new CabChangeInput(clockTime) { Request = request } : null, nameof(RequestCabChange));
             Simulator.PlayerLocomotive = train.GetNextCab();
+            if (supported && PeriodicCommandJournalAcceptingInputs && !ReferenceEquals(player, Simulator.PlayerLocomotive))
+                rebindCommandJournalController(Simulator.PlayerLocomotive);
             if (!resumedFromSnapshot && request?.IsValid() == true)
                 RecordAppliedReplayEntry(new ReplayEntry<CabChangeRequest>(clockTime, request));
             else
@@ -74,25 +79,82 @@ namespace Orts.Simulation.Commanding
             ApplyRecordedCabChange(Simulator.PlayerLocomotive, request);
         }
 
-        private bool SupportsJournalCabChange(MSTSLocomotive player) => IsOriginalExploreLocomotive(player)
-            && player is MSTSDieselLocomotive && player.TrainControlSystem.BuiltInVigilance
-            && player.Train.Cars.Count == 1 && ReferenceEquals(player.Train.Cars[0], player);
+        private bool SupportsJournalCabChange(MSTSLocomotive player, MSTSLocomotive target)
+        {
+            if (!IsOriginalExploreLocomotive(player) || player is not MSTSDieselLocomotive || !player.TrainControlSystem.BuiltInVigilance)
+                return false;
+            Train train = player.Train;
+            return ReferenceEquals(player, target)
+                ? train.Cars.Count == 1
+                : journalLeadTransferAvailable && target != null && ReferenceEquals(target, FindJournalTransferCompanion(player))
+                && train.SpeedMpS == 0 && !CameraAffectsAlerter && !RefillReplayInteractionActive
+                && liveCabButtons.Count == 0 && livePowerButtons.Count == 0 && replayCabButtons.Count == 0 && replayPowerButtons.Count == 0
+                && IsSettledTransferLocomotive((MSTSDieselLocomotive)player) && IsSettledTransferLocomotive((MSTSDieselLocomotive)target);
+        }
+
+        private static MSTSDieselLocomotive FindJournalTransferCompanion(MSTSLocomotive lead)
+        {
+            if (lead is not MSTSDieselLocomotive diesel || diesel.Train?.Cars.Count != 2 || diesel.Train.EndOfTrainDevice != null
+                || GetJournalTransferRelay(diesel) == null)
+                return null;
+
+            MSTSDieselLocomotive companion = diesel.Train.Cars[ReferenceEquals(diesel.Train.Cars[0], lead) ? 1 : 0] as MSTSDieselLocomotive;
+            return companion != null && !ReferenceEquals(companion, lead) && companion.Flipped == lead.Flipped && companion.CarID != lead.CarID
+                && GetJournalTransferRelay(companion) != null ? companion : null;
+        }
+
+        private static ScriptedTractionCutOffRelay GetJournalTransferRelay(MSTSDieselLocomotive diesel) =>
+            diesel.TrainControlSystem.BuiltInVigilance && !diesel.TrainControlSystem.HasOverspeedMonitor
+            && diesel.LocomotivePowerSupply is ScriptedDieselPowerSupply supply && supply.JournalPowerRequestsSupported
+            && (supply.TractionCutOffRelay?.UsesBuiltInAutomaticRelay == true || supply.TractionCutOffRelay?.UsesBuiltInManualRelay == true)
+                ? supply.TractionCutOffRelay : null;
+
+        private static bool IsValidJournalPendingFuel(float pending) => float.IsFinite(pending) && pending >= 0 && pending < 0.1;
+
+        private static bool IsValidJournalFuelFraction(MSTSDieselLocomotive diesel, float fraction) =>
+            float.IsFinite(fraction) && fraction >= diesel.FuelController.MinimumValue && fraction <= diesel.FuelController.MaximumValue;
+
+        private static bool HasRestorableJournalDieselFuel(MSTSDieselLocomotive diesel) =>
+            IsValidJournalPendingFuel(diesel.PendingFuelConsumption) && IsValidJournalFuelFraction(diesel, diesel.FuelController.CurrentValue);
+
+        private static bool HasCheckpointReadyTransferEquipment(MSTSDieselLocomotive diesel) =>
+            diesel.LocomotivePowerSupply is ScriptedDieselPowerSupply supply
+            && supply.MasterKey?.ShutoffTimerRunning != true && supply.BatterySwitch?.JournalCheckpointIncomplete != true
+            && supply.TractionCutOffRelay?.HasActiveBuiltInClosingTimer != true
+            && !(supply.TractionCutOffRelay?.UsesBuiltInManualRelay == true && supply.TractionCutOffRelay.State == TractionCutOffRelayState.Closing)
+            && (diesel.EngineBrakeController == null || diesel.EngineBrakeController.BuiltInEngineBrake && diesel.EngineBrakeController.UpdateValue == 0)
+            && (diesel.BrakemanBrakeController == null || diesel.BrakemanBrakeController.UsesBuiltInBrakeScript && diesel.BrakemanBrakeController.UpdateValue == 0);
+
+        private static bool IsSettledTransferLocomotive(MSTSDieselLocomotive diesel) => diesel.SpeedMpS == 0 && diesel.ThrottlePercent == 0
+            && HasCheckpointReadyTransferEquipment(diesel)
+            && diesel.TrainBrakeController.TrainBrakeCaptureSupported && !diesel.TrainBrakeController.TrainBrakeInteractionActive
+            && diesel.StandaloneJournalThrottleAvailable && diesel.ThrottleController.UpdateValue == 0
+            && (diesel.DynamicBrakeController == null || diesel.DynamicBrakeReadyForJournalBaseline)
+            && !diesel.ManualHorn && !diesel.TrainControlSystem.AlerterButtonPressed && !diesel.OdometerResetButtonPressed
+            && !diesel.BailOff && !diesel.TrainBrakeController.QuickReleaseButtonPressed && !diesel.TrainBrakeController.OverchargeButtonPressed
+            && diesel.FuelController.UpdateValue == 0 && diesel.WaterController.UpdateValue == 0;
 
         private void ApplyJournalCabChange(CabChangeRequest request)
         {
             MSTSLocomotive player = journalPlayback.ResolveController(Simulator);
-            if (!SupportsJournalCabChange(player) || request?.IsSameLocomotiveJournalChange() != true)
-                throw new InvalidDataException("Journal cab change requires the original locomotive to keep control.");
-            ApplyRecordedCabChange(player, request);
+            int destination = player.Train.GetNextCabIndex();
+            MSTSLocomotive target = destination == 0 ? null : player.Train.Cars[Math.Abs(destination) - 1] as MSTSLocomotive;
+            if (!SupportsJournalCabChange(player, target) || request?.ControlMode != TrainControlMode.Explorer)
+                throw new InvalidDataException("Journal cab change does not match an eligible locomotive transfer.");
+            ApplyRecordedCabChange(player, request, journalPlayback.Rebind);
         }
 
-        private void ApplyRecordedCabChange(MSTSLocomotive player, CabChangeRequest request)
+        private void ApplyRecordedCabChange(MSTSLocomotive player, CabChangeRequest request) => ApplyRecordedCabChange(player, request, null);
+
+        private void ApplyRecordedCabChange(MSTSLocomotive player, CabChangeRequest request, Action<MSTSLocomotive> rebind)
         {
             if (request?.IsValid() != true || player?.Train == null
                 || !CanSwitchCabWithCurrentControls(player) || request != DescribeCabChange(player))
                 throw new InvalidDataException("Cab change replay does not match the recorded source, target, or player authority.");
 
             Simulator.PlayerLocomotive = player.Train.GetNextCab();
+            if (!ReferenceEquals(player, Simulator.PlayerLocomotive))
+                rebind?.Invoke(Simulator.PlayerLocomotive);
             notifyCabChanged?.Invoke();
             Simulator.Confirmer?.Confirm(CabControl.ChangeCab, CabSetting.On);
         }

@@ -27,6 +27,7 @@ namespace Orts.Simulation.Commanding
         private CommandJournalRecording commandJournalRecording;
         private ProfileSelectionsModel commandJournalSelections;
         private Func<bool> commandJournalTargetsMatch;
+        private Action<MSTSLocomotive> rebindCommandJournalController;
         private double periodicCommandClock;
         private double? periodicNativeClock;
 
@@ -240,7 +241,7 @@ namespace Orts.Simulation.Commanding
             ProfileSelectionsModel profileSelections, JournalPredecessor predecessor, RetainedJournalUsage priorUsage, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            (Action confirmBaseline, Func<bool> targetsMatch) = PrepareCommandJournalCapture(baselinePath != null);
+            (Action confirmBaseline, Func<bool> targetsMatch, Action<MSTSLocomotive> rebind) = PrepareCommandJournalCapture(baselinePath != null);
             double clock = Simulator.ClockTime;
             double gameTime = Simulator.GameTime;
             bool externalVigilance = CameraAffectsAlerter;
@@ -255,10 +256,21 @@ namespace Orts.Simulation.Commanding
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
                 SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
                 MSTSDieselLocomotive diesel = Simulator.PlayerLocomotive as MSTSDieselLocomotive;
-                (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = GetJournalDieselRelay(diesel)?.CaptureJournalTiming() ?? default;
+                // Replay from an earlier segment must admit every transfer recorded in its successors.
+                MSTSDieselLocomotive companion = predecessor == null || journalLeadTransferAvailable ? FindJournalTransferCompanion(diesel) : null;
+                ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(diesel) : GetJournalTransferRelay(diesel);
+                (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = relay?.CaptureJournalTiming() ?? default;
                 baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName, Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion, 
                     externalVigilance, gameTime, SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState), Simulator.SignalEnvironment.CaptureJournalSignalCheckpoint(),
-                    diesel?.PendingFuelConsumption, previousState, closingTimeRemaining);
+                    diesel?.PendingFuelConsumption, previousState, closingTimeRemaining,
+                    companion != null || SupportsJournalDieselRefill(diesel) ? diesel.FuelController.CurrentValue : null,
+                    companion == null ? null : new JournalDieselCompanionState
+                    {
+                        CarId = companion.CarID,
+                        PendingFuelConsumption = companion.PendingFuelConsumption,
+                        FuelFraction = companion.FuelController.CurrentValue,
+                        PreviousRelayState = GetJournalTransferRelay(companion).CaptureJournalTiming().PreviousState.Value,
+                    });
                 ConfirmStartupBoundary();
             }
 
@@ -280,6 +292,8 @@ namespace Orts.Simulation.Commanding
                 ConfirmStartupBoundary();
                 CommandJournalRecording recording = new CommandJournalRecording(journal, () => StopCommandJournalRecordingAsync(journal));
                 commandJournalTargetsMatch = baseline == null ? targetsMatch : () => targetsMatch() && CameraAffectsAlerter == externalVigilance;
+                rebindCommandJournalController = baseline == null ? null : rebind;
+                journalLeadTransferAvailable = baseline?.DieselCompanion != null;
                 periodicCommandClock = clock;
                 periodicCommandJournal = journal;
                 commandJournalRecording = recording;
@@ -426,6 +440,25 @@ namespace Orts.Simulation.Commanding
 
         private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;
 
+        private bool CanJournalThrottleValue(MSTSLocomotive locomotive) => CanReplayThrottle(locomotive)
+            && locomotive is MSTSDieselLocomotive && locomotive.TrainControlSystem.BuiltInVigilance && !locomotive.TrainControlSystem.HasOverspeedMonitor;
+
+        internal void RecordLiveThrottleValue(MSTSLocomotive locomotive, float value)
+        {
+            if (executingReplay)
+                return;
+
+            bool supported = CanJournalThrottleValue(locomotive);
+            bool valid = float.IsFinite(value) && value is >= 0 and <= 1 && double.IsFinite(Simulator.ClockTime);
+            CapturePeriodicCabInput(locomotive, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
+                ? new JournalThrottleValueInput(Simulator.ClockTime, value) : null, nameof(MSTSLocomotive.SetThrottleValue));
+
+            if (ReferenceEquals(locomotive, Simulator.PlayerLocomotive) && locomotive.ManualThrottleReplayAvailable && float.IsFinite(value))
+                RecordAppliedReplayEntry(new ReplayEntry<ThrottleReplayRequest>(Simulator.ClockTime, new ThrottleReplayRequest { Action = ThrottleReplayAction.SetValue, Value = value }));
+            else
+                MarkManualHistoryIncomplete();
+        }
+
         internal void RecordLiveThrottleKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
             RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new ThrottleKeyInput(Simulator.ClockTime, increase, pressed) : null, nameof(RecordLiveThrottleKey));
 
@@ -491,6 +524,17 @@ namespace Orts.Simulation.Commanding
 
         private void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
+            RequireSettledJournalGearBox(locomotive);
+            if (locomotive is MSTSSteamLocomotive && (locomotive.ThrottleController.UpdateValue != 0 || SteamHandleCheckpointIncomplete(locomotive)))
+                throw new InvalidOperationException("A journal baseline requires settled steam controls.");
+            MSTSDieselLocomotive companion = FindJournalTransferCompanion(locomotive);
+            if (companion != null && (!HasCheckpointReadyTransferEquipment((MSTSDieselLocomotive)locomotive) || !HasCheckpointReadyTransferEquipment(companion)))
+                throw new InvalidOperationException("A two-diesel journal baseline requires settled power and brake equipment on both locomotives.");
+            if (companion != null && (!HasRestorableJournalDieselFuel((MSTSDieselLocomotive)locomotive) || !HasRestorableJournalDieselFuel(companion)))
+                throw new InvalidOperationException("A two-diesel journal baseline requires restorable fuel state on both locomotives.");
+            if (RefillReplayInteractionActive || (locomotive is MSTSDieselLocomotive dieselRefill
+                && (dieselRefill.FuelController.UpdateValue != 0 || dieselRefill.WaterController.UpdateValue != 0)))
+                throw new InvalidOperationException("A journal baseline requires inactive refill controllers.");
             if (Simulator.Trains.Exists(train => train.UncoupledFrom != null))
                 throw new InvalidOperationException("A journal baseline cannot restore an active uncoupling link.");
             foreach (TrainCar car in locomotive.Train.Cars)

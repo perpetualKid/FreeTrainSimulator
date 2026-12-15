@@ -4014,7 +4014,6 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetThrottleValue(float value)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(SetThrottleValue));
             if (CruiseControl != null)
             {
                 if (CruiseControl.UseThrottleAsForceSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
@@ -4032,12 +4031,18 @@ namespace Orts.Simulation.RollingStocks
                     return;
                 }
             }
+
+            ApplyThrottleValue(value, true);
+        }
+
+        internal void ApplyThrottleValue(float value, bool record)
+        {
             MSTSNotchController controller = ThrottleController;
             float oldValue = controller.IntermediateValue;
             float oldCurrent = controller.CurrentValue;
             int change = controller.SetValue(value);
-            if (change != 0 || oldValue != controller.IntermediateValue || oldCurrent != controller.CurrentValue)
-                simulator.Log?.RecordManualThrottle(this, new ThrottleReplayRequest { Action = ThrottleReplayAction.SetValue, Value = value });
+            if (record && (change != 0 || oldValue != controller.IntermediateValue || oldCurrent != controller.CurrentValue))
+                simulator.Log?.RecordLiveThrottleValue(this, value);
             if (change != 0)
             {
                 SignalEvent(TrainEvent.ThrottleChange);
@@ -4309,6 +4314,8 @@ namespace Orts.Simulation.RollingStocks
         {
             if (GearBoxController != null)
             {
+                if (this is MSTSDieselLocomotive or MSTSControlTrailerCar)
+                    cabControlSimulator.Log.RecordLiveGearBoxKey(this, true, true, nameof(StartGearBoxIncrease));
                 if (this is MSTSDieselLocomotive dieselloco)
                 {
                     if (dieselloco.DieselTransmissionType == DieselTransmissionType.Mechanic)
@@ -4354,6 +4361,8 @@ namespace Orts.Simulation.RollingStocks
 
         public virtual void StopGearBoxIncrease()
         {
+            if (GearBoxController != null && GearBoxController.UpdateValue != 0)
+                cabControlSimulator.Log.RecordLiveGearBoxKey(this, true, false, nameof(StopGearBoxIncrease));
             GearBoxController?.StopIncrease();
         }
 
@@ -4366,6 +4375,8 @@ namespace Orts.Simulation.RollingStocks
         {
             if (GearBoxController != null)
             {
+                if (this is MSTSDieselLocomotive or MSTSControlTrailerCar)
+                    cabControlSimulator.Log.RecordLiveGearBoxKey(this, false, true, nameof(StartGearBoxDecrease));
                 if (this is MSTSDieselLocomotive dieselloco)
                 {
                     if (dieselloco.DieselTransmissionType == DieselTransmissionType.Mechanic)
@@ -4411,6 +4422,8 @@ namespace Orts.Simulation.RollingStocks
 
         public virtual void StopGearBoxDecrease()
         {
+            if (GearBoxController != null && GearBoxController.UpdateValue != 0)
+                cabControlSimulator.Log.RecordLiveGearBoxKey(this, false, false, nameof(StopGearBoxDecrease));
             GearBoxController?.StopDecrease();
         }
 
@@ -4458,10 +4471,19 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetGearBoxValue(float value) // control for cabview
         {
-            var controller = GearBoxController;
-            var oldValue = controller.CurrentValue;
-            var change = controller.SetValue(value);
-            var dieselloco = this as MSTSDieselLocomotive;
+            cabControlSimulator.Log.TakeOverForLiveGearBoxInput(this);
+            if (ApplyGearBoxValue(value))
+                cabControlSimulator.Log.RecordLiveGearBoxValue(this, float.IsFinite(value) ? GearBoxController.IntermediateValue : value);
+        }
+
+        internal bool ApplyGearBoxValue(float value)
+        {
+            MSTSNotchController controller = GearBoxController;
+            float oldValue = controller.CurrentValue;
+            float oldIntermediate = controller.IntermediateValue;
+            int oldNotch = controller.NotchIndex;
+            int change = controller.SetValue(value);
+            MSTSDieselLocomotive dieselloco = this as MSTSDieselLocomotive;
             if (change != 0)
             {
                 //new GearBoxCommand(Simulator.Log, change > 0, controller.CurrentValue, Simulator.ClockTime);
@@ -4480,6 +4502,8 @@ namespace Orts.Simulation.RollingStocks
                 simulator.Confirmer.ConfirmWithPerCent(CabControl.GearBox, CabSetting.Decrease, GearBoxController.NotchIndex);
                 dieselloco?.DieselEngines[0].GearBox.ManualGearDown = true;
             }
+            return change != 0 || controller.CurrentValue != oldValue || controller.IntermediateValue != oldIntermediate
+                || controller.NotchIndex != oldNotch;
         }
         #endregion
 
@@ -4900,7 +4924,7 @@ namespace Orts.Simulation.RollingStocks
 
         #region DynamicBrakeController
         // TrainCar's static simulator can still refer to the first session after a restore.
-        private readonly Simulator cabControlSimulator = Simulator.Instance;
+        private protected readonly Simulator cabControlSimulator = Simulator.Instance;
 
         internal bool ManualDynamicBrakeAvailable => DynamicBrakeController != null
             && this is not MSTSSteamLocomotive

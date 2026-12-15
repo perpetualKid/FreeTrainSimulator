@@ -97,7 +97,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             return PublishFileAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), (stream, token) => stream.WriteAsync(payload, token), cancellationToken);
         }
 
-        internal static async Task<(Guid SessionId, bool HasMarkerLink)> ReadTimelineLinkAsync(string path, CancellationToken cancellationToken)
+        public static async Task<(Guid SessionId, bool HasMarkerLink)> ReadTimelineLinkAsync(string path, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, _) = await ReadTimelinePayloadAsync(path, cancellationToken).ConfigureAwait(false);
             return (sessionId, checkpointId != Guid.Empty);

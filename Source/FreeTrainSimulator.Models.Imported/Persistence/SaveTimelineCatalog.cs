@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
@@ -14,6 +15,46 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
     /// <summary>Finds pinned checkpoints associated with sessions already admitted by recovery discovery.</summary>
     public static class SaveTimelineCatalog
     {
+        /// <summary>Finds recording profile names for exact links with a local origin, without reading save or journal payloads.</summary>
+        public static async Task<ImmutableDictionary<string, string>> DiscoverLocalReplayProfilesAsync(ImmutableArray<string> savePaths, string recoveryFolder, CancellationToken cancellationToken)
+        {
+            ImmutableDictionary<string, string>.Builder profiles = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<Guid, string> recordingProfiles = new Dictionary<Guid, string>();
+            foreach (string savePath in savePaths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string linkPath = Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile);
+                if (!File.Exists(linkPath))
+                    continue;
+
+                try
+                {
+                    (Guid sessionId, bool marker) = await GameSaveFile.ReadTimelineLinkAsync(linkPath, cancellationToken).ConfigureAwait(false);
+                    if (!marker)
+                        continue;
+
+                    if (!recordingProfiles.TryGetValue(sessionId, out string profileName))
+                    {
+                        string folder = Path.Combine(recoveryFolder, sessionId.ToString("N"));
+                        if (File.Exists(Path.Combine(folder, "0001.journal")))
+                        {
+                            RecoverySummary summary = await RecoveryCatalog.ReadOriginSummaryAsync(folder, cancellationToken).ConfigureAwait(false);
+                            profileName = summary?.ProfileName;
+                        }
+                        recordingProfiles.Add(sessionId, profileName);
+                    }
+                    if (!string.IsNullOrWhiteSpace(profileName))
+                        profiles[savePath] = profileName;
+                }
+                catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"Could not read local checkpoint replay metadata for '{linkPath}': {error.Message}");
+                }
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            return profiles.ToImmutable();
+        }
+
         /// <summary>Reads same-stem save links, newest file write first per session, without opening the saves.</summary>
         public static async Task<ILookup<Guid, SaveTimelineCheckpoint>> DiscoverAsync(string saveFolder, ImmutableArray<RecoveryCandidate> sessions, CancellationToken cancellationToken)
         {

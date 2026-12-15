@@ -69,6 +69,30 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
+        public void ReadsPortableCheckpointWithoutSelectingAnExplicitProfile()
+        {
+            const string savePath = @"C:\Save Folder\Two Trains.save";
+            ActivityRunnerCommandLine commandLine = Parse($"{ActivityRunnerLaunchArguments.ReplayPortableCheckpointOption}={savePath}");
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.IsTrue(commandLine.PortableCheckpoint);
+            Assert.AreEqual(savePath, commandLine.ReplayCheckpointPath);
+            Assert.IsNull(commandLine.ProfileName);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--multiplayer-client=false")]
+        [DataRow("--replay-checkpoint=local.save")]
+        [DataRow("--profile=Other")]
+        [DataRow("-SingleplayerResume")]
+        public void PortableCheckpointRejectsOtherLaunchModes(string conflictingArgument)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--replay-portable-checkpoint=run.save", conflictingArgument);
+            Assert.IsNotNull(commandLine.ValidationError);
+        }
+
+        [TestMethod]
         public void ReadsLinkedCheckpointResumeArgumentsProducedForMenu()
         {
             const string profile = "-Night Shift";

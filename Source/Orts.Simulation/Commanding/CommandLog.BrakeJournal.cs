@@ -27,7 +27,7 @@ namespace Orts.Simulation.Commanding
         private EndOfTrainDevice periodicEndOfTrainDevice;
         private int periodicEndOfTrainCarCount;
 
-        private (Action ConfirmBaseline, Func<bool> TargetsMatch) PrepareCommandJournalCapture(bool recoverable)
+        private (Action ConfirmBaseline, Func<bool> TargetsMatch, Action<MSTSLocomotive> Rebind) PrepareCommandJournalCapture(bool recoverable)
         {
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true);
             if (recoverable)
@@ -42,7 +42,17 @@ namespace Orts.Simulation.Commanding
             Train train = locomotive.Train;
             EndOfTrainDevice initialEndOfTrain = train.EndOfTrainDevice;
             int initialCarCount = train.Cars.Count;
-            return (ConfirmBaseline, TargetsMatch);
+            return (ConfirmBaseline, TargetsMatch, Rebind);
+
+            void Rebind(MSTSLocomotive target)
+            {
+                locomotive = periodicBrakeLocomotive = target;
+                controller = target.TrainBrakeController;
+                throttleController = target.ThrottleController;
+                engineBrakeController = target.EngineBrakeController;
+                brakemanBrakeController = target.BrakemanBrakeController;
+                dynamicBrakeController = target.DynamicBrakeController;
+            }
 
             void ConfirmBaseline()
             {
@@ -234,6 +244,8 @@ namespace Orts.Simulation.Commanding
 
             if (controller == null || !controller.TrainBrakeCaptureSupported || controller.TrainBrakeInteractionActive)
                 throw new InvalidDataException("The startup baseline does not contain an idle built-in train brake.");
+            if (locomotive is MSTSSteamLocomotive && SteamHandleCheckpointIncomplete(locomotive))
+                throw new InvalidDataException("The startup baseline does not contain settled steam handles.");
             if (baseline.GameTime.HasValue && !EndOfTrainReadyForJournalBaseline(locomotive.Train))
                 throw new InvalidDataException("The startup baseline does not contain a settled, supported end-of-train layout.");
             if (baseline.ExternalVigilance == true && (!locomotive.TrainControlSystem.BuiltInVigilance || locomotive.TrainControlSystem.VigilanceRestoreRejected))
@@ -242,17 +254,39 @@ namespace Orts.Simulation.Commanding
             if (baseline.LeadDieselPendingFuelConsumption.HasValue)
             {
                 float pending = baseline.LeadDieselPendingFuelConsumption.Value;
-                if (locomotive is not MSTSDieselLocomotive diesel || !float.IsFinite(pending) || pending < 0 || pending >= 0.1)
+                if (locomotive is not MSTSDieselLocomotive diesel || !IsValidJournalPendingFuel(pending))
                     throw new InvalidDataException("The startup baseline does not match a valid pending diesel fuel debit.");
                 diesel.RestorePendingFuelConsumption(pending);
             }
 
+            JournalDieselCompanionState companionState = baseline.DieselCompanion;
+            MSTSDieselLocomotive companion = companionState == null ? null : FindJournalTransferCompanion(locomotive);
+            if (companionState != null)
+            {
+                if (companion == null || companion.CarID != companionState.CarId || !IsValidJournalPendingFuel(companionState.PendingFuelConsumption)
+                    || !IsValidJournalFuelFraction(companion, companionState.FuelFraction)
+                    || !baseline.LeadDieselPendingFuelConsumption.HasValue || !baseline.LeadDieselFuelFraction.HasValue
+                    || !baseline.LeadDieselRelayPreviousState.HasValue || baseline.LeadDieselRelayClosingTimeRemaining.HasValue)
+                    throw new InvalidDataException("The startup baseline does not match the recorded companion diesel.");
+                companion.RestorePendingFuelConsumption(companionState.PendingFuelConsumption);
+                companion.FuelController.SetValue(companionState.FuelFraction);
+                GetJournalTransferRelay(companion).RestoreJournalTiming(companionState.PreviousRelayState, null);
+            }
+
             if (baseline.LeadDieselRelayPreviousState.HasValue || baseline.LeadDieselRelayClosingTimeRemaining.HasValue)
             {
-                ScriptedTractionCutOffRelay relay = GetJournalDieselRelay(locomotive);
+                ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(locomotive) : GetJournalTransferRelay((MSTSDieselLocomotive)locomotive);
                 if (relay == null || !baseline.LeadDieselRelayPreviousState.HasValue || !baseline.GameTime.HasValue)
                     throw new InvalidDataException("The startup baseline does not match the built-in diesel relay.");
                 relay.RestoreJournalTiming(baseline.LeadDieselRelayPreviousState.Value, baseline.LeadDieselRelayClosingTimeRemaining);
+            }
+
+            if (baseline.LeadDieselFuelFraction.HasValue)
+            {
+                float fraction = baseline.LeadDieselFuelFraction.Value;
+                if (locomotive is not MSTSDieselLocomotive diesel || !IsValidJournalFuelFraction(diesel, fraction))
+                    throw new InvalidDataException("The startup baseline does not contain a valid normalized diesel fuel value.");
+                diesel.FuelController.SetValue(fraction);
             }
 
             if (baseline.EngineBrakeMotion != null)
@@ -346,16 +380,22 @@ namespace Orts.Simulation.Commanding
 
         private sealed class JournalPlaybackState
         {
-            private readonly MSTSLocomotive locomotive;
-            private readonly ScriptedBrakeController controller;
-            private readonly MSTSNotchController throttleController;
-            private readonly ScriptedBrakeController engineBrakeController;
-            private readonly ScriptedBrakeController brakemanBrakeController;
-            private readonly MSTSNotchController dynamicBrakeController;
+            private MSTSLocomotive locomotive;
+            private ScriptedBrakeController controller;
+            private MSTSNotchController throttleController;
+            private ScriptedBrakeController engineBrakeController;
+            private ScriptedBrakeController brakemanBrakeController;
+            private MSTSNotchController dynamicBrakeController;
 
             internal Queue<JournalBatch> Batches { get; }
 
             internal JournalPlaybackState(MSTSLocomotive locomotive, Queue<JournalBatch> batches)
+            {
+                Rebind(locomotive);
+                Batches = batches;
+            }
+
+            internal void Rebind(MSTSLocomotive locomotive)
             {
                 this.locomotive = locomotive;
                 controller = locomotive.TrainBrakeController;
@@ -363,7 +403,6 @@ namespace Orts.Simulation.Commanding
                 engineBrakeController = locomotive.EngineBrakeController;
                 brakemanBrakeController = locomotive.BrakemanBrakeController;
                 dynamicBrakeController = locomotive.DynamicBrakeController;
-                Batches = batches;
             }
 
             internal MSTSLocomotive ResolveController(Simulator simulator)

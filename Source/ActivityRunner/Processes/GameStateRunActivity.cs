@@ -73,12 +73,14 @@ namespace Orts.ActivityRunner.Processes
         private string[] arguments;
         private readonly string recoveryFolder;
         private readonly string replayCheckpointPath;
+        private readonly bool portableCheckpoint;
 
-        public GameStateRunActivity(string[] args, string recoveryFolder, string replayCheckpointPath)
+        public GameStateRunActivity(string[] args, string recoveryFolder, string replayCheckpointPath, bool portableCheckpoint)
         {
             arguments = args;
             this.recoveryFolder = recoveryFolder;
             this.replayCheckpointPath = replayCheckpointPath;
+            this.portableCheckpoint = portableCheckpoint;
         }
 
         protected override void Dispose(bool disposing)
@@ -258,7 +260,7 @@ namespace Orts.ActivityRunner.Processes
                 {
                     string savePath = Path.GetFullPath(replayCheckpointPath);
                     Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                    simulator = await CommandLog.ReplayBoundJournalMarkerAsync(savePath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                    simulator = await CommandLog.ReplayBoundJournalMarkerAsync(savePath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, portableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
                     CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
                 }
                 else

@@ -715,7 +715,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public void AttemptToRefillOrUnload(bool onlyUnload)
         {
-            if (MatchedWagonAndPickup != null && MatchedWagonAndPickup.Pickup.PickupType != PickupType.Container)
+            if (Viewer.Log.JournaledLocomotiveRefillActive || (MatchedWagonAndPickup != null && MatchedWagonAndPickup.Pickup.PickupType != PickupType.Container))
                 return;
 
             MSTSLocomotive loco = this.locomotive;
@@ -927,7 +927,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         public void StopRefillingOrUnloading(bool onlyUnload)
         {
             if (MatchedWagonAndPickup == null)
+            {
+                Viewer.Log.StopJournaledLocomotiveRefill();
                 return;
+            }
             if (MatchedWagonAndPickup.Pickup.PickupType == PickupType.Container)
                 return;
             WagonAndMatchingPickup match = MatchedWagonAndPickup;

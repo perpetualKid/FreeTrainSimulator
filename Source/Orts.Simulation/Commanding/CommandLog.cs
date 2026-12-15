@@ -89,6 +89,7 @@ namespace Orts.Simulation.Commanding
 
         /// <summary>Whether playback or a captured replay-origin brake interaction still owns simulation input.</summary>
         public bool ReplayOwnsInput => ReplayActive || journalPlayback != null || (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
+            || (replayGearBoxMotion != null && replayGearBoxMotion.UpdateValue != 0)
             || (replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
             || (replayBrakemanBrakeMotion != null && replayBrakemanBrakeMotion.UpdateValue != 0)
             || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0)
@@ -425,15 +426,41 @@ namespace Orts.Simulation.Commanding
                 || (valve == SteamValve.CompoundBypass && target.SteamEngineType != SteamEngineType.Compound))
                 return;
 
-            PrepareManualOnlyInput(nameof(ToggleSteamValve));
+            if (!executingReplay && ReplayOwnsInput)
+                TakeOverReplay();
             bool open = valve switch
             {
                 SteamValve.CylinderCocks => !target.CylinderCocksAreOpen,
                 SteamValve.CompoundBypass => !target.CylinderCompoundOn,
                 _ => !target.BlowdownValveOpen,
             };
+            SteamValveRequest request = new SteamValveRequest { Valve = valve, Open = open };
+            CaptureLiveSteamValve(target, request);
             ApplySteamValve(target, valve, open);
-            RecordAppliedReplayEntry(new ReplayEntry<SteamValveRequest>(Simulator.ClockTime, new SteamValveRequest { Valve = valve, Open = open }));
+            RecordAppliedReplayEntry(new ReplayEntry<SteamValveRequest>(Simulator.ClockTime, request));
+        }
+
+        private bool SupportsJournalStationarySteamControls(MSTSLocomotive locomotive) => locomotive is MSTSSteamLocomotive steam
+            && IsOriginalExploreLocomotive(locomotive) && locomotive.Train.ControlMode == TrainControlMode.Explorer
+            && locomotive.Train.Cars.Count == 1 && locomotive.TrainControlSystem.BuiltInVigilance
+            && !locomotive.TrainControlSystem.HasOverspeedMonitor && steam.CanJournalStationarySteamControls;
+
+        private void CaptureLiveSteamValve(MSTSSteamLocomotive target, SteamValveRequest request)
+        {
+            if (executingReplay)
+                return;
+            bool supported = SupportsJournalStationarySteamControls(target);
+            bool valid = double.IsFinite(Simulator.ClockTime);
+            CapturePeriodicCabInput(target, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
+                ? new JournalSteamValveInput(Simulator.ClockTime) { Request = request } : null, nameof(ToggleSteamValve));
+        }
+
+        private void ApplyJournalSteamValve(SteamValveRequest request)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            if (!SupportsJournalStationarySteamControls(target))
+                throw new InvalidDataException("Journal steam valve input requires the original standalone Explore steam locomotive.");
+            ApplySteamValve(target, request.Valve, request.Open.Value);
         }
 
         private static void ApplySteamValve(MSTSLocomotive locomotive, SteamValve valve, bool open)
@@ -465,15 +492,32 @@ namespace Orts.Simulation.Commanding
                 || (control != SteamFiringControl.ManualFiring && !target.FiringIsManual))
                 return;
 
-            PrepareManualOnlyInput(nameof(ToggleSteamFiringControl));
+            if (!executingReplay && ReplayOwnsInput)
+                TakeOverReplay();
             bool enabled = control switch
             {
                 SteamFiringControl.ManualFiring => !target.FiringIsManual,
                 SteamFiringControl.Injector1 => !target.Injector1IsOn,
                 _ => !target.Injector2IsOn,
             };
+            SteamFiringRequest request = new SteamFiringRequest { Control = control, Enabled = enabled };
+            if (!executingReplay)
+            {
+                bool supported = SupportsJournalStationarySteamControls(target);
+                bool valid = double.IsFinite(Simulator.ClockTime);
+                CapturePeriodicCabInput(target, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
+                    ? new JournalSteamFiringInput(Simulator.ClockTime) { Request = request } : null, nameof(ToggleSteamFiringControl));
+            }
             ApplySteamFiringControl(target, control, enabled);
-            RecordAppliedReplayEntry(new ReplayEntry<SteamFiringRequest>(Simulator.ClockTime, new SteamFiringRequest { Control = control, Enabled = enabled }));
+            RecordAppliedReplayEntry(new ReplayEntry<SteamFiringRequest>(Simulator.ClockTime, request));
+        }
+
+        private void ApplyJournalSteamFiring(SteamFiringRequest request)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            if (!SupportsJournalStationarySteamControls(target))
+                throw new InvalidDataException("Journal steam firing input requires the original stationary Explore steam locomotive.");
+            ApplySteamFiringControl(target, request.Control, request.Enabled.Value);
         }
 
         private static void ApplySteamFiringControl(MSTSLocomotive locomotive, SteamFiringControl control, bool enabled)
@@ -509,9 +553,25 @@ namespace Orts.Simulation.Commanding
                 return;
 
             takeOver();
-            PrepareManualOnlyInput(nameof(RequestSteamGear));
+            if (!executingReplay)
+            {
+                if (ReplayOwnsInput)
+                    TakeOverReplay();
+                bool supported = SupportsJournalStationarySteamControls(steam);
+                bool valid = double.IsFinite(Simulator.ClockTime);
+                CapturePeriodicCabInput(steam, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
+                    ? new JournalSteamGearInput(Simulator.ClockTime) { Position = position.Value } : null, nameof(RequestSteamGear));
+            }
             steam.ApplySteamGear(position.Value);
             RecordAppliedReplayEntry(new ReplayEntry<SteamGearRequest>(Simulator.ClockTime, new SteamGearRequest { Position = position.Value }));
+        }
+
+        private void ApplyJournalSteamGear(SteamGearPosition position)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            if (target is not MSTSSteamLocomotive steam || !SupportsJournalStationarySteamControls(steam))
+                throw new InvalidDataException("Journal steam gear selection requires the original stationary Explore steam locomotive.");
+            steam.ApplySteamGear(position);
         }
 
         public void RequestSteamFiremanAction(SteamFiremanAction action)
@@ -521,7 +581,15 @@ namespace Orts.Simulation.Commanding
             if (ResolveCabSwitchTarget() is not MSTSSteamLocomotive target)
                 return;
 
-            PrepareManualOnlyInput(nameof(RequestSteamFiremanAction));
+            if (!executingReplay)
+            {
+                if (ReplayOwnsInput)
+                    TakeOverReplay();
+                bool supported = SupportsJournalStationarySteamControls(target);
+                bool valid = double.IsFinite(Simulator.ClockTime);
+                CapturePeriodicCabInput(target, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
+                    ? new JournalSteamFiremanInput(Simulator.ClockTime) { Action = action } : null, nameof(RequestSteamFiremanAction));
+            }
             ApplySteamFiremanAction(target, action);
             RecordAppliedReplayEntry(new ReplayEntry<SteamFiremanRequest>(Simulator.ClockTime, new SteamFiremanRequest { Action = action }));
         }
@@ -685,6 +753,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayMovingTable();
             InterruptReplayRefill();
             InterruptReplayThrottle();
+            InterruptReplayGearBox();
             InterruptReplayEngineBrake();
             InterruptReplayBrakemanBrake();
             InterruptReplayDynamicBrake();
@@ -738,6 +807,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayMovingTable();
             InterruptReplayRefill();
             InterruptReplayThrottle();
+            InterruptReplayGearBox();
             InterruptReplayEngineBrake();
             InterruptReplayBrakemanBrake();
             InterruptReplayDynamicBrake();
@@ -1250,6 +1320,39 @@ namespace Orts.Simulation.Commanding
                                 throw new InvalidDataException("Analog throttle playback requires an idle controller.");
                             analogTarget.ApplyThrottlePercentWithSound(input.Percent);
                             break;
+                        case JournalThrottleValueInput input:
+                            MSTSLocomotive cabThrottleTarget = journalPlayback.ResolveThrottleTarget(Simulator);
+                            if (!CanJournalThrottleValue(cabThrottleTarget))
+                                throw new InvalidDataException("Cab throttle playback requires an idle standalone diesel controller and built-in train control.");
+                            cabThrottleTarget.ApplyThrottleValue(input.Value, false);
+                            break;
+                        case JournalGearBoxValueInput input:
+                            ApplyJournalGearBoxValue(input);
+                            break;
+                        case JournalGearBoxKeyInput input:
+                            ApplyJournalGearBoxKey(input);
+                            break;
+                        case JournalSteamValveInput input:
+                            ApplyJournalSteamValve(input.Request);
+                            break;
+                        case JournalSteamGearInput input:
+                            ApplyJournalSteamGear(input.Position.Value);
+                            break;
+                        case JournalSteamFiringInput input:
+                            ApplyJournalSteamFiring(input.Request);
+                            break;
+                        case JournalSteamFiremanInput input:
+                            MSTSLocomotive firemanTarget = journalPlayback.ResolveController(Simulator);
+                            if (!SupportsJournalStationarySteamControls(firemanTarget))
+                                throw new InvalidDataException("Journal steam fireman input requires the original stationary Explore steam locomotive.");
+                            ApplySteamFiremanAction(firemanTarget, input.Action);
+                            break;
+                        case JournalSteamBlowerInput input:
+                            ApplyJournalSteamHandle(input.Request);
+                            break;
+                        case JournalSteamInjectorFlowInput input:
+                            ApplyJournalSteamHandle(input.Request);
+                            break;
                         case ThrottleKeyInput or ThrottleToZeroInput:
                             MSTSLocomotive motionTarget = journalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
                             if (!SupportsRecordedThrottle(motionTarget))
@@ -1327,6 +1430,9 @@ namespace Orts.Simulation.Commanding
                             break;
                         case UncoupleInput uncouple:
                             ApplyJournalUncouple(uncouple);
+                            break;
+                        case DieselRefillInput dieselRefill:
+                            ApplyJournalDieselRefill(dieselRefill.Request);
                             break;
                         case PlayerPowerInput power:
                             ApplyJournalPlayerPower(power.Action);
@@ -1436,7 +1542,7 @@ namespace Orts.Simulation.Commanding
                 throw new NotSupportedException("This replay format cannot publish while an activity acknowledgement is pending.");
             if (ReplayOwnsInput || EnumerateTrainBrakeControllers().Any(controller => controller.TrainBrakeInteractionActive))
                 throw new NotSupportedException("This replay format cannot publish an active replay or unfinished brake interaction.");
-            if (SteamHandleCheckpointIncomplete())
+            if (SteamHandleCheckpointIncomplete(Simulator.PlayerLocomotive))
                 throw new NotSupportedException("This replay format cannot publish an unfinished steam handle interaction.");
             if (livePowerButtons.Count != 0)
                 throw new NotSupportedException("This replay format cannot publish while a power-supply button is held.");

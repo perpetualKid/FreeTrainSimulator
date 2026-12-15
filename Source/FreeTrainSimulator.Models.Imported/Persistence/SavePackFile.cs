@@ -14,7 +14,10 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
     /// <summary>Packages a manual save and its same-stem companions in a flat ZIP archive.</summary>
     public static class SavePackFile
     {
-        public static async Task ExportAsync(string packPath, string savePath, CancellationToken cancellationToken)
+        public static Task ExportAsync(string packPath, string savePath, CancellationToken cancellationToken) =>
+            ExportAsync(packPath, savePath, null, cancellationToken);
+
+        public static async Task ExportAsync(string packPath, string savePath, string journalReplayPath, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string destination = Path.GetFullPath(packPath);
@@ -36,11 +39,14 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                         await archive.CreateEntryFromFileAsync(source, Path.GetFileName(source), cancellationToken).ConfigureAwait(false);
                         foreach (string companion in Directory.EnumerateFiles(Path.GetDirectoryName(source), Path.GetFileNameWithoutExtension(source) + ".*"))
                         {
-                            if (!string.Equals(companion, source, StringComparison.OrdinalIgnoreCase)
+                            if (!HasExtension(companion, FileNameExtensions.JournalReplayFile)
+                                && !string.Equals(companion, source, StringComparison.OrdinalIgnoreCase)
                                 && !string.Equals(companion, destination, StringComparison.OrdinalIgnoreCase)
                                 && !string.Equals(companion, temporary, StringComparison.OrdinalIgnoreCase))
                                 await archive.CreateEntryFromFileAsync(companion, Path.GetFileName(companion), cancellationToken).ConfigureAwait(false);
                         }
+                        if (journalReplayPath != null)
+                            await archive.CreateEntryFromFileAsync(journalReplayPath, Path.GetFileName(Path.ChangeExtension(source, FileNameExtensions.JournalReplayFile)), cancellationToken).ConfigureAwait(false);
                     }
                 }
                 cancellationToken.ThrowIfCancellationRequested();
@@ -65,7 +71,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             await using (archive.ConfigureAwait(false))
             {
                 HashSet<string> importedSaves = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (ZipArchiveEntry entry in archive.Entries.Where(entry => !HasExtension(entry, FileNameExtensions.TimelineFile)))
+                foreach (ZipArchiveEntry entry in archive.Entries.Where(entry => !IsSaveAssociation(entry)))
                 {
                     string destination = Path.Combine(destinationFolder, entry.Name);
                     await ExtractEntryAsync(entry, destination, cancellationToken).ConfigureAwait(false);
@@ -76,14 +82,14 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                 }
 
                 // An association can only accompany a snapshot from this pack, never one already installed.
-                foreach (ZipArchiveEntry entry in archive.Entries.Where(entry => HasExtension(entry, FileNameExtensions.TimelineFile)))
+                foreach (ZipArchiveEntry entry in archive.Entries.Where(IsSaveAssociation))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     string saveName = Path.ChangeExtension(entry.Name, FileNameExtensions.SaveFile);
                     if (importedSaves.Contains(saveName))
                         await ExtractEntryAsync(entry, Path.Combine(destinationFolder, entry.Name), cancellationToken).ConfigureAwait(false);
                     else
-                        Trace.TraceWarning($"Ignoring timeline metadata without a matching save: '{entry.Name}'.");
+                        Trace.TraceWarning($"Ignoring replay association without a matching save: '{entry.Name}'.");
                 }
             }
         }
@@ -108,10 +114,14 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
 
                 File.SetLastWriteTimeUtc(temporary, entry.LastWriteTime.UtcDateTime);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (HasExtension(entry, FileNameExtensions.SaveFile))
-                    File.Delete(Path.ChangeExtension(destination, FileNameExtensions.TimelineFile));
                 File.Move(temporary, destination, overwrite: true);
                 created = false;
+                if (HasExtension(entry, FileNameExtensions.SaveFile))
+                {
+                    DeleteReplacedAssociation(destination, FileNameExtensions.TimelineFile);
+                    DeleteReplacedAssociation(destination, FileNameExtensions.JournalReplayFile);
+                    DeleteReplacedAssociation(destination, FileNameExtensions.ReplayFile);
+                }
             }
             finally
             {
@@ -132,6 +142,23 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             }
         }
 
-        private static bool HasExtension(ZipArchiveEntry entry, string extension) => string.Equals(Path.GetExtension(entry.Name), extension, StringComparison.OrdinalIgnoreCase);
+        private static bool IsSaveAssociation(ZipArchiveEntry entry) => HasExtension(entry, FileNameExtensions.TimelineFile) || HasExtension(entry, FileNameExtensions.JournalReplayFile) || HasExtension(entry, FileNameExtensions.ReplayFile);
+
+        private static void DeleteReplacedAssociation(string savePath, string extension)
+        {
+            string path = Path.ChangeExtension(savePath, extension);
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"The snapshot was imported, but its previous replay association '{path}' could not be removed: {error.Message}");
+            }
+        }
+
+        private static bool HasExtension(ZipArchiveEntry entry, string extension) => HasExtension(entry.Name, extension);
+
+        private static bool HasExtension(string path, string extension) => string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
     }
 }

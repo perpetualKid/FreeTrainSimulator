@@ -1,0 +1,19 @@
+using System;
+
+using MemoryPack;
+
+namespace Orts.Simulation.Commanding.Journaling
+{
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    internal sealed partial class JournalThrottleValueInput : JournalInput
+    {
+        public float Value { get; }
+
+        public JournalThrottleValueInput(double clockTime, float value) : base(clockTime)
+        {
+            if (!float.IsFinite(value) || value is < 0 or > 1)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            Value = value;
+        }
+    }
+}

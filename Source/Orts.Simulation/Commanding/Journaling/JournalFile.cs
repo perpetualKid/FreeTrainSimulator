@@ -118,7 +118,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 int count = inputs.Count;
                 if (count > MaxInputsPerBatch || nextBatch == long.MaxValue || nextSequence > long.MaxValue - count)
                     throw new InvalidDataException("Journal batch exceeds the supported input count or sequence range.");
-                pendingFrame = EncodeBatch(clockTime, inputs, count, steps, inputStepPositions);
+                pendingFrame = EncodeBatch(nextBatch, nextSequence, committedClock, clockTime, RecordsSteps, inputs, steps, inputStepPositions);
                 pendingCount = count;
                 pendingClock = clockTime;
                 await WritePendingAsync(false, cancellationToken).ConfigureAwait(false);
@@ -170,23 +170,36 @@ namespace Orts.Simulation.Commanding.Journaling
             pendingFrame = default;
         }
 
-        private ReadOnlyMemory<byte> EncodeBatch(double clockTime, IReadOnlyList<IJournalInput> inputs, int count, IReadOnlyList<double> steps, IReadOnlyList<int> inputStepPositions)
+        internal static ReadOnlyMemory<byte> EncodeMarkerBatch(JournalBatch batch, int markerIndex, double previousClock, bool recordsSteps)
         {
-            ValidateHorizon(clockTime, committedClock);
+            int count = markerIndex + 1;
+            IJournalInput[] inputs = new IJournalInput[count];
+            for (int index = 0; index < count; index++)
+                inputs[index] = batch.Inputs[index];
+            double[] steps = recordsSteps ? batch.Steps[..batch.InputStepPositions[markerIndex]] : [];
+            return EncodeBatch(batch.Number, batch.FirstSequence, previousClock, batch.Inputs[markerIndex].ClockTime, recordsSteps,
+                inputs, steps, recordsSteps ? batch.InputStepPositions[..count] : []);
+        }
+
+        private static ReadOnlyMemory<byte> EncodeBatch(long number, long sequence, double previousClock, double clockTime, bool recordsSteps,
+            IReadOnlyList<IJournalInput> inputs, IReadOnlyList<double> steps, IReadOnlyList<int> inputStepPositions)
+        {
+            int count = inputs.Count;
+            ValidateHorizon(clockTime, previousClock);
             int stepBytes = 0;
-            if (RecordsSteps)
+            if (recordsSteps)
             {
-                ValidateStepTimeline(committedClock, clockTime, inputs, steps, inputStepPositions);
+                ValidateStepTimeline(previousClock, clockTime, inputs, steps, inputStepPositions);
                 stepBytes = sizeof(int) + steps.Count * sizeof(double) + count * sizeof(int);
             }
             byte[] frame = new byte[FrameOverhead + BatchHeaderBytes + stepBytes + count * (sizeof(int) + MaxInputBytes)];
             Span<byte> payload = frame.AsSpan(FramePrefixBytes);
-            BinaryPrimitives.WriteInt64LittleEndian(payload, nextBatch);
-            BinaryPrimitives.WriteInt64LittleEndian(payload[sizeof(long)..], nextSequence);
+            BinaryPrimitives.WriteInt64LittleEndian(payload, number);
+            BinaryPrimitives.WriteInt64LittleEndian(payload[sizeof(long)..], sequence);
             BinaryPrimitives.WriteDoubleLittleEndian(payload[(2 * sizeof(long))..], clockTime);
             BinaryPrimitives.WriteInt32LittleEndian(payload[(BatchHeaderBytes - sizeof(int))..], count);
             int offset = BatchHeaderBytes;
-            if (RecordsSteps)
+            if (recordsSteps)
             {
                 // The step block precedes the existing encoded inputs: count, durations, then one position per input.
                 BinaryPrimitives.WriteInt32LittleEndian(payload[offset..], steps.Count);
@@ -202,11 +215,10 @@ namespace Orts.Simulation.Commanding.Journaling
                     offset += sizeof(int);
                 }
             }
-            double previousClock = committedClock;
             for (int index = 0; index < count; index++)
             {
                 IJournalInput input = inputs[index];
-                if (!RecordsSteps)
+                if (!recordsSteps)
                 {
                     ValidateInputClock(input, previousClock, clockTime);
                     previousClock = input.ClockTime;
@@ -258,6 +270,8 @@ namespace Orts.Simulation.Commanding.Journaling
                     throw new InvalidDataException($"Journal requires FreeTrainSimulator {minimumVersion.ToNormalizedString()} or newer.");
 
                 long validLength = source.Position;
+                long lastBatchOffset = validLength;
+                double lastBatchStartClock = header.ClockTime;
                 long number = 1;
                 long firstSequence = 1;
                 double clock = header.ClockTime;
@@ -266,9 +280,11 @@ namespace Orts.Simulation.Commanding.Journaling
                     int length = await ReadFrameAsync(source, frame, recordsSteps ? BatchHeaderBytes + sizeof(int) : BatchHeaderBytes,
                         recordsSteps ? MaxStepBatchBytes : MaxBatchBytes, false, cancellationToken).ConfigureAwait(false);
                     if (length == 0)
-                        return new JournalScanResult(header, validLength, true, recordsSteps);
+                        return new JournalScanResult(header, validLength, true, recordsSteps, lastBatchOffset, lastBatchStartClock);
                     JournalBatch batch = DecodeBatch(frame.AsSpan(FramePrefixBytes, length), number, firstSequence, clock, recordsSteps);
                     bool continueScanning = visitBatch(batch);
+                    lastBatchOffset = validLength;
+                    lastBatchStartClock = clock;
                     validLength = source.Position;
                     if (!continueScanning)
                         break;
@@ -277,7 +293,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     clock = batch.ClockTime;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                return new JournalScanResult(header, validLength, false, recordsSteps);
+                return new JournalScanResult(header, validLength, false, recordsSteps, lastBatchOffset, lastBatchStartClock);
             }
         }
 

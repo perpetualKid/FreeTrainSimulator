@@ -391,9 +391,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] current = await File.ReadAllBytesAsync(pair.BaselinePath, TestContext.CancellationToken).ConfigureAwait(false);
                 int occupationOffset = headerLength + current.AsSpan(headerLength).LastIndexOf(MemoryPackSerializer.Serialize(occupationShape));
                 Assert.IsGreaterThan(headerLength, occupationOffset);
-                Assert.AreEqual((byte)16, current[headerLength]);
-                int dieselStateBytes = MemoryPackSerializer.Serialize<float?>(0f).Length
-                    + MemoryPackSerializer.Serialize<TractionCutOffRelayState?>(null).Length + MemoryPackSerializer.Serialize<double?>(null).Length;
+                Assert.AreEqual((byte)18, current[headerLength]);
+                int dieselStateBytes = 2 * MemoryPackSerializer.Serialize<float?>(0f).Length
+                    + MemoryPackSerializer.Serialize<TractionCutOffRelayState?>(null).Length + MemoryPackSerializer.Serialize<double?>(null).Length + 1;
                 byte[] previous = current.AsSpan(0, current.Length - dieselStateBytes).ToArray();
                 previous[headerLength] = 13;
                 await AssertOccupationAsync(await WriteBaselineAsync("previous", previous).ConfigureAwait(false), Direction.Forward).ConfigureAwait(false);

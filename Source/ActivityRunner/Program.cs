@@ -36,6 +36,7 @@ using GetText;
 using Orts.ActivityRunner.Processes;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.Debugging;
+using Orts.Simulation.Commanding;
 
 [assembly: CLSCompliant(false)]
 
@@ -51,6 +52,21 @@ namespace Orts.ActivityRunner
         /// </summary>
         private static async Task Main(string[] args)
         {
+            if (args.Length == 3 && args[0] == ActivityRunnerLaunchArguments.ExportSavePackCommand)
+            {
+                try
+                {
+                    await CommandLog.ExportCheckpointSavePackAsync(args[1], args[2], RuntimeInfo.RecoveryFolder, CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+                {
+                    Trace.TraceWarning($"Could not export the checkpoint replay: {error}");
+                    Console.Error.WriteLine(error.Message);
+                    Environment.ExitCode = 1;
+                }
+                return;
+            }
+
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
 
@@ -94,13 +110,17 @@ namespace Orts.ActivityRunner
                 {
                     try
                     {
-                        RecoverySummary summary = await RecoveryCatalog.ReadSessionSummaryAsync(recoveryFolder, CancellationToken.None).ConfigureAwait(false);
-                        profileName = summary?.ProfileName;
+                        if (commandLine.PortableCheckpoint)
+                            profileName = await CommandLog.ReadPortableCheckpointProfileAsync(replayCheckpointPath, CancellationToken.None).ConfigureAwait(false);
+                        else
+                            profileName = (await RecoveryCatalog.ReadSessionSummaryAsync(recoveryFolder, CancellationToken.None).ConfigureAwait(false))?.ProfileName;
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
                     {
-                        Trace.TraceError($"Command journal recovery could not open '{recoveryFolder}': {error}");
-                        ShowLaunchError(catalog.GetString("Could not open the recovery session '{0}'. Check the folder and its journal files.", recoveryFolder));
+                        Trace.TraceError($"Could not open replay or recovery metadata: {error}");
+                        ShowLaunchError(commandLine.PortableCheckpoint
+                            ? catalog.GetString("Could not open the checkpoint replay in '{0}'.", replayCheckpointPath)
+                            : catalog.GetString("Could not open the recovery session '{0}'. Check the folder and its journal files.", recoveryFolder));
                         return;
                     }
                 }
@@ -114,7 +134,9 @@ namespace Orts.ActivityRunner
                 }
                 if (profile == null)
                 {
-                    ShowLaunchError(catalog.GetString("The recovery profile is unknown or unavailable. Specify an existing profile with {0}.", $"{ActivityRunnerLaunchArguments.ProfileOption} <name>"));
+                    ShowLaunchError(commandLine.PortableCheckpoint
+                        ? catalog.GetString("Checkpoint replay requires its original recording profile '{0}'.", profileName)
+                        : catalog.GetString("The recovery profile is unknown or unavailable. Specify an existing profile with {0}.", $"{ActivityRunnerLaunchArguments.ProfileOption} <name>"));
                     return;
                 }
             }
@@ -135,7 +157,7 @@ namespace Orts.ActivityRunner
             using (GameHost game = new GameHost(userSettings))
             {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                game.PushState(new GameStateRunActivity(commandLine.GameplayArguments.ToArray(), recoveryFolder, replayCheckpointPath));
+                game.PushState(new GameStateRunActivity(commandLine.GameplayArguments.ToArray(), recoveryFolder, replayCheckpointPath, commandLine.PortableCheckpoint));
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 game.Run();
             }

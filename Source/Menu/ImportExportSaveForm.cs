@@ -46,7 +46,11 @@ namespace FreeTrainSimulator.Menu
             if (ofdImportSave.ShowDialog() == DialogResult.OK)
             {
                 string path = ofdImportSave.FileName;
-                await TransferSavePackAsync(() => SavePackFile.ImportAsync(path, RuntimeInfo.UserDataFolder, CancellationToken.None),
+                await TransferSavePackAsync(async () =>
+                {
+                    await SavePackFile.ImportAsync(path, RuntimeInfo.UserDataFolder, CancellationToken.None).ConfigureAwait(true);
+                    return true;
+                },
                     catalog.GetString("Save Pack '{0}' imported successfully.", Path.GetFileNameWithoutExtension(path))).ConfigureAwait(true);
             }
         }
@@ -55,8 +59,47 @@ namespace FreeTrainSimulator.Menu
         {
             string savePath = savePoint.SourceFile();
             string fullZipFilePath = Path.Combine(RuntimeInfo.SavePackFolder, savePoint.Name + FileNameExtensions.SavePackFile);
-            await TransferSavePackAsync(() => SavePackFile.ExportAsync(fullZipFilePath, savePath, CancellationToken.None),
+            await TransferSavePackAsync(() => ExportSavePackAsync(fullZipFilePath, savePath),
                 catalog.GetString("Save Pack '{0}' exported successfully.", Path.GetFileNameWithoutExtension(savePath))).ConfigureAwait(true);
+        }
+
+        private async Task<bool> ExportSavePackAsync(string packPath, string savePath)
+        {
+            if (File.Exists(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile))
+                || File.Exists(Path.ChangeExtension(savePath, FileNameExtensions.JournalReplayFile)))
+            {
+                ProcessStartInfo start = new ProcessStartInfo(RuntimeInfo.ActivityRunnerPath)
+                {
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                start.ArgumentList.Add(ActivityRunnerLaunchArguments.ExportSavePackCommand);
+                start.ArgumentList.Add(savePath);
+                start.ArgumentList.Add(packPath);
+                try
+                {
+                    using (Process worker = Process.Start(start))
+                    {
+                        string diagnostic = await worker.StandardError.ReadToEndAsync().ConfigureAwait(true);
+                        await worker.WaitForExitAsync().ConfigureAwait(true);
+                        if (worker.ExitCode == 0)
+                            return true;
+                        Trace.TraceWarning($"Checkpoint save-pack export exited with {worker.ExitCode}: {diagnostic}");
+                    }
+                }
+                catch (System.ComponentModel.Win32Exception error)
+                {
+                    Trace.TraceWarning($"Could not start checkpoint save-pack export: {error}");
+                }
+
+                if (MessageBox.Show(this, catalog.GetString("Could not include the checkpoint replay. Export the save without it?"),
+                    RuntimeInfo.ProductName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    return false;
+            }
+
+            await SavePackFile.ExportAsync(packPath, savePath, CancellationToken.None).ConfigureAwait(true);
+            return true;
         }
 
         private void ButtonViewSavePacksFolderClick(object sender, EventArgs e)
@@ -89,15 +132,14 @@ namespace FreeTrainSimulator.Menu
                 e.Cancel = true;
         }
 
-        private async Task TransferSavePackAsync(Func<Task> transfer, string successMessage)
+        private async Task TransferSavePackAsync(Func<Task<bool>> transfer, string successMessage)
         {
             transferInProgress = true;
             bImportSave.Enabled = bExport.Enabled = false;
             UseWaitCursor = true;
             try
             {
-                await transfer().ConfigureAwait(true);
-                if (!IsDisposed)
+                if (await transfer().ConfigureAwait(true) && !IsDisposed)
                     UpdateFileList(successMessage);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)

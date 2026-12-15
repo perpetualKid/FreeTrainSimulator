@@ -536,7 +536,6 @@ namespace Orts.Simulation.RollingStocks
             {
                 DieselEngines[0].GearBox.NextGearIndex = currentnextGearRestore;
                 DieselEngines[0].GearBox.CurrentGearIndex = currentGearIndexRestore;
-                GearBoxController.SetValue((float)DieselEngines[0].GearBox.CurrentGearIndex);
             }
 
             if (simulator.UserSettings.ConfigurationMessages)
@@ -569,10 +568,14 @@ namespace Orts.Simulation.RollingStocks
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
+            ControllerSaveState gearSelector = GearBoxController == null ? null : await GearBoxController.Snapshot().ConfigureAwait(false);
+            if (gearSelector != null)
+                gearSelector.IntermediateValue = GearBoxController.IntermediateValue;
+
             saveState.LocomotiveSaveState.DieselLocomotiveSaveState = new DieselLocomotiveSaveState()
             {
                 DieselLevel = DieselLevelL,
-                GearboxControllerSaveState = GearBoxController == null ? null : await GearBoxController.Snapshot().ConfigureAwait(false),
+                GearboxControllerSaveState = gearSelector,
                 EngineSaveStates = await DieselEngines.SnapshotCollection<DieselEngineSaveState, DieselEngine>().ConfigureAwait(false),
             };
 

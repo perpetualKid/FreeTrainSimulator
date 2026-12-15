@@ -50,6 +50,7 @@ Some problems remain (see comments in the code):
 
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -61,6 +62,7 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -78,6 +80,7 @@ namespace FreeTrainSimulator.Menu
         private readonly ActivityModelHeader activity;
         private readonly TimetableModel timeTable;
         private ImmutableArray<SavePointModel> savePoints;
+        private ImmutableDictionary<string, string> localReplayProfiles = ImmutableDictionary<string, string>.Empty;
         private CancellationTokenSource ctsLoader;
         private readonly SemaphoreSlim semaphoreSlim = new SemaphoreSlim(1);
 
@@ -214,9 +217,12 @@ namespace FreeTrainSimulator.Menu
                 Where(s => globalRoutes.Any(route => string.Equals(s.Route, route.Id, StringComparison.OrdinalIgnoreCase))).
                 OrderByDescending(s => s.RealTime).
                 ToImmutableArray();
+            localReplayProfiles = ImmutableDictionary<string, string>.Empty;
             saveBindingSource.DataSource = savePoints;
 
             GridSaves_SelectionChanged(null, null);
+            if (!multiplayer && profileSelectionsModel.ActivityType == ActivityType.Explorer)
+                await LoadLocalCheckpointReplayAsync(token).ConfigureAwait(true);
             // Show warning after the list has been updated as this is more useful.
 
             int invalidCount = 0;
@@ -239,6 +245,28 @@ namespace FreeTrainSimulator.Menu
             else
             {
                 labelInvalidSaves.Text = string.Empty;
+            }
+        }
+
+        private async Task LoadLocalCheckpointReplayAsync(CancellationToken token)
+        {
+            ImmutableArray<string> candidates = [.. savePoints.Where(save => save.ValidState != false && !HasLegacyReplay(save) && !HasPortableReplay(save))
+                .Select(save => save.SourceFile())];
+            try
+            {
+                ImmutableDictionary<string, string> discovered = await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync(candidates, RuntimeInfo.RecoveryFolder, token).ConfigureAwait(true);
+                if (discovered.IsEmpty)
+                    return;
+                ImmutableArray<ProfileModel> profiles = await ((ProfileModel)null).GetProfiles(token).ConfigureAwait(true);
+                token.ThrowIfCancellationRequested();
+                localReplayProfiles = discovered.RemoveRange(discovered.Where(pair => !string.Equals(pair.Value, userSettings.Name, StringComparison.OrdinalIgnoreCase)
+                    && profiles.GetByName(pair.Value) == null).Select(pair => pair.Key));
+                if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
+                    UpdateSaveReplayActions(savePoint);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Trace.TraceWarning($"Could not list local checkpoint replay profiles: {error.Message}");
             }
         }
 
@@ -287,9 +315,7 @@ namespace FreeTrainSimulator.Menu
 
                     buttonDelete.Enabled = true;
                     buttonResume.Enabled = (savePoint.ValidState != false); // I.e. either true or null
-                    string replayFileName = Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.ReplayFile);
-                    bool replayAvailable = savePoint.ValidState != false && !multiplayer && File.Exists(replayFileName);
-                    buttonReplayFromPreviousSave.Enabled = buttonReplayFromStart.Enabled = replayAvailable;
+                    UpdateSaveReplayActions(savePoint);
                 }
                 else
                 {
@@ -390,9 +416,41 @@ namespace FreeTrainSimulator.Menu
 
         private void ButtonReplayFromStart_Click(object sender, EventArgs e)
         {
-            SelectedAction = GamePlayAction.SingleplayerReplay;
-            InitiateReplay(true);
+            if (saveBindingSource.Current is not SavePointModel savePoint || savePoint.ValidState == false || multiplayer)
+                return;
+
+            if (HasLegacyReplay(savePoint))
+            {
+                SelectedAction = GamePlayAction.SingleplayerReplay;
+                InitiateReplay(true);
+                return;
+            }
+
+            string savePath = savePoint.SourceFile();
+            string profile = null;
+            if (!HasPortableReplay(savePoint) && !localReplayProfiles.TryGetValue(savePath, out profile))
+                return;
+            if (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint))
+                return;
+            SelectedReplayCheckpointPath = savePath;
+            SelectedRecoveryProfile = profile;
+            DialogResult = DialogResult.OK;
         }
+
+        private void UpdateSaveReplayActions(SavePointModel savePoint)
+        {
+            bool replayAllowed = savePoint.ValidState != false && !multiplayer;
+            bool legacy = replayAllowed && HasLegacyReplay(savePoint);
+            buttonReplayFromPreviousSave.Enabled = legacy;
+            buttonReplayFromStart.Enabled = legacy || (replayAllowed && (HasPortableReplay(savePoint) || localReplayProfiles.ContainsKey(savePoint.SourceFile())));
+        }
+
+        private static bool HasLegacyReplay(SavePointModel savePoint) =>
+            File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.ReplayFile));
+
+        private static bool HasPortableReplay(SavePointModel savePoint) =>
+            File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.JournalReplayFile))
+            && File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.TimelineFile));
 
         private void ButtonReplayFromPreviousSave_Click(object sender, EventArgs e)
         {

@@ -1544,6 +1544,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
             if (Locomotive.gearSaved)
             {
                 GearBox = new GearBox(this);
+                GearBox.Initialize();
                 await GearBox.Restore(saveState.GearboxSaveState).ConfigureAwait(false);
             }
         }

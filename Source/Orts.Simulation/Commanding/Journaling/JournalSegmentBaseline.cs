@@ -50,12 +50,16 @@ namespace Orts.Simulation.Commanding.Journaling
         public TractionCutOffRelayState? LeadDieselRelayPreviousState { get; }
         /// <summary>Remaining game time for an active automatic relay deadline.</summary>
         public double? LeadDieselRelayClosingTimeRemaining { get; }
+        /// <summary>The lead diesel's exact normalized fuel value, before conversion to snapshot litres.</summary>
+        public float? LeadDieselFuelFraction { get; }
+        public JournalDieselCompanionState DieselCompanion { get; }
 
         public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy, string pathName,
             WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, TrainBrakeMotionState engineBrakeMotion,
             bool? externalVigilance, double? gameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections,
             JournalSignalCheckpoint signalCheckpoint, float? leadDieselPendingFuelConsumption,
-            TractionCutOffRelayState? leadDieselRelayPreviousState, double? leadDieselRelayClosingTimeRemaining)
+            TractionCutOffRelayState? leadDieselRelayPreviousState, double? leadDieselRelayClosingTimeRemaining, float? leadDieselFuelFraction,
+            JournalDieselCompanionState dieselCompanion)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || !double.IsFinite(clockTime))
@@ -81,6 +85,8 @@ namespace Orts.Simulation.Commanding.Journaling
             LeadDieselPendingFuelConsumption = leadDieselPendingFuelConsumption;
             LeadDieselRelayPreviousState = leadDieselRelayPreviousState;
             LeadDieselRelayClosingTimeRemaining = leadDieselRelayClosingTimeRemaining;
+            LeadDieselFuelFraction = leadDieselFuelFraction;
+            DieselCompanion = dieselCompanion;
         }
 
         internal static ProfileSelectionsModel DetachSelections(ProfileSelectionsModel selections)

@@ -122,6 +122,7 @@ namespace Orts.Simulation.RollingStocks
         private bool restoreManualFiringSound;
         private bool restoreInjector1Sound;
         private bool restoreInjector2Sound;
+        private bool restoreSafetyValveSound;
         private bool BlowerIsOn;
         private bool BoilerIsPriming;
         private bool WaterIsExhausted;
@@ -131,6 +132,7 @@ namespace Orts.Simulation.RollingStocks
         private bool FuelBoostReset;
         private bool StokerIsMechanical;
         private bool HotStart; // Determine whether locomotive is started in hot or cold state - selectable option in Options TAB
+        private bool? restoredHotStart;
         private bool FullBoilerHeat;    // Boiler heat has exceeded max possible heat in boiler (max operating steam pressure)
         private bool FullMaxPressBoilerHeat; // Boiler heat has exceed the max total possible heat in boiler (max safety valve pressure)
         private bool ShovelAnyway; // Predicts when the AI fireman should be increasing the fire burn rate despite the heat in the boiler
@@ -168,6 +170,7 @@ namespace Orts.Simulation.RollingStocks
         public float MaxLocoTenderWaterMassKG { get; set; } = 1;         // Maximum read from Eng file - this value must be non-zero, if not defined in ENG file, can cause NaN errors
         private float RestoredMaxTotalCombinedWaterVolumeUKG; // Values to restore after game save
         private float RestoredCombinedTenderWaterVolumeUKG;     // Values to restore after game save
+        private float? restoredTenderWaterControllerValue;
 
         // Tender
         public bool HasTenderCoupled { get; set; } = true;
@@ -212,7 +215,6 @@ namespace Orts.Simulation.RollingStocks
         public float FireMassKG { get; private set; }      // Mass of coal currently on grate area
         public float FireRatio { get; private set; }     // Ratio of actual firemass to ideal firemass
         private float MaxFiringRateLbpH; // Max coal burnt when steam evaporation (production) rate is maximum
-        private float TempFireHeatLossPercent;
         private float FireHeatLossPercent;  // Percentage loss of heat due to too much or too little air for combustion
         private float FlueTempK = 775;      // Initial FlueTemp (best @ 475)
         private float MaxFlueTempK;         // FlueTemp at full boiler performance
@@ -1073,14 +1075,20 @@ namespace Orts.Simulation.RollingStocks
         public override async ValueTask<TrainCarSaveState> Snapshot()
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
+            ControllerSaveState blower = await BlowerController.Snapshot().ConfigureAwait(false);
+            blower.IntermediateValue = BlowerController.IntermediateValue;
+            ControllerSaveState injector1 = await Injector1Controller.Snapshot().ConfigureAwait(false);
+            injector1.IntermediateValue = Injector1Controller.IntermediateValue;
+            ControllerSaveState injector2 = await Injector2Controller.Snapshot().ConfigureAwait(false);
+            injector2.IntermediateValue = Injector2Controller.IntermediateValue;
 
             saveState.LocomotiveSaveState.SteamLocomotiveSaveState = new SteamLocomotiveSaveState()
             {
                 RestoreGame = RestoredGame,
                 CutoffController = await CutoffController.Snapshot().ConfigureAwait(false),
-                Injector1Controller = await Injector1Controller.Snapshot().ConfigureAwait(false),
-                Injector2Controller = await Injector2Controller.Snapshot().ConfigureAwait(false),
-                BlowerController = await BlowerController.Snapshot().ConfigureAwait(false),
+                Injector1Controller = injector1,
+                Injector2Controller = injector2,
+                BlowerController = blower,
                 DamperController = await DamperController.Snapshot().ConfigureAwait(false),
                 FireboxDoorController = await FireboxDoorController.Snapshot().ConfigureAwait(false),
                 FiringRateController = await FiringRateController.Snapshot().ConfigureAwait(false),
@@ -1093,8 +1101,9 @@ namespace Orts.Simulation.RollingStocks
                 PreviousBoilerHeatSmoothed = PreviousBoilerHeatSmoothedBTU,
                 BurnRate = BurnRateRawKGpS,
                 TenderCoalMass = TenderCoalMassKG,
-                RestoredMaxTotalCombinedWaterVolume = RestoredMaxTotalCombinedWaterVolumeUKG,
-                RestoredCombinedTenderWaterVolume = RestoredCombinedTenderWaterVolumeUKG,
+                RestoredMaxTotalCombinedWaterVolume = MaxTotalCombinedWaterVolumeUKG,
+                RestoredCombinedTenderWaterVolume = CombinedTenderWaterVolumeUKG,
+                TenderWaterControllerValue = WaterController.CurrentValue,
                 CumulativeWaterConsumption = CumulativeWaterConsumptionLbs,
                 CurrentAuxTenderWaterVolume = CurrentAuxTenderWaterVolumeUKG,
                 CurrentLocoTenderWaterVolume = CurrentLocoTenderWaterVolumeUKG,
@@ -1153,6 +1162,33 @@ namespace Orts.Simulation.RollingStocks
                 ManualFiring = FiringIsManual,
                 AiFiringOrder = aiFiringOrder,
                 AiFiringOverride = aiFireOverride,
+                BurnRateFilterValue = BurnRateSmoothKGpS.SmoothedValue,
+                BoilerHeatFilterValue = BoilerHeatSmoothBTU.SmoothedValue,
+                FuelRateFilterValue = FuelRate.SmoothedValue,
+                CylinderCockHeatLoss = CylCockBoilerHeatOutBTUpS,
+                SafetyValveHeatLoss = SafetyValveBoilerHeatOutBTUpS,
+                SafetyValveOpen = SafetyIsOn,
+                SafetyValve2Open = safety2IsOn,
+                SafetyValve3Open = safety3IsOn,
+                SafetyValve4Open = safety4IsOn,
+                PendingInjectorWaterDebit = InjectorBoilerInputLB,
+                HeatRatio = HeatRatio,
+                PressureRatio = PressureRatio,
+                FullBoilerHeatRatio = FullBoilerHeatRatio,
+                MaxBoilerHeatRatio = MaxBoilerHeatRatio,
+                FusiblePlugBlown = FusiblePlugIsBlown,
+                TotalSteamUsage = TotalSteamUsageLBpS,
+                PreviousTotalSteamUsage = PreviousTotalSteamUsageLBpS,
+                FullBoilerHeat = FullBoilerHeat,
+                FullMaxPressureBoilerHeat = FullMaxPressBoilerHeat,
+                ShovelAnyway = ShovelAnyway,
+                RadiationSteamLoss = RadiationSteamLossLBpS,
+                BlowerBurnEffect = BlowerBurnEffect,
+                DamperBurnEffect = DamperBurnEffect,
+                BlowerSteamUsage = BlowerSteamUsageLBpS,
+                BlowerOn = BlowerIsOn,
+                HotStart = HotStart,
+                SmokeColorFilterValue = SmokeColor.SmoothedValue,
             };
 
             return saveState;
@@ -1202,6 +1238,7 @@ namespace Orts.Simulation.RollingStocks
             TenderCoalMassKG = (float)steamLocomotiveSaveState.TenderCoalMass;
             RestoredMaxTotalCombinedWaterVolumeUKG = (float)steamLocomotiveSaveState.RestoredMaxTotalCombinedWaterVolume;
             RestoredCombinedTenderWaterVolumeUKG = (float)steamLocomotiveSaveState.RestoredCombinedTenderWaterVolume;
+            restoredTenderWaterControllerValue = steamLocomotiveSaveState.TenderWaterControllerValue;
             CumulativeWaterConsumptionLbs = (float)steamLocomotiveSaveState.CumulativeWaterConsumption;
             CurrentAuxTenderWaterVolumeUKG = (float)steamLocomotiveSaveState.CurrentAuxTenderWaterVolume;
             CurrentLocoTenderWaterVolumeUKG = (float)steamLocomotiveSaveState.CurrentLocoTenderWaterVolume;
@@ -1246,11 +1283,37 @@ namespace Orts.Simulation.RollingStocks
                     throw new InvalidDataException("Invalid selectable steam gear position in the save state.");
             }
             FuelBurnRateSmoothedKGpS = (float)steamLocomotiveSaveState.FuelBurnRateSmoothed;
-            BurnRateSmoothKGpS.Preset(FuelBurnRateSmoothedKGpS);
+            BurnRateSmoothKGpS.Preset(steamLocomotiveSaveState.BurnRateFilterValue ?? FuelBurnRateSmoothedKGpS);
             BoilerHeatSmoothedBTU = (float)steamLocomotiveSaveState.BoilerHeatSmoothed;
-            BoilerHeatSmoothBTU.Preset(BoilerHeatSmoothedBTU);
+            BoilerHeatSmoothBTU.Preset(steamLocomotiveSaveState.BoilerHeatFilterValue ?? BoilerHeatSmoothedBTU);
             FuelRateSmoothed = (float)steamLocomotiveSaveState.FuelRateSmoothed;
-            FuelRate.Preset(FuelRateSmoothed);
+            FuelRate.Preset(steamLocomotiveSaveState.FuelRateFilterValue ?? FuelRateSmoothed);
+            CylCockBoilerHeatOutBTUpS = steamLocomotiveSaveState.CylinderCockHeatLoss;
+            SafetyValveBoilerHeatOutBTUpS = steamLocomotiveSaveState.SafetyValveHeatLoss;
+            SafetyIsOn = steamLocomotiveSaveState.SafetyValveOpen;
+            restoreSafetyValveSound = SafetyIsOn;
+            safety2IsOn = steamLocomotiveSaveState.SafetyValve2Open;
+            safety3IsOn = steamLocomotiveSaveState.SafetyValve3Open;
+            safety4IsOn = steamLocomotiveSaveState.SafetyValve4Open;
+            InjectorBoilerInputLB = steamLocomotiveSaveState.PendingInjectorWaterDebit;
+            HeatRatio = steamLocomotiveSaveState.HeatRatio ?? 0.001f;
+            PressureRatio = steamLocomotiveSaveState.PressureRatio ?? 0.001f;
+            FullBoilerHeatRatio = steamLocomotiveSaveState.FullBoilerHeatRatio ?? 1f;
+            MaxBoilerHeatRatio = steamLocomotiveSaveState.MaxBoilerHeatRatio ?? 1f;
+            FusiblePlugIsBlown = steamLocomotiveSaveState.FusiblePlugBlown;
+            TotalSteamUsageLBpS = steamLocomotiveSaveState.TotalSteamUsage;
+            PreviousTotalSteamUsageLBpS = steamLocomotiveSaveState.PreviousTotalSteamUsage;
+            FullBoilerHeat = steamLocomotiveSaveState.FullBoilerHeat;
+            FullMaxPressBoilerHeat = steamLocomotiveSaveState.FullMaxPressureBoilerHeat;
+            ShovelAnyway = steamLocomotiveSaveState.ShovelAnyway;
+            RadiationSteamLossLBpS = steamLocomotiveSaveState.RadiationSteamLoss ?? 2.5f;
+            BlowerBurnEffect = steamLocomotiveSaveState.BlowerBurnEffect;
+            DamperBurnEffect = steamLocomotiveSaveState.DamperBurnEffect;
+            BlowerSteamUsageLBpS = steamLocomotiveSaveState.BlowerSteamUsage;
+            BlowerIsOn = steamLocomotiveSaveState.BlowerOn;
+            restoredHotStart = steamLocomotiveSaveState.HotStart;
+            HotStart = restoredHotStart ?? HotStart;
+            SmokeColor.Preset(steamLocomotiveSaveState.SmokeColorFilterValue ?? double.NaN);
         }
 
         public override void Initialize()
@@ -1594,13 +1657,21 @@ namespace Orts.Simulation.RollingStocks
 
             MaxTotalCombinedWaterVolumeUKG = (float)(Mass.Kilogram.ToLb(MaxLocoTenderWaterMassKG) / WaterLBpUKG); // Initialise loco with tender water only - will be updated as appropriate
 
-            if (RestoredCombinedTenderWaterVolumeUKG > 1.0)// Check to see if this is a restored game -(assumed so if Restored >0), then set water controller values based upon saved values
+            if (restoredTenderWaterControllerValue.HasValue)
             {
                 MaxTotalCombinedWaterVolumeUKG = RestoredMaxTotalCombinedWaterVolumeUKG;
-                CombinedTenderWaterVolumeUKG = RestoredCombinedTenderWaterVolumeUKG;
+                WaterController.CurrentValue = restoredTenderWaterControllerValue.Value;
+                restoredTenderWaterControllerValue = null;
             }
-
-            InitializeTenderWithWater();
+            else
+            {
+                if (RestoredCombinedTenderWaterVolumeUKG > 1.0)
+                {
+                    MaxTotalCombinedWaterVolumeUKG = RestoredMaxTotalCombinedWaterVolumeUKG;
+                    CombinedTenderWaterVolumeUKG = RestoredCombinedTenderWaterVolumeUKG;
+                }
+                InitializeTenderWithWater();
+            }
 
             InitializeTenderWithCoal();
 
@@ -1742,7 +1813,7 @@ namespace Orts.Simulation.RollingStocks
             }
 
             // Determine whether to start locomotive in Hot or Cold State
-            HotStart = simulator.UserSettings.SteamHotStart;
+            HotStart = restoredHotStart ?? simulator.UserSettings.SteamHotStart;
 
             // Calculate maximum power of the locomotive, based upon the maximum IHP
             // Maximum IHP will occur at different (piston) speed for saturated locomotives and superheated based upon the wheel revolution. Typically saturated locomotive produce maximum power @ a piston speed of 700 ft/min , and superheated will occur @ 1000ft/min
@@ -2101,7 +2172,7 @@ namespace Orts.Simulation.RollingStocks
                 MaxTheoreticalFiringRateKgpS = MaxFiringRateKGpS * 1.33f; // allow the fireman to overfuel for short periods of time 
             }
 
-            ApplyBoilerPressure();
+            RefreshBoilerProperties();
 
             if (simulator.UserSettings.DataLogSteamPerformance)
             {
@@ -2767,17 +2838,17 @@ namespace Orts.Simulation.RollingStocks
             if (IsPlayerTrain)
             {
                 if (Injector1Controller.UpdateValue > 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.Injector1, CabSetting.Increase, Injector1Controller.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Injector1, CabSetting.Increase, Injector1Controller.CurrentValue * 100);
                 if (Injector1Controller.UpdateValue < 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.Injector1, CabSetting.Decrease, Injector1Controller.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Injector1, CabSetting.Decrease, Injector1Controller.CurrentValue * 100);
             }
             Injector2Controller.Update(elapsedClockSeconds);
             if (IsPlayerTrain)
             {
                 if (Injector2Controller.UpdateValue > 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.Injector2, CabSetting.Increase, Injector2Controller.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Injector2, CabSetting.Increase, Injector2Controller.CurrentValue * 100);
                 if (Injector2Controller.UpdateValue < 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.Injector2, CabSetting.Decrease, Injector2Controller.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Injector2, CabSetting.Decrease, Injector2Controller.CurrentValue * 100);
             }
 
             BlowerController.Update(elapsedClockSeconds);
@@ -2930,8 +3001,6 @@ namespace Orts.Simulation.RollingStocks
             }
 
             TenderWaterPercent = CombinedTenderWaterVolumeUKG / MaxTotalCombinedWaterVolumeUKG;  // Calculate the current % of water in tender
-            RestoredMaxTotalCombinedWaterVolumeUKG = MaxTotalCombinedWaterVolumeUKG;
-            RestoredCombinedTenderWaterVolumeUKG = CombinedTenderWaterVolumeUKG;
             CurrentAuxTenderWaterVolumeUKG = (float)((Mass.Kilogram.ToLb(Train.MaxAuxTenderWaterMassKG) / WaterLBpUKG) * TenderWaterPercent); // Adjust water level in aux tender
             CurrentLocoTenderWaterVolumeUKG = (float)((Mass.Kilogram.ToLb(MaxLocoTenderWaterMassKG) / WaterLBpUKG) * TenderWaterPercent); // Adjust water level in locomotive tender
             PrevCombinedTenderWaterVolumeUKG = CombinedTenderWaterVolumeUKG;   // Store value for next iteration
@@ -3095,29 +3164,22 @@ namespace Orts.Simulation.RollingStocks
             FireRatio = FireMassKG / IdealFireMassKG;
 
             float TempFireHeatRatio = 1.0f; // Initially set ratio equal to 1.0
+            float fireHeatLoss = 0.0f;
 
             if (FireRatio < 1.0f)
             {
                 // If the coal mass drops below the ideal assume that "too much air" will be applied to the fire
                 TempFireHeatRatio -= FireRatio; // Calculate air volume away from ideal mass
-                TempFireHeatLossPercent = (0.0058f * TempFireHeatRatio * TempFireHeatRatio + 0.035f * TempFireHeatRatio); // Convert to a multiplier between 0 and 1
-                TempFireHeatLossPercent = MathHelper.Clamp(TempFireHeatLossPercent, 0.0f, 1.0f); // Prevent % from being a negative number
+                fireHeatLoss = 0.0058f * TempFireHeatRatio * TempFireHeatRatio + 0.035f * TempFireHeatRatio;
             }
             else if (FireRatio > 1.0)
             {
                 // If coal mass greater then ideal, assume too little air will get through the fire
                 TempFireHeatRatio -= (FireRatio - 1.0f); // Calculate air volume away from ideal mass - must be a number between 0 and 1
-                TempFireHeatLossPercent = (0.0434f * TempFireHeatRatio * TempFireHeatRatio - 0.1276f * TempFireHeatRatio);  // Convert to a multiplier between 0 and 1
-                TempFireHeatLossPercent = MathHelper.Clamp(TempFireHeatLossPercent, 0.0f, 1.0f); // Prevent % from being a negative number
-            }
-            else
-            {
-                // If FireRatio is equal to 1.0, then ideal state has been reached
-                FireHeatLossPercent = 1.0f;
+                fireHeatLoss = 0.0434f * TempFireHeatRatio * TempFireHeatRatio - 0.1276f * TempFireHeatRatio;
             }
 
-            FireHeatLossPercent = 1.0f - TempFireHeatLossPercent;
-            FireHeatLossPercent = MathHelper.Clamp(FireHeatLossPercent, 0.0f, FireHeatLossPercent); // Prevent % from being a negative number
+            FireHeatLossPercent = 1.0f - MathHelper.Clamp(fireHeatLoss, 0.0f, 1.0f);
 
             // test for fusible plug
             if (FusiblePlugIsBlown)
@@ -3812,18 +3874,7 @@ namespace Orts.Simulation.RollingStocks
 
             BoilerPressurePSI = MathHelper.Clamp(BoilerPressurePSI, 0.000f, (MaxBoilerPressurePSI + 7.0f)); // Clamp Boiler pressure to maximum safety valve pressure
 
-            ApplyBoilerPressure();
-
-            // Calculate cummulative steam consumption
-            CumulativeTotalSteamConsumptionLbs += PreviousTotalSteamUsageLBpS * (float)elapsedClockSeconds;
-        }
-
-        private void ApplyBoilerPressure()
-        {
-            BoilerSteamHeatBTUpLB = (float)SteamHeatPSItoBTUpLB[BoilerPressurePSI];
-            BoilerWaterHeatBTUpLB = (float)WaterHeatPSItoBTUpLB[BoilerPressurePSI];
-            BoilerSteamDensityLBpFT3 = (float)SteamDensityPSItoLBpFT3[BoilerPressurePSI];
-            BoilerWaterDensityLBpFT3 = (float)WaterDensityPSItoLBpFT3[BoilerPressurePSI];
+            RefreshBoilerProperties();
 
             // Save values for use in UpdateFiring() and HUD
             PreviousBoilerHeatOutBTUpS = BoilerHeatOutBTUpS;
@@ -3832,6 +3883,16 @@ namespace Orts.Simulation.RollingStocks
             // Reset for next pass
             BoilerHeatOutBTUpS = 0.0f;
             TotalSteamUsageLBpS = 0.0f;
+
+            CumulativeTotalSteamConsumptionLbs += PreviousTotalSteamUsageLBpS * (float)elapsedClockSeconds;
+        }
+
+        private void RefreshBoilerProperties()
+        {
+            BoilerSteamHeatBTUpLB = (float)SteamHeatPSItoBTUpLB[BoilerPressurePSI];
+            BoilerWaterHeatBTUpLB = (float)WaterHeatPSItoBTUpLB[BoilerPressurePSI];
+            BoilerSteamDensityLBpFT3 = (float)SteamDensityPSItoLBpFT3[BoilerPressurePSI];
+            BoilerWaterDensityLBpFT3 = (float)WaterDensityPSItoLBpFT3[BoilerPressurePSI];
         }
 
         private void UpdateCylinders(double elapsedClockSeconds, float throttle, float cutoff, float absSpeedMpS)
@@ -6408,6 +6469,9 @@ namespace Orts.Simulation.RollingStocks
         // Gear Box
         private bool SteamGearRegulatorClosed => ThrottlePercent == 0 && ThrottleController.CurrentValue == 0;
 
+        internal bool CanJournalStationarySteamControls => !StokerIsMechanical && SteamGearRegulatorClosed
+            && SpeedMpS == 0 && Train.SpeedMpS == 0;
+
         private void SteamStartGearBoxIncrease()
         {
             if (selectGeared)
@@ -6948,10 +7012,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartInjector1Increase(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Increase, target);
-            Injector1Controller.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Increase, target);
+            Injector1Controller.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.Injector1, CabSetting.Increase, Injector1Controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.Injector1, CabSetting.Increase, Injector1Controller.CurrentValue * 100);
             Injector1Controller.StartIncrease(target);
         }
 
@@ -6959,7 +7023,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (Injector1Controller.UpdateValue == 0)
                 return;
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Stop, null);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Stop, null);
             Injector1Controller.StopIncrease();
         }
 
@@ -6970,11 +7034,11 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartInjector1Decrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Decrease, target);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.Decrease, target);
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.Injector1, CabSetting.Decrease, Injector1Controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.Injector1, CabSetting.Decrease, Injector1Controller.CurrentValue * 100);
             Injector1Controller.StartDecrease(target);
-            Injector1Controller.CommandStartTime = simulator.ClockTime;
+            Injector1Controller.CommandStartTime = cabControlSimulator.ClockTime;
         }
 
         public void StopInjector1Decrease()
@@ -6984,12 +7048,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetInjector1Value(float value)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.SetValue, value);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector1, SteamHandleAction.SetValue, value);
             MSTSNotchController controller = Injector1Controller;
             float oldValue = controller.IntermediateValue;
             controller.SetValue(value);
             if (oldValue != controller.IntermediateValue)
-                simulator.Confirmer.UpdateWithPerCent(CabControl.Injector1, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Injector1, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
         public void StartInjector2Increase()
@@ -6999,10 +7063,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartInjector2Increase(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Increase, target);
-            Injector2Controller.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Increase, target);
+            Injector2Controller.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.Injector2, CabSetting.Increase, Injector2Controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.Injector2, CabSetting.Increase, Injector2Controller.CurrentValue * 100);
             Injector2Controller.StartIncrease(target);
         }
 
@@ -7010,7 +7074,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (Injector2Controller.UpdateValue == 0)
                 return;
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Stop, null);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Stop, null);
             Injector2Controller.StopIncrease();
         }
 
@@ -7021,10 +7085,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartInjector2Decrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Decrease, target);
-            Injector2Controller.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.Decrease, target);
+            Injector2Controller.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.Injector2, CabSetting.Decrease, Injector2Controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.Injector2, CabSetting.Decrease, Injector2Controller.CurrentValue * 100);
             Injector2Controller.StartDecrease(target);
         }
 
@@ -7035,12 +7099,12 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetInjector2Value(float value)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.SetValue, value);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Injector2, SteamHandleAction.SetValue, value);
             MSTSNotchController controller = Injector2Controller;
             float oldValue = controller.IntermediateValue;
             controller.SetValue(value);
             if (oldValue != controller.IntermediateValue)
-                simulator.Confirmer.UpdateWithPerCent(CabControl.Injector2, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Injector2, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
         public void StartBlowerIncrease()
@@ -7050,10 +7114,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBlowerIncrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Increase, target);
-            BlowerController.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Increase, target);
+            BlowerController.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.Blower, CabSetting.Increase, BlowerController.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.Blower, CabSetting.Increase, BlowerController.CurrentValue * 100);
             BlowerController.StartIncrease(target);
             SignalEvent(TrainEvent.BlowerChange);
         }
@@ -7062,7 +7126,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (BlowerController.UpdateValue == 0)
                 return;
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Stop, null);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Stop, null);
             BlowerController.StopIncrease();
         }
 
@@ -7073,10 +7137,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartBlowerDecrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Decrease, target);
-            BlowerController.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.Decrease, target);
+            BlowerController.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.Blower, CabSetting.Decrease, BlowerController.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.Blower, CabSetting.Decrease, BlowerController.CurrentValue * 100);
             BlowerController.StartDecrease(target);
             SignalEvent(TrainEvent.BlowerChange);
         }
@@ -7088,13 +7152,13 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetBlowerValue(float value)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.SetValue, value);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Blower, SteamHandleAction.SetValue, value);
             MSTSNotchController controller = BlowerController;
             float oldValue = controller.IntermediateValue;
             if (controller.SetValue(value) != 0)
                 SignalEvent(TrainEvent.BlowerChange);
             if (oldValue != controller.IntermediateValue)
-                simulator.Confirmer.UpdateWithPerCent(CabControl.Blower, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Blower, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
         public void StartDamperIncrease()
@@ -7347,8 +7411,10 @@ namespace Orts.Simulation.RollingStocks
                 SignalEvent(TrainEvent.WaterInjector1On);
             if (FiringIsManual && restoreInjector2Sound)
                 SignalEvent(TrainEvent.WaterInjector2On);
+            if (restoreSafetyValveSound && SafetyIsOn)
+                SignalEvent(TrainEvent.SteamSafetyValveOn);
 
-            restoreManualFiringSound = restoreInjector1Sound = restoreInjector2Sound = false;
+            restoreManualFiringSound = restoreInjector1Sound = restoreInjector2Sound = restoreSafetyValveSound = false;
         }
 
         public void AIFireOn()

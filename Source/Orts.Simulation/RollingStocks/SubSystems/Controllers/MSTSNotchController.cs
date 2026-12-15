@@ -701,6 +701,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 StepSize = StepSize,
                 NotchIndex = NotchIndex,
                 NotchStates = await Notches.Cast<MSTSNotch>().SnapshotCollection<NotchSaveState, MSTSNotch>().ConfigureAwait(false),
+                PreviousNotchValue = previousValue,
             };
         }
 
@@ -708,11 +709,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            IntermediateValue = CurrentValue = saveState.CurrentValue;
+            CurrentValue = saveState.CurrentValue;
+            IntermediateValue = saveState.IntermediateValue ?? CurrentValue;
             MinimumValue = saveState.MinimumValue;
             MaximumValue = saveState.MaximumValue;
             StepSize = saveState.StepSize;
             NotchIndex = saveState.NotchIndex;
+            previousValue = saveState.PreviousNotchValue;
 
             UpdateValue = 0;
             Notches.Clear();

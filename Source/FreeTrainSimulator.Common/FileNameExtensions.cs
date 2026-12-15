@@ -19,6 +19,10 @@
         /// </summary>
         public const string TimelineFile = ".timeline";
         /// <summary>
+        /// The file-name extension for journal replay files.
+        /// </summary>
+        public const string JournalReplayFile = ".journalreplay";
+        /// <summary>
         /// Clear text reports
         /// </summary>
         public const string TextReport = ".txt";

@@ -73,6 +73,74 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
+        [TestMethod]
+        public async Task CabThrottleDragPreservesVigilanceThresholdAcrossHandoffAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabThrottleDragPreservesVigilanceThresholdAcrossHandoffAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-throttle-drag-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Content"), TractionSwitchDevice.None, false, true).ConfigureAwait(false);
+                live.UserSettings.Alerter = true;
+                live.UserSettings.AlerterExternal = true;
+                live.Log.SetLiveCabOccupancy(false);
+                (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "root");
+                (string JournalPath, string BaselinePath) next = RetainedPair(directory.FullName, "next");
+                Guid sessionId = Guid.NewGuid();
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, sessionId, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.PlayerLocomotive.SetThrottleValue(0.4f);
+                for (int step = 0; step < 20; step++)
+                    live.Update(0.125);
+                Assert.IsTrue(live.PlayerLocomotive.TrainControlSystem.VigilanceAlarm);
+
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, next.JournalPath, next.BaselinePath, token).ConfigureAwait(false);
+                live.PlayerLocomotive.SetThrottleValue(0.45f);
+                live.Update(0);
+                Guid smallDrag = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(smallDrag));
+                Assert.AreEqual(0.45f, live.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.IsTrue(live.PlayerLocomotive.TrainControlSystem.VigilanceAlarm, "A sub-threshold drag must not acknowledge the alarm.");
+
+                live.PlayerLocomotive.SetThrottleValue(0.65f);
+                int manualEntryCount = live.Log.ReplayHistory.Count;
+                live.PlayerLocomotive.SetThrottleValue(0.65f);
+                Assert.AreEqual(manualEntryCount, live.Log.ReplayHistory.Count, "Repeating a settled drag must not add another replay entry.");
+                live.Update(0.125);
+                Guid largeDrag = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(largeDrag));
+                Assert.AreEqual(0.65f, live.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.IsFalse(live.PlayerLocomotive.TrainControlSystem.VigilanceAlarm, "A significant drag must acknowledge the alarm.");
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                foreach (int start in new[] { 1, 2 })
+                {
+                    await AssertMarkerAsync(smallDrag, start, 0.45f, true).ConfigureAwait(false);
+                    await AssertMarkerAsync(largeDrag, start, 0.65f, false).ConfigureAwait(false);
+                }
+
+                async Task AssertMarkerAsync(Guid marker, int startSegment, float throttle, bool alarm)
+                {
+                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, startSegment,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.AreEqual(throttle, replay.PlayerLocomotive.ThrottleController.CurrentValue);
+                    Assert.AreEqual(throttle, replay.PlayerLocomotive.ThrottleController.IntermediateValue);
+                    Assert.AreEqual(alarm, replay.PlayerLocomotive.TrainControlSystem.VigilanceAlarm);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
         [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
         private sealed partial class MinimalTrainControlSnapshot
         {

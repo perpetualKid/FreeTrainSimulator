@@ -55,5 +55,15 @@ namespace Orts.Simulation.Commanding.Journaling
         ImmediateRefill = 26,
         CabChange = 27,
         Uncouple = 28,
+        DieselRefill = 29,
+        ThrottleValue = 30,
+        GearBoxValue = 31,
+        GearBoxKey = 32,
+        SteamValve = 33,
+        SteamGear = 34,
+        SteamFiring = 35,
+        SteamFireman = 36,
+        SteamBlower = 37,
+        SteamInjectorFlow = 38,
     }
 }

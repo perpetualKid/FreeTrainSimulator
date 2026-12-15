@@ -16,6 +16,15 @@ namespace Orts.Simulation.Commanding.Journaling
         {
             JournalBrakeInput brake => (JournalInputKind.BrakeInput, MemoryPackSerializer.Serialize(brake)),
             JournalThrottlePercentInput throttle => (JournalInputKind.ThrottlePercent, MemoryPackSerializer.Serialize(throttle)),
+            JournalThrottleValueInput throttle => (JournalInputKind.ThrottleValue, MemoryPackSerializer.Serialize(throttle)),
+            JournalGearBoxValueInput gearBox => (JournalInputKind.GearBoxValue, MemoryPackSerializer.Serialize(gearBox)),
+            JournalGearBoxKeyInput gearBoxKey => (JournalInputKind.GearBoxKey, MemoryPackSerializer.Serialize(gearBoxKey)),
+            JournalSteamValveInput steamValve => (JournalInputKind.SteamValve, MemoryPackSerializer.Serialize(steamValve)),
+            JournalSteamGearInput steamGear => (JournalInputKind.SteamGear, MemoryPackSerializer.Serialize(steamGear)),
+            JournalSteamFiringInput steamFiring => (JournalInputKind.SteamFiring, MemoryPackSerializer.Serialize(steamFiring)),
+            JournalSteamFiremanInput steamFireman => (JournalInputKind.SteamFireman, MemoryPackSerializer.Serialize(steamFireman)),
+            JournalSteamBlowerInput steamBlower => (JournalInputKind.SteamBlower, MemoryPackSerializer.Serialize(steamBlower)),
+            JournalSteamInjectorFlowInput steamInjector => (JournalInputKind.SteamInjectorFlow, MemoryPackSerializer.Serialize(steamInjector)),
             ThrottleKeyInput key => (JournalInputKind.ThrottleKey, MemoryPackSerializer.Serialize(key)),
             ThrottleToZeroInput zero => (JournalInputKind.ThrottleToZero, MemoryPackSerializer.Serialize(zero)),
             ReverserStepInput reverser => (JournalInputKind.ReverserStep, MemoryPackSerializer.Serialize(reverser)),
@@ -42,6 +51,7 @@ namespace Orts.Simulation.Commanding.Journaling
             ImmediateRefillInput refill => (JournalInputKind.ImmediateRefill, MemoryPackSerializer.Serialize(refill)),
             CabChangeInput cabChange => (JournalInputKind.CabChange, MemoryPackSerializer.Serialize(cabChange)),
             UncoupleInput uncouple => (JournalInputKind.Uncouple, MemoryPackSerializer.Serialize(uncouple)),
+            DieselRefillInput dieselRefill => (JournalInputKind.DieselRefill, MemoryPackSerializer.Serialize(dieselRefill)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -49,6 +59,15 @@ namespace Orts.Simulation.Commanding.Journaling
         {
             JournalInputKind.BrakeInput => Decode<JournalBrakeInput>(payload),
             JournalInputKind.ThrottlePercent => Decode<JournalThrottlePercentInput>(payload),
+            JournalInputKind.ThrottleValue => Decode<JournalThrottleValueInput>(payload),
+            JournalInputKind.GearBoxValue => Decode<JournalGearBoxValueInput>(payload),
+            JournalInputKind.GearBoxKey => Decode<JournalGearBoxKeyInput>(payload),
+            JournalInputKind.SteamValve => DecodeSteamValve(payload),
+            JournalInputKind.SteamGear => DecodeSteamGear(payload),
+            JournalInputKind.SteamFiring => DecodeSteamFiring(payload),
+            JournalInputKind.SteamFireman => DecodeSteamFireman(payload),
+            JournalInputKind.SteamBlower => DecodeSteamBlower(payload),
+            JournalInputKind.SteamInjectorFlow => DecodeSteamInjectorFlow(payload),
             JournalInputKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
             JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
             JournalInputKind.ReverserStep => Decode<ReverserStepInput>(payload),
@@ -75,8 +94,65 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalInputKind.ImmediateRefill => DecodeImmediateRefill(payload),
             JournalInputKind.CabChange => DecodeCabChange(payload),
             JournalInputKind.Uncouple => DecodeUncouple(payload),
+            JournalInputKind.DieselRefill => DecodeDieselRefill(payload),
             _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
+
+        private static JournalSteamInjectorFlowInput DecodeSteamInjectorFlow(ReadOnlySpan<byte> payload)
+        {
+            JournalSteamInjectorFlowInput input = Decode<JournalSteamInjectorFlowInput>(payload);
+            if (!input.IsValid())
+                throw new InvalidDataException("Invalid journal steam injector flow request.");
+            return input;
+        }
+
+        private static JournalSteamBlowerInput DecodeSteamBlower(ReadOnlySpan<byte> payload)
+        {
+            JournalSteamBlowerInput input = Decode<JournalSteamBlowerInput>(payload);
+            if (!input.IsValid())
+                throw new InvalidDataException("Invalid journal steam blower request.");
+            return input;
+        }
+
+        private static JournalSteamFiremanInput DecodeSteamFireman(ReadOnlySpan<byte> payload)
+        {
+            JournalSteamFiremanInput input = Decode<JournalSteamFiremanInput>(payload);
+            if (!input.IsValid())
+                throw new InvalidDataException("Invalid journal steam fireman action.");
+            return input;
+        }
+
+        private static JournalSteamFiringInput DecodeSteamFiring(ReadOnlySpan<byte> payload)
+        {
+            JournalSteamFiringInput input = Decode<JournalSteamFiringInput>(payload);
+            if (!input.IsValid())
+                throw new InvalidDataException("Invalid journal steam firing request.");
+            return input;
+        }
+
+        private static JournalSteamGearInput DecodeSteamGear(ReadOnlySpan<byte> payload)
+        {
+            JournalSteamGearInput input = Decode<JournalSteamGearInput>(payload);
+            if (!input.Position.HasValue || !Enum.IsDefined(input.Position.Value))
+                throw new InvalidDataException("Invalid journal steam gear position.");
+            return input;
+        }
+
+        private static JournalSteamValveInput DecodeSteamValve(ReadOnlySpan<byte> payload)
+        {
+            JournalSteamValveInput input = Decode<JournalSteamValveInput>(payload);
+            if (!input.IsValid())
+                throw new InvalidDataException("Invalid journal steam valve request.");
+            return input;
+        }
+
+        private static DieselRefillInput DecodeDieselRefill(ReadOnlySpan<byte> payload)
+        {
+            DieselRefillInput input = Decode<DieselRefillInput>(payload);
+            if (!input.IsValid())
+                throw new InvalidDataException("Invalid journal diesel refill request.");
+            return input;
+        }
 
         private static UncoupleInput DecodeUncouple(ReadOnlySpan<byte> payload)
         {
@@ -89,7 +165,7 @@ namespace Orts.Simulation.Commanding.Journaling
         private static CabChangeInput DecodeCabChange(ReadOnlySpan<byte> payload)
         {
             CabChangeInput input = Decode<CabChangeInput>(payload);
-            if (input.Request?.IsSameLocomotiveJournalChange() != true)
+            if (input.Request?.IsValid() != true || input.Request.ControlMode != TrainControlMode.Explorer)
                 throw new InvalidDataException("Invalid journal cab change request.");
             return input;
         }

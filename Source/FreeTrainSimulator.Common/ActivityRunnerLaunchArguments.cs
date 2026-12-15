@@ -4,6 +4,8 @@ namespace FreeTrainSimulator.Common
 {
     public static class ActivityRunnerLaunchArguments
     {
+        public const string ExportSavePackCommand = "export-save-pack";
+        public const string ReplayPortableCheckpointOption = "--replay-portable-checkpoint";
         public const string ProfileOption = "--profile";
         public const string RecoveryOption = "--recover";
         public const string ReplayCheckpointOption = "--replay-checkpoint";
