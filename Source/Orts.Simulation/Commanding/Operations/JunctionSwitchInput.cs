@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public JunctionSwitchInput(double clockTime) : base(clockTime) { }
 
         public required JunctionSwitchRequest Request { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

@@ -17,6 +17,8 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets whether a decrease start requested the native decrease-to-zero mode.</summary>
         public bool ToZero { get; }
 
+        public override bool PayloadValid() => true;
+
         public JournalBrakeInput(double clockTime, JournalBrakeInputKind kind, float? value, bool toZero) : base(clockTime)
         {
             if (!Enum.IsDefined(kind))

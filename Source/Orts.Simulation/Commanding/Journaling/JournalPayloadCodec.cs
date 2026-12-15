@@ -1,8 +1,6 @@
 using System;
 using System.IO;
 
-using FreeTrainSimulator.Common;
-
 using MemoryPack;
 
 using Orts.Simulation.Commanding.Operations;
@@ -11,7 +9,7 @@ namespace Orts.Simulation.Commanding.Journaling
 {
     internal static class JournalPayloadCodec
     {
-
+        private const string InvalidPayloadMessage = "Invalid journal payload.";
         internal static (JournalInputKind Kind, byte[] Payload) EncodeInput(IJournalInput input) => input switch
         {
             JournalBrakeInput brake => (JournalInputKind.BrakeInput, MemoryPackSerializer.Serialize(brake)),
@@ -54,177 +52,81 @@ namespace Orts.Simulation.Commanding.Journaling
             UncoupleInput uncouple => (JournalInputKind.Uncouple, MemoryPackSerializer.Serialize(uncouple)),
             DieselRefillInput dieselRefill => (JournalInputKind.DieselRefill, MemoryPackSerializer.Serialize(dieselRefill)),
             DistributedPowerInput distributedPower => (JournalInputKind.DistributedPower, MemoryPackSerializer.Serialize(distributedPower)),
+            OutOfControlResetInput reset => (JournalInputKind.OutOfControlReset, MemoryPackSerializer.Serialize(reset)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
-        internal static IJournalInput DecodeInput(JournalInputKind kind, ReadOnlySpan<byte> payload) => kind switch
+        internal static IJournalInput DecodeInput(JournalInputKind kind, ReadOnlySpan<byte> payload)
         {
-            JournalInputKind.BrakeInput => Decode<JournalBrakeInput>(payload),
-            JournalInputKind.ThrottlePercent => Decode<JournalThrottlePercentInput>(payload),
-            JournalInputKind.ThrottleValue => Decode<JournalThrottleValueInput>(payload),
-            JournalInputKind.GearBoxValue => Decode<JournalGearBoxValueInput>(payload),
-            JournalInputKind.GearBoxKey => Decode<JournalGearBoxKeyInput>(payload),
-            JournalInputKind.SteamValve => DecodeSteamValve(payload),
-            JournalInputKind.SteamGear => DecodeSteamGear(payload),
-            JournalInputKind.SteamFiring => DecodeSteamFiring(payload),
-            JournalInputKind.SteamFireman => DecodeSteamFireman(payload),
-            JournalInputKind.SteamBlower => DecodeSteamBlower(payload),
-            JournalInputKind.SteamInjectorFlow => DecodeSteamInjectorFlow(payload),
-            JournalInputKind.SteamFiringRate => DecodeSteamFiringRate(payload),
-            JournalInputKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
-            JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
-            JournalInputKind.ReverserStep => Decode<ReverserStepInput>(payload),
-            JournalInputKind.EngineBrakeKey => Decode<EngineBrakeKeyInput>(payload),
-            JournalInputKind.DynamicBrakeKey => Decode<DynamicBrakeKeyInput>(payload),
-            JournalInputKind.VigilanceButton => Decode<VigilanceButtonInput>(payload),
-            JournalInputKind.CabOccupancy => Decode<CabOccupancyInput>(payload),
-            JournalInputKind.VigilanceReset => Decode<VigilanceResetInput>(payload),
-            JournalInputKind.SaveMarker => Decode<JournalSaveMarker>(payload),
-            JournalInputKind.CabSwitch => Decode<CabSwitchInput>(payload),
-            JournalInputKind.JunctionSwitch => Decode<JunctionSwitchInput>(payload),
-            JournalInputKind.PlayerPower => Decode<PlayerPowerInput>(payload),
-            JournalInputKind.BrakeButton => Decode<BrakeButtonInput>(payload),
-            JournalInputKind.EngineBrakeValue => Decode<EngineBrakeValueInput>(payload),
-            JournalInputKind.BrakemanBrake => Decode<BrakemanBrakeInput>(payload),
-            JournalInputKind.DynamicBrakeValue => Decode<DynamicBrakeValueInput>(payload),
-            JournalInputKind.EndOfTrainControl => Decode<EndOfTrainControlInput>(payload),
-            JournalInputKind.EndOfTrainMount => Decode<EndOfTrainMountInput>(payload),
-            JournalInputKind.ExplorerSignalRequest => Decode<ExplorerSignalInput>(payload),
-            JournalInputKind.CarOperation => DecodeCarOperation(payload),
-            JournalInputKind.ReverserPosition => DecodeReverserPosition(payload),
-            JournalInputKind.Pantograph => DecodePantograph(payload),
-            JournalInputKind.TractionSwitch => DecodeTractionSwitch(payload),
-            JournalInputKind.ImmediateRefill => DecodeImmediateRefill(payload),
-            JournalInputKind.CabChange => DecodeCabChange(payload),
-            JournalInputKind.Uncouple => DecodeUncouple(payload),
-            JournalInputKind.DieselRefill => DecodeDieselRefill(payload),
-            JournalInputKind.DistributedPower => DecodeDistributedPower(payload),
-            _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
-        };
+            IJournalInput input = kind switch
+            {
+                JournalInputKind.BrakeInput => Decode<JournalBrakeInput>(payload),
+                JournalInputKind.ThrottlePercent => Decode<JournalThrottlePercentInput>(payload),
+                JournalInputKind.ThrottleValue => Decode<JournalThrottleValueInput>(payload),
+                JournalInputKind.GearBoxValue => Decode<JournalGearBoxValueInput>(payload),
+                JournalInputKind.GearBoxKey => Decode<JournalGearBoxKeyInput>(payload),
+                JournalInputKind.SteamValve => Decode<JournalSteamValveInput>(payload),
+                JournalInputKind.SteamGear => Decode<JournalSteamGearInput>(payload),
+                JournalInputKind.SteamFiring => Decode<JournalSteamFiringInput>(payload),
+                JournalInputKind.SteamFireman => Decode<JournalSteamFiremanInput>(payload),
+                JournalInputKind.SteamBlower => Decode<JournalSteamBlowerInput>(payload),
+                JournalInputKind.SteamInjectorFlow => Decode<JournalSteamInjectorFlowInput>(payload),
+                JournalInputKind.SteamFiringRate => Decode<JournalSteamFiringRateInput>(payload),
+                JournalInputKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
+                JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
+                JournalInputKind.ReverserStep => Decode<ReverserStepInput>(payload),
+                JournalInputKind.EngineBrakeKey => Decode<EngineBrakeKeyInput>(payload),
+                JournalInputKind.DynamicBrakeKey => Decode<DynamicBrakeKeyInput>(payload),
+                JournalInputKind.VigilanceButton => Decode<VigilanceButtonInput>(payload),
+                JournalInputKind.CabOccupancy => Decode<CabOccupancyInput>(payload),
+                JournalInputKind.VigilanceReset => Decode<VigilanceResetInput>(payload),
+                JournalInputKind.SaveMarker => Decode<JournalSaveMarker>(payload),
+                JournalInputKind.CabSwitch => Decode<CabSwitchInput>(payload),
+                JournalInputKind.JunctionSwitch => Decode<JunctionSwitchInput>(payload),
+                JournalInputKind.PlayerPower => Decode<PlayerPowerInput>(payload),
+                JournalInputKind.BrakeButton => Decode<BrakeButtonInput>(payload),
+                JournalInputKind.EngineBrakeValue => Decode<EngineBrakeValueInput>(payload),
+                JournalInputKind.BrakemanBrake => Decode<BrakemanBrakeInput>(payload),
+                JournalInputKind.DynamicBrakeValue => Decode<DynamicBrakeValueInput>(payload),
+                JournalInputKind.EndOfTrainControl => Decode<EndOfTrainControlInput>(payload),
+                JournalInputKind.EndOfTrainMount => Decode<EndOfTrainMountInput>(payload),
+                JournalInputKind.ExplorerSignalRequest => Decode<ExplorerSignalInput>(payload),
+                JournalInputKind.CarOperation => Decode<CarOperationInput>(payload),
+                JournalInputKind.ReverserPosition => Decode<ReverserPositionInput>(payload),
+                JournalInputKind.Pantograph => Decode<PantographInput>(payload),
+                JournalInputKind.TractionSwitch => Decode<TractionSwitchInput>(payload),
+                JournalInputKind.ImmediateRefill => Decode<ImmediateRefillInput>(payload),
+                JournalInputKind.CabChange => Decode<CabChangeInput>(payload),
+                JournalInputKind.Uncouple => Decode<UncoupleInput>(payload),
+                JournalInputKind.DieselRefill => Decode<DieselRefillInput>(payload),
+                JournalInputKind.DistributedPower => Decode<DistributedPowerInput>(payload),
+                JournalInputKind.OutOfControlReset => Decode<OutOfControlResetInput>(payload),
+                _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
+            };
 
-        private static JournalSteamFiringRateInput DecodeSteamFiringRate(ReadOnlySpan<byte> payload)
-        {
-            JournalSteamFiringRateInput input = Decode<JournalSteamFiringRateInput>(payload);
-            if (!input.IsValid())
-                throw new InvalidDataException("Invalid journal steam firing rate request.");
-            return input;
-        }
+            if (!input.PayloadValid())
+                throw new InvalidDataException(kind switch
+                {
+                    JournalInputKind.SteamValve => "Invalid journal steam valve request.",
+                    JournalInputKind.SteamGear => "Invalid journal steam gear position.",
+                    JournalInputKind.SteamFiring => "Invalid journal steam firing request.",
+                    JournalInputKind.SteamFireman => "Invalid journal steam fireman action.",
+                    JournalInputKind.SteamBlower => "Invalid journal steam blower request.",
+                    JournalInputKind.SteamInjectorFlow => "Invalid journal steam injector flow request.",
+                    JournalInputKind.SteamFiringRate => "Invalid journal steam firing rate request.",
+                    JournalInputKind.CarOperation => "Invalid journal car operation.",
+                    JournalInputKind.ReverserPosition => "Invalid journal reverser position.",
+                    JournalInputKind.Pantograph => "Invalid journal pantograph request.",
+                    JournalInputKind.TractionSwitch => "Invalid journal traction switch request.",
+                    JournalInputKind.ImmediateRefill => "Invalid journal immediate refill request.",
+                    JournalInputKind.CabChange => "Invalid journal cab change request.",
+                    JournalInputKind.Uncouple => "Invalid journal uncoupling request.",
+                    JournalInputKind.DieselRefill => "Invalid journal diesel refill request.",
+                    JournalInputKind.DistributedPower => "Invalid journal distributed-power request.",
+                    JournalInputKind.OutOfControlReset => "Invalid journal out-of-control reset request.",
+                    _ => InvalidPayloadMessage,
+                });
 
-        private static JournalSteamInjectorFlowInput DecodeSteamInjectorFlow(ReadOnlySpan<byte> payload)
-        {
-            JournalSteamInjectorFlowInput input = Decode<JournalSteamInjectorFlowInput>(payload);
-            if (!input.IsValid())
-                throw new InvalidDataException("Invalid journal steam injector flow request.");
-            return input;
-        }
-
-        private static JournalSteamBlowerInput DecodeSteamBlower(ReadOnlySpan<byte> payload)
-        {
-            JournalSteamBlowerInput input = Decode<JournalSteamBlowerInput>(payload);
-            if (!input.IsValid())
-                throw new InvalidDataException("Invalid journal steam blower request.");
-            return input;
-        }
-
-        private static JournalSteamFiremanInput DecodeSteamFireman(ReadOnlySpan<byte> payload)
-        {
-            JournalSteamFiremanInput input = Decode<JournalSteamFiremanInput>(payload);
-            if (!input.IsValid())
-                throw new InvalidDataException("Invalid journal steam fireman action.");
-            return input;
-        }
-
-        private static JournalSteamFiringInput DecodeSteamFiring(ReadOnlySpan<byte> payload)
-        {
-            JournalSteamFiringInput input = Decode<JournalSteamFiringInput>(payload);
-            if (!input.IsValid())
-                throw new InvalidDataException("Invalid journal steam firing request.");
-            return input;
-        }
-
-        private static JournalSteamGearInput DecodeSteamGear(ReadOnlySpan<byte> payload)
-        {
-            JournalSteamGearInput input = Decode<JournalSteamGearInput>(payload);
-            if (!input.Position.HasValue || !Enum.IsDefined(input.Position.Value))
-                throw new InvalidDataException("Invalid journal steam gear position.");
-            return input;
-        }
-
-        private static JournalSteamValveInput DecodeSteamValve(ReadOnlySpan<byte> payload)
-        {
-            JournalSteamValveInput input = Decode<JournalSteamValveInput>(payload);
-            if (!input.IsValid())
-                throw new InvalidDataException("Invalid journal steam valve request.");
-            return input;
-        }
-
-        private static DieselRefillInput DecodeDieselRefill(ReadOnlySpan<byte> payload)
-        {
-            DieselRefillInput input = Decode<DieselRefillInput>(payload);
-            if (!input.IsValid())
-                throw new InvalidDataException("Invalid journal diesel refill request.");
-            return input;
-        }
-
-        private static DistributedPowerInput DecodeDistributedPower(ReadOnlySpan<byte> payload)
-        {
-            DistributedPowerInput input = Decode<DistributedPowerInput>(payload);
-            return input.IsValid() ? input : throw new InvalidDataException("Invalid journal distributed-power request.");
-        }
-
-        private static UncoupleInput DecodeUncouple(ReadOnlySpan<byte> payload)
-        {
-            UncoupleInput input = Decode<UncoupleInput>(payload);
-            if (!input.IsValid())
-                throw new InvalidDataException("Invalid journal uncoupling request.");
-            return input;
-        }
-
-        private static CabChangeInput DecodeCabChange(ReadOnlySpan<byte> payload)
-        {
-            CabChangeInput input = Decode<CabChangeInput>(payload);
-            if (input.Request?.IsValid() != true || input.Request.ControlMode != TrainControlMode.Explorer)
-                throw new InvalidDataException("Invalid journal cab change request.");
-            return input;
-        }
-
-        private static ImmediateRefillInput DecodeImmediateRefill(ReadOnlySpan<byte> payload)
-        {
-            ImmediateRefillInput input = Decode<ImmediateRefillInput>(payload);
-            if (input.Request?.IsValid() != true || input.Request.Pressed.HasValue)
-                throw new InvalidDataException("Invalid journal immediate refill request.");
-            return input;
-        }
-
-        private static TractionSwitchInput DecodeTractionSwitch(ReadOnlySpan<byte> payload)
-        {
-            TractionSwitchInput input = Decode<TractionSwitchInput>(payload);
-            if (input.Request?.IsValid() != true || input.Request.Device != TractionSwitchDevice.TractionCutOffRelay)
-                throw new InvalidDataException("Invalid journal traction switch request.");
-            return input;
-        }
-
-        private static PantographInput DecodePantograph(ReadOnlySpan<byte> payload)
-        {
-            PantographInput input = Decode<PantographInput>(payload);
-            if (input.Request?.IsValid() != true)
-                throw new InvalidDataException("Invalid journal pantograph request.");
-            return input;
-        }
-
-        private static CarOperationInput DecodeCarOperation(ReadOnlySpan<byte> payload)
-        {
-            CarOperationInput input = Decode<CarOperationInput>(payload);
-            if (input.Request?.IsValid() != true || !CarOperationInput.SupportsOperation(input.Request.Operation))
-                throw new InvalidDataException("Invalid journal car operation.");
-            return input;
-        }
-
-        private static ReverserPositionInput DecodeReverserPosition(ReadOnlySpan<byte> payload)
-        {
-            ReverserPositionInput input = Decode<ReverserPositionInput>(payload);
-            if (input.Direction is not (MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward))
-                throw new InvalidDataException("Invalid journal reverser position.");
             return input;
         }
 
@@ -240,7 +142,7 @@ namespace Orts.Simulation.Commanding.Journaling
             }
             catch (Exception error) when (error is MemoryPackSerializationException or ArgumentException)
             {
-                throw new InvalidDataException("Invalid journal payload.", error);
+                throw new InvalidDataException(InvalidPayloadMessage, error);
             }
         }
     }

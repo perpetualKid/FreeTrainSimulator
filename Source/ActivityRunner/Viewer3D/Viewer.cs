@@ -58,17 +58,15 @@ using Orts.ActivityRunner.Viewer3D.Shapes;
 using Orts.ActivityRunner.Viewer3D.Sound;
 using Orts.Formats.Msts.Files;
 using Orts.Simulation;
-using Orts.Simulation.AIs;
 using Orts.Simulation.Activities;
+using Orts.Simulation.AIs;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
-using Orts.Simulation.Signalling;
-using Orts.Simulation.Track;
 using Orts.Simulation.World;
 
 namespace Orts.ActivityRunner.Viewer3D
@@ -1105,6 +1103,8 @@ namespace Orts.ActivityRunner.Viewer3D
 
         public void Update(RenderFrame frame, double elapsedRealTime, bool advanceSimulation)
         {
+            ArgumentNullException.ThrowIfNull(frame, nameof(frame));
+
             RealTime += elapsedRealTime;
             ElapsedTime elapsedTime = new ElapsedTime(Simulator.GetElapsedClockSeconds(elapsedRealTime), elapsedRealTime);
 

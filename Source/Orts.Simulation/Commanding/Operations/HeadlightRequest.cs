@@ -1,3 +1,5 @@
+using System;
+
 using MemoryPack;
 
 namespace Orts.Simulation.Commanding.Operations
@@ -8,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
     {
         /// <summary>Gets the requested headlight action.</summary>
         public required HeadlightAction Action { get; init; }
+
+        internal bool PayloadValid() => Action != HeadlightAction.None && Enum.IsDefined(Action);
     }
 }

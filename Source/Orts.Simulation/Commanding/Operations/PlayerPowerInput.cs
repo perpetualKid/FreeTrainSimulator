@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public PlayerPowerInput(double clockTime) : base(clockTime) { }
 
         public required PlayerPowerAction Action { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

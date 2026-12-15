@@ -29,7 +29,7 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>The signal index or junction circuit index, interpreted according to the reason.</summary>
         public required int? IncidentAssetIndex { get; init; }
 
-        internal bool IsValid() => TrainNumber.HasValue && LeadIndex >= 0 && IncidentAssetIndex >= 0
+        internal bool PayloadValid() => TrainNumber.HasValue && LeadIndex >= 0 && IncidentAssetIndex >= 0
             && !string.IsNullOrWhiteSpace(LeadCarId) && !string.IsNullOrWhiteSpace(LeadStockPath)
             && Reason is OutOfControlReason.PassedAtDanger or OutOfControlReason.RearPassedAtDanger or OutOfControlReason.MisalignedSwitch
             && ModeBeforeIncident is TrainControlMode.AutoNode or TrainControlMode.AutoSignal or TrainControlMode.Explorer or TrainControlMode.Manual;

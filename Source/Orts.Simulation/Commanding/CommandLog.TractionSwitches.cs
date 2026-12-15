@@ -26,7 +26,7 @@ namespace Orts.Simulation.Commanding
         {
             ArgumentNullException.ThrowIfNull(beforeApply);
             TractionSwitchRequest request = new TractionSwitchRequest { Device = device, Action = action };
-            if (!request.IsValid())
+            if (!request.PayloadValid())
                 throw new ArgumentOutOfRangeException(nameof(action), request, "Invalid traction-switch input.");
             if (precedingOrder is not (TractionSwitchAction.None or TractionSwitchAction.CloseOrder or TractionSwitchAction.OpenOrder))
                 throw new ArgumentOutOfRangeException(nameof(precedingOrder));
@@ -93,7 +93,7 @@ namespace Orts.Simulation.Commanding
 
         private void ApplyReplayTractionSwitch(TractionSwitchRequest request)
         {
-            if (request?.IsValid() != true)
+            if (request?.PayloadValid() != true)
                 throw new InvalidDataException("Invalid replay traction-switch input.");
 
             TractionSwitchAction release = TractionSwitchRequest.ButtonRelease(request.Action);

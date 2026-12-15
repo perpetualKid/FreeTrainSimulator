@@ -18,5 +18,7 @@ namespace Orts.Simulation.Commanding.Operations
         public required int SignalIndex { get; init; }
         public required int RouteIndex { get; init; }
         public required ImmutableArray<byte> BoundaryDigest { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

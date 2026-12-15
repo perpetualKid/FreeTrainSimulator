@@ -24,7 +24,7 @@ namespace Orts.Simulation.Commanding.Operations
 
         public required bool? Flipped { get; init; }
 
-        internal bool IsValid() => Operation is >= CarOperation.Handbrake and <= CarOperation.MainPower
+        internal bool PayloadValid() => Operation is >= CarOperation.Handbrake and <= CarOperation.MainPower
             && Enabled.HasValue && CarIndex >= 0 && Flipped.HasValue
             && !string.IsNullOrWhiteSpace(CarId) && CarId.Length <= 256
             && !string.IsNullOrWhiteSpace(StockPath) && StockPath.Length <= 512 && StockPath[0] != '/'

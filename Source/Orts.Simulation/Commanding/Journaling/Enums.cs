@@ -57,5 +57,6 @@ namespace Orts.Simulation.Commanding.Journaling
         SteamInjectorFlow = 38,
         SteamFiringRate = 39,
         DistributedPower = 40,
+        OutOfControlReset = 41,
     }
 }

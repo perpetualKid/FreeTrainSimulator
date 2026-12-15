@@ -22,6 +22,6 @@ namespace Orts.Simulation.Commanding.Operations
             ClockTime = clockTime;
         }
 
-        internal bool IsValid() => Request?.Control == SteamHandleControl.FiringRate && Request.IsValid();
+        public bool PayloadValid() => Request?.Control == SteamHandleControl.FiringRate && Request.PayloadValid();
     }
 }

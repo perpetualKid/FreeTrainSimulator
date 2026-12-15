@@ -448,6 +448,8 @@ namespace Orts.Simulation.Commanding
                         throw new InvalidDataException("End-of-train journal inputs require a retained game clock and recorded native steps.");
                     if (inputs[index] is ExplorerSignalInput && (!recordsSteps || selected.SignalCheckpoint == null))
                         throw new InvalidDataException("Explore signal journal inputs require a compatible signal checkpoint and recorded native steps.");
+                    if (inputs[index] is OutOfControlResetInput && (!recordsSteps || selected.SignalCheckpoint == null))
+                        throw new InvalidDataException("Journal out-of-control resets require a compatible signal checkpoint and recorded native steps.");
                     entries.Add(inputs[index]);
                     if (recordsSteps)
                         playbackPositions.Add(positions[index] - firstStep);

@@ -14,7 +14,7 @@ namespace Orts.Simulation.Commanding.Operations
         {
         }
 
-        internal bool IsValid() => Request?.Control is SteamHandleControl.Injector1 or SteamHandleControl.Injector2
-            && Request.IsValid();
+        public override bool PayloadValid() => Request?.Control is SteamHandleControl.Injector1 or SteamHandleControl.Injector2
+            && Request.PayloadValid();
     }
 }

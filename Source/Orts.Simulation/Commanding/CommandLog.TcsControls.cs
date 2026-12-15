@@ -47,7 +47,7 @@ namespace Orts.Simulation.Commanding
         private void ApplyReplayTcsControl(TcsControlRequest request)
         {
             ScriptedTrainControlSystem target = Simulator.PlayerLocomotive?.TrainControlSystem;
-            if (request?.IsValid() != true || target == null)
+            if (request?.PayloadValid() != true || target == null)
                 throw new InvalidDataException("Indexed TCS replay requires a valid request and a player train control system.");
             if (replayTcsTargetChanged || !ReferenceEquals(replayTcsTarget, target))
             {

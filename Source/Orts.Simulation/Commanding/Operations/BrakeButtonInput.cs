@@ -11,5 +11,7 @@ namespace Orts.Simulation.Commanding.Operations
 
         public required CabButton Button { get; init; }
         public required bool Pressed { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

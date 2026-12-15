@@ -16,7 +16,7 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets the requested direct cab value, absent for key edges.</summary>
         public float? Value { get; init; }
 
-        internal bool IsValid() => Handle != BrakeHandle.None && Enum.IsDefined(Handle) && (Action switch
+        internal bool PayloadValid() => Handle != BrakeHandle.None && Enum.IsDefined(Handle) && (Action switch
         {
             BrakeHandleAction.StartIncrease or BrakeHandleAction.StartDecrease or BrakeHandleAction.StopIncrease or BrakeHandleAction.StopDecrease => !Value.HasValue,
             BrakeHandleAction.SetValue => Value.HasValue && float.IsFinite(Value.Value),

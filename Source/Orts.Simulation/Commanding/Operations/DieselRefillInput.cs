@@ -13,7 +13,7 @@ namespace Orts.Simulation.Commanding.Operations
 
         public required RefillRequest Request { get; init; }
 
-        internal bool IsValid() => Request?.IsValid() == true && Request.Pressed.HasValue
+        public override bool PayloadValid() => Request?.PayloadValid() == true && Request.Pressed.HasValue
             && Request.Pickup.Type == PickupType.FuelDiesel && Request.PlayerIndex == 0
             && Request.Pickup.IntakeCarIndex == 0 && Request.Pickup.ControllerCarIndex == 0;
     }

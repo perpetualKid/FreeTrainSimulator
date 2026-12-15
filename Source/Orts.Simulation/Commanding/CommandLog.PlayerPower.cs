@@ -30,7 +30,7 @@ namespace Orts.Simulation.Commanding
         private void SetPlayerPower(PlayerPowerAction action, PowerInputSource source, Action beforeApply)
         {
             PlayerPowerRequest request = new PlayerPowerRequest() { Action = action };
-            if (!request.IsValid())
+            if (!request.PayloadValid())
                 throw new ArgumentOutOfRangeException(nameof(action));
 
             ApplyLivePowerInput(FindPlayerPowerTarget(action), request.Event, GetButtonRelease(request), source, beforeApply, target =>
@@ -56,7 +56,7 @@ namespace Orts.Simulation.Commanding
 
         private void ApplyReplayPlayerPower(PlayerPowerRequest request)
         {
-            if (request?.IsValid() != true)
+            if (request?.PayloadValid() != true)
                 throw new InvalidDataException("Invalid replay player power input.");
             ApplyReplayPowerInput(FindPlayerPowerTarget(request.Action), request.Event, GetButtonRelease(request));
         }

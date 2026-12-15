@@ -104,7 +104,7 @@ namespace Orts.Simulation.Commanding
 
         private void ApplyReplaySafetyControl(SafetyControlRequest request)
         {
-            if (request?.IsValid() != true || Simulator.PlayerLocomotive is not MSTSLocomotive target)
+            if (request?.PayloadValid() != true || Simulator.PlayerLocomotive is not MSTSLocomotive target)
                 throw new InvalidDataException("Safety control replay requires a valid request and a player locomotive.");
 
             if (request.Control == SafetyControl.Alerter)

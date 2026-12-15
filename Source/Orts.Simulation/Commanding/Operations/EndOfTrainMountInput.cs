@@ -21,5 +21,7 @@ namespace Orts.Simulation.Commanding.Operations
 
         /// <summary>The relative mount locator; null for removal and older hash-only records.</summary>
         public string StockPath { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

@@ -14,6 +14,6 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets the requested position; null denotes a missing wire value.</summary>
         public required bool? Raised { get; init; }
 
-        internal bool IsValid() => Number >= 1 && Number <= Pantographs.MaxPantoID && Raised.HasValue;
+        internal bool PayloadValid() => Number >= 1 && Number <= Pantographs.MaxPantoID && Raised.HasValue;
     }
 }

@@ -18,7 +18,7 @@ namespace Orts.Simulation.Commanding
                 return;
 
             BrakeHandleRequest request = new BrakeHandleRequest() { Handle = handle, Action = action, Value = value };
-            if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !request.IsValid() || !SupportsManualBrakeHandle(locomotive, handle))
+            if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !request.PayloadValid() || !SupportsManualBrakeHandle(locomotive, handle))
             {
                 MarkReplayHistoryUnavailable();
                 return;
@@ -96,7 +96,7 @@ namespace Orts.Simulation.Commanding
         private void ApplyManualBrakeHandle(BrakeHandleRequest request)
         {
             MSTSLocomotive target = Simulator.PlayerLocomotive;
-            if (request?.IsValid() != true || !SupportsManualBrakeHandle(target, request.Handle))
+            if (request?.PayloadValid() != true || !SupportsManualBrakeHandle(target, request.Handle))
                 throw new InvalidDataException("Manual brake replay requires a valid request and an eligible player brake handle.");
             RequireReplayBrakeMotionTarget(target);
 

@@ -13,6 +13,8 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets whether this is a press rather than a release.</summary>
         public bool Pressed { get; }
 
+        public override bool PayloadValid() => true;
+
         public ThrottleKeyInput(double clockTime, bool increase, bool pressed) : base(clockTime)
         {
             Increase = increase;

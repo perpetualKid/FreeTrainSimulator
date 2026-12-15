@@ -38,7 +38,7 @@ namespace Orts.Simulation.Commanding.Operations
         public required float? FrontOffset { get; init; }
         public required float? RearOffset { get; init; }
 
-        internal bool IsValid() => TrainNumber >= 0 && IsSupportedMode(ControlMode)
+        internal bool PayloadValid() => TrainNumber >= 0 && IsSupportedMode(ControlMode)
             && !string.IsNullOrWhiteSpace(ConsistFingerprint) && !string.IsNullOrWhiteSpace(LeadCarId) && LeadRearCab.HasValue
             && !string.IsNullOrWhiteSpace(FrontCarId) && !string.IsNullOrWhiteSpace(RearCarId) && FrontCarId != RearCarId
             && CircuitIndex > 0 && FrontDirection.HasValue && Enum.IsDefined(FrontDirection.Value)

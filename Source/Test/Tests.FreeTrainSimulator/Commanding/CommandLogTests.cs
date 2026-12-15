@@ -560,6 +560,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("cab scroll outside supported range")]
         [DataRow("trackside pan with unexpected axis")]
         [DataRow("trackside elevation outside supported range")]
+        [DataRow("camera ends after save marker")]
         [DataRow("default traction device")]
         [DataRow("unknown traction action")]
         [DataRow("orphan traction release")]
@@ -658,6 +659,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "cab scroll outside supported range":
                     case "trackside pan with unexpected axis":
                     case "trackside elevation outside supported range":
+                    case "camera ends after save marker":
                     case "default traction device":
                     case "unknown traction action":
                     case "orphan traction release":
@@ -737,6 +739,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "cab scroll outside supported range" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.Cab2DScroll, X = float.MaxValue, Y = 0, Z = 0, Duration = 0 }))),
                             "trackside pan with unexpected axis" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.TracksidePan, X = 1, Y = 1, Z = 0, Duration = 0 }))),
                             "trackside elevation outside supported range" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.TracksideElevation, X = float.MaxValue, Y = 0, Z = 0, Duration = 0 }))),
+                            "camera ends after save marker" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(96.5, new CameraReplayRequest { Action = CameraReplayAction.TrackY, X = 1, Y = 0, Z = 0, Duration = 4.5 }))),
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
                             "default odometer edge" => ((byte)16, MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }))),
                             "missing bell value" => ((byte)17, MemoryPackSerializer.Serialize(new ReplayEntry<ManualBellRequest>(100, new ManualBellRequest { Enabled = null }))),
@@ -812,6 +815,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid train door request", failure.Message);
                 if (corruption is "missing steam valve position" or "default steam valve")
                     Assert.Contains("invalid steam valve request", failure.Message);
+                if (corruption == "camera ends after save marker")
+                    Assert.Contains("invalid camera request", failure.Message);
                 if (corruption is "default traction device" or "unknown traction action")
                     Assert.Contains("invalid traction-switch request", failure.Message);
                 if (corruption == "orphan traction release")

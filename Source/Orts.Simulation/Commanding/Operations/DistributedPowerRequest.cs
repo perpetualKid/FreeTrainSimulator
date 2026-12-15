@@ -21,7 +21,7 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>SHA-256 fingerprint of the ordered vehicles and their pre-action remote groups.</summary>
         public required string ConsistFingerprint { get; init; }
 
-        internal bool IsValid() => Action is >= DistributedPowerAction.MoveToFront and <= DistributedPowerAction.Decrease
+        internal bool PayloadValid() => Action is >= DistributedPowerAction.MoveToFront and <= DistributedPowerAction.Decrease
             && TrainNumber.HasValue && LeadIndex >= 0 && ConsistFingerprint?.Length == SHA256.HashSizeInBytes * 2
             && ConsistFingerprint.All(char.IsAsciiHexDigitUpper);
     }

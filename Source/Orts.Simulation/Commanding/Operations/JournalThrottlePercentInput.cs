@@ -13,6 +13,8 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets the requested analog percentage, before notch selection.</summary>
         public float Percent { get; }
 
+        public override bool PayloadValid() => true;
+
         public JournalThrottlePercentInput(double clockTime, float percent) : base(clockTime)
         {
             if (!float.IsFinite(percent) || percent is < 0 or > 100)

@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public ImmediateRefillInput(double clockTime) : base(clockTime) { }
 
         public required RefillRequest Request { get; init; }
+
+        public override bool PayloadValid() => Request?.PayloadValid() == true && !Request.Pressed.HasValue;
     }
 }

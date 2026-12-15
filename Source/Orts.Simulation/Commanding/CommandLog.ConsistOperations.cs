@@ -56,13 +56,13 @@ namespace Orts.Simulation.Commanding
             bool supported = PeriodicCommandJournalAcceptingInputs && commandJournalSelections != null && SupportsJournalCabChange(player, target);
             CabChangeRequest request = supported || (!resumedFromSnapshot && !JournalOnlyReplay) ? DescribeCabChange(player) : null;
             bool valid = double.IsFinite(clockTime);
-            supported &= request?.IsValid() == true && request.ControlMode == TrainControlMode.Explorer;
+            supported &= request?.PayloadValid() == true && request.ControlMode == TrainControlMode.Explorer;
             CapturePeriodicCabInput(player, supported, valid,
                 supported && valid ? new CabChangeInput(clockTime) { Request = request } : null, nameof(RequestCabChange));
             Simulator.PlayerLocomotive = train.GetNextCab();
             if (supported && PeriodicCommandJournalAcceptingInputs && !ReferenceEquals(player, Simulator.PlayerLocomotive))
                 rebindCommandJournalController(Simulator.PlayerLocomotive);
-            if (!resumedFromSnapshot && request?.IsValid() == true)
+            if (!resumedFromSnapshot && request?.PayloadValid() == true)
                 RecordAppliedReplayEntry(new ReplayEntry<CabChangeRequest>(clockTime, request));
             else
                 MarkManualHistoryIncomplete();
@@ -148,7 +148,7 @@ namespace Orts.Simulation.Commanding
 
         private void ApplyRecordedCabChange(MSTSLocomotive player, CabChangeRequest request, Action<MSTSLocomotive> rebind)
         {
-            if (request?.IsValid() != true || player?.Train == null
+            if (request?.PayloadValid() != true || player?.Train == null
                 || !CanSwitchCabWithCurrentControls(player) || request != DescribeCabChange(player))
                 throw new InvalidDataException("Cab change replay does not match the recorded source, target, or player authority.");
 
@@ -223,7 +223,7 @@ namespace Orts.Simulation.Commanding
                 bool supported = PeriodicCommandJournalAcceptingInputs && commandJournalSelections != null && SupportsJournalUncouple(player, front);
                 request = supported || !resumedFromSnapshot ? DescribeUncouple(player, front, rear) : null;
                 int detachedNumber = Train.TotalNumber;
-                if (supported && double.IsFinite(clockTime) && request?.IsValid() == true && Simulator.DetachedTrainNumberAvailable(detachedNumber))
+                if (supported && double.IsFinite(clockTime) && request?.PayloadValid() == true && Simulator.DetachedTrainNumberAvailable(detachedNumber))
                     input = new UncoupleInput(clockTime) { Request = request, DetachedTrainNumber = detachedNumber };
                 if (input == null)
                     PrepareManualOnlyInput(nameof(RequestUncouple));
@@ -232,7 +232,7 @@ namespace Orts.Simulation.Commanding
                 return false;
             if (input != null)
                 CapturePeriodicCabInput(player, true, true, input, nameof(RequestUncouple));
-            if (!resumedFromSnapshot && request?.IsValid() == true)
+            if (!resumedFromSnapshot && request?.PayloadValid() == true)
                 RecordAppliedReplayEntry(new ReplayEntry<UncoupleRequest>(clockTime, request));
             else
                 MarkManualHistoryIncomplete();
@@ -243,7 +243,7 @@ namespace Orts.Simulation.Commanding
         {
             MSTSLocomotive player = Simulator.PlayerLocomotive;
             Train train = player?.Train;
-            if (resumedFromSnapshot || request?.IsValid() != true || train == null)
+            if (resumedFromSnapshot || request?.PayloadValid() != true || train == null)
                 throw new InvalidDataException("Uncouple replay requires a valid origin request and player train.");
 
             TrainCar front = ValidateRecordedUncouple(player, request, UncouplePositionToleranceM);
@@ -267,7 +267,7 @@ namespace Orts.Simulation.Commanding
             TrainCar front = frontIndex >= 0 ? train.Cars[frontIndex] : null;
             TrainCar rear = frontIndex >= 0 && frontIndex < train.Cars.Count - 1 ? train.Cars[frontIndex + 1] : null;
             UncoupleRequest actual = IsPlayerCouplerEdge(train, front, rear) ? DescribeUncouple(player, front, rear) : null;
-            if (actual?.IsValid() != true || Math.Abs(actual.FrontOffset.Value - request.FrontOffset.Value) > positionTolerance
+            if (actual?.PayloadValid() != true || Math.Abs(actual.FrontOffset.Value - request.FrontOffset.Value) > positionTolerance
                 || Math.Abs(actual.RearOffset.Value - request.RearOffset.Value) > positionTolerance
                 || (actual with { FrontOffset = request.FrontOffset, RearOffset = request.RearOffset }) != request)
                 throw new InvalidDataException("Uncouple replay does not match the recorded coupler edge, position, or player authority.");

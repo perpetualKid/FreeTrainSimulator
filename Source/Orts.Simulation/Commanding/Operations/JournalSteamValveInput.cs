@@ -1,5 +1,3 @@
-using System;
-
 using MemoryPack;
 
 using Orts.Simulation.Commanding.Journaling;
@@ -15,6 +13,6 @@ namespace Orts.Simulation.Commanding.Operations
         {
         }
 
-        internal bool IsValid() => Request?.Open != null && Request.Valve != SteamValve.None && Enum.IsDefined(Request.Valve);
+        public override bool PayloadValid() => Request?.PayloadValid() == true;
     }
 }

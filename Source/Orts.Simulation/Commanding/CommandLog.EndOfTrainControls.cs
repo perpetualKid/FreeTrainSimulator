@@ -77,7 +77,7 @@ namespace Orts.Simulation.Commanding
         {
             Train train = Simulator.PlayerLocomotive?.Train;
             EndOfTrainDevice device = train?.EndOfTrainDevice;
-            if (request?.IsValid() != true || device == null || !ReferenceEquals(train, Simulator.OriginalPlayerTrain)
+            if (request?.PayloadValid() != true || device == null || !ReferenceEquals(train, Simulator.OriginalPlayerTrain)
                 || !ReferenceEquals(device.Train, train) || request.CarIndex.Value >= train.Cars.Count
                 || !ReferenceEquals(train.Cars[request.CarIndex.Value], device) || device.Flipped != request.Flipped
                 || !string.Equals(device.CarID, request.CarId, StringComparison.Ordinal)

@@ -21,7 +21,7 @@ namespace Orts.Simulation.Commanding
                 return false;
 
             // At the origin clock the viewer may have evaluated a zero-time native step before this input.
-            if (!resumedFromSnapshot && Simulator.GameTime > 0 && request?.IsValid() == true)
+            if (!resumedFromSnapshot && Simulator.GameTime > 0 && request?.PayloadValid() == true)
                 RecordAppliedReplayEntry(new ReplayEntry<ActivityAcknowledgementRequest>(Simulator.ClockTime, request));
             else
                 MarkReplayHistoryUnavailable();

@@ -128,7 +128,7 @@ namespace Orts.Simulation.Commanding
                 && ReferenceEquals(resolveReplayRefillPickup?.Invoke(pickupRequest), pickup)
                 && ReferenceEquals(ResolveLocomotiveRefillController(player, pickupRequest, pickup), controller);
             DieselRefillInput input = new DieselRefillInput(clock) { Request = request };
-            bool supported = PeriodicCommandJournalAcceptingInputs && accepted && input.IsValid()
+            bool supported = PeriodicCommandJournalAcceptingInputs && accepted && input.PayloadValid()
                 && SupportsJournalDieselRefill(player) && player.SpeedMpS == 0 && train.SpeedMpS == 0
                 && ReferenceEquals(ResolveLocomotiveRefillController(player, pickupRequest, ResolveJournalRefillPickup(pickupRequest)), controller);
             CapturePeriodicCabInput(player, supported, double.IsFinite(clock), input, nameof(RecordLocomotiveRefillPress));
@@ -180,7 +180,7 @@ namespace Orts.Simulation.Commanding
 
         private void ApplyReplayRefill(RefillRequest request)
         {
-            if (request?.IsValid() != true)
+            if (request?.PayloadValid() != true)
                 throw new InvalidDataException("Invalid refill replay request.");
 
             if (request.Pressed == false)
@@ -351,7 +351,7 @@ namespace Orts.Simulation.Commanding
                     (writer, car) => writer.Write(IsImmediateRefillTarget(car, player))),
                 Pickup = pickup,
             };
-            return request.IsValid() ? request : null;
+            return request.PayloadValid() ? request : null;
         }
 
         private static List<MSTSLocomotive> GetImmediateRefillTargets(MSTSLocomotive player)

@@ -11,7 +11,7 @@ namespace Orts.Simulation.Commanding.Operations
     {
         public required PlayerPowerAction Action { get; init; }
 
-        internal bool IsValid() => Action != PlayerPowerAction.None && Enum.IsDefined(Action);
+        internal bool PayloadValid() => Action != PlayerPowerAction.None && Enum.IsDefined(Action);
 
         internal PowerSupplyEvent Event => Action switch
         {

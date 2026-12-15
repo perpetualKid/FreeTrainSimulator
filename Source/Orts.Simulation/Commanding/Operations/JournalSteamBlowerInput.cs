@@ -14,6 +14,6 @@ namespace Orts.Simulation.Commanding.Operations
         {
         }
 
-        internal bool IsValid() => Request?.Control == SteamHandleControl.Blower && Request.IsValid();
+        public override bool PayloadValid() => Request?.Control == SteamHandleControl.Blower && Request.PayloadValid();
     }
 }

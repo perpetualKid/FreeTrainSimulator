@@ -14,5 +14,7 @@ namespace Orts.Simulation.Commanding.Operations
         public JournalSteamGearInput(double clockTime) : base(clockTime)
         {
         }
+
+        public override bool PayloadValid() => SteamGearRequest.PositionValid(Position);
     }
 }

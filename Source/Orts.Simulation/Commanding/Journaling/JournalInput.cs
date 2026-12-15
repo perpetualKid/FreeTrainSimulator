@@ -14,5 +14,7 @@ namespace Orts.Simulation.Commanding.Journaling
 
             ClockTime = clockTime;
         }
+
+        public abstract bool PayloadValid();
     }
 }

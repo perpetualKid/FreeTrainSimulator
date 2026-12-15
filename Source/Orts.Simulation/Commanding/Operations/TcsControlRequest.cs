@@ -15,6 +15,6 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>The requested pressed or switched-on state.</summary>
         public required bool? Enabled { get; init; }
 
-        internal bool IsValid() => Index >= 0 && Control is TcsControl.MomentaryButton or TcsControl.LatchedButton or TcsControl.Switch && Enabled.HasValue;
+        internal bool PayloadValid() => Index >= 0 && Control is TcsControl.MomentaryButton or TcsControl.LatchedButton or TcsControl.Switch && Enabled.HasValue;
     }
 }

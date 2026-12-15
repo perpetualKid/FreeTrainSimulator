@@ -831,6 +831,7 @@ namespace Orts.Simulation.Physics
 
             ControlMode = saveState.TrainControlMode;
             OutOfControlReason = saveState.OutOfControlReason;
+            ForwardSignalPassedAtDanger = false;
             List<EndAuthority> endAuthorityList = new List<EndAuthority>();
             await endAuthorityList.RestoreCollectionCreateNewItems(saveState.AuthoritySaveStates).ConfigureAwait(false);
             EndAuthorities.FromArray(endAuthorityList.ToArray());
@@ -4453,7 +4454,7 @@ namespace Orts.Simulation.Physics
                         if (signalState == SignalAspectState.Stop && NextSignalObjects[direction].OverridePermission == SignalPermission.Denied)
                         {
                             Trace.TraceWarning($"Train {Name} ({Number}) passing signal {NextSignalObjects[direction].Index} at {DistanceTravelledM:###0.0} at danger at {SpeedMpS:##0.00}");
-                            SetTrainOutOfControl(OutOfControlReason.PassedAtDanger, passedSignalIndex);
+                            SetTrainOutOfControl(OutOfControlReason.PassedAtDanger, passedSignalIndex, direction == Direction.Forward);
                             break;
                         }
                         else if (ControlMode == TrainControlMode.AutoSignal && NextSignalObjects[direction].Signalfound[SignalFunctionType.Normal] < 0) // no next signal
@@ -7334,7 +7335,7 @@ namespace Orts.Simulation.Physics
                 if (ValidateOutOfControlReset())
                 {
                     onAccepted?.Invoke();
-                    ResetOutOfControlMode();
+                    ResetOutOfControlModeWithoutJournal(nameof(RequestToggleManualMode));
                 }
                 return;
             }
@@ -7836,10 +7837,13 @@ namespace Orts.Simulation.Physics
         /// Switch train to Out-of-Control
         /// Set mode and apply emergency brake
         internal int? OutOfControlAssetIndex { get; private set; }
+        internal bool ForwardSignalPassedAtDanger { get; private set; }
 
         internal void SetTrainOutOfControl(OutOfControlReason reason) => SetTrainOutOfControl(reason, null);
 
-        private void SetTrainOutOfControl(OutOfControlReason reason, int? assetIndex)
+        private void SetTrainOutOfControl(OutOfControlReason reason, int? assetIndex) => SetTrainOutOfControl(reason, assetIndex, false);
+
+        private void SetTrainOutOfControl(OutOfControlReason reason, int? assetIndex, bool forwardSignalPassedAtDanger)
         {
 
             if (ControlMode == TrainControlMode.OutOfControl) // allready out of control, so exit
@@ -7877,6 +7881,7 @@ namespace Orts.Simulation.Physics
 
                 OutOfControlReason = reason;
                 OutOfControlAssetIndex = assetIndex;
+                ForwardSignalPassedAtDanger = forwardSignalPassedAtDanger;
 
                 StringBuilder report = new StringBuilder($"Train {Number} is out of control and will be stopped. Reason: ");
                 switch (reason)
@@ -7928,7 +7933,27 @@ namespace Orts.Simulation.Physics
         public void ManualResetOutOfControlMode()
         {
             if (ValidateOutOfControlReset())
-                ResetOutOfControlMode();
+                ResetOutOfControlModeWithoutJournal(nameof(ManualResetOutOfControlMode));
+        }
+
+        private void ResetOutOfControlModeWithoutJournal(string command)
+        {
+            if (ReferenceEquals(this, simulator.OriginalPlayerTrain))
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, command);
+            ResetOutOfControlMode();
+        }
+
+        internal void WriteExplorerResetSpeedAuthority(BinaryWriter writer)
+        {
+            writer.Write(MinCheckDistanceExplorerM);
+            writer.Write(TrainMaxSpeedMpS);
+            writer.Write(AllowedMaxSpeedMpS);
+            writer.Write(AllowedMaxSpeedSignalMpS);
+            writer.Write(AllowedMaxSpeedLimitMpS);
+            writer.Write(allowedMaxTempSpeedLimitMpS);
+            writer.Write(IsFreight);
+            foreach (Direction direction in EnumExtension.GetValues<Direction>())
+                writer.Write(lastSignalsPassed[direction]);
         }
 
         public bool ValidateOutOfControlReset()

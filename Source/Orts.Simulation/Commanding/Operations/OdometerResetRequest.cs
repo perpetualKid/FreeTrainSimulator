@@ -1,3 +1,5 @@
+using System;
+
 using MemoryPack;
 
 namespace Orts.Simulation.Commanding.Operations
@@ -8,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
     {
         /// <summary>Gets the requested button edge.</summary>
         public required OdometerResetEdge Edge { get; init; }
+
+        internal bool PayloadValid() => Edge != OdometerResetEdge.None && Enum.IsDefined(Edge);
     }
 }

@@ -165,7 +165,7 @@ namespace Orts.Simulation.Commanding
         /// <remarks>
         /// Hold exclusive simulation access (including input and other journal lifecycle calls) until this task completes.
         /// Requires an idle built-in train brake and independent brake (if fitted and built-in),
-        /// a snapshot-ready standalone throttle (if fitted), and two new paths.
+        /// a snapshot-ready standalone throttle (if fitted), no active out-of-control incident, and two new paths.
         /// Once the drain starts it cannot be canceled.
         /// On failure or cancellation, inspect <see cref="CommandJournalRecording.RecordingActive"/> on the old handle:
         /// a closed recording is not restarted. The predecessor files are not removed or replaced.
@@ -542,6 +542,8 @@ namespace Orts.Simulation.Commanding
 
         private void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
+            if (locomotive.Train.ControlMode == TrainControlMode.OutOfControl)
+                throw new InvalidOperationException("A journal baseline cannot restore an active out-of-control incident.");
             RequireSettledJournalGearBox(locomotive);
             if (locomotive is MSTSSteamLocomotive && (locomotive.ThrottleController.UpdateValue != 0 || SteamHandleCheckpointIncomplete(locomotive)))
                 throw new InvalidOperationException("A journal baseline requires settled steam controls.");

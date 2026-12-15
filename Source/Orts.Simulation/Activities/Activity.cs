@@ -86,7 +86,7 @@ namespace Orts.Simulation.Activities
         }
 
         internal bool MatchesPendingAcknowledgement(ActivityAcknowledgementRequest request) =>
-            request?.IsValid() == true
+            request?.PayloadValid() == true
             && request.EventIndex.Value < EventList.Count
             && triggeredEvent != null && triggeredEvent is not EventCategorySystemWrapper
             && ReferenceEquals(triggeredEvent, EventList[request.EventIndex.Value])

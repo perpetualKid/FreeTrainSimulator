@@ -129,7 +129,7 @@ namespace Orts.Simulation.Commanding
             ArgumentNullException.ThrowIfNull(request);
             if (JournalOnlyReplay || executingReplay || ReplayActive)
                 return;
-            if (!double.IsFinite(clockTime) || clockTime > Simulator.ClockTime || !request.IsValid(clockTime))
+            if (!double.IsFinite(clockTime) || clockTime > Simulator.ClockTime || !request.PayloadValid() || !double.IsFinite(clockTime + request.Duration))
             {
                 Trace.TraceWarning($"Camera replay could not record {request.Action} at {clockTime}.");
                 RecordCameraActivity();
@@ -185,7 +185,7 @@ namespace Orts.Simulation.Commanding
         }
 
         private bool MatchesDiscreteReverserTarget(MSTSLocomotive target, ReverserRequest request) =>
-            request?.IsValid() == true && target is not MSTSSteamLocomotive
+            request?.PayloadValid() == true && target is not MSTSSteamLocomotive
             && target.Train != null
             && ReferenceEquals(target.Train, Simulator.OriginalPlayerTrain)
             && target.IsLeadLocomotive() && target.Train.LeadLocomotiveIndex == request.LeadIndex
@@ -714,7 +714,7 @@ namespace Orts.Simulation.Commanding
         {
             if (executingReplay)
                 return;
-            if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !locomotive.ManualThrottleReplayAvailable || !request.IsValid())
+            if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !locomotive.ManualThrottleReplayAvailable || !request.PayloadValid())
             {
                 MarkReplayHistoryUnavailable();
                 return;
@@ -1278,7 +1278,7 @@ namespace Orts.Simulation.Commanding
                             break;
                         case ReplayEntry<ThrottleReplayRequest> throttleRequest:
                             MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
-                            if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.IsValid() != true)
+                            if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.PayloadValid() != true)
                                 throw new InvalidDataException("Manual throttle replay requires a valid request and a standalone throttle.");
                             throttleTarget.ApplyManualThrottle(throttleRequest.Payload);
                             replayThrottleMotion = throttleTarget.ThrottleController.UpdateValue != 0 ? throttleTarget.ThrottleController : null;
@@ -1436,6 +1436,9 @@ namespace Orts.Simulation.Commanding
                             break;
                         case DistributedPowerInput distributedPower:
                             ApplyJournalDistributedPower(distributedPower);
+                            break;
+                        case OutOfControlResetInput reset:
+                            ApplyJournalOutOfControlReset(reset);
                             break;
                         case DieselRefillInput dieselRefill:
                             ApplyJournalDieselRefill(dieselRefill.Request);

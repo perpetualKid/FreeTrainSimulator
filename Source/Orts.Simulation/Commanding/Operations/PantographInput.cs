@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public PantographInput(double clockTime) : base(clockTime) { }
 
         public required PantographRequest Request { get; init; }
+
+        public override bool PayloadValid() => Request?.PayloadValid() == true;
     }
 }

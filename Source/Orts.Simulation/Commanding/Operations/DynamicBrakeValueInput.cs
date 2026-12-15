@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public DynamicBrakeValueInput(double clockTime) : base(clockTime) { }
 
         public required float Value { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -508,6 +509,171 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.HasCount(count - 1, route);
             Assert.AreEqual(SignalPermission.Denied, signal.OverridePermission);
             Assert.IsFalse(simulator.Log.ReplayOwnsInput);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ExploreJournalReproducesPassingAStopSignalAsync(bool useLegacyResetKey)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalReproducesPassingAStopSignalAsync), [useLegacyResetKey], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-explore-spad-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                SyntheticPathFixture fixture = new(TestContext, directory.FullName);
+                CancellationToken token = TestContext.CancellationToken;
+                Simulation live = await fixture.CreateSimulatorWithSignals(false, Direction.Forward, false, 0, true, token).ConfigureAwait(false);
+                await StartSignalExploreAsync(live, fixture, true).ConfigureAwait(false);
+                Train train = live.OriginalPlayerTrain;
+                Signal stop = live.SignalEnvironment.Signals.Single();
+                Assert.AreEqual(SignalPermission.Denied, stop.OverridePermission);
+                (string JournalPath, string BaselinePath) origin = RetainedPair(directory.FullName, "spad-origin");
+                (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "spad-pre-incident");
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(origin.JournalPath, origin.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Update(0.125);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+
+                Assert.IsTrue(live.PlayerLocomotive.TryHandleRecordedReverserKey(true, static () => { }));
+                live.PlayerLocomotive.SetTrainBrakeValue(0);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(80);
+                for (int tick = 0; tick < 240 && train.ControlMode == TrainControlMode.Explorer; tick++)
+                    live.Update(0.125);
+                AssertIncident(live, stop.Index);
+                (double Clock, TrainControlMode Mode, bool Emergency, float Handle, float Pipe, float Cylinder, float Speed, string Authority) incidentBoundary = ObserveResetBoundary(live);
+                double clock = live.ClockTime;
+                Guid marker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                (string JournalPath, string BaselinePath) rejected = RetainedPair(directory.FullName, "spad-active");
+                InvalidOperationException handoff = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, rejected.JournalPath, rejected.BaselinePath, token)).ConfigureAwait(false);
+                Assert.Contains("active out-of-control incident", handoff.Message);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsFalse(File.Exists(rejected.JournalPath));
+                Assert.IsFalse(File.Exists(rejected.BaselinePath));
+
+                if (useLegacyResetKey)
+                {
+                    TriggerKey(CreateTrainRequestViewer(live), UserCommand.GameSwitchManualMode, KeyEventType.KeyPressed);
+                    Assert.AreEqual(TrainControlMode.Explorer, train.ControlMode);
+                    Assert.IsFalse(live.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking);
+                    Assert.IsTrue(recording.RecordingFailed);
+                    Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                    return;
+                }
+
+                TriggerKey(CreateTrainRequestViewer(live), UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed);
+                Assert.AreEqual(TrainControlMode.Explorer, train.ControlMode);
+                Assert.IsFalse(live.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking);
+                Assert.IsFalse(recording.RecordingFailed);
+                Guid resetMarker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(resetMarker));
+                (double Clock, TrainControlMode Mode, bool Emergency, float Handle, float Pipe, float Cylinder, float Speed, string Authority) reset = ObserveResetBoundary(live);
+                live.Update(0.125);
+                Guid steppedMarker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(steppedMarker));
+                (double Clock, TrainControlMode Mode, bool Emergency, float Handle, float Pipe, float Cylinder, float Speed, string Authority) stepped = ObserveResetBoundary(live);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                foreach (int segment in new[] { 1, 2 })
+                {
+                    Simulation replay = await ReplayAsync(marker, segment).ConfigureAwait(false);
+                    Assert.AreEqual(clock, replay.ClockTime);
+                    AssertIncident(replay, stop.Index);
+                    Assert.AreEqual(reset, ObserveResetBoundary(await ReplayAsync(resetMarker, segment).ConfigureAwait(false)), $"Reset from segment {segment}");
+                    Assert.AreEqual(stepped, ObserveResetBoundary(await ReplayAsync(steppedMarker, segment).ConfigureAwait(false)), $"Step from segment {segment}");
+                }
+
+                Simulation incident = await ReplayAsync(marker, 2).ConfigureAwait(false);
+                incident.Log.TakeOverReplay();
+                InvalidOperationException publication = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => incident.Log.StartRecoverableCommandJournalRecordingAsync(
+                    rejected.JournalPath, rejected.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(incident), token)).ConfigureAwait(false);
+                Assert.Contains("active out-of-control incident", publication.Message);
+                Assert.IsFalse(File.Exists(rejected.JournalPath));
+                Assert.IsFalse(File.Exists(rejected.BaselinePath));
+
+                foreach (bool wrongIncident in new[] { true, false })
+                {
+                    Simulation mismatched = await StageAsync(resetMarker, 2).ConfigureAwait(false);
+                    ReplayEntryBuffer queued = (ReplayEntryBuffer)typeof(CommandLog).GetField("replayCommands", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(mismatched.Log);
+                    IReplayEntry entry = queued.Single(item => item.GetType().Name == "OutOfControlResetInput");
+                    if (wrongIncident)
+                    {
+                        PropertyInfo request = entry.GetType().GetProperty("Request");
+                        request.SetValue(entry, ((OutOfControlResetRequest)request.GetValue(entry)) with { IncidentAssetIndex = stop.Index + 1 });
+                    }
+                    else
+                    {
+                        PropertyInfo digest = entry.GetType().GetProperty("BoundaryDigest");
+                        ImmutableArray<byte> bytes = (ImmutableArray<byte>)digest.GetValue(entry);
+                        digest.SetValue(entry, bytes.SetItem(0, (byte)(bytes[0] ^ 1)));
+                    }
+                    InvalidDataException failure = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(mismatched, token));
+                    Assert.Contains("forward Stop incident and Explore authority", failure.Message);
+                    AssertIncident(mismatched, stop.Index);
+                    Assert.AreEqual(incidentBoundary, ObserveResetBoundary(mismatched), "A rejected reset must not mutate brakes or authority.");
+                }
+
+                Simulation stagedReset = await StageAsync(resetMarker, 2).ConfigureAwait(false);
+                ReplayEntryBuffer commands = (ReplayEntryBuffer)typeof(CommandLog).GetField("replayCommands", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(stagedReset.Log);
+                IReplayEntry intactReset = commands.Single(item => item.GetType().Name == "OutOfControlResetInput");
+                Simulation changedAuthority = await ReplayAsync(marker, 2).ConfigureAwait(false);
+                Train changedTrain = changedAuthority.OriginalPlayerTrain;
+                typeof(Train).GetProperty(nameof(Train.AllowedMaxSpeedMpS)).SetValue(changedTrain, changedTrain.AllowedMaxSpeedMpS + 100f);
+                MethodInfo applyReset = typeof(CommandLog).GetMethod("ApplyJournalOutOfControlReset", BindingFlags.Instance | BindingFlags.NonPublic);
+                TargetInvocationException rejection = Assert.ThrowsExactly<TargetInvocationException>(() => applyReset.Invoke(changedAuthority.Log, [intactReset]));
+                Assert.IsInstanceOfType<InvalidDataException>(rejection.InnerException);
+                AssertIncident(changedAuthority, stop.Index);
+                Assert.AreEqual(incidentBoundary.Pipe, changedAuthority.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI);
+                Assert.AreEqual(incidentBoundary.Cylinder, changedAuthority.PlayerLocomotive.BrakeSystem.GetCylPressurePSI());
+
+                Task<Simulation> StageAsync(Guid checkpoint, int segment) => CommandLog.ReplayCommandJournalToMarkerAsync([origin, successor], checkpoint, null, segment,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token);
+
+                async Task<Simulation> ReplayAsync(Guid checkpoint, int segment)
+                {
+                    Simulation replay = await StageAsync(checkpoint, segment).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    return replay;
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+
+            static void AssertIncident(Simulation simulator, int signalIndex)
+            {
+                Train train = simulator.OriginalPlayerTrain;
+                Assert.AreEqual(TrainControlMode.OutOfControl, train.ControlMode, $"Speed: {train.SpeedMpS}; distance: {train.DistanceTravelledM}");
+                Assert.AreEqual(OutOfControlReason.PassedAtDanger, train.OutOfControlReason);
+                Assert.AreEqual(TrainControlMode.Explorer, (TrainControlMode)typeof(Train).GetProperty("ModeBeforeOutOfControl", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(train));
+                Assert.AreEqual<int?>(signalIndex, (int?)typeof(Train).GetProperty("OutOfControlAssetIndex", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(train));
+                Assert.IsTrue(simulator.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking);
+            }
+
+            static (double Clock, TrainControlMode Mode, bool Emergency, float Handle, float Pipe, float Cylinder, float Speed, string Authority) ObserveResetBoundary(Simulation simulator)
+            {
+                Train train = simulator.OriginalPlayerTrain;
+                Signal signal = simulator.SignalEnvironment.Signals.Single();
+                float signalSpeed = (float)typeof(Train).GetProperty("AllowedMaxSpeedSignalMpS", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(train);
+                EnumArray<Signal, Direction> nextSignals = (EnumArray<Signal, Direction>)typeof(Train).GetProperty("NextSignalObjects", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(train);
+                string routes = string.Join("/", new[] { Direction.Forward, Direction.Backward }.Select(direction =>
+                    $"{train.EndAuthorities[direction].EndAuthorityType}:{train.EndAuthorities[direction].LastReservedSection}:{train.EndAuthorities[direction].Distance:R}:"
+                    + string.Join(",", train.ValidRoutes[direction].Select(element => $"{element.TrackCircuitSection.Index}:{element.Direction}"))));
+                string circuits = string.Join(",", TrackCircuitSection.TrackCircuitList.Select(section =>
+                    $"{section.Index}:{section.CircuitState.TrainReserved?.Train.Number}:{section.CircuitState.TrainReserved?.Direction}:"
+                    + $"{section.CircuitState.SignalReserved}:{section.CircuitState.Occupied(Direction.Forward, false)}:{section.CircuitState.Occupied(Direction.Backward, false)}"));
+                return (simulator.ClockTime, train.ControlMode, simulator.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking,
+                    simulator.PlayerLocomotive.TrainBrakeController.CurrentValue, simulator.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI,
+                    simulator.PlayerLocomotive.BrakeSystem.GetCylPressurePSI(), train.SpeedMpS,
+                    $"{routes}/{circuits}/{signal.SignalLR(SignalFunctionType.Normal)}:{signal.OverridePermission}:{signal.EnabledTrain?.Direction}/"
+                    + $"{train.AllowedMaxSpeedMpS:R}:{signalSpeed:R}:{nextSignals[Direction.Forward]?.Index}:{nextSignals[Direction.Backward]?.Index}");
+            }
         }
 
         [TestMethod]

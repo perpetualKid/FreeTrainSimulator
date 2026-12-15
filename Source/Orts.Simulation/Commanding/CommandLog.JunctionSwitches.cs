@@ -64,7 +64,7 @@ namespace Orts.Simulation.Commanding
             }))
                 return;
 
-            bool supported = request?.IsValid() == true && switchedSection.JunctionLastRoute == request.TargetRoute;
+            bool supported = request?.PayloadValid() == true && switchedSection.JunctionLastRoute == request.TargetRoute;
             bool validClock = double.IsFinite(clockTime);
             CapturePeriodicCabInput(locomotive, supported && IsOriginalExploreLocomotive(locomotive), validClock,
                 supported && validClock && PeriodicCommandJournalAcceptingInputs ? new JunctionSwitchInput(clockTime) { Request = request } : null,
@@ -79,7 +79,7 @@ namespace Orts.Simulation.Commanding
         {
             Train train = Simulator.PlayerLocomotive?.Train;
             TrackCircuitSection switchedSection = null;
-            if (request?.IsValid() != true || train == null || train.Number != request.TrainNumber || train.ControlMode != request.ControlMode
+            if (request?.PayloadValid() != true || train == null || train.Number != request.TrainNumber || train.ControlMode != request.ControlMode
                 || !Simulator.SignalEnvironment.TryTogglePlayerSwitch(train, request.RelativeDirection,
                     request.RelativeDirection.HasValue ? null : request.JunctionNodeIndex, section =>
                     {

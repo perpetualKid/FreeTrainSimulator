@@ -21,5 +21,7 @@ namespace Orts.Simulation.Commanding.Journaling
             ClockTime = clockTime;
             CheckpointId = checkpointId;
         }
+
+        public bool PayloadValid() => true;
     }
 }

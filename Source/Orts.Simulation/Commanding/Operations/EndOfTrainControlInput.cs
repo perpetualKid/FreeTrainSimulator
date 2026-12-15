@@ -19,5 +19,7 @@ namespace Orts.Simulation.Commanding.Operations
 
         /// <summary>SHA-256 of the UTF-8 car ID, a NUL separator, and the normalized relative stock path.</summary>
         public required ImmutableArray<byte> ReceiverHash { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

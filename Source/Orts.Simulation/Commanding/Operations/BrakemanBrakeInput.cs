@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public BrakemanBrakeInput(double clockTime) : base(clockTime) { }
 
         public required BrakeHandleRequest Request { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

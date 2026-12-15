@@ -12,5 +12,7 @@ namespace Orts.Simulation.Commanding.Operations
 
         /// <summary>The requested position, subject to each door's lock.</summary>
         public required bool? Open { get; init; }
+
+        internal bool PayloadValid() => Side is DoorSide.Left or DoorSide.Right && Open.HasValue;
     }
 }

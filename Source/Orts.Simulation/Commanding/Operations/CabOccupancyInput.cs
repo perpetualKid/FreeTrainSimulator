@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public CabOccupancyInput(double clockTime) : base(clockTime) { }
 
         public required bool InsideCab { get; init; }
+
+        public override bool PayloadValid() => true;
     }
 }

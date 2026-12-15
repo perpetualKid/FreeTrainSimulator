@@ -14,7 +14,7 @@ namespace Orts.Simulation.Commanding.Operations
         public required UncoupleRequest Request { get; init; }
         public required int DetachedTrainNumber { get; init; }
 
-        internal bool IsValid() => Request?.IsValid() == true && Request.ControlMode == TrainControlMode.Explorer
+        public override bool PayloadValid() => Request?.PayloadValid() == true && Request.ControlMode == TrainControlMode.Explorer
             && IsValidDetachedTrainNumber(DetachedTrainNumber) && DetachedTrainNumber != Request.TrainNumber;
 
         // The next native allocation must also be able to advance the counter.

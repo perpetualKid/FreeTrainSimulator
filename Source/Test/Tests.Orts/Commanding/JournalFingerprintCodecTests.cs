@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
+
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
@@ -14,6 +17,45 @@ namespace Tests.Orts.Commanding
     [TestClass]
     public class JournalFingerprintCodecTests
     {
+        [TestMethod]
+        [DataRow(OutOfControlReason.PassedAtDanger, TrainControlMode.Explorer, 42.5, 32, true)]
+        [DataRow(OutOfControlReason.RearPassedAtDanger, TrainControlMode.Explorer, 42.5, 32, false)]
+        [DataRow(OutOfControlReason.PassedAtDanger, TrainControlMode.Manual, 42.5, 32, false)]
+        [DataRow(OutOfControlReason.PassedAtDanger, TrainControlMode.Explorer, double.NaN, 32, false)]
+        [DataRow(OutOfControlReason.PassedAtDanger, TrainControlMode.Explorer, 42.5, 0, false)]
+        public void OutOfControlResetJournalTagValidatesReusableRequest(OutOfControlReason reason, TrainControlMode mode, double clock, int digestSize, bool accepted)
+        {
+            OutOfControlResetInput input = new OutOfControlResetInput
+            {
+                ClockTime = clock,
+                Request = new OutOfControlResetRequest
+                {
+                    TrainNumber = 1,
+                    LeadIndex = 0,
+                    LeadCarId = "1 - 0",
+                    LeadStockPath = "test\\lead.eng",
+                    Reason = reason,
+                    ModeBeforeIncident = mode,
+                    IncidentAssetIndex = 0,
+                },
+                BoundaryDigest = new byte[digestSize].ToImmutableArray(),
+            };
+            if (accepted)
+            {
+                (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+                Assert.AreEqual((byte)41, (byte)kind);
+                OutOfControlResetInput decoded = Assert.IsInstanceOfType<OutOfControlResetInput>(JournalPayloadCodec.DecodeInput(kind, payload));
+                Assert.AreEqual(input.ClockTime, decoded.ClockTime);
+                Assert.AreEqual(input.Request, decoded.Request);
+                Assert.AreSequenceEqual(input.BoundaryDigest, decoded.BoundaryDigest);
+            }
+            else
+            {
+                byte[] payload = MemoryPackSerializer.Serialize(input);
+                Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(JournalInputKind.OutOfControlReset, payload));
+            }
+        }
+
         [TestMethod]
         [DataRow(DistributedPowerAction.MoveToBack, 42.5, 0, true, true)]
         [DataRow(DistributedPowerAction.DynamicBrake, 42.5, 0, true, false)]
@@ -75,6 +117,43 @@ namespace Tests.Orts.Commanding
             byte[] payload = MemoryPackSerializer.Serialize(input);
 
             Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(JournalInputKind.SteamFiringRate, payload));
+        }
+
+        [TestMethod]
+        [DataRow(SteamValve.Blowdown, null, false)]
+        [DataRow((SteamValve)99, false, false)]
+        [DataRow(SteamValve.Blowdown, false, true)]
+        public void SteamValveJournalDistinguishesMissingStateFromClosed(SteamValve valve, bool? open, bool accepted)
+        {
+            SteamValveRequest request = new SteamValveRequest { Valve = valve, Open = open };
+            JournalSteamValveInput input = new JournalSteamValveInput(42.5) { Request = request };
+            (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+
+            if (accepted)
+            {
+                JournalSteamValveInput decoded = Assert.IsInstanceOfType<JournalSteamValveInput>(JournalPayloadCodec.DecodeInput(kind, payload));
+                Assert.AreEqual(request, decoded.Request);
+            }
+            else
+            {
+                InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(kind, payload));
+                Assert.AreEqual("Invalid journal steam valve request.", error.Message);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow((SteamGearPosition)99)]
+        public void SteamGearRejectsInvalidDecodedPosition(SteamGearPosition? position)
+        {
+            JournalSteamGearInput input = new JournalSteamGearInput(42.5) { Position = position };
+            (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+
+            JournalSteamGearInput decoded = JournalPayloadCodec.Decode<JournalSteamGearInput>(payload);
+            Assert.AreEqual(position, decoded.Position);
+            Assert.IsFalse(((IJournalInput)decoded).PayloadValid());
+            InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(kind, payload));
+            Assert.AreEqual("Invalid journal steam gear position.", error.Message);
         }
 
         [TestMethod]

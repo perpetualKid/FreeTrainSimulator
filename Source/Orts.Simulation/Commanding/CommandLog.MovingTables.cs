@@ -59,7 +59,7 @@ namespace Orts.Simulation.Commanding
                     request = DescribeMovingTableReleaseResult(table, request);
             }
 
-            if (request?.IsValid() == true && (pressed ? table.ContinuousMotion : request.Seeking == false))
+            if (request?.PayloadValid() == true && (pressed ? table.ContinuousMotion : request.Seeking == false))
             {
                 RecordAppliedReplayEntry(new ReplayEntry<MovingTableReplayRequest>(clockTime, request));
                 TrackMovingTableEdge(table, request, false);
@@ -74,7 +74,7 @@ namespace Orts.Simulation.Commanding
         private void ApplyReplayMovingTable(MovingTableReplayRequest request)
         {
             MovingTable table = null;
-            if (request?.IsValid() == true)
+            if (request?.PayloadValid() == true)
             {
                 foreach (MovingTable candidate in Simulator.MovingTables)
                 {

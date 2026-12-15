@@ -8,5 +8,7 @@ namespace Orts.Simulation.Commanding.Operations
     internal sealed partial class VigilanceResetInput : JournalInput
     {
         public VigilanceResetInput(double clockTime) : base(clockTime) { }
+
+        public override bool PayloadValid() => true;
     }
 }

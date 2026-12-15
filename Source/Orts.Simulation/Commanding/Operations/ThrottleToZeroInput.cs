@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public ThrottleToZeroInput(double clockTime) : base(clockTime)
         {
         }
+
+        public override bool PayloadValid() => true;
     }
 }

@@ -10,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
         public TractionSwitchInput(double clockTime) : base(clockTime) { }
 
         public required TractionSwitchRequest Request { get; init; }
+
+        public override bool PayloadValid() => Request?.PayloadValid() == true && Request.Device == TractionSwitchDevice.TractionCutOffRelay;
     }
 }

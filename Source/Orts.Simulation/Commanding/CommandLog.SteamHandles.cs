@@ -52,7 +52,7 @@ namespace Orts.Simulation.Commanding
                 replaySteamHandles.Remove(controller);
 
             SteamHandleRequest request = new SteamHandleRequest { Control = control, Action = action, Value = value };
-            if (!request.IsValid())
+            if (!request.PayloadValid())
             {
                 MarkReplayHistoryUnavailable();
                 return;

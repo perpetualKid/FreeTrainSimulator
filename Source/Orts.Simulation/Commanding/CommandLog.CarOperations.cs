@@ -64,7 +64,7 @@ namespace Orts.Simulation.Commanding
         private MSTSWagon ResolveCarOperationTarget(CarOperationRequest request)
         {
             Train train = Simulator.PlayerLocomotive?.Train;
-            if (request?.IsValid() != true || train?.Cars == null
+            if (request?.PayloadValid() != true || train?.Cars == null
                 || request.CarIndex.Value >= train.Cars.Count || train.Cars[request.CarIndex.Value] is not MSTSWagon car
                 || !ReferenceEquals(car.Train, train) || !MatchesCarOperationIdentity(car, request))
                 return null;

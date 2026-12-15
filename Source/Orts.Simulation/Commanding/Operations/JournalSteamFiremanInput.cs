@@ -1,5 +1,3 @@
-using System;
-
 using MemoryPack;
 
 using Orts.Simulation.Commanding.Journaling;
@@ -15,6 +13,6 @@ namespace Orts.Simulation.Commanding.Operations
         {
         }
 
-        internal bool IsValid() => Action != SteamFiremanAction.None && Enum.IsDefined(Action);
+        public override bool PayloadValid() => SteamFiremanRequest.ActionValid(Action);
     }
 }

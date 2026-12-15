@@ -1,3 +1,5 @@
+using System;
+
 using MemoryPack;
 
 namespace Orts.Simulation.Commanding.Operations
@@ -8,5 +10,7 @@ namespace Orts.Simulation.Commanding.Operations
     {
         /// <summary>The requested action, not the resulting equipment state.</summary>
         public required TrainBrakeEquipmentAction Action { get; init; }
+
+        internal bool PayloadValid() => Action != TrainBrakeEquipmentAction.None && Enum.IsDefined(Action);
     }
 }

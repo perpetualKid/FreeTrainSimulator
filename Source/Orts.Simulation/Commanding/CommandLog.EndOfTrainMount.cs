@@ -50,7 +50,7 @@ namespace Orts.Simulation.Commanding
 
             EndOfTrainMountRequest request = DescribeEndOfTrainMount(player, mount, stockPath);
             double clockTime = Simulator.ClockTime;
-            bool validRequest = request?.IsValid() == true;
+            bool validRequest = request?.PayloadValid() == true;
             bool validClock = double.IsFinite(clockTime);
             bool supported = validRequest && IsOriginalExploreLocomotive(player) && EndOfTrainLayoutMatches(train);
             string command = mount ? "Mount end-of-train device" : "Remove end-of-train device";
@@ -128,7 +128,7 @@ namespace Orts.Simulation.Commanding
 
         private void ApplyReplayEndOfTrainMount(EndOfTrainMountRequest request)
         {
-            if (resumedFromSnapshot || request?.IsValid() != true)
+            if (resumedFromSnapshot || request?.PayloadValid() != true)
                 throw new InvalidDataException("Invalid EOT mount replay request.");
 
             MSTSLocomotive player = Simulator.PlayerLocomotive;
@@ -165,7 +165,7 @@ namespace Orts.Simulation.Commanding
             string relativePath = Path.GetRelativePath(stockFolder, filePath).Replace('\\', '/');
             EndOfTrainMountRequest request = DescribeEndOfTrainMount(player, mount, relativePath);
             
-            if (request?.IsValid() != true || request.TrainNumber != input.TrainNumber || request.LeadIndex != input.LeadIndex || !input.StockPathHash.AsSpan().SequenceEqual(HashEndOfTrainStockPath(relativePath))
+            if (request?.PayloadValid() != true || request.TrainNumber != input.TrainNumber || request.LeadIndex != input.LeadIndex || !input.StockPathHash.AsSpan().SequenceEqual(HashEndOfTrainStockPath(relativePath))
                 || !input.ConsistHash.AsSpan().SequenceEqual(Convert.FromHexString(request.ConsistFingerprint)))
                 throw new InvalidDataException("End-of-train journal mount does not match the recorded consist or stock identity.");
             

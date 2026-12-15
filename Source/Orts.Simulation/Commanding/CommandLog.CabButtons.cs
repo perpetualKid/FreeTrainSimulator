@@ -23,7 +23,7 @@ namespace Orts.Simulation.Commanding
         {
             ArgumentNullException.ThrowIfNull(beforeApply);
             CabButtonRequest request = new CabButtonRequest() { Button = button, Pressed = pressed };
-            if (!request.IsValid() || !Enum.IsDefined(source))
+            if (!request.PayloadValid() || !Enum.IsDefined(source))
                 throw new ArgumentOutOfRangeException(nameof(button), request, "Invalid cab button input.");
 
             (CabButton button, CabButtonSource source) input = (button, source);
@@ -77,7 +77,7 @@ namespace Orts.Simulation.Commanding
 
         private void ApplyReplayCabButton(CabButtonRequest request)
         {
-            if (request?.IsValid() != true)
+            if (request?.PayloadValid() != true)
                 throw new InvalidDataException("Invalid replay cab button input.");
 
             if (request.Pressed == false)

@@ -8,5 +8,7 @@ namespace Orts.Simulation.Commanding.Operations
     {
         /// <summary>Gets whether the manual bell was requested on; null denotes a missing wire value.</summary>
         public required bool? Enabled { get; init; }
+
+        internal bool PayloadValid() => Enabled.HasValue;
     }
 }

@@ -52,11 +52,11 @@ namespace Orts.Simulation.Commanding
                 ConsistFingerprint = GetDistributedPowerConsistFingerprint(train),
             };
             double clock = Simulator.ClockTime;
-            bool valid = double.IsFinite(clock) && request.IsValid();
+            bool valid = double.IsFinite(clock) && request.PayloadValid();
             bool supported = PeriodicCommandJournalAcceptingInputs && SupportsJournalDistributedPower(player, action);
             CapturePeriodicCabInput(player, supported, valid,
                 supported && valid ? new DistributedPowerInput { ClockTime = clock, Request = request } : null, nameof(ChangeDistributedPower));
-            if (resumedFromSnapshot || !request.IsValid() || !ReferenceEquals(train.LeadLocomotive, Simulator.PlayerLocomotive))
+            if (resumedFromSnapshot || !request.PayloadValid() || !ReferenceEquals(train.LeadLocomotive, Simulator.PlayerLocomotive))
                 MarkReplayHistoryUnavailable();
             else
                 RecordAppliedReplayEntry(new ReplayEntry<DistributedPowerRequest>(clock, request));
@@ -72,7 +72,7 @@ namespace Orts.Simulation.Commanding
         private void ApplyJournalDistributedPower(DistributedPowerInput input)
         {
             MSTSLocomotive player = journalPlayback.ResolveController(Simulator);
-            if (!HasRecordedJournalCadence || !input.IsValid() || !SupportsJournalDistributedPower(player, input.Request.Action))
+            if (!HasRecordedJournalCadence || !input.PayloadValid() || !SupportsJournalDistributedPower(player, input.Request.Action))
                 throw new InvalidDataException("Journal distributed power requires recorded native steps and an eligible diesel consist and action.");
             ApplyMatchedDistributedPower(player, input.Request);
         }
@@ -80,7 +80,7 @@ namespace Orts.Simulation.Commanding
         private void ApplyMatchedDistributedPower(MSTSLocomotive player, DistributedPowerRequest request)
         {
             Train train = player?.Train;
-            if (request?.IsValid() != true || train == null || !ReferenceEquals(train.LeadLocomotive, player)
+            if (request?.PayloadValid() != true || train == null || !ReferenceEquals(train.LeadLocomotive, player)
                 || train.Number != request.TrainNumber || train.LeadLocomotiveIndex != request.LeadIndex
                 || !string.Equals(request.ConsistFingerprint, GetDistributedPowerConsistFingerprint(train), StringComparison.Ordinal))
                 throw new InvalidDataException("Distributed-power replay does not match the recorded player consist and lead locomotive.");

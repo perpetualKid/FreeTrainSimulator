@@ -11,6 +11,8 @@ namespace Orts.Simulation.Commanding.Operations
     {
         public float Value { get; }
 
+        public override bool PayloadValid() => true;
+
         public JournalThrottleValueInput(double clockTime, float value) : base(clockTime)
         {
             if (!float.IsFinite(value) || value is < 0 or > 1)

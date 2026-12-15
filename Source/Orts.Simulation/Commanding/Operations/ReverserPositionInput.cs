@@ -12,5 +12,7 @@ namespace Orts.Simulation.Commanding.Operations
         public ReverserPositionInput(double clockTime) : base(clockTime) { }
 
         public required MidpointDirection Direction { get; init; }
+
+        public override bool PayloadValid() => Direction is MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward;
     }
 }
