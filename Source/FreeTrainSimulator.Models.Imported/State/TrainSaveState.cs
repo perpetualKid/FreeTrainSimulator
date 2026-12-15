@@ -90,6 +90,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public AiTrainSaveState AiTrainSaveState { get; set; }
         public TimetableTrainSaveState TimetableTrainSaveState { get; set; }
         public float? MultiUnitReverser { get; set; }
+        public bool IndependentDistributedPowerBrake { get; set; }
     }
 
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]

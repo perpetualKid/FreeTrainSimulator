@@ -66,6 +66,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                     brake.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
                     brake.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
                     Assert.AreEqual(DistributedPowerMode.Brake, train.DistributedPowerMode);
+                    float initialBrake = train.DPDynamicBrakePercent;
+                    Assert.IsGreaterThan(0f, initialBrake);
+                    TriggerKey(viewer, UserCommand.ControlDistributedIncrease, KeyEventType.KeyPressed);
+                    float increasedBrake = train.DPDynamicBrakePercent;
+                    Assert.IsGreaterThan(initialBrake, increasedBrake);
+                    Assert.AreEqual(0f, rear.ThrottlePercent);
+                    simulator.Update(0.125);
                     TriggerKey(viewer, UserCommand.ControlDistributedPowerIdle, KeyEventType.KeyPressed);
                     TriggerKey(viewer, UserCommand.ControlDistributedPowerMoveToFront, KeyEventType.KeyPressed);
                     Assert.AreEqual(RemoteControlGroup.FrontGroupSync, rear.RemoteControlGroup);
@@ -79,7 +86,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreSequenceEqual(new[]
                     {
                         DistributedPowerAction.MoveToBack, DistributedPowerAction.Traction, DistributedPowerAction.Increase,
-                        DistributedPowerAction.Decrease, DistributedPowerAction.DynamicBrake, DistributedPowerAction.Idle, DistributedPowerAction.MoveToFront,
+                        DistributedPowerAction.Decrease, DistributedPowerAction.DynamicBrake, DistributedPowerAction.Increase,
+                        DistributedPowerAction.Idle, DistributedPowerAction.MoveToFront,
                     }, log.ReplayHistory.OfType<ReplayEntry<DistributedPowerRequest>>().Select(entry => entry.Payload.Action).ToArray());
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
@@ -95,6 +103,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     playback.Update(0.0625);
                     Assert.AreEqual(RemoteControlGroup.RearGroupAsync, playbackRear.RemoteControlGroup);
                     Assert.AreEqual(firstStep, playbackTrain.DPThrottlePercent, 0.01f);
+                    playback.Update(0.125);
+                    Assert.AreEqual(DistributedPowerMode.Brake, playbackTrain.DistributedPowerMode);
+                    Assert.AreEqual(increasedBrake, playbackRear.DynamicBrakePercent);
+                    Assert.AreEqual(0f, playbackRear.ThrottlePercent);
                     Assert.AreEqual(ReplayPlaybackState.Complete, playback.Update(0.1875).Status);
                     Assert.AreEqual(DistributedPowerMode.Idle, playbackTrain.DistributedPowerMode);
                     Assert.AreEqual(RemoteControlGroup.FrontGroupSync, playbackRear.RemoteControlGroup);

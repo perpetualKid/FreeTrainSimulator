@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -14,6 +15,7 @@ using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.ControlSystems;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -261,14 +263,115 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 Simulation live = await StartDistributedPowerJournalExploreAsync(directory.FullName, token).ConfigureAwait(false);
-                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
-                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Train train = live.OriginalPlayerTrain;
+                MSTSDieselLocomotive remote = (MSTSDieselLocomotive)train.Cars[2];
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), true, token).ConfigureAwait(false);
                 live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToBack);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.Traction);
+                for (int step = 0; step < 9; step++)
+                    live.Log.ChangeDistributedPower(DistributedPowerAction.Increase);
+                for (int step = 0; step < 128 && remote.SpeedMpS < 1; step++)
+                    live.Update(0.125);
+                Assert.IsGreaterThanOrEqualTo(1f, remote.SpeedMpS);
+                Assert.IsGreaterThan(0f, remote.TractiveForceN);
                 Assert.IsTrue(recording.RecordingActive);
+                Guid marker = Guid.NewGuid();
+                Task<bool> markerDurability = live.Log.CaptureDurableJournalSaveMarkerAsync(marker);
+                while (!markerDurability.IsCompleted)
+                {
+                    await Task.Delay(1, token).ConfigureAwait(false);
+                    live.Update(0);
+                }
+                Assert.IsTrue(await markerDurability.ConfigureAwait(false));
                 live.Log.ChangeDistributedPower(DistributedPowerAction.DynamicBrake);
-                Assert.AreEqual(DistributedPowerMode.Brake, live.OriginalPlayerTrain.DistributedPowerMode);
+                Assert.AreEqual(DistributedPowerMode.Brake, train.DistributedPowerMode);
                 Assert.IsTrue(recording.RecordingFailed);
                 Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.IsEmpty(live.Log.ReplayHistory);
+
+                float firstBrakeStep = train.DPDynamicBrakePercent;
+                Assert.IsGreaterThan(0f, firstBrakeStep);
+                live.Update(0);
+                Assert.IsGreaterThan(0f, remote.DynamicBrakeForceN);
+                Assert.AreEqual(0f, remote.TractiveForceN);
+                Assert.AreEqual(0f, remote.ThrottlePercent);
+                Assert.AreEqual(0f, live.PlayerLocomotive.DynamicBrakeForceN);
+
+                live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToFront);
+                Assert.AreEqual(RemoteControlGroup.FrontGroupSync, remote.RemoteControlGroup);
+                live.PlayerLocomotive.ThrottlePercent = 60;
+                Assert.IsGreaterThan(0f, live.PlayerLocomotive.ThrottlePercent);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToBack);
+                Assert.AreEqual(RemoteControlGroup.RearGroupAsync, remote.RemoteControlGroup);
+                Assert.AreEqual(0f, remote.ThrottlePercent);
+                Assert.AreEqual(firstBrakeStep, remote.DynamicBrakePercent);
+                live.PlayerLocomotive.ThrottlePercent = 0;
+
+                live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToFront);
+                ScriptedTrainControlSystem trainControl = live.PlayerLocomotive.TrainControlSystem;
+                PropertyInfo fullBrakeOrder = trainControl.GetType().GetProperty(nameof(trainControl.FullDynamicBrakingOrder));
+                fullBrakeOrder.SetValue(trainControl, true);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToBack);
+                Assert.AreEqual(100f, remote.DynamicBrakePercent);
+                Assert.AreEqual(firstBrakeStep, train.DPDynamicBrakePercent);
+                fullBrakeOrder.SetValue(trainControl, false);
+                live.Update(0);
+                Assert.AreEqual(firstBrakeStep, remote.DynamicBrakePercent);
+                Assert.IsGreaterThan(0f, remote.DynamicBrakeForceN);
+                Assert.AreEqual(0f, remote.TractiveForceN);
+
+                live.Log.ChangeDistributedPower(DistributedPowerAction.Increase);
+                Assert.IsGreaterThan(firstBrakeStep, train.DPDynamicBrakePercent);
+                live.Update(0);
+                Assert.IsGreaterThan(0f, remote.DynamicBrakeForceN);
+                Assert.AreEqual(0f, remote.TractiveForceN);
+                Assert.AreEqual(0f, remote.ThrottlePercent);
+                float increasedBrake = train.DPDynamicBrakePercent;
+                string savePath = Path.Combine(directory.FullName, "dp-braking" + FileNameExtensions.SaveFile);
+                await GameSaveFile.PublishNewAsync(savePath, new GameSaveState
+                {
+                    Route = live.RouteModel.Id,
+                    Path = live.PathName,
+                    InitialLocation = live.InitialLocation,
+                    PlayerLocation = train.FrontLocation,
+                    GameTime = live.GameTime,
+                    ProfileSelections = StartupSelections(live),
+                    ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(train), PlayerLocomotiveIndex = 0 },
+                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                }, token).ConfigureAwait(false);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.Decrease);
+                Assert.AreEqual(firstBrakeStep, train.DPDynamicBrakePercent);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.Idle);
+                live.Update(0);
+                Assert.AreEqual(DistributedPowerMode.Idle, train.DistributedPowerMode);
+                Assert.AreEqual(0f, remote.DynamicBrakeForceN);
+                Assert.AreEqual(0f, remote.TractiveForceN);
+
+                await recording.StopAsync().ConfigureAwait(false);
+                recording = null;
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                Assert.AreEqual(DistributedPowerMode.Traction, replay.OriginalPlayerTrain.DistributedPowerMode);
+                Assert.IsGreaterThan(0f, replay.OriginalPlayerTrain.Cars[2].TractiveForceN);
+
+                File.Delete(pair.JournalPath);
+                File.Delete(pair.BaselinePath);
+                GameSaveState savedBraking = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
+                Simulation resumed = await InitializeRetainedRecoveryAsync(live, savedBraking.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(savedBraking.Path, savedBraking.InitialLocation);
+                await resumed.Restore(savedBraking.SimulatorSaveState).ConfigureAwait(false);
+                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[savedBraking.ViewerSaveState.PlayerTrainIndex].Cars[0];
+                Train resumedTrain = resumed.PlayerLocomotive.Train;
+                Assert.AreEqual(DistributedPowerMode.Brake, resumedTrain.DistributedPowerMode);
+                Assert.AreEqual(increasedBrake, resumedTrain.Cars[2].DynamicBrakePercent);
+                Assert.AreEqual(0f, resumedTrain.Cars[2].ThrottlePercent);
+                resumed.Log.ChangeDistributedPower(DistributedPowerAction.Decrease);
+                Assert.AreEqual(firstBrakeStep, resumedTrain.Cars[2].DynamicBrakePercent);
+                MSTSDieselLocomotive resumedRemote = (MSTSDieselLocomotive)resumedTrain.Cars[2];
+                for (int step = 0; step < 8 && resumedRemote.DynamicBrakeForceN == 0; step++)
+                    resumed.Update(0.0625);
+                Assert.IsGreaterThan(0f, resumedRemote.DynamicBrakeForceN, $"Restored train speed: {resumedTrain.SpeedMpS}; rear speed: {resumedRemote.SpeedMpS}; dynamic brake available: {resumedRemote.LocomotivePowerSupply.DynamicBrakeAvailable}.");
+                Assert.AreEqual(0f, resumedRemote.TractiveForceN);
             }
             finally
             {
@@ -306,6 +409,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 DieselEngineIdleRPM ( 150 )
                 DieselEngineMaxRPM ( 1000 )
                 DieselUsedPerHourAtIdle ( 3600l )
+                DynamicBrakesMaximumForce ( 50kN )
+                DynamicBrakesMinUsableSpeed ( 0.1mph )
                 EngineControllers (
                     Throttle ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )
                     Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 3 Notch ( 0 0 Dummy ) Notch ( 0.5 0 Dummy ) Notch ( 1 0 Dummy ) ) )

@@ -215,6 +215,7 @@ namespace Orts.Simulation.Physics
         public float MUDynamicBrakePercent { get; internal set; } = -1;         // dynamic brake control for MU'd locomotives, <0 for off
         public float DPDynamicBrakePercent { get; internal set; } = -1;         // Distributed Power async/back group dynamic brake control
         public DistributedPowerMode DistributedPowerMode { get; internal set; } // Distributed Power mode: -1: Brake, 0: Idle, 1: Traction
+        internal bool IndependentDistributedPowerBrake { get; private set; }
 
         public TrainBrakeSystem BrakeSystem { get; private set; }
 
@@ -642,6 +643,7 @@ namespace Orts.Simulation.Physics
                 DistributedPowerThrottle = DPThrottlePercent,
                 DistributedPowerMode = DistributedPowerMode,
                 DistributedPowerDynamicBrake = DPDynamicBrakePercent,
+                IndependentDistributedPowerBrake = IndependentDistributedPowerBrake,
                 TrainBrakeSaveState = await BrakeSystem.Snapshot().ConfigureAwait(false),
                 TravellerSaveState = await RearTrackTraveller.Snapshot().ConfigureAwait(false),
                 AiBrake = aiBrakePercent,
@@ -732,6 +734,7 @@ namespace Orts.Simulation.Physics
             MUDynamicBrakePercent = saveState.MultiUnitDynamicBrake;
             DPDynamicBrakePercent = saveState.DistributedPowerDynamicBrake;
             DistributedPowerMode = saveState.DistributedPowerMode;
+            IndependentDistributedPowerBrake = saveState.IndependentDistributedPowerBrake;
             await BrakeSystem.Restore(saveState.TrainBrakeSaveState).ConfigureAwait(false);
             aiBrakePercent = saveState.AiBrake;
             LeadLocomotiveIndex = saveState.LeadLocomotive;
@@ -1205,10 +1208,14 @@ namespace Orts.Simulation.Physics
                 if ((Cars[i] as MSTSLocomotive).DistributedPowerUnitId == idToMove && Cars[i].RemoteControlGroup != RemoteControlGroup.Unconnected)
                 {
                     Cars[i].RemoteControlGroup = RemoteControlGroup.RearGroupAsync;
-                    DPDynamicBrakePercent = dpDynamicBrakePercent;
-                    DPThrottlePercent = dpThrottlePercent;
-                    (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController.NotchIndex = dpDynamicBrakeCurrentNotch;
-                    (LeadLocomotive as MSTSLocomotive).DistributedPowerThrottleController.NotchIndex = dpThrottleCurrentNotch;
+                    // A group change must not replace the active rear brake command with the lead's controls or a TCS override.
+                    if (!IndependentDistributedPowerBrake)
+                    {
+                        DPDynamicBrakePercent = dpDynamicBrakePercent;
+                        DPThrottlePercent = dpThrottlePercent;
+                        (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController.NotchIndex = dpDynamicBrakeCurrentNotch;
+                        (LeadLocomotive as MSTSLocomotive).DistributedPowerThrottleController.NotchIndex = dpThrottleCurrentNotch;
+                    }
                 }
                 else if (idToMove > -1 && Cars[i].RemoteControlGroup == RemoteControlGroup.RearGroupAsync)
                     Cars[i].RemoteControlGroup = RemoteControlGroup.FrontGroupSync;
@@ -1223,6 +1230,7 @@ namespace Orts.Simulation.Physics
             if (LeadLocomotive == null || (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController == null)
                 return;
             DistributedPowerMode = DistributedPowerMode.Traction;
+            IndependentDistributedPowerBrake = false;
             DPDynamicBrakePercent = -1;
             if (DPThrottlePercent == 0)
                 DistributedPowerIncrease();
@@ -1237,6 +1245,7 @@ namespace Orts.Simulation.Physics
             if (!(LeadLocomotive is MSTSLocomotive mstsLocomotive) || mstsLocomotive.DistributedPowerDynamicBrakeController == null)
                 return;
             DistributedPowerMode = DistributedPowerMode.Idle;
+            IndependentDistributedPowerBrake = false;
             if (DPDynamicBrakePercent >= 0)
                 DPDynamicBrakePercent = 0;
             DPThrottlePercent = 0;
@@ -1249,16 +1258,16 @@ namespace Orts.Simulation.Physics
         /// </summary>
         public void DistributedPowerDynamicBrake()
         {
-            if (LeadLocomotive == null || (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController == null)
+            if (LeadLocomotive is not MSTSLocomotive lead || lead.DistributedPowerDynamicBrakeController == null)
                 return;
             DistributedPowerMode = DistributedPowerMode.Brake;
+            IndependentDistributedPowerBrake = true;
             DPThrottlePercent = 0;
-            if (DPDynamicBrakePercent == -1)
-                DPDynamicBrakePercent = 0;
-            if (DPDynamicBrakePercent == 0 && DistributedPowerMode != DistributedPowerMode.Brake)
+            lead.DistributedPowerThrottleController?.SetValue(0);
+            if (DPDynamicBrakePercent is -1 or 0)
             {
-                DistributedPowerMode = DistributedPowerMode.Brake;
-                DistributedPowerIncrease();
+                lead.DistributedPowerDynamicBrakeController.SetValue(0);
+                DPDynamicBrakePercent = DistributedPowerIncrease(lead.DistributedPowerDynamicBrakeController, 0);
             }
             DistributedPowerUpdate();
         }
@@ -1268,12 +1277,16 @@ namespace Orts.Simulation.Physics
         /// </summary>
         public void DistributedPowerIncrease()
         {
-            if (LeadLocomotive == null || (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController == null)
+            if (LeadLocomotive is not MSTSLocomotive lead || lead.DistributedPowerDynamicBrakeController == null)
                 return;
             if (DistributedPowerMode == DistributedPowerMode.Traction)
-                DPThrottlePercent = DistributedPowerIncrease((LeadLocomotive as MSTSLocomotive).DistributedPowerThrottleController, DPThrottlePercent);
+                DPThrottlePercent = DistributedPowerIncrease(lead.DistributedPowerThrottleController, DPThrottlePercent);
             else if (DistributedPowerMode == DistributedPowerMode.Brake)
-                DPThrottlePercent = DistributedPowerIncrease((LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController, DPDynamicBrakePercent);
+            {
+                IndependentDistributedPowerBrake = true;
+                DPThrottlePercent = 0;
+                DPDynamicBrakePercent = DistributedPowerIncrease(lead.DistributedPowerDynamicBrakeController, DPDynamicBrakePercent);
+            }
         }
 
         protected static float DistributedPowerIncrease(RollingStocks.SubSystems.Controllers.MSTSNotchController controller, float percent)

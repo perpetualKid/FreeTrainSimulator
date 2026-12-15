@@ -396,10 +396,10 @@ namespace Orts.Simulation.RollingStocks
                             return 100;
                         }
                     }
-                    return Train.MUDynamicBrakePercent;
+                    return RemoteControlGroup == RemoteControlGroup.RearGroupAsync && Train.IndependentDistributedPowerBrake
+                        ? Train.DPDynamicBrakePercent
+                        : Train.MUDynamicBrakePercent;
                 }
-                else if (RemoteControlGroup == RemoteControlGroup.RearGroupAsync && Train != null)
-                    return Train.DPDynamicBrakePercent;
                 else
                     return LocalDynamicBrakePercent;
             }
