@@ -60,7 +60,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 Simulator simulator = startSave == null
                     ? await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, checkpointId, expectedSession, startSegment, InitializeAsync, cancellationToken).ConfigureAwait(false)
                     : await CommandLog.ReplayJournalFromBoundSaveAsync(pairs, startSave, checkpointId, expectedSession, InitializeAsync, cancellationToken).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
 
                 double clock = simulator.ClockTime;
                 if (savedClock.HasValue && savedClock.Value != clock)
@@ -99,7 +99,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: false);
                 StaticRandom.MakeDeterministic();
                 (Simulator simulator, bool tornTail) = await CommandLog.RecoverCommandJournalAsync(pairs, margin, (selections, token) => InitializeExploreAsync(selections, profileName, token), cancellationToken).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(simulator, cancellationToken).ConfigureAwait(false);
 
                 double clock = simulator.ClockTime;
                 float brake = simulator.PlayerLocomotive.TrainBrakeController.CurrentValue;

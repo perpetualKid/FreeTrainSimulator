@@ -100,7 +100,7 @@ namespace Tests.Orts.Commanding
 
         [TestMethod]
         [DataRow(DistributedPowerAction.MoveToBack, 42.5, 0, true, true)]
-        [DataRow(DistributedPowerAction.DynamicBrake, 42.5, 0, true, false)]
+        [DataRow(DistributedPowerAction.DynamicBrake, 42.5, 0, true, true)]
         [DataRow(DistributedPowerAction.Increase, double.NaN, 0, true, false)]
         [DataRow(DistributedPowerAction.Decrease, 42.5, null, true, false)]
         [DataRow(DistributedPowerAction.Idle, 42.5, 0, false, false)]

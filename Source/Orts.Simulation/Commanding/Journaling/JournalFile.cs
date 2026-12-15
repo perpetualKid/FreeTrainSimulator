@@ -20,7 +20,7 @@ using Orts.Simulation.Commanding.Operations;
 namespace Orts.Simulation.Commanding.Journaling
 {
     /// <summary>Single writer for a new journal. The caller owns the exclusive asynchronous file stream.</summary>
-    internal sealed class JournalFile
+    internal sealed partial class JournalFile
     {
         internal const int MaxInputsPerBatch = 1024;
         internal const int MaxStepsPerBatch = 8192;
@@ -50,11 +50,12 @@ namespace Orts.Simulation.Commanding.Journaling
         internal long NextBatchNumber => nextBatch;
 
 
-        private JournalFile(FileStream stream, JournalHeader header, bool recordsSteps)
+        private JournalFile(FileStream stream, JournalHeader header, bool recordsSteps, int batchesPerFile)
         {
             this.stream = stream;
             Header = header;
             RecordsSteps = recordsSteps;
+            this.batchesPerFile = batchesPerFile;
             committedClock = header.ClockTime;
             acknowledgedOffset = stream.Position;
         }
@@ -66,10 +67,15 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalPredecessor predecessor, CancellationToken cancellationToken)
             => CreateAsync(stream, sessionId, baselineId, baselineClock, predecessor, false, cancellationToken);
 
-        internal static async Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
+        internal static Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
             JournalPredecessor predecessor, bool recordsSteps, CancellationToken cancellationToken)
+            => CreateAsync(stream, sessionId, baselineId, baselineClock, predecessor, recordsSteps, int.MaxValue, cancellationToken);
+
+        internal static async Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
+            JournalPredecessor predecessor, bool recordsSteps, int batchesPerFile, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(stream);
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchesPerFile);
             cancellationToken.ThrowIfCancellationRequested();
             if (!stream.CanWrite || !stream.CanSeek || !stream.IsAsync || stream.Position != 0 || stream.Length != 0)
                 throw new ArgumentException("Journal creation requires an empty, exclusive asynchronous file.", nameof(stream));
@@ -83,9 +89,11 @@ namespace Orts.Simulation.Commanding.Journaling
             byte[] frame = new byte[FrameOverhead + encodedHeader.Length];
             encodedHeader.CopyTo(frame.AsSpan(FramePrefixBytes));
             SealFrame(frame, recordsSteps);
+            if (batchesPerFile != int.MaxValue)
+                await stream.WriteAsync(ContinuationSignature, cancellationToken).ConfigureAwait(false);
             await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
             await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(false);
-            return new JournalFile(stream, header, recordsSteps);
+            return new JournalFile(stream, header, recordsSteps, batchesPerFile);
         }
 
         internal JournalPredecessor GetDrainedBoundary(double clock)
@@ -158,18 +166,32 @@ namespace Orts.Simulation.Commanding.Journaling
             if (retry)
                 await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             cancellationToken.ThrowIfCancellationRequested();
-            if (stream.Length < acknowledgedOffset || (!retry && stream.Length != acknowledgedOffset))
-                throw new IOException("Journal length no longer matches the acknowledged prefix.");
-            if (retry && stream.Length > acknowledgedOffset)
-                stream.SetLength(acknowledgedOffset);
-            stream.Position = acknowledgedOffset;
-            await stream.WriteAsync(pendingFrame, cancellationToken).ConfigureAwait(false);
-            await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(false);
-            acknowledgedOffset = stream.Position;
+            if (nextBatch - firstBatchInPart >= batchesPerFile)
+                await PublishContinuationAsync(cancellationToken).ConfigureAwait(false);
+            else if (partNumber == 0)
+                await AppendPendingFrameAsync(stream, retry, cancellationToken).ConfigureAwait(false);
+            else
+            {
+                await using (FileStream part = OpenPart(ContinuationPath(stream.Name, partNumber), FileMode.Open, FileAccess.Write, FileShare.None))
+                    await AppendPendingFrameAsync(part, retry, cancellationToken).ConfigureAwait(false);
+            }
+            lastCommitChecksum = pendingFrame.Span[^SHA256.HashSizeInBytes..].ToArray();
             committedClock = pendingClock;
             nextSequence += pendingCount;
             nextBatch++;
             pendingFrame = default;
+        }
+
+        private async Task AppendPendingFrameAsync(FileStream destination, bool retry, CancellationToken cancellationToken)
+        {
+            if (destination.Length < acknowledgedOffset || (!retry && destination.Length != acknowledgedOffset))
+                throw new IOException("Journal length no longer matches the acknowledged prefix.");
+            if (retry && destination.Length > acknowledgedOffset)
+                destination.SetLength(acknowledgedOffset);
+            destination.Position = acknowledgedOffset;
+            await destination.WriteAsync(pendingFrame, cancellationToken).ConfigureAwait(false);
+            await destination.FlushToDiskAsync(cancellationToken).ConfigureAwait(false);
+            acknowledgedOffset = destination.Position;
         }
 
         internal static ReadOnlyMemory<byte> EncodeMarkerBatch(JournalBatch batch, int markerIndex, double previousClock, bool recordsSteps)
@@ -249,13 +271,21 @@ namespace Orts.Simulation.Commanding.Journaling
         }
 
         /// <summary>Scans validated batches until the visitor returns false or the journal ends.</summary>
-        internal static async Task<JournalScanResult> ScanUntilAsync(string filePath, Func<JournalBatch, bool> visitBatch, CancellationToken cancellationToken)
+        internal static Task<JournalScanResult> ScanUntilAsync(string filePath, Func<JournalBatch, bool> visitBatch, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(visitBatch);
+            return ScanUntilAsync(filePath, (batch, _, _, _) => ValueTask.FromResult(visitBatch(batch)), true, cancellationToken);
+        }
+
+        internal static async Task<JournalScanResult> ScanUntilAsync(string filePath,
+            Func<JournalBatch, double, bool, ReadOnlyMemory<byte>, ValueTask<bool>> visitBatch, bool collectFileExtents, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(visitBatch);
             cancellationToken.ThrowIfCancellationRequested();
             using (FileStream source = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
                 byte[] frame = new byte[Math.Max(MaxHeaderBytes, MaxStepBatchBytes) + FrameOverhead];
+                bool supportsContinuation = await ReadContinuationSignatureAsync(source, frame, cancellationToken).ConfigureAwait(false);
                 int storedHeaderLength = await ReadFrameAsync(source, frame, 1, MaxHeaderBytes, true, cancellationToken).ConfigureAwait(false);
                 if (storedHeaderLength == 0)
                     throw new InvalidDataException("Journal session header is incomplete.");
@@ -274,36 +304,99 @@ namespace Orts.Simulation.Commanding.Journaling
                 long number = 1;
                 long firstSequence = 1;
                 double clock = header.ClockTime;
-                while (source.Position < source.Length)
-                {
-                    int length = await ReadFrameAsync(source, frame, recordsSteps ? BatchHeaderBytes + sizeof(int) : BatchHeaderBytes,
-                        recordsSteps ? MaxStepBatchBytes : MaxBatchBytes, false, cancellationToken).ConfigureAwait(false);
-                    if (length == 0)
-                        return CreateScanResult(incompleteTail: true);
-                    JournalBatch batch = DecodeBatch(frame.AsSpan(FramePrefixBytes, length), number, firstSequence, clock, recordsSteps);
-                    bool continueScanning = visitBatch(batch);
-                    lastBatchOffset = validLength;
-                    lastBatchStartClock = clock;
-                    validLength = source.Position;
-                    if (!continueScanning)
-                        break;
-                    number++;
-                    firstSequence += batch.Inputs.Length;
-                    clock = batch.ClockTime;
-                }
-                cancellationToken.ThrowIfCancellationRequested();
-                return CreateScanResult(incompleteTail: false);
+                string lastPart = filePath;
+                long part = 0;
+                string previousChecksum = null;
+                ImmutableArray<JournalFileExtent>.Builder extents = collectFileExtents ? ImmutableArray.CreateBuilder<JournalFileExtent>() : null;
 
-                JournalScanResult CreateScanResult(bool incompleteTail) => new JournalScanResult
+                (bool finished, bool incompleteTail) = await ScanPartAsync(source).ConfigureAwait(false);
+                while (supportsContinuation && !finished && !incompleteTail)
+                {
+                    string continuation = ContinuationPath(filePath, part + 1);
+                    using (FileStream next = OpenContinuationIfPresent(continuation))
+                    {
+                        if (next == null)
+                        {
+                            if (HasLaterContinuation(filePath, part))
+                                throw new InvalidDataException("Journal continuation files have a gap.");
+                            break;
+                        }
+
+                        extents?.Add(new JournalFileExtent { Path = lastPart, Length = validLength });
+                        ValidateContinuation(await ReadFrameAsync(next, frame, 1, MaxHeaderBytes, false, cancellationToken).ConfigureAwait(false));
+                        lastPart = continuation;
+                        part++;
+                        validLength = next.Position;
+                        long firstBatchInContinuation = number;
+                        (finished, incompleteTail) = await ScanPartAsync(next).ConfigureAwait(false);
+                        if (number == firstBatchInContinuation)
+                            throw new InvalidDataException("A published continuation must contain a complete first batch.");
+                    }
+                }
+                if (supportsContinuation && incompleteTail && HasLaterContinuation(filePath, part))
+                    throw new InvalidDataException("A journal continuation follows an incomplete batch.");
+                cancellationToken.ThrowIfCancellationRequested();
+                extents?.Add(new JournalFileExtent { Path = lastPart, Length = validLength });
+
+                return new JournalScanResult
                 {
                     Header = header,
                     ValidLength = validLength,
+                    Files = extents?.ToImmutable() ?? [],
+                    LastPart = part,
+                    LastPartPath = lastPart,
                     IncompleteTail = incompleteTail,
                     RecordsSteps = recordsSteps,
                     LastBatchOffset = lastBatchOffset,
                     LastBatchStartClock = lastBatchStartClock,
                 };
+
+                void ValidateContinuation(int length)
+                {
+                    if (length == 0 || previousChecksum == null)
+                        throw new InvalidDataException("Journal continuation header is incomplete or has no predecessor.");
+                    JournalContinuationHeader link = JournalPayloadCodec.Decode<JournalContinuationHeader>(frame.AsSpan(FramePrefixBytes, length));
+                    if (link.SessionId != header.SessionId || link.BaselineId != header.BaselineId || link.PartNumber != part + 1
+                        || link.NextBatch != number || link.NextSequence != firstSequence || link.ClockTime != clock || link.PreviousChecksum != previousChecksum)
+                        throw new InvalidDataException("Journal continuation does not match its committed predecessor.");
+                }
+
+                async Task<(bool Finished, bool IncompleteTail)> ScanPartAsync(FileStream current)
+                {
+                    while (current.Position < current.Length)
+                    {
+                        int length = await ReadFrameAsync(current, frame, recordsSteps ? BatchHeaderBytes + sizeof(int) : BatchHeaderBytes,
+                            recordsSteps ? MaxStepBatchBytes : MaxBatchBytes, false, cancellationToken).ConfigureAwait(false);
+                        if (length == 0)
+                            return (false, true);
+                        JournalBatch batch = DecodeBatch(frame.AsSpan(FramePrefixBytes, length), number, firstSequence, clock, recordsSteps);
+                        lastBatchOffset = validLength;
+                        lastBatchStartClock = clock;
+                        validLength = current.Position;
+                        number++;
+                        firstSequence += batch.Inputs.Length;
+                        clock = batch.ClockTime;
+                        if (!await visitBatch(batch, lastBatchStartClock, recordsSteps, frame.AsMemory(0, length + FrameOverhead)).ConfigureAwait(false))
+                            return (true, false);
+                        previousChecksum = Convert.ToHexString(frame.AsSpan(FramePrefixBytes + length, SHA256.HashSizeInBytes));
+                    }
+                    return (false, false);
+                }
             }
+        }
+
+        internal static int PlaybackFrameBufferSize => MaxStepBatchBytes + FrameOverhead;
+
+        internal static async ValueTask<JournalBatch> ReadPlaybackBatchAsync(FileStream source, byte[] frame, double previousClock,
+            bool recordsSteps, CancellationToken cancellationToken)
+        {
+            int length = await ReadFrameAsync(source, frame, recordsSteps ? BatchHeaderBytes + sizeof(int) : BatchHeaderBytes,
+                recordsSteps ? MaxStepBatchBytes : MaxBatchBytes, false, cancellationToken).ConfigureAwait(false);
+            if (length == 0)
+                throw new InvalidDataException("The validated playback spool contains an incomplete frame.");
+            ReadOnlySpan<byte> payload = frame.AsSpan(FramePrefixBytes, length);
+            return DecodeBatch(payload, BinaryPrimitives.ReadInt64LittleEndian(payload), BinaryPrimitives.ReadInt64LittleEndian(payload[sizeof(long)..]),
+                previousClock, recordsSteps);
         }
 
         private static JournalBatch DecodeBatch(ReadOnlySpan<byte> payload, long number, long firstSequence, double previousClock, bool recordsSteps)

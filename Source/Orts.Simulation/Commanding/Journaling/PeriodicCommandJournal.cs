@@ -28,6 +28,8 @@ namespace Orts.Simulation.Commanding.Journaling
         private const int batchThreshold = 256;
         private const int stepBatchThreshold = 2048;
         private const int maxFailedCycles = 3;
+        // Even maximum-sized frames fit the portable entry limit at this threshold.
+        private const int batchesPerJournalFile = 32;
 
         private readonly FileStream stream;
         private readonly JournalFile writer;
@@ -137,7 +139,8 @@ namespace Orts.Simulation.Commanding.Journaling
             ArgumentNullException.ThrowIfNull(priorUsage);
             if (priorUsage.PairCount >= RecoveryCatalog.MaxRetainedPairs)
                 throw new InvalidOperationException("The retained command journal segment limit has been reached.");
-            JournalFile writer = await JournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, recordsSteps, cancellationToken).ConfigureAwait(false);
+            JournalFile writer = await JournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, recordsSteps,
+                recordsSteps && OperatingSystem.IsWindows() ? batchesPerJournalFile : int.MaxValue, cancellationToken).ConfigureAwait(false);
             return new PeriodicCommandJournal(stream, writer, timeProvider, clock, priorUsage);
         }
 

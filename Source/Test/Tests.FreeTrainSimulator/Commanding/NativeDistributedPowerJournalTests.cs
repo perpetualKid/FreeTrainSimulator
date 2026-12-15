@@ -251,9 +251,115 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task DistributedPowerDynamicBrakeRemainsLiveButStopsJournalAsync()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task DistributedPowerJournalReplaysRemoteBrakeFromOriginAndHandoffAsync(bool enterFromIdle)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DistributedPowerDynamicBrakeRemainsLiveButStopsJournalAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DistributedPowerJournalReplaysRemoteBrakeFromOriginAndHandoffAsync), [enterFromIdle], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateDirectory(Path.Combine("TestResults", "dp-brake-journal-" + Guid.NewGuid().ToString("N")));
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            (string JournalPath, string BaselinePath) refused = RetainedPair(directory.FullName, "0003");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await StartDistributedPowerJournalExploreAsync(directory.FullName, token).ConfigureAwait(false);
+                MSTSDieselLocomotive lead = (MSTSDieselLocomotive)live.PlayerLocomotive;
+                Train train = lead.Train;
+                MSTSDieselLocomotive remote = (MSTSDieselLocomotive)train.Cars[2];
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Update(0.0625);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+
+                live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToBack);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.Traction);
+                for (int step = 0; step < 9; step++)
+                    live.Log.ChangeDistributedPower(DistributedPowerAction.Increase);
+                for (int step = 0; step < 128 && remote.SpeedMpS < 1; step++)
+                    live.Update(0.125);
+                Assert.IsGreaterThanOrEqualTo(1f, remote.SpeedMpS);
+                Assert.IsGreaterThan(0f, remote.TractiveForceN);
+                if (enterFromIdle)
+                    live.Log.ChangeDistributedPower(DistributedPowerAction.Idle);
+
+                live.Log.ChangeDistributedPower(DistributedPowerAction.DynamicBrake);
+                Assert.AreEqual(DistributedPowerMode.Brake, train.DistributedPowerMode);
+                float firstStep = train.DPDynamicBrakePercent;
+                Assert.IsGreaterThan(0f, firstStep);
+                InvalidOperationException error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(
+                    recording, refused.JournalPath, refused.BaselinePath, token)).ConfigureAwait(false);
+                Assert.Contains("distributed-power journal baseline", error.Message);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsFalse(File.Exists(refused.JournalPath));
+                Assert.IsFalse(File.Exists(refused.BaselinePath));
+
+                (Guid Marker, float[] State) braking = StepAndMark(true);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.Increase);
+                Assert.IsGreaterThan(firstStep, train.DPDynamicBrakePercent);
+                (Guid Marker, float[] State) increased = StepAndMark(true);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.Decrease);
+                Assert.AreEqual(firstStep, train.DPDynamicBrakePercent);
+                (Guid Marker, float[] State) decreased = StepAndMark(true);
+                live.Log.ChangeDistributedPower(DistributedPowerAction.Idle);
+                Assert.AreEqual(DistributedPowerMode.Idle, train.DistributedPowerMode);
+                (Guid Marker, float[] State) released = StepAndMark(false);
+
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+                foreach ((Guid marker, float[] state) in new[] { braking, increased, decreased, released })
+                {
+                    for (int segment = 1; segment <= 2; segment++)
+                    {
+                        Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
+                            (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                        CommandJournalRecovery.AdvanceToMarker(replay, token);
+                        Assert.AreSequenceEqual(state, CaptureDistributedPower(replay), $"Playback from segment {segment} to marker {marker}");
+                        if (segment == 1 && marker == braking.Marker)
+                        {
+                            Assert.IsTrue(replay.Log.JournalTakeoverReady);
+                            InvalidOperationException branchError = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => replay.Log.BranchRecoveredCommandJournalAsync(
+                                refused.JournalPath, refused.BaselinePath, Guid.NewGuid(), token)).ConfigureAwait(false);
+                            Assert.Contains("independent distributed-power braking", branchError.Message);
+                            Assert.IsFalse(replay.Log.JournalTakeoverReady);
+                            Assert.IsFalse(File.Exists(refused.JournalPath));
+                            Assert.IsFalse(File.Exists(refused.BaselinePath));
+                            replay.Log.ChangeDistributedPower(DistributedPowerAction.Idle);
+                            Assert.AreEqual(DistributedPowerMode.Idle, replay.OriginalPlayerTrain.DistributedPowerMode);
+                        }
+                    }
+                }
+
+                (Guid Marker, float[] State) StepAndMark(bool brakeApplied)
+                {
+                    live.Update(0.03125);
+                    Assert.AreEqual(0f, remote.ThrottlePercent);
+                    Assert.AreEqual(0f, remote.TractiveForceN);
+                    Assert.AreEqual(0f, lead.DynamicBrakeForceN);
+                    if (brakeApplied)
+                        Assert.IsGreaterThan(0f, remote.DynamicBrakeForceN);
+                    else
+                        Assert.AreEqual(0f, remote.DynamicBrakeForceN);
+                    Guid marker = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                    return (marker, CaptureDistributedPower(live));
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
+        public async Task DistributedPowerRegroupWhileBrakingRemainsLiveButStopsJournalAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DistributedPowerRegroupWhileBrakingRemainsLiveButStopsJournalAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -285,9 +391,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue(await markerDurability.ConfigureAwait(false));
                 live.Log.ChangeDistributedPower(DistributedPowerAction.DynamicBrake);
                 Assert.AreEqual(DistributedPowerMode.Brake, train.DistributedPowerMode);
-                Assert.IsTrue(recording.RecordingFailed);
-                Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
-                Assert.IsEmpty(live.Log.ReplayHistory);
+                Assert.IsTrue(recording.RecordingActive);
 
                 float firstBrakeStep = train.DPDynamicBrakePercent;
                 Assert.IsGreaterThan(0f, firstBrakeStep);
@@ -299,6 +403,9 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToFront);
                 Assert.AreEqual(RemoteControlGroup.FrontGroupSync, remote.RemoteControlGroup);
+                Assert.IsTrue(recording.RecordingFailed);
+                Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.IsEmpty(live.Log.ReplayHistory);
                 live.PlayerLocomotive.ThrottlePercent = 60;
                 Assert.IsGreaterThan(0f, live.PlayerLocomotive.ThrottlePercent);
                 live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToBack);
@@ -392,7 +499,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 lead.DistributedPowerThrottleController.CurrentValue, lead.DistributedPowerThrottleController.IntermediateValue,
                 lead.DistributedPowerThrottleController.NotchIndex, lead.DistributedPowerDynamicBrakeController.NotchIndex,
                 remote.MotiveForceN, remote.DieselEngines[0].RealRPM, remote.FuelController.CurrentValue, (float)pendingFuel.GetValue(remote),
-                remote.LocomotivePowerSupply.MainPowerSupplyOn ? 1 : 0, remote.BrakeSystem.GetCylPressurePSI(), train.SpeedMpS];
+                remote.LocomotivePowerSupply.MainPowerSupplyOn ? 1 : 0, remote.BrakeSystem.GetCylPressurePSI(), train.SpeedMpS,
+                train.DPDynamicBrakePercent, remote.DynamicBrakePercent, remote.DynamicBrakeForceN, remote.TractiveForceN, lead.DynamicBrakeForceN];
         }
 
         private Task<Simulation> StartDistributedPowerJournalExploreAsync(string contentRoot, CancellationToken token) =>

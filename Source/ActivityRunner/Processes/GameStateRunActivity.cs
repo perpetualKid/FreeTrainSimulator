@@ -263,7 +263,7 @@ namespace Orts.ActivityRunner.Processes
                         ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(journal.Path);
                         Directory.SetCurrentDirectory(AppContext.BaseDirectory);
                         (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                        CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
+                        await CommandJournalRecovery.AdvanceToCutoffAsync(simulator, cancellationToken).ConfigureAwait(false);
                         break;
                     case ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint:
                     case ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint:
@@ -271,7 +271,7 @@ namespace Orts.ActivityRunner.Processes
                         Directory.SetCurrentDirectory(AppContext.BaseDirectory);
                         simulator = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name,
                             journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                        CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
+                        await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
                         break;
                     case ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave:
                         string destinationPath = Path.GetFullPath(journal.Path);
@@ -295,16 +295,27 @@ namespace Orts.ActivityRunner.Processes
                 return;
             }
 
-            InitializeViewer();
-            if (incompleteTail)
+            bool viewerAccepted = false;
+            try
             {
-                Trace.TraceWarning($"Command journal recovery skipped an incomplete final write in '{journal.Path}'.");
-                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("An incomplete final journal write was skipped. Recovery used only committed progress."));
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                InitializeViewer();
+                if (incompleteTail)
+                {
+                    Trace.TraceWarning($"Command journal recovery skipped an incomplete final write in '{journal.Path}'.");
+                    simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("An incomplete final journal write was skipped. Recovery used only committed progress."));
+                }
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
-            Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: !replayFromPreviousCheckpoint, replayFromPreviousCheckpoint));
+                Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: !replayFromPreviousCheckpoint, replayFromPreviousCheckpoint));
 #pragma warning restore CA2000 // Dispose objects before losing scope
+                viewerAccepted = true;
+            }
+            finally
+            {
+                if (!viewerAccepted)
+                    simulator.Stop();
+            }
             if (!cancellationToken.IsCancellationRequested)
                 await UninitLoading().ConfigureAwait(false);
         }

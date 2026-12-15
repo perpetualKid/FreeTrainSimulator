@@ -25,6 +25,81 @@ namespace Tests.Orts.Commanding
         private static readonly int[] expected = new int[] { 0 };
 
         [TestMethod]
+        public async Task RolloverPreservesFrameOrderAndDoesNotSkipAGapAsync()
+        {
+            DirectoryInfo folder = Directory.CreateTempSubdirectory("fts-rollover-");
+            string path = Path.Combine(folder.FullName, "0001.journal");
+            CancellationToken token = TestContext.CancellationToken;
+            try
+            {
+                using (FileStream stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous))
+                {
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, null, true, 2, token).ConfigureAwait(false);
+                    for (int batch = 1; batch <= 5; batch++)
+                    {
+                        await writer.AppendAsync(100, [new JournalThrottlePercentInput(100, batch)], [0], [1], token).ConfigureAwait(false);
+                    }
+                }
+
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
+                Assert.HasCount(3, scan.Files);
+                Assert.HasCount(5, batches);
+                for (int index = 0; index < batches.Count; index++)
+                {
+                    JournalBatch batch = batches[index];
+                    Assert.AreEqual(index + 1L, batch.Number);
+                    Assert.AreEqual(index + 1L, batch.FirstSequence);
+                    Assert.AreEqual(0d, batch.Steps[0]);
+                    Assert.AreEqual(1, batch.InputStepPositions[0]);
+                    Assert.AreEqual(index + 1f, ((JournalThrottlePercentInput)batch.Inputs[0]).Percent);
+                }
+
+                File.Delete(JournalFile.ContinuationPath(path, 1));
+                JournalScanResult early = await JournalFile.ScanUntilAsync(path, batch => batch.Number != 2, token).ConfigureAwait(false);
+                Assert.HasCount(1, early.Files, "An exact endpoint before the gap is still valid.");
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => JournalFile.ScanAsync(path, _ => { }, token)).ConfigureAwait(false);
+            }
+            finally
+            {
+                folder.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task UnpublishedContinuationLeavesPreviousCommitReadableAsync()
+        {
+            DirectoryInfo folder = Directory.CreateTempSubdirectory("fts-rollover-publish-");
+            string path = Path.Combine(folder.FullName, "0001.journal");
+            string successor = JournalFile.ContinuationPath(path, 1);
+            CancellationToken token = TestContext.CancellationToken;
+            try
+            {
+                using (FileStream stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous))
+                {
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, null, true, 2, token).ConfigureAwait(false);
+                    await writer.AppendAsync(101, [], [1], [], token).ConfigureAwait(false);
+                    await writer.AppendAsync(102, [], [1], [], token).ConfigureAwait(false);
+                    DirectoryInfo obstacle = Directory.CreateDirectory(successor);
+                    await Assert.ThrowsAsync<IOException>(() => writer.AppendAsync(103, [], [1], [], token)).ConfigureAwait(false);
+                    obstacle.Delete();
+                    Assert.IsTrue(writer.HasPendingBatch);
+                }
+                await File.WriteAllBytesAsync(successor + ".interrupted.tmp", [1, 2, 3], token).ConfigureAwait(false);
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
+                Assert.IsFalse(scan.IncompleteTail);
+                Assert.HasCount(1, scan.Files);
+                Assert.HasCount(2, batches);
+                Assert.AreEqual(102d, batches[^1].ClockTime);
+            }
+            finally
+            {
+                folder.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public async Task EmptyJournalHeaderDistinguishesFormatsAsync(bool recordsSteps)

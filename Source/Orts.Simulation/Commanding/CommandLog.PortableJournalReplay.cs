@@ -10,12 +10,15 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Recovery;
 
+using Orts.Simulation.Commanding.Journaling;
+
 namespace Orts.Simulation.Commanding
 {
     public sealed partial class CommandLog
     {
         private const long PortableBaselineLimit = 65L * 1024 * 1024;
         private const long PortableJournalLimit = 16L * 1024 * 1024;
+        private const long PortableJournalTotalLimit = RecoveryCatalog.MaxRetainedPairs * PortableJournalLimit;
 
         public static async Task<string> ReadPortableCheckpointProfileAsync(string savePath, CancellationToken cancellationToken)
         {
@@ -79,18 +82,21 @@ namespace Orts.Simulation.Commanding
                             throw new DirectoryNotFoundException("The recovery journal bound to this save is not available.");
                         }
 
-                        ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, null, false, portable, cancellationToken).ConfigureAwait(false);
-                        IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPrefixPairs(folder);
+                        ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, null, false, portable, false, true, cancellationToken).ConfigureAwait(false);
                         string archivePath = Path.Combine(staging.FullName, "prefix" + FileNameExtensions.JournalReplayFile);
                         ZipArchive archive = await ZipFile.OpenAsync(archivePath, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false);
                         await using (archive.ConfigureAwait(false))
                         {
-                            for (int index = 0; index < prefix.JournalLengths.Length; index++)
+                            long remainingJournalBytes = PortableJournalTotalLimit;
+                            for (int index = 0; index < prefix.PortableFiles.Length; index++)
                             {
-                                (string journalPath, string baselinePath) = pairs[index];
-                                await AddPrefixAsync(archive, baselinePath, new FileInfo(baselinePath).Length, PortableBaselineLimit, default, cancellationToken).ConfigureAwait(false);
-                                ReadOnlyMemory<byte> terminal = index == prefix.JournalLengths.Length - 1 ? prefix.TerminalFrame : default;
-                                await AddPrefixAsync(archive, journalPath, prefix.JournalLengths[index], PortableJournalLimit, terminal, cancellationToken).ConfigureAwait(false);
+                                JournalFileExtent extent = prefix.PortableFiles[index];
+                                bool baseline = Path.GetExtension(extent.Path) == ".baseline";
+                                ReadOnlyMemory<byte> terminal = index == prefix.PortableFiles.Length - 1 ? prefix.TerminalFrame : default;
+                                long limit = baseline ? PortableBaselineLimit : Math.Min(PortableJournalLimit, remainingJournalBytes);
+                                await AddPrefixAsync(archive, extent.Path, extent.Length, limit, terminal, cancellationToken).ConfigureAwait(false);
+                                if (!baseline)
+                                    remainingJournalBytes -= extent.Length + terminal.Length;
                             }
                         }
                         await SavePackFile.ExportAsync(packPath, savePath, archivePath, cancellationToken).ConfigureAwait(false);
@@ -137,25 +143,48 @@ namespace Orts.Simulation.Commanding
             ZipArchive archive = await ZipFile.OpenReadAsync(path, cancellationToken).ConfigureAwait(false);
             await using (archive.ConfigureAwait(false))
             {
-                int pairCount = archive.Entries.Count / 2;
-                if (pairCount is <= 0 or > RecoveryCatalog.MaxRetainedPairs || archive.Entries.Count != 2 * pairCount)
+                int entryCount = archive.Entries.Count;
+                if (entryCount < 2 || entryCount > 2 * RecoveryCatalog.MaxRetainedPairs + CommandJournalRecovery.MaxRetainedBatches)
                     throw new InvalidDataException("A portable replay requires a bounded, contiguous journal chain.");
 
-                for (int index = 1; index <= pairCount; index++)
+                List<ZipArchiveEntry> validated = new List<ZipArchiveEntry>(entryCount);
+                long remainingJournalBytes = PortableJournalTotalLimit;
+                for (int index = 1; index <= RecoveryCatalog.MaxRetainedPairs; index++)
                 {
-                    await ExtractEntryAsync(FormattableString.Invariant($"{index:D4}.baseline"), PortableBaselineLimit).ConfigureAwait(false);
-                    await ExtractEntryAsync(FormattableString.Invariant($"{index:D4}.journal"), PortableJournalLimit).ConfigureAwait(false);
+                    string journal = FormattableString.Invariant($"{index:D4}.journal");
+                    if (archive.GetEntry(journal) == null)
+                        break;
+                    ValidateEntry(FormattableString.Invariant($"{index:D4}.baseline"), PortableBaselineLimit, false);
+                    ValidateEntry(journal, PortableJournalLimit, true);
+                    for (int part = 1; validated.Count < entryCount; part++)
+                    {
+                        string continuation = JournalFile.ContinuationPath(journal, part);
+                        if (archive.GetEntry(continuation) == null)
+                            break;
+                        ValidateEntry(continuation, PortableJournalLimit, true);
+                    }
                 }
+                if (validated.Count != entryCount)
+                    throw new InvalidDataException("A portable replay contains duplicate, unexpected, or out-of-order journal files.");
+                foreach (ZipArchiveEntry entry in validated)
+                    await ExtractEntryAsync(entry).ConfigureAwait(false);
 
-                async Task ExtractEntryAsync(string filename, long limit)
+                void ValidateEntry(string filename, long limit, bool journal)
                 {
                     ZipArchiveEntry entry = archive.GetEntry(filename);
                     if (entry == null || entry.Length <= 0 || entry.Length > limit)
                         throw new InvalidDataException("A portable replay entry is missing or exceeds its supported size.");
+                    if (journal && (remainingJournalBytes -= entry.Length) < 0)
+                        throw new InvalidDataException("A portable replay exceeds the total journal size limit.");
+                    validated.Add(entry);
+                }
+
+                async Task ExtractEntryAsync(ZipArchiveEntry entry)
+                {
                     Stream source = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
                     await using (source.ConfigureAwait(false))
                     {
-                        FileStream destination = new FileStream(Path.Combine(folder, filename), FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+                        FileStream destination = new FileStream(Path.Combine(folder, entry.FullName), FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
                         await using (destination.ConfigureAwait(false))
                         {
                             await CopyPortableEntryAsync(source, destination, entry.Length, cancellationToken).ConfigureAwait(false);

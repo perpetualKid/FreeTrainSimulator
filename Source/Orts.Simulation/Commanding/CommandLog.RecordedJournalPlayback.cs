@@ -20,10 +20,17 @@ namespace Orts.Simulation.Commanding
 
             int commandsRemaining = commandBudget;
             int stepsRemaining = nativeStepBudget;
+            int framesRemaining = journalFrameBudget;
             while (DispatchDueCommands(waitMode, ref commandsRemaining))
             {
-                if (replayCommands.Count == 0)
+                if (replayCommands.Count == 0 && !playback.HasNextStep)
                 {
+                    if (journalWindowReader != null && !journalWindowReader.Finished)
+                    {
+                        if (!TryLoadJournalChunk(ref framesRemaining))
+                            break;
+                        continue;
+                    }
                     CompleteReplay();
                     break;
                 }
@@ -77,8 +84,8 @@ namespace Orts.Simulation.Commanding
 
         private sealed class RecordedJournalPlayback
         {
-            private readonly ImmutableArray<double> steps;
-            private readonly ImmutableArray<int> inputPositions;
+            private ImmutableArray<double> steps;
+            private ImmutableArray<int> inputPositions;
             private int stepIndex;
             private int inputIndex;
 
@@ -89,9 +96,16 @@ namespace Orts.Simulation.Commanding
 
             internal RecordedJournalPlayback(ImmutableArray<double> steps, ImmutableArray<int> inputPositions, double clock)
             {
+                SetChunk(steps, inputPositions);
+                RequestedClock = clock;
+            }
+
+            internal void SetChunk(ImmutableArray<double> steps, ImmutableArray<int> inputPositions)
+            {
                 this.steps = steps;
                 this.inputPositions = inputPositions;
-                RequestedClock = clock;
+                stepIndex = 0;
+                inputIndex = 0;
             }
 
             internal void AcceptTime(double seconds, double horizon) => RequestedClock = Math.Min(horizon, RequestedClock + seconds);

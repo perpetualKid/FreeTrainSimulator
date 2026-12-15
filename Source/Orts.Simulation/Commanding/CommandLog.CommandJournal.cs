@@ -274,6 +274,8 @@ namespace Orts.Simulation.Commanding
             MSTSDieselLocomotive distributedPowerRemote = null;
             if (baselinePath != null)
             {
+                if (Simulator.PlayerLocomotive.Train.IndependentDistributedPowerBrake)
+                    throw new InvalidOperationException("A recovery baseline cannot start during independent distributed-power braking.");
                 if (externalVigilance && !Simulator.PlayerLocomotive.TrainControlSystem.BuiltInVigilance)
                     throw new InvalidOperationException("External vigilance recording requires the built-in monitor.");
                 if (!JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections))

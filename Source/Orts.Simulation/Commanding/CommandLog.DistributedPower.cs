@@ -93,19 +93,30 @@ namespace Orts.Simulation.Commanding
             if (!journalDistributedPowerAvailable || !IsOriginalExploreLocomotive(player)
                 || FindJournalDistributedPowerRemote(player) is not MSTSDieselLocomotive remote
                 || player.ThrottlePercent != 0 || player.DynamicBrakePercent != -1 || player.DynamicBrakeInterventionActive
-                || player.ThrottleController.UpdateValue != 0
-                || player.Train.DPDynamicBrakePercent > 0)
+                || player.ThrottleController.UpdateValue != 0)
                 return false;
 
-            bool idle = player.Train.DistributedPowerMode == DistributedPowerMode.Idle;
+            Train train = player.Train;
+            bool idle = train.DistributedPowerMode == DistributedPowerMode.Idle;
             bool asyncGroup = remote.RemoteControlGroup == RemoteControlGroup.RearGroupAsync;
+            // While independently braking, only relative adjustments and explicit release are supported.
+            if (train.DistributedPowerMode == DistributedPowerMode.Brake)
+                return asyncGroup && train.IndependentDistributedPowerBrake && train.DPThrottlePercent == 0
+                    && train.DPDynamicBrakePercent is >= 0 and <= 100
+                    && action is DistributedPowerAction.Increase or DistributedPowerAction.Decrease or DistributedPowerAction.Idle;
+
+            if (train.DPDynamicBrakePercent > 0)
+                return false;
+
             return action switch
             {
                 DistributedPowerAction.MoveToBack => !asyncGroup && idle && DistributedPowerControllersMatchRestore(player),
                 DistributedPowerAction.MoveToFront => asyncGroup && idle,
                 DistributedPowerAction.Traction => asyncGroup && idle,
-                DistributedPowerAction.Increase or DistributedPowerAction.Decrease => asyncGroup && player.Train.DistributedPowerMode == DistributedPowerMode.Traction,
-                DistributedPowerAction.Idle => asyncGroup && player.Train.DistributedPowerMode == DistributedPowerMode.Traction,
+                DistributedPowerAction.DynamicBrake => asyncGroup && (idle || train.DistributedPowerMode == DistributedPowerMode.Traction)
+                    && train.DPDynamicBrakePercent is -1 or 0,
+                DistributedPowerAction.Increase or DistributedPowerAction.Decrease or DistributedPowerAction.Idle =>
+                    asyncGroup && train.DistributedPowerMode == DistributedPowerMode.Traction,
                 _ => false,
             };
         }

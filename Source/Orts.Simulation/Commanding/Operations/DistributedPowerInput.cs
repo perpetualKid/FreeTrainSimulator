@@ -13,6 +13,6 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>The requested action and pre-action consist identity.</summary>
         public required DistributedPowerRequest Request { get; init; }
 
-        public bool PayloadValid() => double.IsFinite(ClockTime) && Request?.PayloadValid() == true && Request.Action != DistributedPowerAction.DynamicBrake;
+        public bool PayloadValid() => double.IsFinite(ClockTime) && Request?.PayloadValid() == true;
     }
 }

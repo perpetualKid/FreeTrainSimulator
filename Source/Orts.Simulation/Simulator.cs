@@ -482,6 +482,7 @@ namespace Orts.Simulation
 
         public void Stop()
         {
+            Log?.AbortJournalPlayback();
             if (MultiPlayerManager.IsMultiPlayer())
                 MultiPlayerManager.Stop();
         }

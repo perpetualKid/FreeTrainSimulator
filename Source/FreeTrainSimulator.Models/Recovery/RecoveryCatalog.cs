@@ -95,6 +95,13 @@ namespace FreeTrainSimulator.Models.Recovery
                     _ = ProbeRecoveryFile(baseline, validateBaseline: true, allowEmpty: false);
                 if (journalWriteTime > lastWriteUtc)
                     lastWriteUtc = journalWriteTime;
+                foreach (string continuation in Directory.EnumerateFiles(folder, Path.GetFileName(journal) + ".???????????????????.part"))
+                {
+                    // The root remains exclusively locked during recording. Only continuation timestamps are needed here.
+                    DateTime continuationWriteTime = File.GetLastWriteTimeUtc(continuation);
+                    if (continuationWriteTime > lastWriteUtc)
+                        lastWriteUtc = continuationWriteTime;
+                }
             }
             return new RecoveryCandidate { FolderPath = folder, LastWriteUtc = lastWriteUtc, RecoverAvailable = !prefixOnly };
         }

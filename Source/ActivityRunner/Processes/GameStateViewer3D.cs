@@ -155,7 +155,8 @@ namespace Orts.ActivityRunner.Processes
             {
                 Viewer.Update(frame, elapsedRealTime, advanceSimulation);
             }
-            catch (Exception error) when (replayFromPreviousCheckpoint && Viewer.Log.Status == ReplayPlaybackState.Failed && error is InvalidDataException or InvalidOperationException)
+            catch (Exception error) when (replayFromPreviousCheckpoint && Viewer.Log.Status == ReplayPlaybackState.Failed
+                && error is IOException or InvalidDataException or InvalidOperationException)
             {
                 Trace.TraceError($"Command journal replay failed during playback: {error}");
                 if (Game.UserSettings.ErrorDialogEnabled)

@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -28,23 +27,41 @@ namespace Orts.Simulation.Commanding
         private ProfileSelectionsModel recoveryBranchSelections;
         public bool JournalTakeoverReady => recoveryBranchSelections != null && journalPlayback != null && (ReplayCutoff || Status == ReplayPlaybackState.Complete);
 
-        private sealed class ValidatedJournalPrefix
+        private sealed class ValidatedJournalPrefix : IDisposable
         {
+            public JournalPlaybackSpool Spool { get; set; }
             public required JournalSegmentBaseline Baseline { get; init; }
             public required JournalPlaybackWindow Playback { get; init; }
             public JournalPlaybackWindow LeadIn { get; init; }
             public required bool RecordsSteps { get; init; }
             public required bool IncompleteTail { get; init; }
-            public required ImmutableArray<long> JournalLengths { get; init; }
+            public required ImmutableArray<JournalFileExtent> PortableFiles { get; init; }
             public ReadOnlyMemory<byte> TerminalFrame { get; init; }
+
+            public void Dispose() => Spool?.Dispose();
+        }
+
+        private readonly record struct JournalPlaybackPosition
+        {
+            public long Offset { get; init; }
+            public int Input { get; init; }
+            public int Step { get; init; }
         }
 
         private sealed record JournalPlaybackWindow
         {
-            public required ReplayEntryBuffer Entries { get; init; }
-            public required ImmutableArray<int> Positions { get; init; }
-            public required ImmutableArray<double> Steps { get; init; }
+            public required JournalPlaybackPosition Start { get; init; }
+            public required JournalPlaybackPosition End { get; init; }
             public required double EndClock { get; init; }
+        }
+
+        private sealed record JournalMarkerLocation
+        {
+            public required JournalSaveMarker Marker { get; init; }
+            public required JournalPlaybackPosition Position { get; init; }
+            public required int InputOrdinal { get; init; }
+            public required int StepOrdinal { get; init; }
+            public required int Segment { get; init; }
         }
 
         /// <summary>Stages replay through the exact marker bound to the named save, starting at the retained origin.</summary>
@@ -66,7 +83,7 @@ namespace Orts.Simulation.Commanding
                         throw new InvalidDataException("A portable replay requires an exact save binding.");
                     string folder = staging.CreateSubdirectory(sessionId.ToString("N")).FullName;
                     await ExtractPortableJournalReplayAsync(portablePath, folder, cancellationToken).ConfigureAwait(false);
-                    prefix = await ReadBoundJournalMarkerAsync(savePath, staging.FullName, profileName, true, true, cancellationToken).ConfigureAwait(false);
+                    prefix = await ReadBoundJournalMarkerAsync(savePath, staging.FullName, profileName, true, true, false, false, cancellationToken).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -75,25 +92,22 @@ namespace Orts.Simulation.Commanding
             }
             else
             {
-                prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, cancellationToken).ConfigureAwait(false);
+                prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, false, false, cancellationToken).ConfigureAwait(false);
             }
             return await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
         }
-
-        private static Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName, bool requireProfile, bool portable, CancellationToken cancellationToken)
-            => ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, requireProfile, portable, false, cancellationToken);
 
         /// <summary>Reconstructs the previous local save's marker and stages visible playback to the selected save.</summary>
         public static async Task<Simulator> ReplayFromPreviousBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName,
             Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(initializeSimulator);
-            ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, true, cancellationToken).ConfigureAwait(false);
+            ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, true, false, cancellationToken).ConfigureAwait(false);
             return await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
         }
 
         private static async Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName, bool requireProfile, bool portable,
-            bool fromPreviousSave, CancellationToken cancellationToken)
+            bool fromPreviousSave, bool export, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
             if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
@@ -131,11 +145,14 @@ namespace Orts.Simulation.Commanding
                 }
             }
             ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(RecoveryCatalog.DiscoverSessionPrefixPairs(sessionFolder), 0, checkpointId, sessionId, 1, null,
-                savePaths, !fromPreviousSave, portable, cancellationToken).ConfigureAwait(false);
+                savePaths, export, portable, cancellationToken).ConfigureAwait(false);
 
-            return snapshot.SimulatorSaveState == null || snapshot.SimulatorSaveState.ClockTime != prefix.Playback.EndClock
-                ? throw new InvalidDataException("The committed marker clock does not match the bound save.")
-                : prefix;
+            if (snapshot.SimulatorSaveState == null || snapshot.SimulatorSaveState.ClockTime != prefix.Playback.EndClock)
+            {
+                prefix.Dispose();
+                throw new InvalidDataException("The committed marker clock does not match the bound save.");
+            }
+            return prefix;
         }
 
         /// <summary>Stages an explicitly ordered root-to-tip Explore journal chain for replay to an exclusive recovery cutoff.</summary>
@@ -185,16 +202,19 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("A pinned replay start requires a single-player Explore save.");
 
             ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, 0, checkpointId, sessionId, 1, startMarker, null, false, false, cancellationToken).ConfigureAwait(false);
-            JournalSegmentBaseline baseline = prefix.Baseline;
-            // This is a conservative same-version equality gate, not a canonical snapshot hash.
-            if (snapshot.GameTime != baseline.GameTime || snapshot.SimulatorSaveState.ClockTime != baseline.ClockTime
-                || !string.Equals(snapshot.Path, baseline.PathName, StringComparison.OrdinalIgnoreCase)
-                || !snapshot.InitialLocation.Equals(baseline.InitialLocation)
-                || JournalSegmentBaseline.DetachSelections(snapshot.ProfileSelections) != baseline.ProfileSelections
-                || !MemoryPackSerializer.Serialize(snapshot.SimulatorSaveState).AsSpan().SequenceEqual(MemoryPackSerializer.Serialize(baseline.Snapshot)))
-                throw new InvalidDataException("The starting save does not match the retained handoff snapshot.");
+            using (prefix)
+            {
+                JournalSegmentBaseline baseline = prefix.Baseline;
+                // This is a conservative same-version equality gate, not a canonical snapshot hash.
+                if (snapshot.GameTime != baseline.GameTime || snapshot.SimulatorSaveState == null || snapshot.SimulatorSaveState.ClockTime != baseline.ClockTime
+                    || !string.Equals(snapshot.Path, baseline.PathName, StringComparison.OrdinalIgnoreCase)
+                    || !snapshot.InitialLocation.Equals(baseline.InitialLocation)
+                    || JournalSegmentBaseline.DetachSelections(snapshot.ProfileSelections) != baseline.ProfileSelections
+                    || !MemoryPackSerializer.Serialize(snapshot.SimulatorSaveState).AsSpan().SequenceEqual(MemoryPackSerializer.Serialize(baseline.Snapshot)))
+                    throw new InvalidDataException("The starting save does not match the retained handoff snapshot.");
 
-            return await StageValidatedJournalAsync(prefix, true, initializeSimulator, snapshot.SimulatorSaveState, cancellationToken).ConfigureAwait(false);
+                return await StageValidatedJournalAsync(prefix, true, initializeSimulator, snapshot.SimulatorSaveState, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         private static async Task<(Simulator Simulator, bool IncompleteTail)> StageCommandJournalAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs,
@@ -209,6 +229,33 @@ namespace Orts.Simulation.Commanding
         private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId, 
             Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            List<FileStream> baselineLocks = [];
+            JournalPlaybackSpool spool = encodePortableTerminal ? null : new JournalPlaybackSpool();
+            try
+            {
+                ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId,
+                    startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, cancellationToken).ConfigureAwait(false);
+                if (spool != null)
+                    await spool.SealAsync(cancellationToken).ConfigureAwait(false);
+                return prefix;
+            }
+            catch
+            {
+                spool?.Dispose();
+                throw;
+            }
+            finally
+            {
+                foreach (FileStream baselineLock in baselineLocks)
+                    baselineLock.Dispose();
+            }
+        }
+
+        private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
+            Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd,
+            JournalPlaybackSpool spool, List<FileStream> baselineLocks, CancellationToken cancellationToken)
+        {
             ArgumentNullException.ThrowIfNull(retainedPairs);
             if (!double.IsFinite(recoveryMarginSeconds) || recoveryMarginSeconds < 0)
                 throw new ArgumentOutOfRangeException(nameof(recoveryMarginSeconds));
@@ -221,63 +268,117 @@ namespace Orts.Simulation.Commanding
                 throw new ArgumentOutOfRangeException(nameof(startSegment), "The starting segment must exist in the retained chain.");
 
             bool exact = checkpointId.HasValue;
-            int markerIndex = -1;
-            int startMarkerIndex = -1;
-            int startMarkerSegment = -1;
-            List<IJournalInput> inputs = new List<IJournalInput>();
-            List<double> steps = [];
-            List<int> positions = [];
+            JournalMarkerLocation destination = null;
+            JournalMarkerLocation pinnedStart = null;
+            JournalMarkerLocation previous = null;
+            HashSet<Guid> seenPreviousMarkers = [];
+            HashSet<Guid> duplicatePreviousMarkers = [];
             bool recordsSteps = false;
-            List<(JournalHeader Header, string BaselinePath, int FirstInput, int FirstStep)> segments = new(pairCount);
-            List<long> journalLengths = new(pairCount);
+            List<(JournalHeader Header, string BaselinePath, long Offset, int FirstInput, int FirstStep, double EndOfTrainClock, double SignalClock, double ResetClock)> segments = new(pairCount);
+            ImmutableArray<JournalFileExtent>.Builder portableFiles = ImmutableArray.CreateBuilder<JournalFileExtent>();
             ReadOnlyMemory<byte> terminalFrame = default;
             HashSet<Guid> baselineIds = new HashSet<Guid>();
             int batchCount = 0;
+            int inputCount = 0;
+            int stepCount = 0;
             long lastBatch = 0;
             long lastSequence = 0;
             double horizon = 0;
             bool incompleteTail = false;
+            JournalSegmentBaseline origin = null;
+            double? elapsedGameTime = null;
 
             for (int index = 0; index < pairCount; index++)
             {
                 (string journalPath, string baselinePath) = ResolveCommandJournalPair(retainedPairs[index].JournalPath, retainedPairs[index].BaselinePath);
-                int firstInput = inputs.Count;
-                int firstStep = steps.Count;
+                int firstInput = inputCount;
+                int firstStep = stepCount;
+                long firstOffset = spool?.Position ?? 0;
+                double endOfTrainClock = double.PositiveInfinity;
+                double signalClock = double.PositiveInfinity;
+                double resetClock = double.PositiveInfinity;
+                // The selected baseline may only be known at the tip. Retain the file, not its decoded snapshot.
+                baselineLocks.Add(File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read));
+                JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+                double? segmentGameTime = baseline.GameTime;
                 JournalBatch finalBatch = null;
-                JournalScanResult scan = await JournalFile.ScanUntilAsync(journalPath, batch =>
+                JournalScanResult scan = await JournalFile.ScanUntilAsync(journalPath, async (batch, previousClock, hasSteps, frame) =>
                 {
-                    if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputs.Count + batch.Inputs.Length > CommandJournalRecovery.MaxRetainedInputs
-                        || steps.Count + batch.Steps.Length > CommandJournalRecovery.MaxRetainedSteps)
+                    if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputCount + batch.Inputs.Length > CommandJournalRecovery.MaxRetainedInputs
+                        || stepCount + batch.Steps.Length > CommandJournalRecovery.MaxRetainedSteps)
                         throw new InvalidDataException("Retained command journals exceed the supported playback window.");
 
-                    foreach (int position in batch.InputStepPositions)
-                        positions.Add(steps.Count + position);
-                    steps.AddRange(batch.Steps);
-                    int batchStart = inputs.Count;
-                    inputs.AddRange(batch.Inputs);
+                    long offset = spool?.Position ?? 0;
                     finalBatch = batch;
-
-                    if (startMarker.HasValue)
+                    if (segmentGameTime.HasValue)
                     {
-                        int found = inputs.FindIndex(batchStart, input => input is JournalSaveMarker marker && marker.CheckpointId == startMarker.Value);
-                        if (found >= 0)
+                        double gameTime = segmentGameTime.Value;
+                        foreach (double step in batch.Steps)
+                            gameTime += step;
+                        segmentGameTime = gameTime;
+                    }
+                    for (int inputIndex = 0; inputIndex < batch.Inputs.Length; inputIndex++)
+                    {
+                        IJournalInput input = batch.Inputs[inputIndex];
+                        if (input is JournalSaveMarker marker)
                         {
-                            if (startMarkerIndex >= 0 || inputs.FindIndex(found + 1, input => input is JournalSaveMarker marker && marker.CheckpointId == startMarker.Value) >= 0)
-                                throw new InvalidDataException("The selected journal does not contain a unique committed starting marker.");
-                            startMarkerIndex = found;
-                            startMarkerSegment = index;
+                            if (marker.CheckpointId == startMarker)
+                            {
+                                if (pinnedStart != null)
+                                    throw new InvalidDataException("The selected journal does not contain a unique committed starting marker.");
+                                pinnedStart = LocateMarker(marker, inputIndex);
+                            }
+                            if (marker.CheckpointId == checkpointId)
+                            {
+                                if (destination != null)
+                                    throw new InvalidDataException("The selected journal does not contain a unique committed save marker.");
+                                destination = LocateMarker(marker, inputIndex);
+                            }
+                            else if (destination == null && previousSaves != null && previousSaves.ContainsKey(marker.CheckpointId))
+                            {
+                                if (!seenPreviousMarkers.Add(marker.CheckpointId))
+                                    duplicatePreviousMarkers.Add(marker.CheckpointId);
+                                previous = LocateMarker(marker, inputIndex);
+                            }
+                        }
+                        else if (destination == null)
+                        {
+                            switch (input)
+                            {
+                                case EndOfTrainControlInput or EndOfTrainMountInput:
+                                    endOfTrainClock = Math.Min(endOfTrainClock, input.ClockTime);
+                                    break;
+                                case ExplorerSignalInput:
+                                    signalClock = Math.Min(signalClock, input.ClockTime);
+                                    break;
+                                case OutOfControlResetInput:
+                                    resetClock = Math.Min(resetClock, input.ClockTime);
+                                    break;
+                            }
                         }
                     }
-                    
-                    if (exact)
+                    if (spool != null)
+                        await spool.AppendAsync(previousClock, frame, cancellationToken).ConfigureAwait(false);
+                    inputCount += batch.Inputs.Length;
+                    stepCount += batch.Steps.Length;
+                    return destination == null;
+
+                    JournalMarkerLocation LocateMarker(JournalSaveMarker marker, int inputIndex)
                     {
-                        markerIndex = inputs.FindIndex(batchStart, input => input is JournalSaveMarker marker && marker.CheckpointId == checkpointId);
-                        if (markerIndex >= 0 && inputs.FindIndex(markerIndex + 1, input => input is JournalSaveMarker marker && marker.CheckpointId == checkpointId) >= 0)
-                            throw new InvalidDataException("The selected journal does not contain a unique committed save marker.");
+                        int step = hasSteps ? batch.InputStepPositions[inputIndex] : 0;
+                        return new JournalMarkerLocation
+                        {
+                            Marker = marker,
+                            Position = new JournalPlaybackPosition { Offset = offset, Input = inputIndex, Step = step },
+                            InputOrdinal = inputCount + inputIndex,
+                            StepOrdinal = stepCount + step,
+                            Segment = index,
+                        };
                     }
-                    
-                    return markerIndex < 0;
-                }, cancellationToken).ConfigureAwait(false);
+                }, encodePortableTerminal, cancellationToken).ConfigureAwait(false);
+
+                if (requirePortableEnd && JournalFile.HasLaterContinuation(journalPath, scan.LastPart))
+                    throw new InvalidDataException("A portable replay contains unvalidated journal continuations.");
 
                 JournalHeader header = scan.Header;
                 if (expectedSessionId.HasValue && header.SessionId != expectedSessionId.Value)
@@ -298,121 +399,111 @@ namespace Orts.Simulation.Commanding
                 if (!baselineIds.Add(header.BaselineId) || (scan.IncompleteTail && index < pairCount - 1))
                     throw new InvalidDataException("A retained journal is duplicated or has an incomplete tail before a successor.");
 
-                segments.Add((header, baselinePath, firstInput, firstStep));
-                journalLengths.Add(scan.ValidLength);
+                if (header.SessionId != baseline.SessionId || header.BaselineId != baseline.BaselineId || header.ClockTime != baseline.ClockTime)
+                    throw new InvalidDataException("A retained journal header does not match its startup baseline.");
+                if (recordsSteps && (!baseline.ExternalVigilance.HasValue || (origin != null && baseline.ExternalVigilance != origin.ExternalVigilance)))
+                    throw new InvalidDataException("A retained journal does not have consistent external-vigilance settings.");
+                if (recordsSteps && index != 0 && baseline.GameTime != elapsedGameTime)
+                    throw new InvalidDataException("A retained journal baseline does not match the elapsed game clock of its predecessor.");
+                elapsedGameTime = segmentGameTime;
+                if (origin != null && (!string.Equals(baseline.RouteHierarchy, origin.RouteHierarchy, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(baseline.ProfileSelections.PathId, origin.ProfileSelections.PathId, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Retained command journal baselines do not use the same Explore route and path.");
+                origin ??= baseline;
+
+                segments.Add((header, baselinePath, firstOffset, firstInput, firstStep, endOfTrainClock, signalClock, resetClock));
+                if (encodePortableTerminal)
+                {
+                    portableFiles.Add(new JournalFileExtent { Path = baselinePath, Length = new FileInfo(baselinePath).Length });
+                    portableFiles.AddRange(scan.Files);
+                }
                 lastBatch = finalBatch?.Number ?? 0;
                 lastSequence = finalBatch == null ? 0 : finalBatch.FirstSequence + finalBatch.Inputs.Length - 1;
                 horizon = finalBatch?.ClockTime ?? header.ClockTime;
                 incompleteTail = scan.IncompleteTail;
                 
-                if (markerIndex >= 0)
+                if (destination != null)
                 {
-                    if (requirePortableEnd && (index != pairCount - 1 || scan.ValidLength != new FileInfo(journalPath).Length || markerIndex != inputs.Count - 1 || positions[markerIndex] != steps.Count || inputs[markerIndex].ClockTime != horizon))
+                    if (requirePortableEnd && (index != pairCount - 1 || scan.ValidLength != new FileInfo(scan.LastPartPath).Length
+                        || destination.InputOrdinal != inputCount - 1
+                        || destination.StepOrdinal != stepCount || destination.Marker.ClockTime != horizon))
                         throw new InvalidDataException("A portable replay must end at its bound save marker.");
                     if (encodePortableTerminal)
                     {
-                        terminalFrame = JournalFile.EncodeMarkerBatch(finalBatch, markerIndex - (inputs.Count - finalBatch.Inputs.Length), scan.LastBatchStartClock, recordsSteps);
-                        journalLengths[^1] = scan.LastBatchOffset;
+                        terminalFrame = JournalFile.EncodeMarkerBatch(finalBatch, destination.Position.Input, scan.LastBatchStartClock, recordsSteps);
+                        portableFiles[^1] = portableFiles[^1] with { Length = scan.LastBatchOffset };
                     }
                     break;
                 }
             }
 
             double cutoff = Math.Max(segments[0].Header.ClockTime, horizon - recoveryMarginSeconds);
-            int endInput = inputs.Count;
             if (exact)
             {
-                endInput = markerIndex;
-                
-                if (endInput < 0)
+                if (destination == null)
                     throw new InvalidDataException("The selected journal does not contain a unique committed save marker.");
-                
-                cutoff = inputs[endInput].ClockTime;
+
+                cutoff = destination.Marker.ClockTime;
 
                 if (startMarker.HasValue)
                 {
-                    int successor = startMarkerSegment + 1;
-                    if (!recordsSteps || startMarkerIndex < 0 || startMarkerIndex >= endInput || successor >= segments.Count
-                        || segments[successor].FirstInput != startMarkerIndex + 1 || segments[successor].FirstStep != positions[startMarkerIndex]
-                        || segments[successor].Header.ClockTime != inputs[startMarkerIndex].ClockTime)
+                    int successor = pinnedStart == null ? segments.Count : pinnedStart.Segment + 1;
+                    if (!recordsSteps || pinnedStart == null || pinnedStart.InputOrdinal >= destination.InputOrdinal || successor >= segments.Count
+                        || segments[successor].FirstInput != pinnedStart.InputOrdinal + 1 || segments[successor].FirstStep != pinnedStart.StepOrdinal
+                        || segments[successor].Header.ClockTime != pinnedStart.Marker.ClockTime)
                         throw new InvalidDataException("The starting marker is not at an exact recorded handoff before the destination marker.");
                     startSegment = successor + 1;
                 }
                 
-                if (startSegment > 1 && (!recordsSteps || startSegment > segments.Count || segments[startSegment - 1].FirstInput > endInput || segments[startSegment - 1].FirstStep > positions[endInput]))
+                if (startSegment > 1 && (!recordsSteps || startSegment > segments.Count || segments[startSegment - 1].FirstInput > destination.InputOrdinal || segments[startSegment - 1].FirstStep > destination.StepOrdinal))
                     throw new InvalidDataException("The selected segment is not a recorded checkpoint before the marker.");
             }
-            JournalSegmentBaseline selected = null;
-            int firstSelectedInput = 0;
-            int firstSelectedStep = 0;
-            double? elapsedGameTime = null;
-
-            for (int index = 0; index < segments.Count; index++)
+            // A successor snapshot can contain predecessor inputs at its own clock. At equality replay from before it.
+            int selectedIndex = exact ? startSegment - 1 : Math.Max(0, segments.FindLastIndex(segment => segment.Header.ClockTime < cutoff));
+            JournalSegmentBaseline selected = selectedIndex == 0 ? origin : await JournalSegmentBaseline.ReadAsync(segments[selectedIndex].BaselinePath, cancellationToken).ConfigureAwait(false);
+            if (selected.SessionId != segments[selectedIndex].Header.SessionId || selected.BaselineId != segments[selectedIndex].Header.BaselineId
+                || selected.ClockTime != segments[selectedIndex].Header.ClockTime)
+                throw new InvalidDataException("The selected startup baseline changed during journal validation.");
+            for (int index = selectedIndex; index < segments.Count; index++)
             {
-                (JournalHeader header, string baselinePath, int firstInput, int firstStep) = segments[index];
-                JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
-                
-                if (header.SessionId != baseline.SessionId || header.BaselineId != baseline.BaselineId || header.ClockTime != baseline.ClockTime)
-                    throw new InvalidDataException("A retained journal header does not match its startup baseline.");
-                
-                if (recordsSteps && (!baseline.ExternalVigilance.HasValue || (selected != null && baseline.ExternalVigilance != selected.ExternalVigilance)))
-                    throw new InvalidDataException("A retained journal does not have consistent external-vigilance settings.");
-                
-                if (recordsSteps)
-                {
-                    if (index == 0)
-                        elapsedGameTime = baseline.GameTime;
-                    else if (baseline.GameTime != elapsedGameTime)
-                        throw new InvalidDataException("A retained journal baseline does not match the elapsed game clock of its predecessor.");
-
-                    int nextSegmentStep = index + 1 < segments.Count ? segments[index + 1].FirstStep : firstStep;
-                    for (int step = firstStep; elapsedGameTime.HasValue && step < nextSegmentStep; step++)
-                        elapsedGameTime += steps[step];
-                }
-                
-                if (selected != null && (!string.Equals(baseline.RouteHierarchy, selected.RouteHierarchy, StringComparison.OrdinalIgnoreCase)
-                    || !string.Equals(baseline.ProfileSelections.PathId, selected.ProfileSelections.PathId, StringComparison.OrdinalIgnoreCase)))
-                    throw new InvalidDataException("Retained command journal baselines do not use the same Explore route and path.");
-
-                // A successor snapshot can contain predecessor inputs at its own clock. At equality replay from before it.
-                if (index == 0 || (exact ? index == startSegment - 1 : baseline.ClockTime < cutoff))
-                {
-                    selected = baseline;
-                    firstSelectedInput = firstInput;
-                    firstSelectedStep = firstStep;
-                }
+                double limit = exact ? double.PositiveInfinity : cutoff;
+                if (segments[index].EndOfTrainClock < limit && (!recordsSteps || !selected.GameTime.HasValue))
+                    throw new InvalidDataException("End-of-train journal inputs require a retained game clock and recorded native steps.");
+                if (segments[index].SignalClock < limit && (!recordsSteps || selected.SignalCheckpoint == null))
+                    throw new InvalidDataException("Explore signal journal inputs require a compatible signal checkpoint and recorded native steps.");
+                if (segments[index].ResetClock < limit && (!recordsSteps || selected.SignalCheckpoint == null))
+                    throw new InvalidDataException("Journal out-of-control resets require a compatible signal checkpoint and recorded native steps.");
             }
 
+            JournalPlaybackPosition playbackStart = new JournalPlaybackPosition { Offset = segments[selectedIndex].Offset };
             JournalPlaybackWindow leadIn = null;
             if (previousSaves != null)
             {
                 if (!recordsSteps)
                     throw new InvalidDataException("Save-to-save journal replay requires recorded native steps.");
-                for (int index = endInput - 1; index >= firstSelectedInput; index--)
-                {
-                    if (inputs[index] is not JournalSaveMarker marker || !previousSaves.TryGetValue(marker.CheckpointId, out List<string> previousPaths))
-                        continue;
-                    if (inputs.FindIndex(firstSelectedInput, index - firstSelectedInput,
-                        input => input is JournalSaveMarker earlier && earlier.CheckpointId == marker.CheckpointId) >= 0)
-                        throw new InvalidDataException("The selected journal does not contain a unique committed starting marker.");
-                    await ValidatePreviousSaveAsync(marker, previousPaths).ConfigureAwait(false);
-                    leadIn = BuildPlaybackWindow(firstSelectedInput, index, firstSelectedStep, positions[index], marker.ClockTime);
-                    firstSelectedInput = index + 1;
-                    firstSelectedStep = positions[index];
-                    break;
-                }
-                if (leadIn == null)
+                if (previous == null)
                     throw new InvalidDataException("No earlier linked save is present in the committed journal history.");
+                if (duplicatePreviousMarkers.Contains(previous.Marker.CheckpointId))
+                    throw new InvalidDataException("The selected journal does not contain a unique committed starting marker.");
+                await ValidatePreviousSaveAsync(previous.Marker, previousSaves[previous.Marker.CheckpointId]).ConfigureAwait(false);
+                leadIn = new JournalPlaybackWindow { Start = playbackStart, End = previous.Position, EndClock = previous.Marker.ClockTime };
+                playbackStart = previous.Position with { Input = previous.Position.Input + 1 };
             }
 
             return new ValidatedJournalPrefix
             {
                 Baseline = selected,
-                Playback = BuildPlaybackWindow(firstSelectedInput, endInput, firstSelectedStep, exact && recordsSteps ? positions[endInput] : steps.Count, cutoff),
+                Spool = spool,
+                Playback = new JournalPlaybackWindow
+                {
+                    Start = playbackStart,
+                    End = destination?.Position ?? new JournalPlaybackPosition { Offset = spool?.Position ?? 0 },
+                    EndClock = cutoff,
+                },
                 LeadIn = leadIn,
                 RecordsSteps = recordsSteps,
                 IncompleteTail = incompleteTail,
-                JournalLengths = journalLengths.ToImmutableArray(),
+                PortableFiles = portableFiles.ToImmutable(),
                 TerminalFrame = terminalFrame,
             };
 
@@ -436,36 +527,6 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("The previous save does not match its committed Explore marker.");
             }
 
-            JournalPlaybackWindow BuildPlaybackWindow(int firstInput, int lastInput, int firstStep, int lastStep, double endClock)
-            {
-                ReplayEntryBuffer entries = new ReplayEntryBuffer();
-                List<int> playbackPositions = [];
-                for (int index = firstInput; index < lastInput && (exact || inputs[index].ClockTime < endClock); index++)
-                {
-                    if (inputs[index] is JournalSaveMarker)
-                        continue;
-                    if (inputs[index] is EndOfTrainControlInput or EndOfTrainMountInput && (!recordsSteps || !selected.GameTime.HasValue))
-                        throw new InvalidDataException("End-of-train journal inputs require a retained game clock and recorded native steps.");
-                    if (inputs[index] is ExplorerSignalInput && (!recordsSteps || selected.SignalCheckpoint == null))
-                        throw new InvalidDataException("Explore signal journal inputs require a compatible signal checkpoint and recorded native steps.");
-                    if (inputs[index] is OutOfControlResetInput && (!recordsSteps || selected.SignalCheckpoint == null))
-                        throw new InvalidDataException("Journal out-of-control resets require a compatible signal checkpoint and recorded native steps.");
-                    entries.Add(inputs[index]);
-                    if (recordsSteps)
-                        playbackPositions.Add(positions[index] - firstStep);
-                }
-
-                entries.Add(new JournalPlaybackBoundary(endClock));
-                if (recordsSteps)
-                    playbackPositions.Add(lastStep - firstStep);
-                return new JournalPlaybackWindow
-                {
-                    Entries = entries,
-                    Positions = playbackPositions.ToImmutableArray(),
-                    Steps = recordsSteps ? ImmutableArray.Create<double>(CollectionsMarshal.AsSpan(steps)[firstStep..lastStep]) : [],
-                    EndClock = endClock,
-                };
-            }
         }
 
         private static Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken) =>
@@ -474,28 +535,35 @@ namespace Orts.Simulation.Commanding
         private static async Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator,
             SimulatorSaveState snapshot, CancellationToken cancellationToken)
         {
-            Simulator simulator = await RestoreJournalSegmentBaselineAsync(prefix.Baseline, snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
-            MSTSLocomotive locomotive = simulator.PlayerLocomotive;
-            simulator.Log.journalPlayback = new JournalPlaybackState(locomotive, new Queue<JournalBatch>());
-            simulator.Log.SetJournalDieselCapabilities(prefix.Baseline, locomotive);
-            if (prefix.LeadIn != null)
+            using (prefix)
             {
-                BeginWindow(prefix.LeadIn);
-                CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
-            }
-            BeginWindow(prefix.Playback);
-            
-            if (simulator.ClockTime == prefix.Playback.EndClock && (!prefix.RecordsSteps || !exact))
-                simulator.Update(0);
-            
-            simulator.Log.recoveryBranchSelections = JournalSegmentBaseline.DetachSelections(prefix.Baseline.ProfileSelections);
-            return simulator;
+                Simulator simulator = await RestoreJournalSegmentBaselineAsync(prefix.Baseline, snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                CommandLog log = simulator.Log;
+                try
+                {
+                    MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+                    log.journalPlayback = new JournalPlaybackState(locomotive, new Queue<JournalBatch>());
+                    log.SetJournalDieselCapabilities(prefix.Baseline, locomotive);
+                    if (prefix.LeadIn != null)
+                    {
+                        await log.BeginJournalWindowAsync(prefix.Spool, prefix.LeadIn, prefix.RecordsSteps, true, cancellationToken).ConfigureAwait(false);
+                        await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
+                    }
+                    await log.BeginJournalWindowAsync(prefix.Spool, prefix.Playback, prefix.RecordsSteps, exact, cancellationToken).ConfigureAwait(false);
+                    log.ownedJournalSpool = prefix.Spool;
+                    prefix.Spool = null;
 
-            void BeginWindow(JournalPlaybackWindow window)
-            {
-                simulator.Log.BeginReplay(window.Entries, !exact, 0);
-                if (prefix.RecordsSteps)
-                    simulator.Log.recordedJournalPlayback = new RecordedJournalPlayback(window.Steps, window.Positions, simulator.ClockTime);
+                    if (simulator.ClockTime == prefix.Playback.EndClock && (!prefix.RecordsSteps || !exact))
+                        simulator.Update(0);
+
+                    log.recoveryBranchSelections = JournalSegmentBaseline.DetachSelections(prefix.Baseline.ProfileSelections);
+                    return simulator;
+                }
+                catch
+                {
+                    log.ReleaseJournalPlaybackData();
+                    throw;
+                }
             }
         }
     }

@@ -778,6 +778,7 @@ namespace Orts.Simulation.Commanding
             if (!double.IsFinite(Simulator.ClockTime) || commands.Any(command => !double.IsFinite(command.ClockTime)))
                 throw new ArgumentException("Replay clock and command times must be finite.", nameof(commands));
 
+            ReleaseJournalPlaybackData();
             replayCommands = commands;
             recordedJournalPlayback = null;
             replayStarted = true;
@@ -803,6 +804,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Abandons unapplied commands and debt, releasing only the cutoff's pause.</summary>
         public void TakeOverReplay()
         {
+            ReleaseJournalPlaybackData();
             InterruptReplayMovingTable();
             InterruptReplayRefill();
             InterruptReplayThrottle();
@@ -905,6 +907,8 @@ namespace Orts.Simulation.Commanding
         /// <summary>Disables the frozen cutoff while retaining the suffix, debt, and independent manual suspension.</summary>
         public void ContinueReplay()
         {
+            if (journalPlayback != null && cutoffEnabled)
+                return; // Recovery stages only the exclusive prefix; this endpoint requires takeover.
             cutoffEnabled = false;
             ReplayCutoff = false;
             PauseState = ReplayPauseState.Done;
@@ -948,6 +952,19 @@ namespace Orts.Simulation.Commanding
         /// <summary>Schedules native work at command boundaries. Accepted debt is retained exactly once.</summary>
         internal ReplayUpdateResult Update(double elapsedClockSeconds, ReplayWaitMode waitMode, Action<double> nativeStep)
         {
+            try
+            {
+                return UpdateReplayAndSimulation(elapsedClockSeconds, waitMode, nativeStep);
+            }
+            catch when (journalWindowReader != null)
+            {
+                AbortJournalPlayback();
+                throw;
+            }
+        }
+
+        private ReplayUpdateResult UpdateReplayAndSimulation(double elapsedClockSeconds, ReplayWaitMode waitMode, Action<double> nativeStep)
+        {
             if (!double.IsFinite(elapsedClockSeconds) || elapsedClockSeconds < 0)
                 throw new ArgumentOutOfRangeException(nameof(elapsedClockSeconds));
             if (waitMode is not ReplayWaitMode.RealTime and not ReplayWaitMode.Accelerated)
@@ -988,10 +1005,17 @@ namespace Orts.Simulation.Commanding
 
             int commandsRemaining = commandBudget;
             int stepsRemaining = nativeStepBudget;
+            int framesRemaining = journalFrameBudget;
             while (true)
             {
                 if (!DispatchDueCommands(waitMode, ref commandsRemaining))
                     break;
+                if (replayCommands.Count == 0 && journalWindowReader != null && !journalWindowReader.Finished)
+                {
+                    if (!TryLoadJournalChunk(ref framesRemaining))
+                        break;
+                    continue;
+                }
                 if (replayCommands.Count == 0 && pendingClockSeconds == 0)
                 {
                     CompleteReplay();
@@ -1087,6 +1111,7 @@ namespace Orts.Simulation.Commanding
                     ReplayCutoff = true;
                     PauseState = ReplayPauseState.Due;
                     Status = ReplayPlaybackState.Cutoff;
+                    ReleaseJournalPlaybackData();
                     return false;
                 }
                 if (replayCommands.Count == 0 || (recordedJournalPlayback != null && !recordedJournalPlayback.InputDue))
@@ -1534,6 +1559,7 @@ namespace Orts.Simulation.Commanding
                 {
                     clockDiscontinuity = true;
                     Status = ReplayPlaybackState.Blocked;
+                    ReleaseJournalPlaybackData();
                     return false;
                 }
             }
@@ -1541,6 +1567,7 @@ namespace Orts.Simulation.Commanding
 
         private void CompleteReplay()
         {
+            ReleaseJournalPlaybackData();
             Status = ReplayPlaybackState.Complete;
             if (!completionReported)
             {
