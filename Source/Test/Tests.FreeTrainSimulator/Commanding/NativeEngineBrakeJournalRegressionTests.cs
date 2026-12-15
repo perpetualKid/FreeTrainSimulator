@@ -158,7 +158,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     ScriptedBrakeController restored = replay.PlayerLocomotive.EngineBrakeController;
                     Assert.AreEqual(current, restored.CurrentValue);
                     Assert.AreEqual(intermediate, restored.IntermediateValue);

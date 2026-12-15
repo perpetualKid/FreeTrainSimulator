@@ -102,14 +102,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 for (int segment = 1; segment <= 2; segment++)
                 {
                     Simulation playback = await RestoreMarkerAsync(held, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     Assert.AreEqual(heldState, ReadFuel(playback));
                     playback.Log.TakeOverReplay();
                     Assert.AreEqual(0f, ReadFuel(playback).Update);
                     Assert.IsFalse(MSTSWagon.RefillProcess.OkToRefill);
 
                     playback = await RestoreMarkerAsync(released, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     Assert.AreEqual(releasedState, ReadFuel(playback));
                 }
 
@@ -117,7 +117,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     await WriteTileAsync(changedTile).ConfigureAwait(false);
                     Simulation playback = await RestoreMarkerAsync(held, 2).ConfigureAwait(false);
-                    Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(playback, token));
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false)).ConfigureAwait(false);
                     Assert.AreEqual(0f, ReadFuel(playback).Update);
                 }
 
@@ -125,7 +125,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation malformedOverlay = await RestoreMarkerAsync(held, 2).ConfigureAwait(false);
                 string overlayFolder = Directory.CreateDirectory(Path.Combine(worldFolder, "Openrails")).FullName;
                 await File.WriteAllTextAsync(Path.Combine(overlayFolder, Path.GetFileName(worldPath)), "INVALID@@@@@@@@@JINX0w0t______\n\nTr_Worldfile ( )", token).ConfigureAwait(false);
-                Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(malformedOverlay, token));
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await CommandJournalRecovery.AdvanceToMarkerAsync(malformedOverlay, token).ConfigureAwait(false)).ConfigureAwait(false);
                 Assert.AreEqual(0f, ReadFuel(malformedOverlay).Update);
 
                 Task WriteTileAsync(string contents) => File.WriteAllTextAsync(worldPath,

@@ -1554,6 +1554,8 @@ namespace Orts.Simulation.Commanding
                     AppendManualHistory(command);
                 replayCommands.Advance();
                 recordedJournalPlayback?.AdvanceInput();
+                if (journalWindowReader != null)
+                    JournalPlaybackProgress++;
                 Status = ReplayPlaybackState.Running;
                 if (Simulator.ClockTime != beforeClock)
                 {

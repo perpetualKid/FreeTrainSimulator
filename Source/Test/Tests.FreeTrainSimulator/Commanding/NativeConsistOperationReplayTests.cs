@@ -104,24 +104,24 @@ namespace Tests.FreeTrainSimulator.Commanding
                 for (int segment = 1; segment <= 2; segment++)
                 {
                     Simulation replay = await RestoreMarkerAsync(transferred, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreSame(replay.OriginalPlayerTrain.Cars[1], replay.PlayerLocomotive);
                     Assert.AreEqual(0f, replay.PlayerLocomotive.ThrottleController.CurrentValue);
 
                     replay = await RestoreMarkerAsync(controls, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreSame(replay.OriginalPlayerTrain.Cars[1], replay.PlayerLocomotive);
                     Assert.AreSequenceEqual(afterControlStep, CaptureDieselPair(replay));
 
                     replay = await RestoreMarkerAsync(debit, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreSequenceEqual(afterDebit, CaptureDieselPair(replay));
                 }
 
                 Simulation fromNewLead = await RestoreMarkerAsync(debit, 3).ConfigureAwait(false);
                 Assert.AreSame(fromNewLead.OriginalPlayerTrain.Cars[1], fromNewLead.PlayerLocomotive);
                 Assert.AreSequenceEqual(beforeDebit, CaptureDieselPair(fromNewLead));
-                CommandJournalRecovery.AdvanceToMarker(fromNewLead, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(fromNewLead, token).ConfigureAwait(false);
                 Assert.AreSequenceEqual(afterDebit, CaptureDieselPair(fromNewLead));
 
                 Task<Simulation> RestoreMarkerAsync(Guid marker, int segment) => CommandLog.ReplayCommandJournalToMarkerAsync(
@@ -201,29 +201,29 @@ namespace Tests.FreeTrainSimulator.Commanding
                 for (int segment = 1; segment <= 2; segment++)
                 {
                     Simulation replay = await RestoreMarkerAsync(before, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreEqual(splitClock, replay.ClockTime);
                     Assert.HasCount(2, replay.OriginalPlayerTrain.Cars);
 
                     replay = await RestoreMarkerAsync(after, segment).ConfigureAwait(false);
                     Assert.IsGreaterThan(detachedNumber, Train.TotalNumber);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreEqual(splitClock, replay.ClockTime);
                     Assert.AreSequenceEqual(atSplit, CaptureSplit(replay, detachedNumber));
 
                     replay = await RestoreMarkerAsync(nextStep, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreEqual(live.ClockTime, replay.ClockTime);
                     Assert.AreSequenceEqual(afterStep, CaptureSplit(replay, detachedNumber));
                 }
 
                 Simulation collision = await RestoreMarkerAsync(after, 2).ConfigureAwait(false);
                 collision.TrainDictionary.Add(detachedNumber, collision.OriginalPlayerTrain);
-                Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(collision, token));
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(collision, token)).ConfigureAwait(false);
                 Assert.HasCount(2, collision.OriginalPlayerTrain.Cars);
 
                 Simulation takeover = await RestoreMarkerAsync(after, 2).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(takeover, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(takeover, token).ConfigureAwait(false);
                 await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => takeover.Log.BranchRecoveredCommandJournalAsync(rejected.JournalPath, rejected.BaselinePath, Guid.NewGuid(), token)).ConfigureAwait(false);
                 Assert.IsFalse(takeover.Log.ReplayOwnsInput);
                 Assert.IsFalse(File.Exists(rejected.JournalPath));
@@ -362,11 +362,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await AssertCabAsync(frontMarker, 1, false).ConfigureAwait(false);
                 await AssertCabAsync(frontMarker, 2, false).ConfigureAwait(false);
 
-                Simulation changed = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], rearMarker,
-                    (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                Simulation changed = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], rearMarker, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
                 MSTSLocomotive changedTarget = changed.PlayerLocomotive;
                 changedTarget.CabViews[CabViewType.Rear] = null;
-                Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(changed, token));
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(changed, token)).ConfigureAwait(false);
                 Assert.AreSame(changedTarget, changed.PlayerLocomotive);
                 Assert.IsFalse(changedTarget.UsingRearCab);
 
@@ -375,7 +374,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
                     MSTSLocomotive target = replay.PlayerLocomotive;
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreSame(target, replay.PlayerLocomotive);
                     Assert.AreSame(target, replay.OriginalPlayerTrain.LeadLocomotive);
                     Assert.AreEqual(usingRearCab, target.UsingRearCab);
@@ -450,7 +449,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Assert.AreEqual(ReplayPlaybackState.Complete, replay.Update(0, ReplayWaitMode.Accelerated).Status);
                     Assert.AreSame(changeCab ? rear : front, replay.PlayerLocomotive);
-                    Assert.AreEqual(changeCab ? 2 : 1, train.Cars.Count);
+                    Assert.HasCount(changeCab ? 2 : 1, train.Cars);
                     Assert.AreSame(replay.PlayerLocomotive, train.LeadLocomotive);
                 }
             }
@@ -477,7 +476,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TrainCar front = train.Cars[0];
                 TrainCar rear = train.Cars[1];
                 IReplayEntry suffix = BeginQueuedReplay(simulator);
-                Action rejectTakeover = () => Assert.Fail("A rejected edge must not take over replay.");
+                static void rejectTakeover() => Assert.Fail("A rejected edge must not take over replay.");
                 Assert.IsFalse(simulator.Log.RequestUncouple(null, rear, rejectTakeover));
                 Assert.IsFalse(simulator.Log.RequestUncouple(front, null, rejectTakeover));
                 Assert.IsFalse(simulator.Log.RequestUncouple(rear, front, rejectTakeover));

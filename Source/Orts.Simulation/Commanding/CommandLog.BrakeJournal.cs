@@ -330,8 +330,8 @@ namespace Orts.Simulation.Commanding
                         throw new InvalidDataException("Brake-only playback does not support this journal input.");
                 inputCount += batch.Inputs.Length;
                 stepCount += batch.Steps.Length;
-                if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputCount > CommandJournalRecovery.MaxRetainedInputs
-                    || stepCount > CommandJournalRecovery.MaxRetainedSteps)
+                if (++batchCount > CommandJournalRecovery.MaxLegacyBatches || inputCount > CommandJournalRecovery.MaxLegacyInputs
+                    || stepCount > CommandJournalRecovery.MaxLegacySteps)
                     throw new InvalidDataException("Brake journal exceeds the supported playback window.");
 
                 if (checkpoint == null || batch.Number > checkpoint.BatchNumber)

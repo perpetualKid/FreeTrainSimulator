@@ -19,6 +19,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Commanding
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public class GameSaveFileTests
     {
         public TestContext TestContext { get; set; }

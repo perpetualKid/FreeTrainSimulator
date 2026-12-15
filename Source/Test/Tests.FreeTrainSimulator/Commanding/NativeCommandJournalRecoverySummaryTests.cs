@@ -64,7 +64,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreSequenceEqual(originalBaseline, await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false));
 
                 (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([root, tip], 0, (launch, cancellationToken) => InitializeRetainedRecoveryAsync(live, launch, cancellationToken), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToCutoff(recovered, token);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
                 branchRecording = await recovered.Log.BranchRecoveredCommandJournalAsync(branch.JournalPath, branch.BaselinePath, branchId, token).ConfigureAwait(false);
                 Assert.IsTrue((await branchRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 Assert.IsEmpty(Directory.GetFiles(rootFolder, "*.summary"));
@@ -106,7 +106,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(rootFolder, RecoveryCatalog.DiscoverCandidates(directory).Single(candidate => candidate.FolderPath == rootFolder).FolderPath);
 
                 (Simulation restoredWithoutSummary, _) = await CommandLog.RecoverCommandJournalAsync(RecoveryCatalog.DiscoverSessionPairs(rootFolder), 0, (launch, cancellationToken) => InitializeRetainedRecoveryAsync(live, launch, cancellationToken), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToCutoff(restoredWithoutSummary, token);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(restoredWithoutSummary, token).ConfigureAwait(false);
                 Assert.IsTrue(restoredWithoutSummary.Log.ReplayCutoff);
 
                 using (CancellationTokenSource cancellation = new CancellationTokenSource())

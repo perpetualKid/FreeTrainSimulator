@@ -66,13 +66,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
 
                 Simulation removedReplay = await StageAsync(removed, 1).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(removedReplay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(removedReplay, token).ConfigureAwait(false);
                 Assert.AreEqual(startClock, removedReplay.ClockTime);
                 Assert.HasCount(1, removedReplay.OriginalPlayerTrain.Cars);
                 Assert.IsNull(removedReplay.OriginalPlayerTrain.EndOfTrainDevice);
 
                 Simulation mountedReplay = await StageAsync(mounted, 1).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(mountedReplay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(mountedReplay, token).ConfigureAwait(false);
                 Assert.AreEqual(startClock, mountedReplay.ClockTime);
                 AssertDevice(mountedReplay.OriginalPlayerTrain, EndOfTrainState.Disarmed);
                 AssertGeometry(mountedReplay.OriginalPlayerTrain, mountedGeometry);
@@ -87,7 +87,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         AssertGeometry(restored, mountedGeometry);
                         Assert.AreEqual(mountedSlack, restored.Cars[0].CouplerSlackM, 0.0001f);
                     }
-                    CommandJournalRecovery.AdvanceToMarker(laterReplay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(laterReplay, token).ConfigureAwait(false);
                     Assert.AreEqual(laterClock, laterReplay.ClockTime);
                     AssertDevice(restored, EndOfTrainState.CommTestOn);
                     AssertGeometry(restored, laterGeometry);
@@ -99,13 +99,13 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation changedStockReplay = await StageAsync(mounted, 1).ConfigureAwait(false);
                 await File.AppendAllTextAsync(stockPath, Environment.NewLine, token).ConfigureAwait(false);
-                InvalidDataException changedStock = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(changedStockReplay, token));
+                InvalidDataException changedStock = await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await CommandJournalRecovery.AdvanceToMarkerAsync(changedStockReplay, token).ConfigureAwait(false)).ConfigureAwait(false);
                 Assert.Contains("stock definition has changed", changedStock.Message);
                 Assert.IsNull(changedStockReplay.OriginalPlayerTrain.EndOfTrainDevice);
 
                 Simulation missingStockReplay = await StageAsync(mounted, 1).ConfigureAwait(false);
                 File.Move(stockPath, Path.ChangeExtension(stockPath, ".missing"));
-                InvalidDataException missingStock = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(missingStockReplay, token));
+                InvalidDataException missingStock = await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await CommandJournalRecovery.AdvanceToMarkerAsync(missingStockReplay, token).ConfigureAwait(false)).ConfigureAwait(false);
                 Assert.Contains("stock recorded by the journal is missing", missingStock.Message);
                 Assert.HasCount(1, missingStockReplay.OriginalPlayerTrain.Cars);
                 Assert.IsNull(missingStockReplay.OriginalPlayerTrain.EndOfTrainDevice);

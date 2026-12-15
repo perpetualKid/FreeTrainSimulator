@@ -56,6 +56,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Directory.CreateDirectory(sessionRoot);
                 Simulation live = await CreateExploreAsync(true, false, false, Path.Combine(directory.FullName, "Content"),
                     TractionSwitchDevice.None, false, false, 3, profileName).ConfigureAwait(false);
+                live.ShortJournalRollover = true;
                 ProfileSelectionsModel selections = StartupSelections(live);
                 Viewer viewer = CreateDrivingViewer(live);
                 double markerClock = live.ClockTime;
@@ -71,24 +72,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(1f, live.PlayerLocomotive.EngineBrakeController.UpdateValue);
                     Assert.IsFalse(live.PlayerLocomotive.Wiper);
 
-                    for (int batch = 1; batch < RolloverBatchesPerFile; batch++)
-                        await CommitMarkerAsync(Guid.NewGuid()).ConfigureAwait(false);
                     GameSaveState earlierCheckpoint = await SnapshotCheckpointAsync().ConfigureAwait(false);
                     await CommitMarkerAsync(beforeSplit).ConfigureAwait(false);
                     await PublishCheckpointAsync(earlierPath, beforeSplit, earlierCheckpoint).ConfigureAwait(false);
-                    Assert.IsEmpty(Directory.GetFiles(sessionRoot, "*.part"), "The root must still contain the first 32 commits.");
+                    Assert.IsEmpty(Directory.GetFiles(sessionRoot, "*.part"));
+
+                    string[] parts = await CommitThroughSplitAsync(1).ConfigureAwait(false);
+                    firstPart = Path.GetFileName(parts.Single());
 
                     live.Log.SetWiperState(true);
                     GameSaveState checkpoint = await SnapshotCheckpointAsync().ConfigureAwait(false);
                     await CommitMarkerAsync(pinned).ConfigureAwait(false);
-                    firstPart = Path.GetFileName(Directory.GetFiles(sessionRoot, "*.part").Single());
                     await PublishCheckpointAsync(checkpointPath, pinned, checkpoint).ConfigureAwait(false);
 
                     live.Log.SetWiperState(false);
-                    for (int batch = 0; batch < RolloverBatchesPerFile; batch++)
-                        await CommitMarkerAsync(Guid.NewGuid()).ConfigureAwait(false);
-                    Assert.HasCount(2, Directory.GetFiles(sessionRoot, "*.part"));
-                    Assert.AreEqual(markerClock, live.ClockTime, "All 65 marker commits must share a clock.");
+                    Assert.HasCount(2, await CommitThroughSplitAsync(2).ConfigureAwait(false));
+                    Assert.AreEqual(markerClock, live.ClockTime, "All marker commits must share a clock.");
                     Assert.AreEqual(1f, live.PlayerLocomotive.EngineBrakeController.UpdateValue);
 
                     live.Update(RolloverRecoveryStep);
@@ -116,7 +115,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 (Simulation held, bool heldIncomplete) = await CommandLog.RecoverCommandJournalAsync(pairs, RolloverRecoveryStep, InitializeAsync, token).ConfigureAwait(false);
                 Assert.IsFalse(heldIncomplete);
-                CommandJournalRecovery.AdvanceToCutoff(held, token);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(held, token).ConfigureAwait(false);
                 Assert.AreEqual(markerClock + RolloverRecoveryStep, held.ClockTime);
                 Assert.AreEqual(heldBrake, held.PlayerLocomotive.EngineBrakeController.CurrentValue, 0.001f);
                 Assert.AreEqual(1f, held.PlayerLocomotive.EngineBrakeController.UpdateValue, "The exclusive cutoff must not apply the release.");
@@ -124,7 +123,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 (Simulation released, bool releasedIncomplete) = await CommandLog.RecoverCommandJournalAsync(pairs, 0, InitializeAsync, token).ConfigureAwait(false);
                 Assert.IsFalse(releasedIncomplete);
-                CommandJournalRecovery.AdvanceToCutoff(released, token);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(released, token).ConfigureAwait(false);
                 Assert.AreEqual(markerClock + 2 * RolloverRecoveryStep, released.ClockTime);
                 Assert.AreEqual(heldBrake, released.PlayerLocomotive.EngineBrakeController.CurrentValue, 0.001f);
                 Assert.AreEqual(0f, released.PlayerLocomotive.EngineBrakeController.UpdateValue);
@@ -135,8 +134,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await SavePackFile.ImportAsync(packPath, importedRoot, token).ConfigureAwait(false);
                 string importedSave = Path.Combine(importedRoot, Path.GetFileName(checkpointPath));
                 string absentRecovery = Path.Combine(importedRoot, "Recovery");
-                await using (ZipArchive archive = await ZipFile.OpenReadAsync(
-                    Path.ChangeExtension(importedSave, FileNameExtensions.JournalReplayFile), token).ConfigureAwait(false))
+
+                ZipArchive archive;
+                await using ((archive = await ZipFile.OpenReadAsync(Path.ChangeExtension(importedSave, FileNameExtensions.JournalReplayFile), token).ConfigureAwait(false)).ConfigureAwait(false))
                 {
                     Assert.HasCount(3, archive.Entries, "Portable replay must contain only the baseline, root journal and marker's continuation.");
                     Assert.IsNotNull(archive.GetEntry(firstPart));
@@ -157,8 +157,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandLog.ExportCheckpointSavePackAsync(earlierPath, earlierPack, recoveryRoot, token).ConfigureAwait(false);
                 await SavePackFile.ImportAsync(earlierPack, importedRoot, token).ConfigureAwait(false);
                 string importedEarlierSave = Path.Combine(importedRoot, Path.GetFileName(earlierPath));
-                await using (ZipArchive archive = await ZipFile.OpenReadAsync(
-                    Path.ChangeExtension(importedEarlierSave, FileNameExtensions.JournalReplayFile), token).ConfigureAwait(false))
+                await using ((archive = await ZipFile.OpenReadAsync(Path.ChangeExtension(importedEarlierSave, FileNameExtensions.JournalReplayFile), token).ConfigureAwait(false)).ConfigureAwait(false))
                 {
                     Assert.HasCount(2, archive.Entries, "A marker at the end of the root must not export any continuations.");
                 }
@@ -189,6 +188,18 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await GameSaveFile.PublishMarkerTimelineLinkAsync(path, sessionId, marker, digest, token).ConfigureAwait(false);
                 }
 
+                async Task<string[]> CommitThroughSplitAsync(int count)
+                {
+                    for (int batch = 0; batch < RolloverBatchesPerFile; batch++)
+                    {
+                        await CommitMarkerAsync(Guid.NewGuid()).ConfigureAwait(false);
+                        string[] parts = Directory.GetFiles(sessionRoot, "*.part");
+                        if (parts.Length >= count)
+                            return parts;
+                    }
+                    throw new AssertFailedException("The recorder did not split within its maximum batch count.");
+                }
+
                 async Task CommitMarkerAsync(Guid marker)
                 {
                     Task<bool> durability = live.Log.CaptureDurableJournalSaveMarkerAsync(marker);
@@ -217,6 +228,117 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
             finally
             {
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
+        [Timeout(120000, CooperativeCancellation = true)]
+        public async Task ExploreRetainedPlaybackValidatesHistoryBeyondFormerStepRecordingCapsAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreRetainedPlaybackValidatesHistoryBeyondFormerStepRecordingCapsAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            const int targetBatches = 4321; // Twelve hours at ten-second commit intervals, plus one commit.
+            const int stepsPerDenseBatch = 4096;
+            const int denseBatches = 633; // More than 2.59 million recorded updates, without running physics.
+            const int inputsPerDenseBatch = 64;
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-native-long-retention-");
+            Guid sessionId = Guid.NewGuid();
+            Guid zeroClockDestination = Guid.NewGuid();
+            Guid destination = Guid.NewGuid();
+            string recoveryRoot = Path.Combine(directory.FullName, "Recovery");
+            string sessionRoot = Path.Combine(recoveryRoot, sessionId.ToString("N"));
+            (string JournalPath, string BaselinePath) root = RetainedPair(sessionRoot, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(sessionRoot, "0002");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Directory.CreateDirectory(sessionRoot);
+                Simulation live = await CreateExploreAsync(true, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    sessionId, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+
+                // Drive real recorder boundaries directly; zero-duration steps fill the retained history without running physics.
+                const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                object periodic = typeof(CommandLog).GetField("periodicCommandJournal", instance).GetValue(live.Log);
+                Type periodicType = periodic.GetType();
+                Action<double> recordStep = periodicType.GetMethod("RecordStep", instance).CreateDelegate<Action<double>>(periodic);
+                Action<double> commit = periodicType.GetMethod("CommitAtBoundary", instance).CreateDelegate<Action<double>>(periodic);
+                System.Reflection.FieldInfo writeCycle = periodicType.GetField("writeCycle", instance);
+                double originClock = live.ClockTime;
+                for (int batch = 0; batch < targetBatches; batch++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (batch < denseBatches)
+                    {
+                        for (int step = 0; step < stepsPerDenseBatch; step++)
+                            recordStep(0);
+                        for (int input = 1; input < inputsPerDenseBatch; input++)
+                            Assert.IsTrue(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                    }
+
+                    Task<bool> marker = live.Log.CaptureDurableJournalSaveMarkerAsync(batch == 0 ? zeroClockDestination : Guid.NewGuid());
+                    commit(originClock);
+                    Task write = Assert.IsInstanceOfType<Task>(writeCycle.GetValue(periodic), $"Batch {batch + 1} was not submitted.");
+                    await write.WaitAsync(token).ConfigureAwait(false);
+                    commit(originClock); // Collect the completed write and acknowledge its marker.
+                    Assert.IsTrue(marker.IsCompletedSuccessfully && await marker.ConfigureAwait(false), $"Batch {batch + 1} did not commit.");
+                }
+
+                Assert.IsEmpty(RecoveryCatalog.DiscoverCandidates(recoveryRoot), "An active root remains exclusively locked after rollover.");
+                // The handoff baseline keeps accelerated playback short. Staging still validates every predecessor batch.
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                Assert.IsFalse(live.PlayerLocomotive.Wiper);
+                live.Log.SetWiperState(true);
+                live.Update(RolloverRecoveryStep);
+                double markerClock = live.ClockTime;
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(destination));
+                live.Log.SetWiperState(false);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(sessionRoot);
+                Assert.AreSequenceEqual(new[] { root, successor }, pairs.ToArray());
+                string continuation = Directory.GetFiles(sessionRoot, Path.GetFileName(root.JournalPath) + ".*.part").Order(StringComparer.Ordinal).Last();
+                DateTime rootWriteTime = File.GetLastWriteTimeUtc(root.JournalPath);
+                DateTime successorWriteTime = File.GetLastWriteTimeUtc(successor.JournalPath);
+                DateTime lastJournalWriteTime = rootWriteTime > successorWriteTime ? rootWriteTime : successorWriteTime;
+                File.SetLastWriteTimeUtc(continuation, lastJournalWriteTime.AddMinutes(1));
+                using (FileStream unavailablePart = File.Open(continuation, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    RecoveryCandidate candidate = RecoveryCatalog.DiscoverCandidates(recoveryRoot).Single();
+                    Assert.IsTrue(candidate.RecoverAvailable);
+                    Assert.AreEqual(lastJournalWriteTime, candidate.LastWriteUtc, "Discovery does not follow the continuation chain beyond the bounded legacy lookup.");
+                }
+
+                Simulation zeroClockReplay = await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, zeroClockDestination, sessionId, 1,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                // This marker follows 4,096 zero-duration updates, more than one playback update can drain.
+                await CommandJournalRecovery.AdvanceToMarkerAsync(zeroClockReplay, token).ConfigureAwait(false);
+                Assert.AreEqual(ReplayPlaybackState.Complete, zeroClockReplay.Log.Status);
+                Assert.AreEqual(originClock, zeroClockReplay.ClockTime);
+
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, destination, sessionId, 2,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                Assert.AreEqual(originClock, replay.ClockTime);
+                Assert.IsFalse(replay.PlayerLocomotive.Wiper);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
+                Assert.AreEqual(ReplayPlaybackState.Complete, replay.Log.Status);
+                Assert.AreEqual(markerClock, replay.ClockTime);
+                Assert.IsTrue(replay.PlayerLocomotive.Wiper, "Playback must reach the marker but exclude the following same-clock input.");
+
+                (Simulation recovered, bool incomplete) = await CommandLog.RecoverCommandJournalAsync(pairs, 0,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                Assert.IsFalse(incomplete);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
+                Assert.AreEqual(markerClock, recovered.ClockTime);
+                Assert.IsTrue(recovered.PlayerLocomotive.Wiper, "Recovery must exclude the input at its cutoff clock.");
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
                 directory.Delete(true);
             }
         }

@@ -671,9 +671,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 async Task<MSTSDieselLocomotive> ReplayAsync(Guid marker, int segment)
                 {
-                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
-                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     return (MSTSDieselLocomotive)playback.PlayerLocomotive;
                 }
             }

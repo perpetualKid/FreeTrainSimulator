@@ -59,8 +59,8 @@ namespace Orts.Simulation.Commanding
         {
             public required JournalSaveMarker Marker { get; init; }
             public required JournalPlaybackPosition Position { get; init; }
-            public required int InputOrdinal { get; init; }
-            public required int StepOrdinal { get; init; }
+            public required long InputOrdinal { get; init; }
+            public required long StepOrdinal { get; init; }
             public required int Segment { get; init; }
         }
 
@@ -248,7 +248,7 @@ namespace Orts.Simulation.Commanding
             finally
             {
                 foreach (FileStream baselineLock in baselineLocks)
-                    baselineLock.Dispose();
+                    await baselineLock.DisposeAsync().ConfigureAwait(false);
             }
         }
 
@@ -274,13 +274,13 @@ namespace Orts.Simulation.Commanding
             HashSet<Guid> seenPreviousMarkers = [];
             HashSet<Guid> duplicatePreviousMarkers = [];
             bool recordsSteps = false;
-            List<(JournalHeader Header, string BaselinePath, long Offset, int FirstInput, int FirstStep, double EndOfTrainClock, double SignalClock, double ResetClock)> segments = new(pairCount);
+            List<(JournalHeader Header, string BaselinePath, long Offset, long FirstInput, long FirstStep, double EndOfTrainClock, double SignalClock, double ResetClock)> segments = new(pairCount);
             ImmutableArray<JournalFileExtent>.Builder portableFiles = ImmutableArray.CreateBuilder<JournalFileExtent>();
             ReadOnlyMemory<byte> terminalFrame = default;
             HashSet<Guid> baselineIds = new HashSet<Guid>();
-            int batchCount = 0;
-            int inputCount = 0;
-            int stepCount = 0;
+            int legacyBatchCount = 0;
+            long inputCount = 0;
+            long stepCount = 0;
             long lastBatch = 0;
             long lastSequence = 0;
             double horizon = 0;
@@ -291,8 +291,8 @@ namespace Orts.Simulation.Commanding
             for (int index = 0; index < pairCount; index++)
             {
                 (string journalPath, string baselinePath) = ResolveCommandJournalPair(retainedPairs[index].JournalPath, retainedPairs[index].BaselinePath);
-                int firstInput = inputCount;
-                int firstStep = stepCount;
+                long firstInput = inputCount;
+                long firstStep = stepCount;
                 long firstOffset = spool?.Position ?? 0;
                 double endOfTrainClock = double.PositiveInfinity;
                 double signalClock = double.PositiveInfinity;
@@ -302,11 +302,13 @@ namespace Orts.Simulation.Commanding
                 JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
                 double? segmentGameTime = baseline.GameTime;
                 JournalBatch finalBatch = null;
+                int maxFileExtents = encodePortableTerminal ? PortableReplayEntryLimit - portableFiles.Count - 1 : 0;
+                if (encodePortableTerminal && maxFileExtents <= 0)
+                    throw new InvalidDataException("The selected history exceeds the portable replay file-count limit.");
                 JournalScanResult scan = await JournalFile.ScanUntilAsync(journalPath, async (batch, previousClock, hasSteps, frame) =>
                 {
-                    if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputCount + batch.Inputs.Length > CommandJournalRecovery.MaxRetainedInputs
-                        || stepCount + batch.Steps.Length > CommandJournalRecovery.MaxRetainedSteps)
-                        throw new InvalidDataException("Retained command journals exceed the supported playback window.");
+                    if (!hasSteps && (++legacyBatchCount > CommandJournalRecovery.MaxLegacyBatches || inputCount + batch.Inputs.Length > CommandJournalRecovery.MaxLegacyInputs))
+                        throw new InvalidDataException("Clock-only command journals exceed the supported playback window.");
 
                     long offset = spool?.Position ?? 0;
                     finalBatch = batch;
@@ -375,7 +377,7 @@ namespace Orts.Simulation.Commanding
                             Segment = index,
                         };
                     }
-                }, encodePortableTerminal, cancellationToken).ConfigureAwait(false);
+                }, maxFileExtents, cancellationToken).ConfigureAwait(false);
 
                 if (requirePortableEnd && JournalFile.HasLaterContinuation(journalPath, scan.LastPart))
                     throw new InvalidDataException("A portable replay contains unvalidated journal continuations.");

@@ -115,7 +115,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 async Task AssertMarkerAsync(Guid marker, int startSegment, int notch, float selector, int gear, bool? alarm)
                 {
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, startSegment, (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     MSTSDieselLocomotive player = (MSTSDieselLocomotive)replay.PlayerLocomotive;
                     Assert.AreEqual(notch, player.GearBoxController.NotchIndex);
                     Assert.AreEqual(selector, player.GearBoxController.IntermediateValue);

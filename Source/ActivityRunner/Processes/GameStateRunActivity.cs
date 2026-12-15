@@ -71,10 +71,12 @@ namespace Orts.ActivityRunner.Processes
         private Matrix loadingMatrix = Matrix.Identity;
 
         private readonly ActivityLaunchRequest launchRequest;
+        private readonly bool shortJournalRollover;
 
-        public GameStateRunActivity(ActivityLaunchRequest launchRequest)
+        public GameStateRunActivity(ActivityLaunchRequest launchRequest, bool shortJournalRollover = false)
         {
             this.launchRequest = launchRequest ?? throw new ArgumentNullException(nameof(launchRequest));
+            this.shortJournalRollover = shortJournalRollover;
         }
 
         protected override void Dispose(bool disposing)
@@ -799,6 +801,7 @@ namespace Orts.ActivityRunner.Processes
                 simulator = await ScenarioSimulatorFactory.CreateAsync(userSettings, profileSelections, cancellationToken).ConfigureAwait(false);
             }
 
+            simulator.ShortJournalRollover = shortJournalRollover;
             loadingScreen ??= new LoadingScreenPrimitive(Game);
 
             if (userSettings.MultiPlayer)

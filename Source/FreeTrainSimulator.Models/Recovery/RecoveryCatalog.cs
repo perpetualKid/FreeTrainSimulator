@@ -93,17 +93,32 @@ namespace FreeTrainSimulator.Models.Recovery
                 DateTime journalWriteTime = ProbeRecoveryFile(journal, validateBaseline: false, allowEmpty: prefixOnly && index > 0);
                 if (!prefixOnly || index == 0)
                     _ = ProbeRecoveryFile(baseline, validateBaseline: true, allowEmpty: false);
+                journalWriteTime = GetLegacyContinuationWriteTime(journal, journalWriteTime);
                 if (journalWriteTime > lastWriteUtc)
                     lastWriteUtc = journalWriteTime;
-                foreach (string continuation in Directory.EnumerateFiles(folder, Path.GetFileName(journal) + ".???????????????????.part"))
-                {
-                    // The root remains exclusively locked during recording. Only continuation timestamps are needed here.
-                    DateTime continuationWriteTime = File.GetLastWriteTimeUtc(continuation);
-                    if (continuationWriteTime > lastWriteUtc)
-                        lastWriteUtc = continuationWriteTime;
-                }
             }
             return new RecoveryCandidate { FolderPath = folder, LastWriteUtc = lastWriteUtc, RecoverAvailable = !prefixOnly };
+        }
+
+        private static DateTime GetLegacyContinuationWriteTime(string journal, DateTime rootWriteTime)
+        {
+            // Older writers did not refresh the root; their 1,024-batch cap allowed at most 31 parts.
+            string firstPart = FormattableString.Invariant($"{journal}.{1:D19}.part");
+            if (!File.Exists(firstPart))
+                return rootWriteTime;
+
+            int low = 1;
+            int high = 31;
+            while (low < high)
+            {
+                int middle = (low + high + 1) / 2;
+                if (File.Exists(FormattableString.Invariant($"{journal}.{middle:D19}.part")))
+                    low = middle;
+                else
+                    high = middle - 1;
+            }
+            DateTime legacyWriteTime = File.GetLastWriteTimeUtc(FormattableString.Invariant($"{journal}.{low:D19}.part"));
+            return legacyWriteTime > rootWriteTime ? legacyWriteTime : rootWriteTime;
         }
 
         private static DateTime ProbeRecoveryFile(string path, bool validateBaseline, bool allowEmpty)

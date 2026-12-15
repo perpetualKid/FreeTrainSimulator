@@ -2,6 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -50,12 +51,14 @@ namespace Orts.Simulation.Commanding.Journaling
         internal long NextBatchNumber => nextBatch;
 
 
-        private JournalFile(FileStream stream, JournalHeader header, bool recordsSteps, int batchesPerFile)
+        private JournalFile(FileStream stream, JournalHeader header, bool recordsSteps, int batchesPerFile, TimeProvider developmentRolloverClock)
         {
             this.stream = stream;
             Header = header;
             RecordsSteps = recordsSteps;
             this.batchesPerFile = batchesPerFile;
+            this.developmentRolloverClock = developmentRolloverClock;
+            partStarted = developmentRolloverClock?.GetTimestamp() ?? 0;
             committedClock = header.ClockTime;
             acknowledgedOffset = stream.Position;
         }
@@ -71,8 +74,12 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalPredecessor predecessor, bool recordsSteps, CancellationToken cancellationToken)
             => CreateAsync(stream, sessionId, baselineId, baselineClock, predecessor, recordsSteps, int.MaxValue, cancellationToken);
 
-        internal static async Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
+        internal static Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
             JournalPredecessor predecessor, bool recordsSteps, int batchesPerFile, CancellationToken cancellationToken)
+            => CreateAsync(stream, sessionId, baselineId, baselineClock, predecessor, recordsSteps, batchesPerFile, null, cancellationToken);
+
+        internal static async Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
+            JournalPredecessor predecessor, bool recordsSteps, int batchesPerFile, TimeProvider developmentRolloverClock, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(stream);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchesPerFile);
@@ -93,7 +100,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 await stream.WriteAsync(ContinuationSignature, cancellationToken).ConfigureAwait(false);
             await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
             await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(false);
-            return new JournalFile(stream, header, recordsSteps, batchesPerFile);
+            return new JournalFile(stream, header, recordsSteps, batchesPerFile, developmentRolloverClock);
         }
 
         internal JournalPredecessor GetDrainedBoundary(double clock)
@@ -131,6 +138,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 pendingFrame = EncodeBatch(nextBatch, nextSequence, committedClock, clockTime, RecordsSteps, inputs, steps, inputStepPositions);
                 pendingCount = count;
                 pendingClock = clockTime;
+                rotatePendingBatch = nextBatch - firstBatchInPart >= batchesPerFile || DevelopmentRolloverDue(0);
                 await WritePendingAsync(false, cancellationToken).ConfigureAwait(false);
             }
             finally
@@ -166,7 +174,7 @@ namespace Orts.Simulation.Commanding.Journaling
             if (retry)
                 await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
             cancellationToken.ThrowIfCancellationRequested();
-            if (nextBatch - firstBatchInPart >= batchesPerFile)
+            if (rotatePendingBatch)
                 await PublishContinuationAsync(cancellationToken).ConfigureAwait(false);
             else if (partNumber == 0)
                 await AppendPendingFrameAsync(stream, retry, cancellationToken).ConfigureAwait(false);
@@ -180,6 +188,18 @@ namespace Orts.Simulation.Commanding.Journaling
             nextSequence += pendingCount;
             nextBatch++;
             pendingFrame = default;
+            if (partNumber != 0)
+            {
+                try
+                {
+                    // The locked root doubles as the catalog's advisory freshness hint.
+                    File.SetLastWriteTimeUtc(stream.SafeFileHandle, DateTime.UtcNow);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"Could not update recovery journal timestamp for '{stream.Name}': {error.Message}");
+                }
+            }
         }
 
         private async Task AppendPendingFrameAsync(FileStream destination, bool retry, CancellationToken cancellationToken)
@@ -274,11 +294,11 @@ namespace Orts.Simulation.Commanding.Journaling
         internal static Task<JournalScanResult> ScanUntilAsync(string filePath, Func<JournalBatch, bool> visitBatch, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(visitBatch);
-            return ScanUntilAsync(filePath, (batch, _, _, _) => ValueTask.FromResult(visitBatch(batch)), true, cancellationToken);
+            return ScanUntilAsync(filePath, (batch, _, _, _) => ValueTask.FromResult(visitBatch(batch)), int.MaxValue, cancellationToken);
         }
 
         internal static async Task<JournalScanResult> ScanUntilAsync(string filePath,
-            Func<JournalBatch, double, bool, ReadOnlyMemory<byte>, ValueTask<bool>> visitBatch, bool collectFileExtents, CancellationToken cancellationToken)
+            Func<JournalBatch, double, bool, ReadOnlyMemory<byte>, ValueTask<bool>> visitBatch, int maxFileExtents, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(visitBatch);
             cancellationToken.ThrowIfCancellationRequested();
@@ -307,7 +327,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 string lastPart = filePath;
                 long part = 0;
                 string previousChecksum = null;
-                ImmutableArray<JournalFileExtent>.Builder extents = collectFileExtents ? ImmutableArray.CreateBuilder<JournalFileExtent>() : null;
+                ImmutableArray<JournalFileExtent>.Builder extents = maxFileExtents > 0 ? ImmutableArray.CreateBuilder<JournalFileExtent>() : null;
 
                 (bool finished, bool incompleteTail) = await ScanPartAsync(source).ConfigureAwait(false);
                 while (supportsContinuation && !finished && !incompleteTail)
@@ -322,6 +342,8 @@ namespace Orts.Simulation.Commanding.Journaling
                             break;
                         }
 
+                        if (extents != null && extents.Count == maxFileExtents - 1)
+                            throw new InvalidDataException("The selected history exceeds the portable replay file-count limit.");
                         extents?.Add(new JournalFileExtent { Path = lastPart, Length = validLength });
                         ValidateContinuation(await ReadFrameAsync(next, frame, 1, MaxHeaderBytes, false, cancellationToken).ConfigureAwait(false));
                         lastPart = continuation;

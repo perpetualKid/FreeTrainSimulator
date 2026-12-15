@@ -8,12 +8,10 @@ namespace Orts.Simulation.Commanding.Journaling
             PairCount = 0,
             BatchCount = 0,
             InputCount = 0,
-            StepCount = 0,
         };
 
         internal required int PairCount { get; init; }
         internal required int BatchCount { get; init; }
         internal required int InputCount { get; init; }
-        internal required int StepCount { get; init; }
     }
 }

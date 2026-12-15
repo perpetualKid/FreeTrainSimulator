@@ -140,7 +140,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await File.WriteAllBytesAsync(legacyPath, legacyRoot, token).ConfigureAwait(false);
                 Simulation legacyReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([(root.JournalPath, legacyPath)], beforeTest,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(legacyReplay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(legacyReplay, token).ConfigureAwait(false);
                 Assert.AreEqual(EndOfTrainState.Disarmed, legacyReplay.OriginalPlayerTrain.EndOfTrainDevice.State);
                 InvalidDataException missingSeed = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync(
                     [(root.JournalPath, legacyPath)], comm.Marker, (_, _) => throw new AssertFailedException("EOT input without a seed must fail before initialization."), token)).ConfigureAwait(false);
@@ -160,7 +160,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, tip], expected.Marker, sessionId, start,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     EndOfTrainDevice actual = replay.OriginalPlayerTrain.EndOfTrainDevice;
                     Assert.AreEqual(expected.GameTime, replay.GameTime);
                     Assert.AreEqual(expected.State, actual.State);
@@ -208,9 +208,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Guid marker = Guid.NewGuid();
                 Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
-                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker,
-                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker, (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 Assert.AreEqual(EndOfTrainState.CommTestOn, replay.OriginalPlayerTrain.EndOfTrainDevice.State);
             }
             finally

@@ -96,7 +96,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                             (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
                         if (segment == 2)
                             Assert.AreSequenceEqual(atHandoff, CaptureDistributedPower(replay), "Remote state immediately after retained restore");
-                        CommandJournalRecovery.AdvanceToMarker(replay, token);
+                        await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                         Assert.AreSequenceEqual(expected, CaptureDistributedPower(replay), $"Playback from segment {segment} to marker {marker}");
                     }
                 }
@@ -107,7 +107,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TrainCarSaveState changedSeparator = await separator.Snapshot().ConfigureAwait(false);
                 changedSeparator.Flipped = !changedSeparator.Flipped;
                 await separator.Restore(changedSeparator).ConfigureAwait(false);
-                InvalidDataException wrongFingerprint = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(mismatch, token));
+                InvalidDataException wrongFingerprint = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(mismatch, token)).ConfigureAwait(false);
                 Assert.Contains("recorded player consist and lead locomotive", wrongFingerprint.Message);
                 Assert.AreEqual(RemoteControlGroup.FrontGroupSync, mismatch.OriginalPlayerTrain.Cars[2].RemoteControlGroup);
 
@@ -238,7 +238,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root], marker,
                     (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 Assert.AreEqual(brake, replay.PlayerLocomotive.TrainBrakeController.CurrentValue);
                 Assert.AreEqual(RemoteControlGroup.FrontGroupSync, replay.OriginalPlayerTrain.Cars[2].RemoteControlGroup);
             }
@@ -316,7 +316,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     {
                         Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
                             (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                        CommandJournalRecovery.AdvanceToMarker(replay, token);
+                        await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                         Assert.AreSequenceEqual(state, CaptureDistributedPower(replay), $"Playback from segment {segment} to marker {marker}");
                         if (segment == 1 && marker == braking.Marker)
                         {
@@ -457,7 +457,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await recording.StopAsync().ConfigureAwait(false);
                 recording = null;
                 Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 Assert.AreEqual(DistributedPowerMode.Traction, replay.OriginalPlayerTrain.DistributedPowerMode);
                 Assert.IsGreaterThan(0f, replay.OriginalPlayerTrain.Cars[2].TractiveForceN);
 

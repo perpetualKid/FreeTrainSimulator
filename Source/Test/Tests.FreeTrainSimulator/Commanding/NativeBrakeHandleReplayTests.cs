@@ -86,7 +86,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation simulator = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, startSegment,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(simulator, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, token).ConfigureAwait(false);
                     return simulator;
                 }
 
@@ -139,7 +139,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, startSegment,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replayed, token).ConfigureAwait(false);
                     ScriptedBrakeController actual = replayed.PlayerLocomotive.EngineBrakeController;
                     Assert.AreEqual(clock, replayed.ClockTime);
                     Assert.AreEqual(current, actual.CurrentValue, 0.001f);
@@ -348,7 +348,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation simulator = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, sessionId, startSegment,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(simulator, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, token).ConfigureAwait(false);
                     Assert.AreEqual(clock, simulator.ClockTime);
                     Assert.IsTrue(simulator.PlayerLocomotive.Wiper);
                     return simulator;

@@ -260,7 +260,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 async Task AssertMarkerAsync(Guid marker, string state, int segment)
                 {
                     Simulation replay = await ReplayAsync(marker, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, TestContext.CancellationToken);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, TestContext.CancellationToken).ConfigureAwait(false);
                     Assert.AreEqual(state, Observe(replay));
                 }
             }
@@ -312,7 +312,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), TestContext.CancellationToken).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(replay, TestContext.CancellationToken);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, TestContext.CancellationToken).ConfigureAwait(false);
                 Signal restored = replay.SignalEnvironment.Signals[0];
                 Train restoredTrain = replay.OriginalPlayerTrain;
                 Assert.AreEqual(trackItem, restored.SignalHeads[0].TDBIndex);
@@ -414,7 +414,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 async Task AssertOccupationAsync(string path, Direction expected)
                 {
                     Simulation replay = await ReplayAsync(path).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, TestContext.CancellationToken);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, TestContext.CancellationToken).ConfigureAwait(false);
                     TrackCircuitState state = TrackCircuitSection.TrackCircuitList[sectionIndex].CircuitState;
                     IReadOnlyDictionary<Train.TrainRouted, Direction> occupations = (IReadOnlyDictionary<Train.TrainRouted, Direction>)occupationProperty.GetValue(state);
                     KeyValuePair<Train.TrainRouted, Direction> entry = occupations.Single();
@@ -635,7 +635,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 async Task<Simulation> ReplayAsync(Guid checkpoint, int segment)
                 {
                     Simulation replay = await StageAsync(checkpoint, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     return replay;
                 }
             }

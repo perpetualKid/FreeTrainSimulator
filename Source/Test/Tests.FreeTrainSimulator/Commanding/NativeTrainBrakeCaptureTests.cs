@@ -77,7 +77,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     return playback.PlayerLocomotive;
                 }
             }
@@ -129,7 +129,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     CarManager.LoadedCars.Remove(lead.WagFilePath);
                     Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     BrakeSystemSaveState restored = await playback.PlayerLocomotive.BrakeSystem.Snapshot().ConfigureAwait(false);
                     Assert.AreEqual(applied.TripleValveState, restored.TripleValveState);
                     Assert.AreEqual(applied.BrakeLine1Pressure, restored.BrakeLine1Pressure, 0.001f);

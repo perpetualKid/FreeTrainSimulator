@@ -14,6 +14,8 @@ namespace Orts.Simulation.Commanding
         private JournalWindowReader journalWindowReader;
         private JournalPlaybackSpool ownedJournalSpool;
         private bool journalReadPending;
+        internal bool HasPendingJournalPlaybackRead => journalReadPending;
+        internal long JournalPlaybackProgress { get; private set; }
 
         internal Task WaitForPendingJournalPlaybackDataAsync(CancellationToken cancellationToken) => journalReadPending
             ? journalWindowReader.PendingRead.WaitAsync(cancellationToken)
@@ -67,6 +69,7 @@ namespace Orts.Simulation.Commanding
             framesRemaining--;
             journalWindowReader.LoadChunk(out replayCommands, out ImmutableArray<double> steps, out ImmutableArray<int> positions);
             recordedJournalPlayback?.SetChunk(steps, positions);
+            JournalPlaybackProgress++;
             return true;
         }
 

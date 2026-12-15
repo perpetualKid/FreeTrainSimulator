@@ -289,7 +289,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await log.LoadReplayHistoryAsync(path, endpoint, TestContext.CancellationToken).ConfigureAwait(false);
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
-                    Assert.AreEqual(8, log.ReplayHistory.OfType<ReplayEntry<CabButtonRequest>>().Count());
+                    Assert.HasCount(8, log.ReplayHistory.OfType<ReplayEntry<CabButtonRequest>>());
 
                     simulator.ClockTime = origin;
                     log.PrepareManualReplay(0);
@@ -713,7 +713,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                             signal(evt);
                         };
                     }
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     return GetRelay(playback);
                 }
 
@@ -812,7 +812,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation pinned = await CommandLog.ReplayJournalFromBoundSaveAsync([root, successor], savePath, atClosure, sessionId, (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
                 Assert.AreEqual(TractionCutOffRelayState.Closing, GetSupply(pinned).TractionCutOffRelay.State);
-                CommandJournalRecovery.AdvanceToMarker(pinned, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(pinned, token).ConfigureAwait(false);
                 Assert.AreEqual(timerStart + 2, pinned.GameTime);
                 Assert.AreEqual(TractionCutOffRelayState.Closed, GetSupply(pinned).TractionCutOffRelay.State);
                 Assert.IsTrue(GetSupply(pinned).MainPowerSupplyOn);
@@ -820,7 +820,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 async Task AssertMarkerAsync(Guid marker, int segment, double gameTime, TractionCutOffRelayState state, bool mainPower)
                 {
                     Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     Assert.AreEqual(gameTime, playback.GameTime);
                     Assert.AreEqual(state, GetSupply(playback).TractionCutOffRelay.State);
                     Assert.AreEqual(mainPower, GetSupply(playback).MainPowerSupplyOn);
@@ -913,7 +913,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     return playback;
                 }
 
@@ -1070,7 +1070,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     PantographSaveState restored = await playback.PlayerLocomotive.Pantographs[1].Snapshot().ConfigureAwait(false);
                     Assert.AreEqual(state, restored.PantographState);
                     Assert.AreEqual(time, restored.Time, 1e-8);

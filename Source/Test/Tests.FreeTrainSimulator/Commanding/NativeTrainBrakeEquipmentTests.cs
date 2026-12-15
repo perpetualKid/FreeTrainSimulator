@@ -106,7 +106,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation journalReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(simulator, selections, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(journalReplay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(journalReplay, token).ConfigureAwait(false);
                 Assert.AreEqual(5f, journalReplay.PlayerLocomotive.Train.SpeedMpS);
                 Assert.IsFalse(journalReplay.PlayerLocomotive.BrakeSystem.AngleCockAOpen);
                 Assert.AreEqual(initializedPressure, journalReplay.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI);
@@ -268,7 +268,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation journalReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], checkpointId,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(simulator, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(journalReplay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(journalReplay, token).ConfigureAwait(false);
                     train = journalReplay.PlayerLocomotive.Train;
                     brake = train.Cars[1].BrakeSystem;
                 }

@@ -264,6 +264,9 @@ namespace Orts.Simulation
 
         // Replay functionality!
         public CommandLog Log { get; set; }
+
+        /// <summary>Use shorter rollover thresholds when opening step-recording journals on Windows.</summary>
+        public bool ShortJournalRollover { get; set; }
         public ReplayEntryBuffer PendingReplayEntries { get; } = new ReplayEntryBuffer();
         private readonly Action<double> nativeUpdate;
 

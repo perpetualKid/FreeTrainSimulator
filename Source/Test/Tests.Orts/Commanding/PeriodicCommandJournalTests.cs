@@ -650,17 +650,15 @@ namespace Tests.Orts.Commanding
         public async Task RetentionHeadroomCountsFrozenAndPendingEntriesAsync(bool recordsSteps)
         {
             const int warningInputCount = 14_336;
-            const int warningStepCount = 917_504;
             string path = $"entry-headroom-{Guid.NewGuid():N}.journal";
             try
             {
                 using (ControlledFileStream stream = new ControlledFileStream(path))
                 {
                     ManualTimeProvider time = new ManualTimeProvider();
-                    RetainedJournalUsage priorUsage = recordsSteps ? RetainedJournalUsage.Empty with { StepCount = warningStepCount - 2 }
-                        : RetainedJournalUsage.Empty with { InputCount = warningInputCount - 2 };
+                    RetainedJournalUsage priorUsage = RetainedJournalUsage.Empty with { InputCount = warningInputCount - 2 };
                     PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100,
-                        null, priorUsage, recordsSteps, time, TestContext.CancellationToken).ConfigureAwait(false);
+                        null, priorUsage, recordsSteps, false, time, TestContext.CancellationToken).ConfigureAwait(false);
                     stream.BlockFirstBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     try
                     {
@@ -676,7 +674,7 @@ namespace Tests.Orts.Commanding
                             journal.RecordStep(1);
                         else
                             journal.Record(BrakeValue(101, 0.5f));
-                        Assert.IsTrue(journal.HasLowRetentionHeadroom(102), "The combined frozen and pending entries reach the warning threshold.");
+                        Assert.AreEqual(!recordsSteps, journal.HasLowRetentionHeadroom(102), "Only legacy recording has an input-budget warning.");
                         Assert.IsNull(journal.Failure);
                     }
                     finally
@@ -694,7 +692,9 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
-        public async Task HeaderOnlySegmentsConsumeRetainedPairBudgetAsync()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task HeaderOnlySegmentsConsumeRetainedPairBudgetAsync(bool recordsSteps)
         {
             const int maxPairs = 16;
             const int warningPairCount = 14;
@@ -709,7 +709,7 @@ namespace Tests.Orts.Commanding
                     using (ControlledFileStream stream = new ControlledFileStream(paths[index]))
                     {
                         PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
-                            boundary.predecessor, boundary.usage, new ManualTimeProvider(), token).ConfigureAwait(false);
+                            boundary.predecessor, boundary.usage, recordsSteps, false, new ManualTimeProvider(), token).ConfigureAwait(false);
                         Assert.AreEqual(index < maxPairs - 1, journal.CanAddRetainedPair);
                         Assert.AreEqual(index + 1 >= warningPairCount, journal.HasLowRetentionHeadroom(100));
                         Assert.AreEqual(CommandJournalStopReason.Clean, (await journal.StopAsync(100).ConfigureAwait(false)).Reason);
@@ -719,7 +719,7 @@ namespace Tests.Orts.Commanding
                 using (ControlledFileStream stream = new ControlledFileStream(paths[^1]))
                 {
                     await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
-                        boundary.predecessor, boundary.usage, new ManualTimeProvider(), token)).ConfigureAwait(false);
+                        boundary.predecessor, boundary.usage, recordsSteps, false, new ManualTimeProvider(), token)).ConfigureAwait(false);
                     Assert.AreEqual(0L, stream.Length);
                 }
             }
@@ -727,6 +727,98 @@ namespace Tests.Orts.Commanding
             {
                 foreach (string path in paths)
                     File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ShortPolicyRotatesOnNextCommitAfterInputOrAgeBoundaryAsync(bool quiet)
+        {
+            DirectoryInfo folder = Directory.CreateTempSubdirectory("fts-short-rollover-");
+            string path = Path.Combine(folder.FullName, "0001.journal");
+            string successor = JournalFile.ContinuationPath(path, 1);
+            CancellationToken token = TestContext.CancellationToken;
+            try
+            {
+                using (FileStream stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, null, true, 32, time, token).ConfigureAwait(false);
+                    int rootInputs = quiet ? 0 : 20;
+                    for (int input = 0; input < rootInputs; input++)
+                        await writer.AppendAsync(100, [BrakeValue(100, 0.4f)], [], [0], token).ConfigureAwait(false);
+                    if (quiet)
+                    {
+                        await writer.AppendAsync(100, [], [0], [], token).ConfigureAwait(false);
+                        time.Advance(TimeSpan.FromSeconds(29));
+                        Assert.IsFalse(writer.DevelopmentRolloverDue(0));
+                        time.Advance(TimeSpan.FromSeconds(1));
+                    }
+                    Assert.IsTrue(writer.DevelopmentRolloverDue(0));
+                    Assert.IsFalse(File.Exists(successor));
+                    DirectoryInfo obstacle = Directory.CreateDirectory(successor);
+                    await Assert.ThrowsAsync<IOException>(() => writer.AppendAsync(100, [BrakeValue(100, 0.5f)], [], [0], token)).ConfigureAwait(false);
+                    obstacle.Delete();
+                    await writer.RetryPendingAsync(token).ConfigureAwait(false);
+                    Assert.IsTrue(File.Exists(successor));
+                    Assert.IsFalse(writer.DevelopmentRolloverDue(0));
+                }
+
+                JournalScanResult scan = await JournalFile.ScanAsync(path, _ => { }, token).ConfigureAwait(false);
+                Assert.HasCount(2, scan.Files);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => JournalFile.ScanUntilAsync(path,
+                    (_, _, _, _) => ValueTask.FromResult(true), 1, token)).ConfigureAwait(false);
+            }
+            finally
+            {
+                folder.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false, 2, 32)]
+        [DataRow(true, 0, 20)]
+        [DataRow(true, 2, 1)]
+        public async Task RecorderUsesLaunchRolloverPolicyAsync(bool shortRollover, int advanceClockBeforeBatch, int rootBatches)
+        {
+            DirectoryInfo folder = Directory.CreateTempSubdirectory("fts-launch-rollover-");
+            string path = Path.Combine(folder.FullName, "0001.journal");
+            string continuation = JournalFile.ContinuationPath(path, 1);
+            DateTime staleRootWriteTime = DateTime.UtcNow.AddHours(-1);
+            CancellationToken token = TestContext.CancellationToken;
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100,
+                        null, RetainedJournalUsage.Empty, true, shortRollover, time, token).ConfigureAwait(false);
+                    try
+                    {
+                        for (int batch = 1; batch <= rootBatches + 1; batch++)
+                        {
+                            if (batch == advanceClockBeforeBatch)
+                                time.Advance(TimeSpan.FromSeconds(30));
+                            Task<bool> marker = journal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(100, Guid.NewGuid()));
+                            await PulseUntilAsync(journal, 100, () => marker.IsCompleted).ConfigureAwait(false);
+                            Assert.IsTrue(await marker.ConfigureAwait(false));
+                            Assert.AreEqual(batch > rootBatches, File.Exists(continuation), $"Unexpected file split at batch {batch}.");
+                            if (batch == rootBatches)
+                                File.SetLastWriteTimeUtc(stream.SafeFileHandle, staleRootWriteTime);
+                        }
+                        Assert.IsTrue(File.GetLastWriteTimeUtc(stream.SafeFileHandle) > staleRootWriteTime,
+                            "A committed continuation must refresh the advisory root timestamp.");
+                    }
+                    finally
+                    {
+                        await journal.StopAsync(100).ConfigureAwait(false);
+                    }
+                }
+            }
+            finally
+            {
+                folder.Delete(recursive: true);
             }
         }
 

@@ -38,6 +38,7 @@ namespace Orts.Simulation.Commanding
 
         /// <summary>Whether new replay history for this run can come only from the command journal.</summary>
         public bool JournalOnlyReplay { get; private set; }
+        public bool ShortJournalRollover { get; set; }
 
         /// <summary>Continues legacy capture after a standalone Explore Resume only if the loaded prefix can be extended.</summary>
         public void NoteStandaloneExploreResume(double originClock)
@@ -328,7 +329,8 @@ namespace Orts.Simulation.Commanding
                     baselinePublished = true;
                     ConfirmStartupBoundary();
                 }
-                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage, baseline != null, TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage,
+                    baseline != null, Simulator.ShortJournalRollover, TimeProvider.System, cancellationToken).ConfigureAwait(false);
                 ConfirmStartupBoundary();
                 CommandJournalRecording recording = new CommandJournalRecording(journal, () => StopCommandJournalRecordingAsync(journal));
                 commandJournalTargetsMatch = baseline == null ? targetsMatch : () => targetsMatch() && CameraAffectsAlerter == externalVigilance;

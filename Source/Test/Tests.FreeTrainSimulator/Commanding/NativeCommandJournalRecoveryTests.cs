@@ -97,7 +97,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([root], marker,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replayed, token).ConfigureAwait(false);
                     return replayed;
                 }
 
@@ -190,7 +190,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([pair], 8,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToCutoff(recovered, token);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
                 Assert.AreEqual(releaseClock, recovered.ClockTime);
                 ILocomotivePowerSupply recoveredSupply = recovered.PlayerLocomotive.LocomotivePowerSupply;
                 Assert.AreEqual(measurements[energized], Read(recoveredSupply));
@@ -199,7 +199,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation fromCheckpoint = await CommandLog.ReplayCommandJournalToMarkerAsync([pair, successor], successorMarker, null, 2,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(fromCheckpoint, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(fromCheckpoint, token).ConfigureAwait(false);
                 Assert.AreEqual(measurements[successorMarker], Read(fromCheckpoint.PlayerLocomotive.LocomotivePowerSupply));
 
                 Guid Capture()
@@ -214,7 +214,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replayed, token).ConfigureAwait(false);
                     ILocomotivePowerSupply actual = replayed.PlayerLocomotive.LocomotivePowerSupply;
                     Assert.AreEqual(measurements[marker], Read(actual));
                     if (takeOver)
@@ -313,7 +313,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replayed, token).ConfigureAwait(false);
                     Assert.AreEqual(command, replayed.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
                     Assert.AreEqual(on, replayed.PlayerLocomotive.LocomotivePowerSupply.MasterKey.On);
                 }
@@ -359,7 +359,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, sessionId, 2,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replayed, token).ConfigureAwait(false);
                 MSTSDieselLocomotive restored = Assert.IsInstanceOfType<MSTSDieselLocomotive>(replayed.PlayerLocomotive);
                 Assert.AreEqual(expectedRpm, restored.DieselEngines[0].RealRPM);
             }
@@ -734,7 +734,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     recovered = await CommandLog.ReplayCommandJournalToMarkerAsync([source], marker,
                         (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(recovered, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(recovered, token).ConfigureAwait(false);
                     Assert.AreEqual(ReplayPlaybackState.Complete, recovered.Log.Status);
                 }
                 else
@@ -1375,7 +1375,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(ReplayPlaybackState.Running, replay.Log.Status);
                     Assert.IsFalse(replay.Log.JournalTakeoverReady);
                     AssertState(startState);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.IsTrue(replay.Log.JournalTakeoverReady);
                     AssertState(endState);
 
@@ -1423,8 +1423,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 GameSaveState pinned = await GameSaveFile.ReadAsync(listedCheckpoint.SavePath, token).ConfigureAwait(false);
                 Simulation resumed = await RestoreExploreSaveAsync(settings, pinned, token).ConfigureAwait(false);
                 Assert.AreEqual(beforeState.Clock, resumed.ClockTime, 1e-6, "Pinned Resume must not apply the journal rewind.");
-                Assert.AreEqual(0.75f, resumed.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f,
-                    "Pinned Resume must not apply the later journal input.");
+                Assert.AreEqual(0.75f, resumed.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f, "Pinned Resume must not apply the later journal input.");
 
                 resumed.Log.NoteStandaloneExploreResume(pinned.ProfileSelections.StartTime.ToTimeSpan().TotalSeconds);
                 Assert.IsTrue(resumed.Log.JournalOnlyReplay);
@@ -1445,7 +1444,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsTrue((await resumedRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                     Simulation resumedReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([resumedPair], resumedMarker,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(resumed, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(resumedReplay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(resumedReplay, token).ConfigureAwait(false);
                     Assert.AreEqual(resumed.ClockTime, resumedReplay.ClockTime);
                     Assert.AreEqual(0.6f, resumedReplay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
                 }
@@ -1477,7 +1476,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await GameSaveFile.PublishNewAsync(duringReplayPath, duringReplay, token).ConfigureAwait(false);
                 Assert.IsFalse(File.Exists(replaySidecar));
                 Assert.IsFalse(File.Exists(Path.ChangeExtension(duringReplayPath, FileNameExtensions.TimelineFile)));
-                CommandJournalRecovery.AdvanceToMarker(desktopReplay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(desktopReplay, token).ConfigureAwait(false);
                 Assert.IsTrue(desktopReplay.Log.JournalTakeoverReady);
                 Assert.AreEqual(beforeState.Clock, desktopReplay.ClockTime);
                 Assert.AreEqual(beforeState.Brake, desktopReplay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
@@ -1496,7 +1495,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string reimportedSave = Path.Combine(reimportRoot, Path.GetFileName(checkpointPath));
                 Assert.AreEqual(profileName, await CommandLog.ReadPortableCheckpointProfileAsync(reimportedSave, token).ConfigureAwait(false));
                 Simulation imported = await CommandLog.ReplayBoundJournalMarkerAsync(reimportedSave, absentRecovery, profileName, true, (launch, cancellation) => InitializeRetainedRecoveryAsync(live, launch, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(imported, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(imported, token).ConfigureAwait(false);
                 Assert.AreEqual(beforeState.Clock, imported.ClockTime);
                 Assert.AreEqual(beforeState.Brake, imported.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
                 Assert.IsFalse(Directory.Exists(absentRecovery));
@@ -1539,7 +1538,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     (_, _) => throw new AssertFailedException("Invalid portable data must not start playback."), token)).ConfigureAwait(false);
                 Simulation local = await CommandLog.ReplayBoundJournalMarkerAsync(importedSave, recoveryRoot, profileName,
                     (launch, cancellation) => InitializeRetainedRecoveryAsync(live, launch, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(local, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(local, token).ConfigureAwait(false);
                 Assert.AreEqual(beforeState.Clock, local.ClockTime);
                 File.Delete(importedReplay);
                 GameSaveState importedSnapshot = await GameSaveFile.ReadAsync(importedSave, token).ConfigureAwait(false);
@@ -1794,7 +1793,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 SealBatch(legacy, batchLength - stepBlockLength - 1);
                 await File.WriteAllBytesAsync(pair.JournalPath, legacy, token).ConfigureAwait(false);
                 (Simulation recovered, bool tornTail) = await CommandLog.RecoverCommandJournalAsync([pair], 0, (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToCutoff(recovered, token);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
                 Assert.IsFalse(tornTail);
                 Assert.AreEqual(start + 0.25, recovered.ClockTime);
                 Assert.AreEqual(0.35f, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);

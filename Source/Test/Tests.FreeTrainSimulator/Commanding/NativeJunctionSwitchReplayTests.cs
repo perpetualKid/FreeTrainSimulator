@@ -111,7 +111,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
                     TrackCircuitSection blocked = blockedReplay.SignalEnvironment.GetJunctionSection(6);
                     typeof(TrackCircuitState).GetProperty(nameof(TrackCircuitState.SignalReserved)).SetValue(blocked.CircuitState, 0);
-                    Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(blockedReplay, token));
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(async () => await CommandJournalRecovery.AdvanceToMarkerAsync(blockedReplay, token).ConfigureAwait(false)).ConfigureAwait(false);
                     Assert.AreEqual(rejoinRoute, blocked.JunctionLastRoute);
                 }
 
@@ -119,7 +119,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation journalReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(journalReplay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(journalReplay, token).ConfigureAwait(false);
                     Assert.AreEqual(clockTime, journalReplay.ClockTime);
                     Assert.AreEqual(1 - splitRoute, journalReplay.SignalEnvironment.GetJunctionSection(3).JunctionLastRoute);
                     Assert.AreEqual(expectedRejoin, journalReplay.SignalEnvironment.GetJunctionSection(6).JunctionLastRoute);
@@ -174,7 +174,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 Simulation journalReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([resumedPair], marker,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(simulator, selections, cancellation), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(journalReplay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(journalReplay, token).ConfigureAwait(false);
                 Assert.AreEqual(route, journalReplay.SignalEnvironment.GetJunctionSection(3).JunctionLastRoute);
             }
             finally

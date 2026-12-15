@@ -12,12 +12,21 @@ namespace Orts.Simulation.Commanding.Journaling
 {
     internal sealed partial class JournalFile
     {
+        private const int DevelopmentInputsPerPart = 20;
+        private static readonly TimeSpan DevelopmentPartAge = TimeSpan.FromSeconds(30);
         private static readonly byte[] ContinuationSignature = "FTSJROT1"u8.ToArray();
 
         private readonly int batchesPerFile;
+        private readonly TimeProvider developmentRolloverClock;
         private long partNumber;
         private long firstBatchInPart = 1;
+        private long firstSequenceInPart = 1;
+        private long partStarted;
+        private bool rotatePendingBatch;
         private byte[] lastCommitChecksum;
+
+        internal bool DevelopmentRolloverDue(int pendingInputs) => developmentRolloverClock != null && (nextSequence - firstSequenceInPart + pendingInputs >= DevelopmentInputsPerPart
+                || (nextBatch > firstBatchInPart && developmentRolloverClock.GetElapsedTime(partStarted) >= DevelopmentPartAge));
 
         private static async ValueTask<bool> ReadContinuationSignatureAsync(FileStream source, byte[] buffer, CancellationToken cancellationToken)
         {
@@ -86,7 +95,8 @@ namespace Orts.Simulation.Commanding.Journaling
             bool created = false;
             try
             {
-                await using (FileStream destination = OpenPart(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                FileStream destination = OpenPart(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await using (destination.ConfigureAwait(false))
                 {
                     created = true;
                     await destination.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
@@ -98,6 +108,8 @@ namespace Orts.Simulation.Commanding.Journaling
                 created = false;
                 partNumber = nextPart;
                 firstBatchInPart = nextBatch;
+                firstSequenceInPart = nextSequence;
+                partStarted = developmentRolloverClock?.GetTimestamp() ?? 0;
                 acknowledgedOffset = frame.Length + pendingFrame.Length;
             }
             finally

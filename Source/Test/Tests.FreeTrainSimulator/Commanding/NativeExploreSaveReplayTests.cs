@@ -94,7 +94,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     Simulation pilotReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], pilotMarker,
                         (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(pilotReplay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(pilotReplay, token).ConfigureAwait(false);
                     Assert.IsTrue(pilotReplay.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
                     return;
                 }
@@ -119,7 +119,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation source = live;
                 live = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], takeoverMarker,
                     (profile, ct) => InitializeRetainedRecoveryAsync(source, profile, ct), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(live, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(live, token).ConfigureAwait(false);
                 log = live.Log;
                 Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
                 pair = RetainedPair(directory.FullName, "branch");
@@ -154,7 +154,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 recording = null;
 
                 Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker, (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 Assert.IsTrue(replay.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
             }
             finally

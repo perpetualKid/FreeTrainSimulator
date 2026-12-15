@@ -108,7 +108,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 live.PlayerLocomotive.SetThrottleValue(0.65f);
                 int manualEntryCount = live.Log.ReplayHistory.Count;
                 live.PlayerLocomotive.SetThrottleValue(0.65f);
-                Assert.AreEqual(manualEntryCount, live.Log.ReplayHistory.Count, "Repeating a settled drag must not add another replay entry.");
+                Assert.HasCount(manualEntryCount, live.Log.ReplayHistory, "Repeating a settled drag must not add another replay entry.");
                 live.Update(0.125);
                 Guid largeDrag = Guid.NewGuid();
                 Assert.IsTrue(live.Log.CaptureJournalSaveMarker(largeDrag));
@@ -127,7 +127,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, startSegment,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreEqual(throttle, replay.PlayerLocomotive.ThrottleController.CurrentValue);
                     Assert.AreEqual(throttle, replay.PlayerLocomotive.ThrottleController.IntermediateValue);
                     Assert.AreEqual(alarm, replay.PlayerLocomotive.TrainControlSystem.VigilanceAlarm);

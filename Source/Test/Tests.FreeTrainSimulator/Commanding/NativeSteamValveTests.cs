@@ -116,7 +116,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, segment,
                     (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 MSTSSteamLocomotive restored = (MSTSSteamLocomotive)replay.PlayerLocomotive;
                 SteamLocomotiveSaveState actual = await ReadStateAsync(replay).ConfigureAwait(false);
                 AssertController(expected.CutoffController, actual.CutoffController);
@@ -226,7 +226,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
 
                 (Simulation recovered, bool incomplete) = await CommandLog.RecoverCommandJournalAsync([root, next], 0.125, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                CommandJournalRecovery.AdvanceToCutoff(recovered, token);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
                 Assert.IsFalse(incomplete);
                 Assert.AreEqual(closeClock, recovered.ClockTime);
                 MSTSSteamLocomotive recoveredSteam = (MSTSSteamLocomotive)recovered.PlayerLocomotive;
@@ -239,9 +239,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 async Task AssertMarkerAsync(Guid marker, int segment, bool valvesOpen)
                 {
-                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, segment,
-                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, segment, (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     MSTSSteamLocomotive steam = (MSTSSteamLocomotive)replay.PlayerLocomotive;
                     Assert.AreEqual(valvesOpen, steam.CylinderCocksAreOpen);
                     Assert.AreEqual(valvesOpen, steam.CylinderCompoundOn);
@@ -392,7 +391,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     return await ReadStateAsync(replay).ConfigureAwait(false);
                 }
             }
@@ -403,8 +402,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 directory.Delete(recursive: true);
             }
 
-            static async Task<SteamLocomotiveSaveState> ReadStateAsync(Simulation simulator) =>
-                (await simulator.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState.SteamLocomotiveSaveState;
+            static async Task<SteamLocomotiveSaveState> ReadStateAsync(Simulation simulator) => (await simulator.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState.SteamLocomotiveSaveState;
         }
 
         [TestMethod]
@@ -473,7 +471,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     {
                         Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next, stopped], marker, sessionId, segment,
                             (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                        CommandJournalRecovery.AdvanceToMarker(replay, token);
+                        await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                         MSTSSteamLocomotive restored = (MSTSSteamLocomotive)replay.PlayerLocomotive;
                         Assert.AreEqual(marker == held ? 1f : 0f, restored.Injector1Controller.UpdateValue);
                         Assert.AreEqual(marker == held ? -1f : 0f, restored.Injector2Controller.UpdateValue);
@@ -799,7 +797,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     {
                         Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next, stopped], marker, sessionId, segment,
                             (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                        CommandJournalRecovery.AdvanceToMarker(replay, token);
+                        await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                         MSTSSteamLocomotive restored = (MSTSSteamLocomotive)replay.PlayerLocomotive;
                         Assert.AreEqual(marker == settled ? finalValue : heldValue, restored.BlowerController.CurrentValue);
                         Assert.AreEqual(marker == held ? 1f : 0f, restored.BlowerController.UpdateValue);
@@ -901,7 +899,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], selection.Marker, sessionId, selection.Segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     MSTSSteamLocomotive restored = (MSTSSteamLocomotive)replay.PlayerLocomotive;
                     SteamLocomotiveSaveState actual = await ReadStateAsync(replay).ConfigureAwait(false);
                     SteamLocomotiveSaveState reference = selection.Marker == fed ? expected : stopped;
@@ -983,7 +981,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     SteamLocomotiveSaveState actual = await ReadStateAsync(replay).ConfigureAwait(false);
                     Assert.AreEqual(expected.FireMass, actual.FireMass);
                     Assert.AreEqual(expected.AiFiringOrder, actual.AiFiringOrder);
@@ -1153,7 +1151,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     SteamLocomotiveSaveState actual = await ReadStateAsync(replay).ConfigureAwait(false);
                     Assert.AreEqual(expected.SteamGearPosition, actual.SteamGearPosition);
                     Assert.AreEqual(expected.Gearing.GearRatio, actual.Gearing.GearRatio);

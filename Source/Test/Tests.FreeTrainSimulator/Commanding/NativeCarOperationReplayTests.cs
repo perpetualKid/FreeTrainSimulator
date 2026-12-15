@@ -100,7 +100,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     CarManager.LoadedCars.Remove(rear.WagFilePath);
                     Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, null, segment,
                         (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(playback, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
                     return playback;
                 }
 

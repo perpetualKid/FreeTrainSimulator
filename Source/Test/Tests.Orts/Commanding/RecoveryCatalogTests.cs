@@ -111,6 +111,24 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
+        public void DiscoveryUsesOnlyBoundedLegacyContinuationMetadata()
+        {
+            string folder = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            DateTime rootWriteUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            string journal = WritePair(folder, "0001", rootWriteUtc);
+            string part = journal + ".0000000000000000001.part";
+            File.WriteAllText(part, "not journal data");
+            File.SetLastWriteTimeUtc(part, rootWriteUtc.AddHours(1));
+            string beyondLegacyLimit = journal + ".0000000000000000032.part";
+            File.WriteAllText(beyondLegacyLimit, "not journal data");
+            File.SetLastWriteTimeUtc(beyondLegacyLimit, rootWriteUtc.AddHours(2));
+
+            RecoveryCandidate candidate = RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single();
+            Assert.AreEqual(rootWriteUtc.AddHours(1), candidate.LastWriteUtc);
+            Assert.AreEqual(folder, candidate.FolderPath);
+        }
+
+        [TestMethod]
         public async Task ReadsTheRecordingProfileWithoutReadingTheSnapshotAsync()
         {
             Guid sessionId = Guid.NewGuid();

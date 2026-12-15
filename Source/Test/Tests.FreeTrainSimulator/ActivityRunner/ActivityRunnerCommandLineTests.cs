@@ -135,6 +135,24 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         private static readonly string[] expectedArraySingleplayerResumeSave = new[] { "-SingleplayerResume", "@existing-save" };
 
         [TestMethod]
+        public void ShortJournalRolloverIsOptInAndPreservesLaunchMode()
+        {
+            Assert.IsFalse(Parse().ShortJournalRollover);
+            ActivityRunnerCommandLine gameplay = Parse(["--profile=Driver", "--short-journal-rollover", .. expectedArraySingleplayerNewGame]);
+            Assert.IsEmpty(gameplay.Result.Errors);
+            Assert.IsNull(gameplay.ValidationError);
+            Assert.IsTrue(gameplay.ShortJournalRollover);
+            Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, GameplayArguments(gameplay));
+            Assert.IsFalse(Assert.IsInstanceOfType<ActivityLaunchRequest.Gameplay>(gameplay.LaunchRequest).JournalOnlyExplore);
+
+            ActivityRunnerCommandLine recovery = Parse("--recover=session", "--short-journal-rollover");
+            Assert.IsEmpty(recovery.Result.Errors);
+            Assert.IsNull(recovery.ValidationError);
+            Assert.IsTrue(recovery.ShortJournalRollover);
+            AssertJournalLaunch(recovery, ActivityLaunchRequest.JournalMode.Recover, "session");
+        }
+
+        [TestMethod]
         public void JournalOnlyPilotPreservesGameplaySelection()
         {
             ActivityRunnerCommandLine commandLine = Parse(["--journal-only-explore", "--profile=Driver", .. expectedArraySingleplayerNewGame]);
@@ -264,6 +282,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
                 string help = output.ToString();
                 Assert.Contains("--recover <folder>", help);
                 Assert.Contains("--journal-only-explore", help);
+                Assert.Contains("--short-journal-rollover", help);
                 Assert.DoesNotContain("--journal ", help);
                 Assert.DoesNotContain("--command-journal", help);
                 Assert.DoesNotContain("-cj", help);

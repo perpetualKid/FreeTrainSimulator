@@ -143,7 +143,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 async Task<Simulation> AssertMarkerAsync(Guid marker, bool engaged, float value, float percent, int segment)
                 {
                     Simulation replay = await RestoreMarkerAsync(marker, segment).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreEqual(engaged, replay.PlayerLocomotive.DynamicBrake);
                     Assert.AreEqual(value, replay.PlayerLocomotive.DynamicBrakeController.CurrentValue);
                     Assert.AreEqual(percent, replay.PlayerLocomotive.DynamicBrakePercent);

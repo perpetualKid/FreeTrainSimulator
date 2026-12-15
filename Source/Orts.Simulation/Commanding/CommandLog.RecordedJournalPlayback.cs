@@ -72,6 +72,7 @@ namespace Orts.Simulation.Commanding
                     if (!double.IsFinite(expectedGameTime) || Simulator.ClockTime != expectedClock || Simulator.GameTime != expectedGameTime)
                         throw new InvalidDataException("Native update did not reach its recorded journal boundary.");
                     playback.AdvanceStep();
+                    JournalPlaybackProgress++;
                     failed = false;
                 }
                 finally

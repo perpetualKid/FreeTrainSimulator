@@ -19,6 +19,7 @@ namespace Orts.Simulation.Commanding
         private const long PortableBaselineLimit = 65L * 1024 * 1024;
         private const long PortableJournalLimit = 16L * 1024 * 1024;
         private const long PortableJournalTotalLimit = RecoveryCatalog.MaxRetainedPairs * PortableJournalLimit;
+        private const int PortableReplayEntryLimit = 1056;
 
         public static async Task<string> ReadPortableCheckpointProfileAsync(string savePath, CancellationToken cancellationToken)
         {
@@ -144,7 +145,7 @@ namespace Orts.Simulation.Commanding
             await using (archive.ConfigureAwait(false))
             {
                 int entryCount = archive.Entries.Count;
-                if (entryCount < 2 || entryCount > 2 * RecoveryCatalog.MaxRetainedPairs + CommandJournalRecovery.MaxRetainedBatches)
+                if (entryCount < 2 || entryCount > PortableReplayEntryLimit)
                     throw new InvalidDataException("A portable replay requires a bounded, contiguous journal chain.");
 
                 List<ZipArchiveEntry> validated = new List<ZipArchiveEntry>(entryCount);
