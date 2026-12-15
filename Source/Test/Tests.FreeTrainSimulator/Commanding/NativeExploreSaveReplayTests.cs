@@ -46,6 +46,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         [TestMethod]
         [DataRow("journal")]
+        [DataRow("fresh-pilot")]
         [DataRow("disabled")]
         [DataRow("failed-start")]
         public async Task ExploreJournalOnlyReplayDoesNotFallBackToPartialHistoryAsync(string mode)
@@ -70,7 +71,32 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     await File.WriteAllTextAsync(pair.BaselinePath, "occupied", token).ConfigureAwait(false);
                     await Assert.ThrowsExactlyAsync<IOException>(() => log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
-                        Guid.NewGuid(), Guid.NewGuid(), selections, token)).ConfigureAwait(false);
+                        Guid.NewGuid(), Guid.NewGuid(), selections, true, token)).ConfigureAwait(false);
+                }
+
+                if (mode == "fresh-pilot")
+                {
+                    recording = await log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                        Guid.NewGuid(), Guid.NewGuid(), selections, true, token).ConfigureAwait(false);
+                    Assert.IsTrue(log.JournalOnlyReplay);
+                    log.SetAlerterButton(true);
+                    Guid pilotMarker = Guid.NewGuid();
+                    Assert.IsTrue(log.CaptureJournalSaveMarker(pilotMarker));
+                    Assert.IsEmpty(log.ReplayHistory);
+                    await recording.StopAsync().ConfigureAwait(false);
+                    recording = null;
+
+                    log.SetAlerterButton(false);
+                    Assert.IsEmpty(log.ReplayHistory);
+                    Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(replayPath, live.ClockTime));
+                    Assert.IsFalse(File.Exists(replayPath));
+
+                    Simulation pilotReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], pilotMarker,
+                        (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
+                    CommandJournalRecovery.AdvanceToMarker(pilotReplay, token);
+                    Assert.IsTrue(pilotReplay.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
+                    return;
                 }
 
                 if (mode != "journal")

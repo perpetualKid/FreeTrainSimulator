@@ -16,10 +16,8 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets the native steam handle operation.</summary>
         public required SteamHandleRequest Request { get; init; }
 
-        internal static bool SupportsControl(SteamHandleControl control) =>
-            control is SteamHandleControl.Cutoff or SteamHandleControl.Damper or SteamHandleControl.FireboxDoor;
+        internal static bool SupportsControl(SteamHandleControl control) => control is SteamHandleControl.Cutoff or SteamHandleControl.Damper or SteamHandleControl.FireboxDoor;
 
-        public bool PayloadValid() => double.IsFinite(ClockTime) && Request != null
-            && SupportsControl(Request.Control) && Request.PayloadValid();
+        public bool PayloadValid() => double.IsFinite(ClockTime) && Request != null && SupportsControl(Request.Control) && Request.PayloadValid();
     }
 }

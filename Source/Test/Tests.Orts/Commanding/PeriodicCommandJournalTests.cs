@@ -606,9 +606,98 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
+        public async Task RetentionHeadroomCountsFrozenAndPendingClockOnlyBatchesAsync()
+        {
+            const int warningBatchCount = 896;
+            string path = $"batch-headroom-{Guid.NewGuid():N}.journal";
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    RetainedJournalUsage priorUsage = RetainedJournalUsage.Empty with { BatchCount = warningBatchCount - 2 };
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100,
+                        null, priorUsage, time, TestContext.CancellationToken).ConfigureAwait(false);
+                    stream.BlockFirstBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    try
+                    {
+                        Assert.IsFalse(journal.HasLowRetentionHeadroom(101));
+                        time.Advance(TimeSpan.FromSeconds(10));
+                        await PulseUntilAsync(journal, 101, () => !stream.Attempts.IsEmpty).ConfigureAwait(false);
+                        Assert.IsFalse(journal.HasLowRetentionHeadroom(101), "The frozen clock must not reserve a second batch.");
+                        Assert.IsTrue(journal.HasLowRetentionHeadroom(102), "A newer clock-only boundary reaches the warning threshold.");
+                        Assert.HasCount(1, stream.Attempts, "Checking headroom must not submit a write.");
+                    }
+                    finally
+                    {
+                        stream.BlockFirstBatch.TrySetResult();
+                        await journal.StopAsync(102).ConfigureAwait(false);
+                    }
+                    Assert.AreEqual(CommandJournalStopReason.Clean, (await journal.StopAsync(102).ConfigureAwait(false)).Reason);
+                    Assert.HasCount(2, stream.Attempts);
+                    Assert.IsFalse(journal.HasLowRetentionHeadroom(102));
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task RetentionHeadroomCountsFrozenAndPendingEntriesAsync(bool recordsSteps)
+        {
+            const int warningInputCount = 14_336;
+            const int warningStepCount = 917_504;
+            string path = $"entry-headroom-{Guid.NewGuid():N}.journal";
+            try
+            {
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    ManualTimeProvider time = new ManualTimeProvider();
+                    RetainedJournalUsage priorUsage = recordsSteps ? RetainedJournalUsage.Empty with { StepCount = warningStepCount - 2 }
+                        : RetainedJournalUsage.Empty with { InputCount = warningInputCount - 2 };
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100,
+                        null, priorUsage, recordsSteps, time, TestContext.CancellationToken).ConfigureAwait(false);
+                    stream.BlockFirstBatch = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    try
+                    {
+                        if (recordsSteps)
+                            journal.RecordStep(1);
+                        else
+                            journal.Record(BrakeValue(100, 0.4f));
+                        time.Advance(TimeSpan.FromSeconds(10));
+                        await PulseUntilAsync(journal, 101, () => !stream.Attempts.IsEmpty).ConfigureAwait(false);
+                        Assert.IsFalse(journal.HasLowRetentionHeadroom(102), "One entry is still below the warning threshold.");
+
+                        if (recordsSteps)
+                            journal.RecordStep(1);
+                        else
+                            journal.Record(BrakeValue(101, 0.5f));
+                        Assert.IsTrue(journal.HasLowRetentionHeadroom(102), "The combined frozen and pending entries reach the warning threshold.");
+                        Assert.IsNull(journal.Failure);
+                    }
+                    finally
+                    {
+                        stream.BlockFirstBatch.TrySetResult();
+                        await journal.StopAsync(102).ConfigureAwait(false);
+                    }
+                    Assert.AreEqual(CommandJournalStopReason.Clean, (await journal.StopAsync(102).ConfigureAwait(false)).Reason);
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
         public async Task HeaderOnlySegmentsConsumeRetainedPairBudgetAsync()
         {
             const int maxPairs = 16;
+            const int warningPairCount = 14;
             CancellationToken token = TestContext.CancellationToken;
             Guid sessionId = Guid.NewGuid();
             string[] paths = Enumerable.Range(0, maxPairs + 1).Select(_ => $"segment-{Guid.NewGuid():N}.journal").ToArray();
@@ -622,6 +711,7 @@ namespace Tests.Orts.Commanding
                         PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
                             boundary.predecessor, boundary.usage, new ManualTimeProvider(), token).ConfigureAwait(false);
                         Assert.AreEqual(index < maxPairs - 1, journal.CanAddRetainedPair);
+                        Assert.AreEqual(index + 1 >= warningPairCount, journal.HasLowRetentionHeadroom(100));
                         Assert.AreEqual(CommandJournalStopReason.Clean, (await journal.StopAsync(100).ConfigureAwait(false)).Reason);
                         boundary = journal.GetDrainedBoundary(100);
                     }

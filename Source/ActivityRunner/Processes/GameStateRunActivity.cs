@@ -140,6 +140,17 @@ namespace Orts.ActivityRunner.Processes
                 if (launchRequest is not ActivityLaunchRequest.Gameplay gameplay)
                     throw new InvalidOperationException("Unsupported activity launch request.");
                 profileSelections = await ResolveSelectionsFromCommandLine(gameplay.Arguments).ConfigureAwait(false);
+                if (gameplay.JournalOnlyExplore && (profileSelections == null || profileSelections.GamePlayAction != GamePlayAction.SingleplayerNewGame
+                    || profileSelections.ActivityType != ActivityType.Explorer || !Game.UserSettings.RecoveryRecording))
+                {
+                    string message = CatalogManager.Catalog.GetString("The journal-only pilot requires a new single-player Explore run with recovery recording enabled.");
+                    Trace.TraceWarning(message);
+                    if (Game.UserSettings.ErrorDialogEnabled)
+                        MessageBox.Show(message, $"{RuntimeInfo.ProductName} {VersionInfo.Version}", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    Environment.ExitCode = 1;
+                    Game.Exit();
+                    return;
+                }
                 await InitLoading(profileSelections).ConfigureAwait(false);
 
                 switch (profileSelections.GamePlayAction)
@@ -147,7 +158,7 @@ namespace Orts.ActivityRunner.Processes
                     case GamePlayAction.SingleplayerNewGame:
                     case GamePlayAction.SinglePlayerTimetableGame:
                     case GamePlayAction.MultiplayerClientGame:
-                        await Start(profileSelections).ConfigureAwait(false);
+                        await Start(profileSelections, gameplay.JournalOnlyExplore).ConfigureAwait(false);
                         break;
                     case GamePlayAction.SingleplayerResume:
                         await Resume(profileSelections).ConfigureAwait(false);
@@ -322,7 +333,7 @@ namespace Orts.ActivityRunner.Processes
         /// Run the specified activity from the beginning.
         /// This is the start for MSTS Activity or Explorer mode or Timetable mode
         /// </summary>
-        private async ValueTask Start(ProfileSelectionsModel profileSelections)
+        private async ValueTask Start(ProfileSelectionsModel profileSelections, bool journalOnlyExplore)
         {
             profileSelections.Log();
             await InitSimulator(Game.UserSettings, profileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
@@ -353,14 +364,14 @@ namespace Orts.ActivityRunner.Processes
             InitializeViewer();
             if (Game.UserSettings.RecoveryRecording && profileSelections.GamePlayAction == GamePlayAction.SingleplayerNewGame
                 && profileSelections.ActivityType == ActivityType.Explorer && !MultiPlayerManager.IsMultiPlayer())
-                await StartCommandJournalAsync(profileSelections).ConfigureAwait(false);
+                await StartCommandJournalAsync(profileSelections, journalOnlyExplore).ConfigureAwait(false);
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
             Game.ReplaceState(new GameStateViewer3D(Viewer));
 #pragma warning restore CA2000 // Dispose objects before losing scope
         }
 
-        private async Task StartCommandJournalAsync(ProfileSelectionsModel profileSelections)
+        private async Task StartCommandJournalAsync(ProfileSelectionsModel profileSelections, bool journalOnlyExplore)
         {
             Guid sessionId = Guid.NewGuid();
             try
@@ -369,8 +380,11 @@ namespace Orts.ActivityRunner.Processes
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
-                CommandJournalRecording recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), profileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                CommandJournalRecording recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId,
+                    Guid.NewGuid(), profileSelections, journalOnlyExplore, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
                 Trace.TraceInformation($"Command journal recording started: {journalPath}");
+                if (journalOnlyExplore)
+                    Trace.TraceInformation("Journal-only Explore pilot enabled; manual replay capture is disabled for this run.");
                 Viewer.BeginCommandJournalSession(recording, sessionId, sessionFolder);
             }
             catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
@@ -424,7 +438,7 @@ namespace Orts.ActivityRunner.Processes
                 simulator.Log.NoteSnapshotResume();
             simulator.Log.ReleaseRestoredPlayerBatteryButtons();
             if (Game.UserSettings.RecoveryRecording && standaloneExplore)
-                await StartCommandJournalAsync(saveState.ProfileSelections).ConfigureAwait(false);
+                await StartCommandJournalAsync(saveState.ProfileSelections, false).ConfigureAwait(false);
             else if (legacyHistoryUnavailable || simulator.Log.JournalOnlyReplay)
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game resumed without replay history. New saves from this session will not have a replay."));
 

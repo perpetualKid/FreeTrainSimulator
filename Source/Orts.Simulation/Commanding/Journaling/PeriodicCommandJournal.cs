@@ -89,6 +89,29 @@ namespace Orts.Simulation.Commanding.Journaling
         internal Guid SessionId => writer.Header.SessionId;
         internal bool CanAddRetainedPair => retainedPairCount < RecoveryCatalog.MaxRetainedPairs;
 
+        internal bool HasLowRetentionHeadroom(double clock)
+        {
+            lock (submissionGate)
+            {
+                if (stop != null || failure != 0)
+                    return false;
+
+                // A completed but uncollected write is still counted as frozen. A live boundary
+                // reserves a separate batch only when it has data or advances beyond that boundary.
+                bool pendingBoundary = pending.Count > 0 || pendingSteps.Count > 0 || clock != (frozen != null ? frozenClock : acknowledgedClock);
+                int reservedBatches = acknowledgedBatchCount + (frozen != null ? 1 : 0) + (pendingBoundary ? 1 : 0);
+                int reservedInputs = acknowledgedInputCount + (frozen?.Count ?? 0) + pending.Count;
+                int reservedSteps = acknowledgedStepCount + (frozenSteps?.Count ?? 0) + pendingSteps.Count;
+                return HasLowHeadroom(reservedBatches, CommandJournalRecovery.MaxRetainedBatches)
+                    || HasLowHeadroom(reservedInputs, CommandJournalRecovery.MaxRetainedInputs)
+                    || HasLowHeadroom(reservedSteps, CommandJournalRecovery.MaxRetainedSteps)
+                    || HasLowHeadroom(retainedPairCount, RecoveryCatalog.MaxRetainedPairs);
+            }
+        }
+
+        // Warn once at least seven eighths of a retained budget is in use.
+        private static bool HasLowHeadroom(int reserved, int limit) => reserved >= limit - limit / 8;
+
         internal (JournalPredecessor Predecessor, RetainedJournalUsage Usage) GetDrainedBoundary(double clock) => finished && !Failure.HasValue
             ? (writer.GetDrainedBoundary(clock), new RetainedJournalUsage
             {

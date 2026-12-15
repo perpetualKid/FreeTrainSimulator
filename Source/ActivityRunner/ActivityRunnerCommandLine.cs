@@ -56,7 +56,11 @@ namespace Orts.ActivityRunner
                 HelpName = "save",
                 Arity = ArgumentArity.ExactlyOne,
             };
-            Option[] startupOptions = [profile, recovery, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer];
+            Option<bool> journalOnlyExplore = new Option<bool>("--journal-only-explore")
+            {
+                Description = catalog.GetString("Try journal-only replay recording for a new single-player Explore run."),
+            };
+            Option[] startupOptions = [profile, recovery, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore];
             RootCommand root = new RootCommand(catalog.GetString("Free Train Simulator Activity Runner."))
             {
                 TreatUnmatchedTokensAsErrors = false,
@@ -112,7 +116,13 @@ namespace Orts.ActivityRunner
             string previousSave = Result.GetValue(replayPreviousCheckpoint);
             string portableSave = Result.GetValue(portableCheckpoint);
             bool hasOtherLaunchOptions = Result.UnmatchedTokens.Count != 0 || Result.GetResult(multiplayer)?.Implicit == false;
-            if (portableSave != null && (hasOtherLaunchOptions || recoveryFolder != null || localSave != null || previousSave != null || ProfileName != null))
+            bool pilot = Result.GetValue(journalOnlyExplore);
+            if (pilot && (recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
+                || Result.GetResult(multiplayer)?.Implicit == false))
+            {
+                ValidationError = catalog.GetString("The journal-only pilot cannot be combined with multiplayer, recovery, or checkpoint replay.");
+            }
+            else if (portableSave != null && (hasOtherLaunchOptions || recoveryFolder != null || localSave != null || previousSave != null || ProfileName != null))
             {
                 ValidationError = InvalidPortableOptions();
             }
@@ -135,7 +145,7 @@ namespace Orts.ActivityRunner
                     (_, not null, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, localSave),
                     (_, _, not null, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave, previousSave),
                     (_, _, _, not null) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, portableSave),
-                    _ => new ActivityLaunchRequest.Gameplay([.. Result.UnmatchedTokens]),
+                    _ => new ActivityLaunchRequest.Gameplay([.. Result.UnmatchedTokens], pilot),
                 };
             }
 

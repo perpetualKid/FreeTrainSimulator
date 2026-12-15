@@ -25,6 +25,9 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Whether recording stopped to keep the retained journal within the supported recovery window.</summary>
         public bool RetentionLimitReached => journal.Failure == CommandJournalStopReason.RetentionLimitReached;
 
+        /// <summary>Whether an active recording has reserved at least seven eighths of any retained history budget.</summary>
+        public bool HasLowRetentionHeadroom(double clock) => journal.HasLowRetentionHeadroom(clock);
+
         /// <summary>Whether this recording is still accepting input, including after a rejected handoff.</summary>
         public bool RecordingActive
         {

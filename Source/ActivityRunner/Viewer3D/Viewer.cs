@@ -1111,7 +1111,7 @@ namespace Orts.ActivityRunner.Viewer3D
             if (advanceSimulation)
                 HandleUserInput(elapsedTime);
             StartRequestedRecoverySegment();
-            commandJournalSession?.NotifyFailure();
+            commandJournalSession?.NotifyRecordingStatus(Simulator.ClockTime);
             // We need to do it also here, because passing from manual to auto a ReverseFormation may be needed
             if (Camera is TrackingCamera && Camera.AttachedCar != null && Camera.AttachedCar.Train != null && Camera.AttachedCar.Train.FormationReversed)
             {

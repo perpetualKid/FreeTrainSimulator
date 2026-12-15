@@ -135,6 +135,33 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         private static readonly string[] expectedArraySingleplayerResumeSave = new[] { "-SingleplayerResume", "@existing-save" };
 
         [TestMethod]
+        public void JournalOnlyPilotPreservesGameplaySelection()
+        {
+            ActivityRunnerCommandLine commandLine = Parse(["--journal-only-explore", "--profile=Driver", .. expectedArraySingleplayerNewGame]);
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.AreEqual("Driver", commandLine.ProfileName);
+            Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, GameplayArguments(commandLine));
+            Assert.IsTrue(((ActivityLaunchRequest.Gameplay)commandLine.LaunchRequest).JournalOnlyExplore);
+            Assert.IsFalse(Assert.IsInstanceOfType<ActivityLaunchRequest.Gameplay>(Parse().LaunchRequest).JournalOnlyExplore);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--replay-checkpoint=local.save")]
+        [DataRow("--replay-previous-checkpoint=local.save")]
+        [DataRow("--replay-portable-checkpoint=portable.save")]
+        [DataRow("--multiplayer-client")]
+        public void JournalOnlyPilotRejectsConflictingStartupOptions(string conflictingArgument)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--journal-only-explore", conflictingArgument);
+
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
         [DataRow("-MultiplayerClient", true)]
         [DataRow("/MultiplayerClient:", false)]
         public void LegacyMultiplayerDoesNotConsumeTheSaveName(string multiplayer, bool enabled)
@@ -225,7 +252,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
-        public void HelpListsRecoveryWithoutRecordingSwitch()
+        public void HelpListsRecoveryAndPilotButNotObsoleteSwitches()
         {
             ActivityRunnerCommandLine commandLine = Parse("--help");
             using (StringWriter output = new StringWriter())
@@ -236,7 +263,8 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
                 Assert.AreEqual(0, commandLine.Result.Invoke(new InvocationConfiguration { Output = output }));
                 string help = output.ToString();
                 Assert.Contains("--recover <folder>", help);
-                Assert.DoesNotContain("--journal", help);
+                Assert.Contains("--journal-only-explore", help);
+                Assert.DoesNotContain("--journal ", help);
                 Assert.DoesNotContain("--command-journal", help);
                 Assert.DoesNotContain("-cj", help);
             }

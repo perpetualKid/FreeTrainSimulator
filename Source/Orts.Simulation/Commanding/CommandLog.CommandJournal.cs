@@ -62,11 +62,19 @@ namespace Orts.Simulation.Commanding
         /// <summary>Publishes a native Explore startup baseline and starts recording from that boundary.</summary>
         /// <remarks>Call after starting the simulator, and await completion before any live input or updates. Serialize lifecycle calls.</remarks>
         public Task<CommandJournalRecording> StartRecoverableCommandJournalRecordingAsync(string journalPath, string baselinePath, Guid sessionId, Guid baselineId, ProfileSelectionsModel profileSelections, CancellationToken cancellationToken)
+            => StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, baselineId, profileSelections, false, cancellationToken);
+
+        /// <summary>Starts a recoverable recording and optionally disables manual replay capture after successful startup.</summary>
+        public async Task<CommandJournalRecording> StartRecoverableCommandJournalRecordingAsync(string journalPath, string baselinePath, Guid sessionId,
+            Guid baselineId, ProfileSelectionsModel profileSelections, bool journalOnlyReplay, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
-            return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, baselineId,
-                JournalSegmentBaseline.DetachSelections(profileSelections), null, RetainedJournalUsage.Empty, cancellationToken);
+            CommandJournalRecording recording = await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, baselineId,
+                JournalSegmentBaseline.DetachSelections(profileSelections), null, RetainedJournalUsage.Empty, cancellationToken).ConfigureAwait(false);
+            if (journalOnlyReplay)
+                UseJournalOnlyReplay();
+            return recording;
         }
 
         private void CaptureLiveCabSwitch(MSTSLocomotive target, CabSwitchAction action, string command)

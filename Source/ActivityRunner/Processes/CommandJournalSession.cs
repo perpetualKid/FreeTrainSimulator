@@ -22,6 +22,7 @@ namespace Orts.ActivityRunner.Processes
         private CommandJournalRecording recording;
         private bool successorStarted;
         private bool warningShown;
+        private bool retentionHeadroomWarningShown;
 
         internal CommandJournalSession(CommandJournalRecording recording, Confirmer confirmer, Guid sessionId, string sessionFolder)
         {
@@ -65,13 +66,19 @@ namespace Orts.ActivityRunner.Processes
             }
         }
 
-        internal void NotifyFailure()
+        internal void NotifyRecordingStatus(double clock)
         {
             if (!warningShown && recording.RecordingFailed)
             {
                 warningShown = true;
                 confirmer.Message(ConfirmLevel.Warning, recording.RetentionLimitReached ? GetRetentionLimitWarning()
                     : Viewer.Catalog.GetString("Recovery recording stopped. Only the baseline and previously committed progress are available for recovery. You can still save manually."));
+            }
+            else if (!retentionHeadroomWarningShown && recording.HasLowRetentionHeadroom(clock))
+            {
+                retentionHeadroomWarningShown = true;
+                confirmer.Message(ConfirmLevel.Warning,
+                    Viewer.Catalog.GetString("Recovery recording is nearing its history limit. You can still save manually."));
             }
         }
 
