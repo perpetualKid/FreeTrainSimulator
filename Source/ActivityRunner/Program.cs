@@ -83,27 +83,27 @@ namespace Orts.ActivityRunner
             }
 
             string profileName = commandLine.ProfileName;
-            string recoveryFolder = commandLine.RecoveryFolder;
-            string replayCheckpointPath = commandLine.ReplayCheckpointPath;
+            ActivityLaunchRequest launchRequest = commandLine.LaunchRequest;
 
             ProfileModel profile;
-            if (recoveryFolder != null || replayCheckpointPath != null)
+            if (launchRequest is ActivityLaunchRequest.Journal journal)
             {
+                bool portable = journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint;
                 if (string.IsNullOrWhiteSpace(profileName))
                 {
                     try
                     {
-                        if (commandLine.PortableCheckpoint)
-                            profileName = await CommandLog.ReadPortableCheckpointProfileAsync(replayCheckpointPath, CancellationToken.None).ConfigureAwait(false);
+                        if (portable)
+                            profileName = await CommandLog.ReadPortableCheckpointProfileAsync(journal.Path, CancellationToken.None).ConfigureAwait(false);
                         else
-                            profileName = (await RecoveryCatalog.ReadSessionSummaryAsync(recoveryFolder, CancellationToken.None).ConfigureAwait(false))?.ProfileName;
+                            profileName = (await RecoveryCatalog.ReadSessionSummaryAsync(journal.Path, CancellationToken.None).ConfigureAwait(false))?.ProfileName;
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
                     {
                         Trace.TraceError($"Could not open replay or recovery metadata: {error}");
-                        await ShowLaunchError(commandLine.PortableCheckpoint
-                            ? catalog.GetString("Could not open the checkpoint replay in '{0}'.", replayCheckpointPath)
-                            : catalog.GetString("Could not open the recovery session '{0}'. Check the folder and its journal files.", recoveryFolder)).ConfigureAwait(false);
+                        await ShowLaunchError(portable
+                            ? catalog.GetString("Could not open the checkpoint replay in '{0}'.", journal.Path)
+                            : catalog.GetString("Could not open the recovery session '{0}'. Check the folder and its journal files.", journal.Path)).ConfigureAwait(false);
                         return;
                     }
                 }
@@ -117,7 +117,7 @@ namespace Orts.ActivityRunner
                 }
                 if (profile == null)
                 {
-                    await ShowLaunchError(commandLine.PortableCheckpoint
+                    await ShowLaunchError(portable
                         ? catalog.GetString("Checkpoint replay requires its original recording profile '{0}'.", profileName)
                         : catalog.GetString("The recovery profile is unknown or unavailable. Specify an existing profile with {0}.", $"{ActivityRunnerLaunchArguments.ProfileOption} <name>")).ConfigureAwait(false);
                     return;
@@ -140,7 +140,7 @@ namespace Orts.ActivityRunner
             using (GameHost game = new GameHost(userSettings))
             {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                game.PushState(new GameStateRunActivity(commandLine.GameplayArguments.ToArray(), recoveryFolder, replayCheckpointPath, commandLine.PortableCheckpoint, commandLine.ReplayFromPreviousCheckpoint));
+                game.PushState(new GameStateRunActivity(launchRequest));
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 game.Run();
             }

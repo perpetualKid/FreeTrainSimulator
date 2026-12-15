@@ -70,19 +70,11 @@ namespace Orts.ActivityRunner.Processes
         private TimetableLoadingBarPrimitive timetableLoadingBar;
         private Matrix loadingMatrix = Matrix.Identity;
 
-        private string[] arguments;
-        private readonly string recoveryFolder;
-        private readonly string replayCheckpointPath;
-        private readonly bool portableCheckpoint;
-        private readonly bool replayFromPreviousCheckpoint;
+        private readonly ActivityLaunchRequest launchRequest;
 
-        public GameStateRunActivity(string[] args, string recoveryFolder, string replayCheckpointPath, bool portableCheckpoint, bool replayFromPreviousCheckpoint)
+        public GameStateRunActivity(ActivityLaunchRequest launchRequest)
         {
-            arguments = args;
-            this.recoveryFolder = recoveryFolder;
-            this.replayCheckpointPath = replayCheckpointPath;
-            this.portableCheckpoint = portableCheckpoint;
-            this.replayFromPreviousCheckpoint = replayFromPreviousCheckpoint;
+            this.launchRequest = launchRequest ?? throw new ArgumentNullException(nameof(launchRequest));
         }
 
         protected override void Dispose(bool disposing)
@@ -139,14 +131,15 @@ namespace Orts.ActivityRunner.Processes
             try
             {
                 InitLogging(Game.UserSettings.Parent.Id == ProfileModel.TestingProfile);
-                if (recoveryFolder != null || replayCheckpointPath != null)
+                if (launchRequest is ActivityLaunchRequest.Journal journal)
                 {
-                    await RecoverCommandJournalAsync().ConfigureAwait(false);
+                    await LoadCommandJournalAsync(journal).ConfigureAwait(false);
                     return;
                 }
 
-                profileSelections = await ResolveSelectionsFromCommandLine(arguments).ConfigureAwait(false);
-                arguments = null;
+                if (launchRequest is not ActivityLaunchRequest.Gameplay gameplay)
+                    throw new InvalidOperationException("Unsupported activity launch request.");
+                profileSelections = await ResolveSelectionsFromCommandLine(gameplay.Arguments).ConfigureAwait(false);
                 await InitLoading(profileSelections).ConfigureAwait(false);
 
                 switch (profileSelections.GamePlayAction)
@@ -243,56 +236,58 @@ namespace Orts.ActivityRunner.Processes
                 await UninitLoading().ConfigureAwait(false);
         }
 
-        private async Task RecoverCommandJournalAsync()
+        private async Task LoadCommandJournalAsync(ActivityLaunchRequest.Journal journal)
         {
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
             Catalog catalog = CatalogManager.Catalog;
-            bool exact = replayCheckpointPath != null;
-            if (!exact && (string.IsNullOrWhiteSpace(recoveryFolder) || arguments.Length != 0))
-            {
-                ExitRecovery(catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{ActivityRunnerLaunchArguments.RecoveryOption} <folder>"));
-                return;
-            }
+            bool replayFromPreviousCheckpoint = journal.Mode == ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave;
 
             CancellationToken cancellationToken = Game.LoaderProcess.CancellationToken;
             bool incompleteTail = false;
             try
             {
-                if (exact)
+                switch (journal.Mode)
                 {
-                    string savePath = Path.GetFullPath(replayCheckpointPath);
-                    Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                    if (replayFromPreviousCheckpoint)
-                        simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(savePath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                    else
-                    {
-                        simulator = await CommandLog.ReplayBoundJournalMarkerAsync(savePath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, portableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                    case ActivityLaunchRequest.JournalMode.Recover:
+                        ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(journal.Path);
+                        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                        (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                        CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
+                        break;
+                    case ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint:
+                    case ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint:
+                        string checkpointPath = Path.GetFullPath(journal.Path);
+                        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                        simulator = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name,
+                            journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
                         CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
-                    }
-                }
-                else
-                {
-                    ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(recoveryFolder);
-                    Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                    (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToCutoff(simulator, cancellationToken);
+                        break;
+                    case ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave:
+                        string destinationPath = Path.GetFullPath(journal.Path);
+                        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                        simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destinationPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                        break;
+                    default:
+                        throw new InvalidOperationException($"Unsupported journal launch mode: {journal.Mode}.");
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
                 or ArgumentException or NotSupportedException or KeyNotFoundException or MissingTrackNodeException)
             {
-                Trace.TraceError($"Command journal playback failed for '{replayCheckpointPath ?? recoveryFolder}': {error}");
-                ExitRecovery(replayFromPreviousCheckpoint
-                    ? catalog.GetString("Could not replay from a previous save to '{0}'. Check the log for details.", replayCheckpointPath)
-                    : exact ? catalog.GetString("Could not replay to the saved checkpoint '{0}'. Check the log for details.", replayCheckpointPath)
-                    : catalog.GetString("Could not recover the command journal from '{0}'. Check the log for details.", recoveryFolder));
+                Trace.TraceError($"Command journal playback failed for '{journal.Path}': {error}");
+                ExitRecovery(journal.Mode switch
+                {
+                    ActivityLaunchRequest.JournalMode.Recover => catalog.GetString("Could not recover the command journal from '{0}'. Check the log for details.", journal.Path),
+                    ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave => catalog.GetString("Could not replay from a previous save to '{0}'. Check the log for details.", journal.Path),
+                    _ => catalog.GetString("Could not replay to the saved checkpoint '{0}'. Check the log for details.", journal.Path),
+                });
                 return;
             }
 
             InitializeViewer();
             if (incompleteTail)
             {
-                Trace.TraceWarning($"Command journal recovery skipped an incomplete final write in '{recoveryFolder}'.");
+                Trace.TraceWarning($"Command journal recovery skipped an incomplete final write in '{journal.Path}'.");
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("An incomplete final journal write was skipped. Recovery used only committed progress."));
             }
 
@@ -601,7 +596,8 @@ namespace Orts.ActivityRunner.Processes
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
             Viewer = new Viewer(simulator, Game);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
-            Viewer.Initialize(preservePlayerTrainData: replayFromPreviousCheckpoint);
+            Viewer.Initialize(preservePlayerTrainData: launchRequest is ActivityLaunchRequest.Journal journal
+                && journal.Mode == ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
         }
 
@@ -786,7 +782,7 @@ namespace Orts.ActivityRunner.Processes
             Game.UserSettings.RailDriverSettings = await raildriverSettingsTask.ConfigureAwait(false);
         }
 
-        private async Task<ProfileSelectionsModel> ResolveSelectionsFromCommandLine(string[] args)
+        private async Task<ProfileSelectionsModel> ResolveSelectionsFromCommandLine(ImmutableArray<string> args)
         {
             if (args.Length == 0) // just load the selections from current profile
             {

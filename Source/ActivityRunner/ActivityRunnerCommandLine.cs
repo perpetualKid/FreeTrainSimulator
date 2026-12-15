@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Immutable;
 using System.CommandLine;
 
 using FreeTrainSimulator.Common;
@@ -13,20 +12,12 @@ namespace Orts.ActivityRunner
         private static readonly char[] optionSeparators = ['=', ':'];
 
         private readonly Option<string> profile;
-        private readonly Option<string> recovery;
-        private readonly Option<string> replayCheckpoint;
-        private readonly Option<string> replayPreviousCheckpoint;
-        private readonly Option<string> portableCheckpoint;
         private readonly Option<bool> multiplayer;
 
         internal ParseResult Result { get; }
         internal string ProfileName => Result.GetValue(profile);
-        internal string RecoveryFolder => Result.GetValue(recovery);
-        internal string ReplayCheckpointPath => Result.GetValue(replayCheckpoint) ?? Result.GetValue(replayPreviousCheckpoint) ?? Result.GetValue(portableCheckpoint);
-        internal bool ReplayFromPreviousCheckpoint => Result.GetValue(replayPreviousCheckpoint) != null;
-        internal bool PortableCheckpoint => Result.GetValue(portableCheckpoint) != null;
         internal bool MultiplayerClient => Result.GetValue(multiplayer);
-        internal ImmutableArray<string> GameplayArguments => [.. Result.UnmatchedTokens];
+        internal ActivityLaunchRequest LaunchRequest { get; }
         internal string ValidationError { get; }
 
         internal ActivityRunnerCommandLine(string[] args, Catalog catalog)
@@ -37,19 +28,19 @@ namespace Orts.ActivityRunner
                 HelpName = "name",
                 Arity = ArgumentArity.ExactlyOne,
             };
-            replayPreviousCheckpoint = new Option<string>(ActivityRunnerLaunchArguments.ReplayPreviousCheckpointOption)
+            Option<string> replayPreviousCheckpoint = new Option<string>(ActivityRunnerLaunchArguments.ReplayPreviousCheckpointOption)
             {
                 Description = catalog.GetString("Replay the local command journal from the previous save to the specified save."),
                 HelpName = "save",
                 Arity = ArgumentArity.ExactlyOne,
             };
-            replayCheckpoint = new Option<string>(ActivityRunnerLaunchArguments.ReplayCheckpointOption)
+            Option<string> replayCheckpoint = new Option<string>(ActivityRunnerLaunchArguments.ReplayCheckpointOption)
             {
                 Description = catalog.GetString("Replay the command journal to the exact marker bound to the specified save."),
                 HelpName = "save",
                 Arity = ArgumentArity.ExactlyOne,
             };
-            recovery = new Option<string>(ActivityRunnerLaunchArguments.RecoveryOption)
+            Option<string> recovery = new Option<string>(ActivityRunnerLaunchArguments.RecoveryOption)
             {
                 Description = catalog.GetString("Recover a closed command journal session from the specified folder."),
                 HelpName = "folder",
@@ -59,7 +50,7 @@ namespace Orts.ActivityRunner
             {
                 Description = catalog.GetString("Enable the multiplayer client."),
             };
-            portableCheckpoint = new Option<string>(ActivityRunnerLaunchArguments.ReplayPortableCheckpointOption)
+            Option<string> portableCheckpoint = new Option<string>(ActivityRunnerLaunchArguments.ReplayPortableCheckpointOption)
             {
                 Description = catalog.GetString("Replay a checkpoint from its imported save-pack history."),
                 HelpName = "save",
@@ -116,22 +107,36 @@ namespace Orts.ActivityRunner
             if (ValidationError != null || Result.Errors.Count != 0)
                 return;
 
-            if (PortableCheckpoint && (Result.UnmatchedTokens.Count != 0 || Result.GetResult(multiplayer)?.Implicit == false
-                || RecoveryFolder != null || Result.GetValue(replayCheckpoint) != null || ReplayFromPreviousCheckpoint || ProfileName != null))
+            string recoveryFolder = Result.GetValue(recovery);
+            string localSave = Result.GetValue(replayCheckpoint);
+            string previousSave = Result.GetValue(replayPreviousCheckpoint);
+            string portableSave = Result.GetValue(portableCheckpoint);
+            bool hasOtherLaunchOptions = Result.UnmatchedTokens.Count != 0 || Result.GetResult(multiplayer)?.Implicit == false;
+            if (portableSave != null && (hasOtherLaunchOptions || recoveryFolder != null || localSave != null || previousSave != null || ProfileName != null))
             {
                 ValidationError = InvalidPortableOptions();
             }
-            else if ((Result.GetValue(replayCheckpoint) != null || ReplayFromPreviousCheckpoint) && (Result.UnmatchedTokens.Count != 0
-                || Result.GetResult(multiplayer)?.Implicit == false || Result.GetResult(recovery)?.Implicit == false
-                || (Result.GetValue(replayCheckpoint) != null && ReplayFromPreviousCheckpoint)
+            else if ((localSave != null || previousSave != null) && (hasOtherLaunchOptions || Result.GetResult(recovery)?.Implicit == false
+                || (localSave != null && previousSave != null)
                 || string.IsNullOrWhiteSpace(ProfileName)))
             {
-                ValidationError = InvalidCheckpointOptions(ReplayFromPreviousCheckpoint ? replayPreviousCheckpoint.Name : replayCheckpoint.Name);
+                ValidationError = InvalidCheckpointOptions(previousSave != null ? replayPreviousCheckpoint.Name : replayCheckpoint.Name);
             }
-            else if (Result.GetResult(recovery)?.Implicit == false && (Result.UnmatchedTokens.Count != 0
-                || Result.GetResult(multiplayer)?.Implicit == false))
+            else if (Result.GetResult(recovery)?.Implicit == false && hasOtherLaunchOptions)
             {
                 ValidationError = catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{recovery.Name} <folder>");
+            }
+
+            if (ValidationError == null && Result.Action == null)
+            {
+                LaunchRequest = (recoveryFolder, localSave, previousSave, portableSave) switch
+                {
+                    (not null, _, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.Recover, recoveryFolder),
+                    (_, not null, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, localSave),
+                    (_, _, not null, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave, previousSave),
+                    (_, _, _, not null) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, portableSave),
+                    _ => new ActivityLaunchRequest.Gameplay([.. Result.UnmatchedTokens]),
+                };
             }
 
             string InvalidCheckpointOptions(string optionName) => catalog.GetString("Specify a saved checkpoint with {0} and its recording profile with {1}. Do not combine checkpoint replay with other launch options.", $"{optionName} <save>", $"{profile.Name} <name>");
