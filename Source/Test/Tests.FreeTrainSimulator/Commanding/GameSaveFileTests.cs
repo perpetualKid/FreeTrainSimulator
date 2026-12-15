@@ -209,14 +209,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await File.WriteAllBytesAsync(Path.ChangeExtension(corrupt, FileNameExtensions.TimelineFile), [0], token).ConfigureAwait(false);
 
                 using (FileStream lockedSave = File.Open(exact, FileMode.Open, FileAccess.Read, FileShare.None))
-                using (FileStream lockedJournal = File.Open(journal, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    ImmutableDictionary<string, string> result = await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync(
-                        [associationOnly, corrupt, unavailable, exact], recovery.FullName, token).ConfigureAwait(false);
-                    Assert.HasCount(1, result);
-                    Assert.AreEqual("Recording profile", result[exact]);
+                    using (FileStream lockedJournal = File.Open(journal, FileMode.Open, FileAccess.Read, FileShare.None))
+                    {
+                        ImmutableDictionary<string, string> result = await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync(
+                            [associationOnly, corrupt, unavailable, exact], recovery.FullName, token).ConfigureAwait(false);
+                        Assert.HasCount(1, result);
+                        Assert.AreEqual("Recording profile", result[exact]);
+                    }
                 }
-
                 File.Delete(journal);
                 Assert.IsEmpty(await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync([exact], recovery.FullName, token).ConfigureAwait(false));
             }

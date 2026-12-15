@@ -569,8 +569,7 @@ namespace Orts.Simulation.RollingStocks
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
             ControllerSaveState gearSelector = GearBoxController == null ? null : await GearBoxController.Snapshot().ConfigureAwait(false);
-            if (gearSelector != null)
-                gearSelector.IntermediateValue = GearBoxController.IntermediateValue;
+            gearSelector?.IntermediateValue = GearBoxController.IntermediateValue;
 
             saveState.LocomotiveSaveState.DieselLocomotiveSaveState = new DieselLocomotiveSaveState()
             {
