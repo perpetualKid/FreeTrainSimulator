@@ -3,7 +3,7 @@ using System.IO;
 
 using FreeTrainSimulator.Common;
 
-using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;

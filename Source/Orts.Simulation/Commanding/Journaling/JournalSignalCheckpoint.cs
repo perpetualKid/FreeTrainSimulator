@@ -7,7 +7,7 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class JournalSignalCheckpoint
+    internal sealed partial record JournalSignalCheckpoint
     {
         public required byte[] TopologyDigest { get; init; }
         public required ImmutableArray<Direction?> OwnerDirections { get; init; }

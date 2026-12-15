@@ -9,6 +9,7 @@ using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 
 using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;

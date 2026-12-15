@@ -1,5 +1,15 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    internal enum JournalBrakeInputKind
+    {
+        StartIncrease = 1,
+        StartDecrease = 2,
+        StopIncrease = 3,
+        StopDecrease = 4,
+        SetValue = 5,
+        SetPercent = 6,
+    }
+
     internal enum CabSwitchAction
     {
         WipersOff = 1,

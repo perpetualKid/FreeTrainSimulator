@@ -107,7 +107,11 @@ namespace Orts.Simulation.Commanding.Replay
                     byte[] prefix = new byte[FrameHeaderBytes];
                     // Older readers reject a negative count rather than replaying without the camera restriction.
                     int storedCount = cameraHistoryOmitted ? -entries.Count : entries.Count;
-                    byte[] header = MemoryPackSerializer.Serialize(new ReplayFileHeader(VersionInfo.Version, storedCount));
+                    byte[] header = MemoryPackSerializer.Serialize(new ReplayFileHeader
+                    {
+                        Version = VersionInfo.Version,
+                        EntryCount = storedCount,
+                    });
                     await WriteFrameAsync(stream, prefix.AsMemory(1), header, cancellationToken).ConfigureAwait(false);
                     foreach (IReplayEntry entry in entries)
                     {

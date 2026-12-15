@@ -14,16 +14,6 @@ namespace Orts.Simulation.Commanding.Journaling
         RetentionLimitReached,
     }
 
-    internal enum JournalBrakeInputKind
-    {
-        StartIncrease = 1,
-        StartDecrease = 2,
-        StopIncrease = 3,
-        StopDecrease = 4,
-        SetValue = 5,
-        SetPercent = 6,
-    }
-
     // The journal frame stores the input kind as a one-byte payload marker.
     internal enum JournalInputKind : byte
     {

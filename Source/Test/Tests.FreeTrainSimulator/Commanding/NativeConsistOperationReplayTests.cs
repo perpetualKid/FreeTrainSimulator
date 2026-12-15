@@ -40,7 +40,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandJournalRecording recording = null;
             try
             {
-                Simulation live = await StartConsistOperationsAsync(directory.FullName, false, token, false,
+                Simulation live = await StartConsistOperationsAsync(directory.FullName, false, false,
                     """
                     ORTSTractionCutOffRelay ( Manual )
                     DieselUsedPerHourAtIdle ( 3600l )
@@ -56,7 +56,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                             Notch ( 1 0 TrainBrakesControllerEmergencyStart )
                         ) )
                     )
-                    """).ConfigureAwait(false);
+                    """, token).ConfigureAwait(false);
                 MSTSDieselLocomotive original = (MSTSDieselLocomotive)live.PlayerLocomotive;
                 MSTSDieselLocomotive target = (MSTSDieselLocomotive)original.Train.Cars[1];
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
@@ -160,7 +160,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandJournalRecording recording = null;
             try
             {
-                Simulation live = await StartConsistOperationsAsync(directory.FullName, false, token, passiveRear).ConfigureAwait(false);
+                Simulation live = await StartConsistOperationsAsync(directory.FullName, false, passiveRear, token).ConfigureAwait(false);
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
                     Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
                 live.Update(0.05);
@@ -506,13 +506,11 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        private Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token) =>
-            StartConsistOperationsAsync(contentRoot, flipRear, token, passiveRear: false);
+        private Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token) => StartConsistOperationsAsync(contentRoot, flipRear, false, token);
 
-        private Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token, bool passiveRear) =>
-            StartConsistOperationsAsync(contentRoot, flipRear, token, passiveRear, string.Empty);
+        private Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, bool passiveRear, CancellationToken token) => StartConsistOperationsAsync(contentRoot, flipRear, passiveRear, string.Empty, token);
 
-        private async Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, CancellationToken token, bool passiveRear, string engineOptions)
+        private async Task<Simulation> StartConsistOperationsAsync(string contentRoot, bool flipRear, bool passiveRear, string engineOptions, CancellationToken token)
         {
             SyntheticPathFixture fixture = new(TestContext, contentRoot);
             string stockDirectory = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine");

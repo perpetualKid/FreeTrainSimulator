@@ -1,27 +1,17 @@
 namespace Orts.Simulation.Commanding.Journaling
 {
 
-    internal sealed class JournalScanResult
+    internal sealed record JournalScanResult
     {
         /// <summary>Gets the validated session header.</summary>
-        public JournalHeader Header { get; }
+        public required JournalHeader Header { get; init; }
         /// <summary>Gets the byte offset immediately after the validated prefix.</summary>
-        public long ValidLength { get; }
+        public required long ValidLength { get; init; }
         /// <summary>Gets whether the file ended within a final batch.</summary>
-        public bool IncompleteTail { get; }
+        public required bool IncompleteTail { get; init; }
         /// <summary>Gets whether the journal records simulation step durations and input positions.</summary>
-        public bool RecordsSteps { get; }
-        public long LastBatchOffset { get; }
-        public double LastBatchStartClock { get; }
-
-        internal JournalScanResult(JournalHeader header, long validLength, bool incompleteTail, bool recordsSteps, long lastBatchOffset, double lastBatchStartClock)
-        {
-            Header = header;
-            ValidLength = validLength;
-            IncompleteTail = incompleteTail;
-            RecordsSteps = recordsSteps;
-            LastBatchOffset = lastBatchOffset;
-            LastBatchStartClock = lastBatchStartClock;
-        }
+        public required bool RecordsSteps { get; init; }
+        public required long LastBatchOffset { get; init; }
+        public required double LastBatchStartClock { get; init; }
     }
 }

@@ -1454,17 +1454,19 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(beforeState.Brake, imported.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
                 Assert.IsFalse(Directory.Exists(absentRecovery));
                 string extracted = Directory.CreateDirectory(Path.Combine(importedRoot, "extracted")).FullName;
-                ZipFile.ExtractToDirectory(Path.ChangeExtension(reimportedSave, FileNameExtensions.JournalReplayFile), extracted);
+                await ZipFile.ExtractToDirectoryAsync(Path.ChangeExtension(reimportedSave, FileNameExtensions.JournalReplayFile), extracted, TestContext.CancellationToken).ConfigureAwait(false);
                 (string JournalPath, string BaselinePath)[] packedPairs = [RetainedPair(extracted, "0001"), RetainedPair(extracted, "0002")];
                 Assert.IsLessThan(new FileInfo(tip.JournalPath).Length, new FileInfo(packedPairs[1].JournalPath).Length);
-                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync(
-                    packedPairs, afterLaterInput, (_, _) => throw new AssertFailedException("The later marker must not be exported."), token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync(packedPairs, afterLaterInput, (_, _) => throw new AssertFailedException("The later marker must not be exported."), token)).ConfigureAwait(false);
                 byte[] originalRepack = await File.ReadAllBytesAsync(repack, token).ConfigureAwait(false);
-                using (ZipArchive archive = ZipFile.Open(importedReplay, ZipArchiveMode.Update))
-                using (Stream journal = archive.GetEntry("0002.journal").Open())
+                ZipArchive archive;
+                await using (archive = await ZipFile.OpenAsync(importedReplay, ZipArchiveMode.Update, TestContext.CancellationToken).ConfigureAwait(false))
                 {
-                    journal.Position = journal.Length;
-                    journal.WriteByte(0);
+                    using (Stream journal = await archive.GetEntry("0002.journal").OpenAsync(TestContext.CancellationToken).ConfigureAwait(false))
+                    {
+                        journal.Position = journal.Length;
+                        journal.WriteByte(0);
+                    }
                 }
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ExportCheckpointSavePackAsync(importedSave, repack, recoveryRoot, token)).ConfigureAwait(false);
                 Assert.AreSequenceEqual(originalRepack, await File.ReadAllBytesAsync(repack, token).ConfigureAwait(false));
@@ -1479,7 +1481,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 CommandLog legacyLog = new CommandLog(desktopReplay);
                 await legacyLog.CaptureReplaySave(legacyReplay, beforeState.Clock).PublishAsync(token).ConfigureAwait(false);
                 await SavePackFile.ExportAsync(withoutReplay, importedSave, token).ConfigureAwait(false);
-                using (ZipArchive archive = ZipFile.OpenRead(withoutReplay))
+
+                await using (archive = await ZipFile.OpenReadAsync(withoutReplay, TestContext.CancellationToken).ConfigureAwait(false))
                 {
                     Assert.IsNotNull(archive.GetEntry(Path.GetFileName(importedSave)));
                     Assert.IsNotNull(archive.GetEntry(Path.GetFileName(legacyReplay)));

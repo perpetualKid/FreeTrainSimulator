@@ -5,7 +5,7 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class JournalHeader
+    internal sealed partial record JournalHeader
     {
         /// <summary>Gets the earliest application version allowed to read this journal.</summary>
         public string Version { get; }

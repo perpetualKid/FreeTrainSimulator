@@ -1,6 +1,8 @@
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding.Journaling
+using Orts.Simulation.Commanding.Journaling;
+
+namespace Orts.Simulation.Commanding.Operations
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     internal sealed partial class JournalGearBoxKeyInput : JournalInput

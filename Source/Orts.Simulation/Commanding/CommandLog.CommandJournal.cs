@@ -42,7 +42,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Starts command journal recording while the simulation is idle.</summary>
         /// <remarks>Serialize recording lifecycle calls and await startup before handing the simulator to the updater.</remarks>
         public Task<CommandJournalRecording> StartCommandJournalRecordingAsync(string journalPath, Guid sessionId, Guid baselineId, CancellationToken cancellationToken) =>
-            StartCommandJournalRecordingCoreAsync(journalPath, null, sessionId, baselineId, null, null, default, cancellationToken);
+            StartCommandJournalRecordingCoreAsync(journalPath, null, sessionId, baselineId, null, null, RetainedJournalUsage.Empty, cancellationToken);
 
         /// <summary>Publishes a native Explore startup baseline and starts recording from that boundary.</summary>
         /// <remarks>Call after starting the simulator, and await completion before any live input or updates. Serialize lifecycle calls.</remarks>
@@ -51,7 +51,7 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             return StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, baselineId,
-                JournalSegmentBaseline.DetachSelections(profileSelections), null, default, cancellationToken);
+                JournalSegmentBaseline.DetachSelections(profileSelections), null, RetainedJournalUsage.Empty, cancellationToken);
         }
 
         private void CaptureLiveCabSwitch(MSTSLocomotive target, CabSwitchAction action, string command)
@@ -221,7 +221,7 @@ namespace Orts.Simulation.Commanding
             if (insideCab.HasValue)
                 SetLiveCabOccupancy(insideCab.Value);
             CommandJournalRecording recording = await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, Guid.NewGuid(),
-                selections, null, default, cancellationToken).ConfigureAwait(false);
+                selections, null, RetainedJournalUsage.Empty, cancellationToken).ConfigureAwait(false);
             // Journal playback has no legacy origin history to continue.
             JournalOnlyReplay = true;
             DiscardManualReplayHistory();
@@ -260,17 +260,26 @@ namespace Orts.Simulation.Commanding
                 MSTSDieselLocomotive companion = predecessor == null || journalLeadTransferAvailable ? FindJournalTransferCompanion(diesel) : null;
                 ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(diesel) : GetJournalTransferRelay(diesel);
                 (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = relay?.CaptureJournalTiming() ?? default;
-                baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), Simulator.PathName, Simulator.InitialLocation, profileSelections, snapshot, engineBrakeMotion, 
-                    externalVigilance, gameTime, SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState), Simulator.SignalEnvironment.CaptureJournalSignalCheckpoint(),
-                    diesel?.PendingFuelConsumption, previousState, closingTimeRemaining,
-                    companion != null || SupportsJournalDieselRefill(diesel) ? diesel.FuelController.CurrentValue : null,
-                    companion == null ? null : new JournalDieselCompanionState
+                baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), profileSelections, snapshot, gameTime)
+                {
+                    PathName = Simulator.PathName,
+                    InitialLocation = Simulator.InitialLocation,
+                    EngineBrakeMotion = engineBrakeMotion,
+                    ExternalVigilance = externalVigilance,
+                    OccupationDirections = SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState),
+                    SignalCheckpoint = Simulator.SignalEnvironment.CaptureJournalSignalCheckpoint(),
+                    LeadDieselPendingFuelConsumption = diesel?.PendingFuelConsumption,
+                    LeadDieselRelayPreviousState = previousState,
+                    LeadDieselRelayClosingTimeRemaining = closingTimeRemaining,
+                    LeadDieselFuelFraction = companion != null || SupportsJournalDieselRefill(diesel) ? diesel.FuelController.CurrentValue : null,
+                    DieselCompanion = companion == null ? null : new JournalDieselCompanionState
                     {
                         CarId = companion.CarID,
                         PendingFuelConsumption = companion.PendingFuelConsumption,
                         FuelFraction = companion.FuelController.CurrentValue,
                         PreviousRelayState = GetJournalTransferRelay(companion).CaptureJournalTiming().PreviousState.Value,
-                    });
+                    },
+                };
                 ConfirmStartupBoundary();
             }
 

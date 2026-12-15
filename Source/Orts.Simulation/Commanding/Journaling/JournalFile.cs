@@ -280,7 +280,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     int length = await ReadFrameAsync(source, frame, recordsSteps ? BatchHeaderBytes + sizeof(int) : BatchHeaderBytes,
                         recordsSteps ? MaxStepBatchBytes : MaxBatchBytes, false, cancellationToken).ConfigureAwait(false);
                     if (length == 0)
-                        return new JournalScanResult(header, validLength, true, recordsSteps, lastBatchOffset, lastBatchStartClock);
+                        return CreateScanResult(incompleteTail: true);
                     JournalBatch batch = DecodeBatch(frame.AsSpan(FramePrefixBytes, length), number, firstSequence, clock, recordsSteps);
                     bool continueScanning = visitBatch(batch);
                     lastBatchOffset = validLength;
@@ -293,7 +293,17 @@ namespace Orts.Simulation.Commanding.Journaling
                     clock = batch.ClockTime;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
-                return new JournalScanResult(header, validLength, false, recordsSteps, lastBatchOffset, lastBatchStartClock);
+                return CreateScanResult(incompleteTail: false);
+
+                JournalScanResult CreateScanResult(bool incompleteTail) => new JournalScanResult
+                {
+                    Header = header,
+                    ValidLength = validLength,
+                    IncompleteTail = incompleteTail,
+                    RecordsSteps = recordsSteps,
+                    LastBatchOffset = lastBatchOffset,
+                    LastBatchStartClock = lastBatchStartClock,
+                };
             }
         }
 
@@ -364,7 +374,14 @@ namespace Orts.Simulation.Commanding.Journaling
                 throw new InvalidDataException("Unexpected bytes after the final journal input.");
             if (recordsSteps)
                 ValidateStepTimeline(previousClock, clock, inputs, steps, inputStepPositions);
-            return new JournalBatch(number, firstSequence, clock, inputs, steps, inputStepPositions);
+            return new JournalBatch(inputs)
+            {
+                Number = number,
+                FirstSequence = firstSequence,
+                ClockTime = clock,
+                Steps = steps,
+                InputStepPositions = inputStepPositions,
+            };
         }
 
         private static void ValidateStepTimeline(double clock, double horizon, IReadOnlyList<IJournalInput> inputs,

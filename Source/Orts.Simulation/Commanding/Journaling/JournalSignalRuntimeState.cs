@@ -7,7 +7,7 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    internal sealed partial class JournalSignalRuntimeState
+    internal sealed partial record JournalSignalRuntimeState
     {
         public required InternalBlockstate BlockState { get; init; }
         public required bool ForcePropagation { get; init; }

@@ -17,7 +17,7 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable]
-    internal sealed partial class JournalSegmentBaseline
+    internal sealed partial record JournalSegmentBaseline
     {
         /// <summary>Gets the recording session paired with this initial snapshot.</summary>
         public Guid SessionId { get; }
@@ -28,38 +28,34 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Gets the native content route hierarchy.</summary>
         public string RouteHierarchy { get; }
         /// <summary>Gets the path name passed to native restore.</summary>
-        public string PathName { get; }
+        public required string PathName { get; init; }
         /// <summary>Gets the location passed to native restore.</summary>
-        public WorldLocation InitialLocation { get; }
+        public required WorldLocation InitialLocation { get; init; }
         /// <summary>Gets detached launch selections for initializing the Explore simulator.</summary>
         public ProfileSelectionsModel ProfileSelections { get; }
         /// <summary>Gets the native simulator snapshot captured before accepting journal inputs.</summary>
         public SimulatorSaveState Snapshot { get; }
         /// <summary>Gets the idle built-in independent brake motion, absent in older baselines or when not fitted.</summary>
-        public TrainBrakeMotionState EngineBrakeMotion { get; }
+        public TrainBrakeMotionState EngineBrakeMotion { get; init; }
         /// <summary>The effective external-vigilance setting, absent in clock-only journals.</summary>
-        public bool? ExternalVigilance { get; }
+        public bool? ExternalVigilance { get; init; }
         /// <summary>Gets the elapsed game clock used by native timers, absent in older journal baselines.</summary>
         public double? GameTime { get; }
         /// <summary>Track occupation directions in snapshot section and occupation-row order; absent in older baselines.</summary>
-        public ImmutableArray<ImmutableArray<Direction>> OccupationDirections { get; }
-        public JournalSignalCheckpoint SignalCheckpoint { get; }
+        public ImmutableArray<ImmutableArray<Direction>> OccupationDirections { get; init; }
+        public JournalSignalCheckpoint SignalCheckpoint { get; init; }
         /// <summary>Fuel used but not yet debited from the lead diesel's tank, absent in older baselines.</summary>
-        public float? LeadDieselPendingFuelConsumption { get; }
+        public float? LeadDieselPendingFuelConsumption { get; init; }
         /// <summary>Last reported built-in relay state, absent if the journal does not carry relay timing.</summary>
-        public TractionCutOffRelayState? LeadDieselRelayPreviousState { get; }
+        public TractionCutOffRelayState? LeadDieselRelayPreviousState { get; init; }
         /// <summary>Remaining game time for an active automatic relay deadline.</summary>
-        public double? LeadDieselRelayClosingTimeRemaining { get; }
+        public double? LeadDieselRelayClosingTimeRemaining { get; init; }
         /// <summary>The lead diesel's exact normalized fuel value, before conversion to snapshot litres.</summary>
-        public float? LeadDieselFuelFraction { get; }
-        public JournalDieselCompanionState DieselCompanion { get; }
+        public float? LeadDieselFuelFraction { get; init; }
+        public JournalDieselCompanionState DieselCompanion { get; init; }
 
-        public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy, string pathName,
-            WorldLocation initialLocation, ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, TrainBrakeMotionState engineBrakeMotion,
-            bool? externalVigilance, double? gameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections,
-            JournalSignalCheckpoint signalCheckpoint, float? leadDieselPendingFuelConsumption,
-            TractionCutOffRelayState? leadDieselRelayPreviousState, double? leadDieselRelayClosingTimeRemaining, float? leadDieselFuelFraction,
-            JournalDieselCompanionState dieselCompanion)
+        public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy,
+            ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, double? gameTime)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || !double.IsFinite(clockTime))
@@ -73,20 +69,9 @@ namespace Orts.Simulation.Commanding.Journaling
             BaselineId = baselineId;
             ClockTime = clockTime;
             RouteHierarchy = routeHierarchy;
-            PathName = pathName;
-            InitialLocation = initialLocation;
             ProfileSelections = DetachSelections(profileSelections);
             Snapshot = snapshot;
-            EngineBrakeMotion = engineBrakeMotion;
-            ExternalVigilance = externalVigilance;
             GameTime = gameTime;
-            OccupationDirections = occupationDirections;
-            SignalCheckpoint = signalCheckpoint;
-            LeadDieselPendingFuelConsumption = leadDieselPendingFuelConsumption;
-            LeadDieselRelayPreviousState = leadDieselRelayPreviousState;
-            LeadDieselRelayClosingTimeRemaining = leadDieselRelayClosingTimeRemaining;
-            LeadDieselFuelFraction = leadDieselFuelFraction;
-            DieselCompanion = dieselCompanion;
         }
 
         internal static ProfileSelectionsModel DetachSelections(ProfileSelectionsModel selections)

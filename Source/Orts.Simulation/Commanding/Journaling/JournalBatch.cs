@@ -3,29 +3,24 @@ using System.Collections.Generic;
 
 namespace Orts.Simulation.Commanding.Journaling
 {
-    internal sealed class JournalBatch
+    internal sealed record JournalBatch
     {
         /// <summary>Gets the one-based commit identity within the session.</summary>
-        public long Number { get; }
+        public required long Number { get; init; }
         /// <summary>Gets the one-based sequence of the first input, or of the next input for an empty batch.</summary>
-        public long FirstSequence { get; }
+        public required long FirstSequence { get; init; }
         /// <summary>Gets the simulation clock at the end of the committed boundary.</summary>
-        public double ClockTime { get; }
+        public required double ClockTime { get; init; }
         /// <summary>Gets the passive inputs; their sequences are FirstSequence plus their indices.</summary>
         public IReadOnlyList<IJournalInput> Inputs { get; }
         /// <summary>Gets the recorded step durations, or an empty array in a legacy batch.</summary>
-        public double[] Steps { get; }
+        public required double[] Steps { get; init; }
         /// <summary>Gets the number of completed steps before each input, or an empty array in a legacy batch.</summary>
-        public int[] InputStepPositions { get; }
+        public required int[] InputStepPositions { get; init; }
 
-        internal JournalBatch(long number, long firstSequence, double clockTime, IJournalInput[] inputs, double[] steps, int[] inputStepPositions)
+        internal JournalBatch(IJournalInput[] inputs)
         {
-            Number = number;
-            FirstSequence = firstSequence;
-            ClockTime = clockTime;
             Inputs = Array.AsReadOnly(inputs);
-            Steps = steps;
-            InputStepPositions = inputStepPositions;
         }
     }
 }

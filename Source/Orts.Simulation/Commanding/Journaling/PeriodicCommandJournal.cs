@@ -10,22 +10,15 @@ using FreeTrainSimulator.Models.Recovery;
 namespace Orts.Simulation.Commanding.Journaling
 {
 
-    internal readonly struct CommandJournalStopResult
+    internal sealed record CommandJournalStopResult
     {
         /// <summary>The clean or first terminal outcome of the managed recording.</summary>
-        public CommandJournalStopReason Reason { get; }
+        public required CommandJournalStopReason Reason { get; init; }
 
         /// <summary>Accepted inputs without durable acknowledgement; failed I/O can leave unacknowledged bytes on disk.</summary>
-        public int UnpersistedInputCount { get; }
+        public required int UnpersistedInputCount { get; init; }
 
-        public int FinalBatchInputCount { get; }
-
-        internal CommandJournalStopResult(CommandJournalStopReason reason, int unpersistedInputCount, int finalBatchInputCount)
-        {
-            Reason = reason;
-            UnpersistedInputCount = unpersistedInputCount;
-            FinalBatchInputCount = finalBatchInputCount;
-        }
+        public required int FinalBatchInputCount { get; init; }
     }
 
     // Simulation owns mutable state. A single worker cycle sees only the frozen batch and writer.
@@ -97,12 +90,18 @@ namespace Orts.Simulation.Commanding.Journaling
         internal bool CanAddRetainedPair => retainedPairCount < RecoveryCatalog.MaxRetainedPairs;
 
         internal (JournalPredecessor Predecessor, RetainedJournalUsage Usage) GetDrainedBoundary(double clock) => finished && !Failure.HasValue
-            ? (writer.GetDrainedBoundary(clock), new RetainedJournalUsage(retainedPairCount, acknowledgedBatchCount, acknowledgedInputCount, acknowledgedStepCount))
+            ? (writer.GetDrainedBoundary(clock), new RetainedJournalUsage
+            {
+                PairCount = retainedPairCount,
+                BatchCount = acknowledgedBatchCount,
+                InputCount = acknowledgedInputCount,
+                StepCount = acknowledgedStepCount,
+            })
             : throw new InvalidOperationException("A predecessor boundary requires a clean journal drain.");
 
         // The caller disposes the stream if startup fails before it publishes the recording.
         internal static Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
-            TimeProvider timeProvider, CancellationToken cancellationToken) => StartAsync(stream, sessionId, baselineId, clock, null, default, timeProvider, cancellationToken);
+            TimeProvider timeProvider, CancellationToken cancellationToken) => StartAsync(stream, sessionId, baselineId, clock, null, RetainedJournalUsage.Empty, timeProvider, cancellationToken);
 
         internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
             JournalPredecessor predecessor, RetainedJournalUsage priorUsage, TimeProvider timeProvider, CancellationToken cancellationToken)
@@ -112,6 +111,7 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalPredecessor predecessor, RetainedJournalUsage priorUsage, bool recordsSteps, TimeProvider timeProvider, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(timeProvider);
+            ArgumentNullException.ThrowIfNull(priorUsage);
             if (priorUsage.PairCount >= RecoveryCatalog.MaxRetainedPairs)
                 throw new InvalidOperationException("The retained command journal segment limit has been reached.");
             JournalFile writer = await JournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, recordsSteps, cancellationToken).ConfigureAwait(false);
@@ -386,7 +386,12 @@ namespace Orts.Simulation.Commanding.Journaling
                 frozenSteps = null;
                 frozenPositions = null;
                 finished = true;
-                return new CommandJournalStopResult((CommandJournalStopReason)failure, unpersistedInputs, finalBatchInputCount);
+                return new CommandJournalStopResult
+                {
+                    Reason = (CommandJournalStopReason)failure,
+                    UnpersistedInputCount = unpersistedInputs,
+                    FinalBatchInputCount = finalBatchInputCount,
+                };
             }
         }
 

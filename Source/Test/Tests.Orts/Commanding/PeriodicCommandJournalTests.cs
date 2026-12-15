@@ -614,7 +614,7 @@ namespace Tests.Orts.Commanding
             string[] paths = Enumerable.Range(0, maxPairs + 1).Select(_ => $"segment-{Guid.NewGuid():N}.journal").ToArray();
             try
             {
-                (JournalPredecessor predecessor, RetainedJournalUsage usage) boundary = default;
+                (JournalPredecessor predecessor, RetainedJournalUsage usage) boundary = (null, RetainedJournalUsage.Empty);
                 for (int index = 0; index < maxPairs; index++)
                 {
                     using (ControlledFileStream stream = new ControlledFileStream(paths[index]))
