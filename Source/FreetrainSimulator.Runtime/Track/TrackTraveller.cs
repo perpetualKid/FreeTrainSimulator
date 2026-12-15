@@ -378,13 +378,22 @@ namespace FreeTrainSimulator.Runtime.Track
         /// or road (<see cref="TrackDataBaseType.Road"/>) geometry.</param>
         /// <returns>A new <see cref="TrackTraveller"/> on the found section, or <see langword="null"/> if none was found.</returns>
         public static TrackTraveller? InitializeTraveller(in WorldLocation location, VectorNode node, TrackDirection direction = TrackDirection.Ahead, TrackDataBaseType trackDataBaseType = TrackDataBaseType.Rail)
+            => InitializeTraveller(location, node, direction, trackDataBaseType, WorldLocation.ProximityTolerance);
+
+        /// <summary>
+        /// Snaps to the specified node using a caller-supplied proximity limit in metres.
+        /// Returns null when no section is strictly within that limit; no endpoint fallback is applied.
+        /// </summary>
+        public static TrackTraveller? InitializeTraveller(in WorldLocation location, VectorNode node, TrackDirection direction, TrackDataBaseType trackDataBaseType, double proximityTolerance)
         {
             ArgumentNullException.ThrowIfNull(node);
+            if (!double.IsFinite(proximityTolerance) || proximityTolerance <= 0)
+                throw new ArgumentOutOfRangeException(nameof(proximityTolerance));
 
             int bestIndex = -1;
             WorldLocation bestSnapped = WorldLocation.None;
             double bestOffset = 0.0;
-            double bestDistSq = WorldLocation.ProximityTolerance * WorldLocation.ProximityTolerance;
+            double bestDistSq = proximityTolerance * proximityTolerance;
 
             foreach ((VectorSectionNode section, int idx) in node.VectorSections.IndexedSelect())
             {

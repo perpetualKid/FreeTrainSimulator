@@ -56,6 +56,8 @@ namespace Orts.Simulation.Signalling
         ISaveStateApi<SignalEnvironmentSaveState>,
         ISaveStateRestoreApi<DeadlockInfoSaveState, DeadlockInfo>
     {
+        private const double SignalPlacementTolerance = 2.5;
+
         /// Gets an array of all the SignalObjects.
         public List<Signal> Signals { get; private set; }
 
@@ -629,8 +631,7 @@ namespace Orts.Simulation.Signalling
 
                         // Track Item is speedpost
                         case SpeedpostTrackItem speedItem:
-                            AddSpeed(index, i, speedItem, tdbRef);
-                            TrackItemSignalIndex[tdbRef] = Signals.Count - 1;
+                            TrackItemSignalIndex[tdbRef] = AddSpeed(index, i, speedItem, tdbRef) ? Signals.Count - 1 : -1;
                             break;
 
                         // Track Item is milepost
@@ -723,7 +724,7 @@ namespace Orts.Simulation.Signalling
                 return false;
             }
 
-            TrackTraveller? traveller = TrackTraveller.InitializeTraveller(sigItem.Location, vectorNode, sigItem.Direction);
+            TrackTraveller? traveller = TrackTraveller.InitializeTraveller(sigItem.Location, vectorNode, sigItem.Direction, TrackDataBaseType.Rail, SignalPlacementTolerance);
             if (!traveller.HasValue)
             {
                 Trace.TraceInformation("Cannot place traveller for Signal {0} at track node {1}\n", tdbRef, trackNode);
@@ -760,7 +761,7 @@ namespace Orts.Simulation.Signalling
             if (vectorNode == null)
                 return;
 
-            TrackTraveller? traveller = TrackTraveller.InitializeTraveller(speedItem.Location, vectorNode, TrackDirection.Reverse);
+            TrackTraveller? traveller = TrackTraveller.InitializeTraveller(speedItem.Location, vectorNode, TrackDirection.Reverse, TrackDataBaseType.Rail, SignalPlacementTolerance);
             if (!traveller.HasValue)
                 return;
 
@@ -784,15 +785,21 @@ namespace Orts.Simulation.Signalling
         /// <summary>
         /// Adds a new Speedpost to the list.
         /// </summary>
-        private void AddSpeed(int trackNode, int nodeIndex, SpeedpostTrackItem speedItem, int tdbRef)
+        private bool AddSpeed(int trackNode, int nodeIndex, SpeedpostTrackItem speedItem, int tdbRef)
         {
             VectorNode vectorNode = trackDatabase.TrackNodes[trackNode] as VectorNode;
             if (vectorNode == null)
-                return;
+            {
+                Trace.TraceWarning("Reference to invalid track node {0} for Speedpost {1}", trackNode, tdbRef);
+                return false;
+            }
 
-            TrackTraveller? traveller = TrackTraveller.InitializeTraveller(speedItem.Location, vectorNode, TrackDirection.Reverse);
+            TrackTraveller? traveller = TrackTraveller.InitializeTraveller(speedItem.Location, vectorNode, TrackDirection.Reverse, TrackDataBaseType.Rail, SignalPlacementTolerance);
             if (!traveller.HasValue)
-                return;
+            {
+                Trace.TraceWarning("Cannot place traveller for Speedpost {0} at track node {1} within {2} m", tdbRef, trackNode, SignalPlacementTolerance);
+                return false;
+            }
 
             TrackTraveller t = traveller.Value;
 
@@ -809,6 +816,7 @@ namespace Orts.Simulation.Signalling
             };
             signal.AddHead(nodeIndex, tdbRef, speedItem);
             Signals.Add(signal);
+            return true;
         }
 
         /// <summary>

@@ -6,6 +6,12 @@ The format schema, MSTS domain knowledge, compatibility evidence, and import beh
 
 Each source track item must produce one imported item at the same index: `TrackItemIndex == array position`. TDB references and platform/siding linking depend on this identity.
 
+## Signal placement
+
+Signal and route speedpost travellers use a 2.5 m proximity limit on their specified vector node, rather than the general traveller default of 1 m. The existing strict distance comparison and elevation handling remain unchanged; this does not restore the legacy nearest-endpoint fallback. Runtime-created speedposts retain their existing 1 m node-discovery step.
+
+A route speedpost that cannot be placed is logged and indexed as unavailable (`-1`), never as the previously added signal. This prevents a stale reference after signal-head merging and list compaction. Route-load validation must check placement warnings as well as successful startup: a skipped speedpost means a missing restriction.
+
 ## Known gap
 
 [`ConvertTrackItems`](../../FreeTrainSimulator.Models.Imported/ImportHandler/TrainSimulator/TrackModelImportHandler.cs#L257) can skip adding an output for an item with no location owned by a non-vector node ([line 298](../../FreeTrainSimulator.Models.Imported/ImportHandler/TrainSimulator/TrackModelImportHandler.cs#L298)) and for an unsupported item type ([line 468](../../FreeTrainSimulator.Models.Imported/ImportHandler/TrainSimulator/TrackModelImportHandler.cs#L468)). Either skip shifts later items out of alignment; pair-linking can then overwrite the wrong item or fail. The first branch's comment says it should add an empty placeholder, but does not.
