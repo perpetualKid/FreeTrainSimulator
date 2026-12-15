@@ -1103,6 +1103,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
                 string checkpointPath = Path.Combine(dataRoot, $"Pinned {sessionId:N}{FileNameExtensions.SaveFile}");
                 string handoffSave = Path.Combine(sessionRoot, "Handoff.save");
+                string sameClockSave = Path.Combine(dataRoot, "SameClock.save");
+                string laterSave = Path.Combine(dataRoot, "Later.save");
+                string earlierSave = Path.Combine(dataRoot, "Earlier.save");
                 string differentSnapshot = Path.Combine(sessionRoot, "DifferentSnapshot.save");
                 Guid handoffMarker = Guid.NewGuid();
                 Guid restoredMarker = Guid.NewGuid();
@@ -1139,6 +1142,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     if (includeThrottle)
                         live.PlayerLocomotive.SetThrottlePercentWithSound(55);
                     await PublishCheckpointAsync(handoffSave, handoffMarker, true).ConfigureAwait(false);
+                    File.Copy(handoffSave, earlierSave);
+                    File.Copy(Path.ChangeExtension(handoffSave, ".timeline"), Path.ChangeExtension(earlierSave, ".timeline"));
                     handoffState = ReadLiveMarkerState();
                     recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, tip.JournalPath, tip.BaselinePath, token).ConfigureAwait(false);
                     Assert.IsTrue(live.Log.CaptureJournalSaveMarker(restoredMarker));
@@ -1158,13 +1163,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "The train front must move from its starting position.");
                     }
                     live.PlayerLocomotive.SetTrainBrakeValue(0.85f);
-                    live.Log.CaptureJournalSaveMarker(afterLaterInput);
+                    await PublishCheckpointAsync(sameClockSave, afterLaterInput, true).ConfigureAwait(false);
                     afterState = ReadLiveMarkerState();
                     if (includeThrottle)
                         live.PlayerLocomotive.SetThrottlePercentWithSound(80);
                     live.Update(0.0625);
                     live.Update(0.1875);
-                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(afterUpdates));
+                    await PublishCheckpointAsync(laterSave, afterUpdates, true).ConfigureAwait(false);
                     afterUpdatesState = ReadLiveMarkerState();
                 }
                 finally
@@ -1176,10 +1181,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(0.85f, afterState.Brake, 0.001f);
                 ILookup<Guid, SaveTimelineCheckpoint> checkpoints = await SaveTimelineCatalog.DiscoverAsync(dataRoot,
                     RecoveryCatalog.DiscoverCandidates(Path.Combine(dataRoot, "Recovery")), token).ConfigureAwait(false);
-                SaveTimelineCheckpoint listedCheckpoint = checkpoints[sessionId].Single();
+                SaveTimelineCheckpoint listedCheckpoint = checkpoints[sessionId].Single(candidate => candidate.SavePath == checkpointPath);
                 Assert.AreEqual(checkpointPath, listedCheckpoint.SavePath);
                 Assert.IsTrue(listedCheckpoint.HasMarkerLink);
                 string recoveryRoot = Path.Combine(dataRoot, "Recovery");
+                File.SetLastWriteTimeUtc(earlierSave, DateTime.UtcNow.AddMinutes(1)); // File time cannot decide marker order.
+                await AssertSaveRangeAsync(sameClockSave, beforeState, afterState).ConfigureAwait(false);
+                await AssertSaveRangeAsync(checkpointPath, handoffState, beforeState).ConfigureAwait(false);
+                await AssertSaveRangeAsync(laterSave, afterState, afterUpdatesState).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(earlierSave, recoveryRoot, profileName,
+                    (_, _) => throw new AssertFailedException("A later save cannot be used as the range start."), token)).ConfigureAwait(false);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, recoveryRoot, "Other profile",
                     (_, _) => throw new AssertFailedException("A mismatched profile must not initialize a simulator."), token)).ConfigureAwait(false);
 
@@ -1192,6 +1203,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     interruptedTip.SetLength(interruptedTip.Length - 1);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, interruptedRoot, profileName,
                     (_, _) => throw new AssertFailedException("A torn marker batch must not initialize a simulator."), token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(laterSave, interruptedRoot, profileName,
+                    (_, _) => throw new AssertFailedException("A torn range must not initialize a simulator."), token)).ConfigureAwait(false);
 
                 Directory.CreateDirectory(tornSession);
 
@@ -1350,6 +1363,31 @@ namespace Tests.FreeTrainSimulator.Commanding
                     (live.ClockTime, live.GameTime, live.PlayerLocomotive.Train.SpeedMpS, live.PlayerLocomotive.Train.FrontLocation,
                         live.PlayerLocomotive.TrainBrakeController.CurrentValue, live.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI,
                         live.PlayerLocomotive.TrainBrakeController.TCSEmergencyBraking);
+
+                async Task AssertSaveRangeAsync(string destination,
+                    (double Clock, double GameTime, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi, bool Emergency) startState,
+                    (double Clock, double GameTime, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi, bool Emergency) endState)
+                {
+                    Simulation replay = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destination, recoveryRoot, profileName,
+                        (origin, cancellationToken) => InitializeRetainedRecoveryAsync(live, origin, cancellationToken), token).ConfigureAwait(false);
+                    Assert.AreEqual(ReplayPlaybackState.Running, replay.Log.Status);
+                    Assert.IsFalse(replay.Log.JournalTakeoverReady);
+                    AssertState(startState);
+                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    Assert.IsTrue(replay.Log.JournalTakeoverReady);
+                    AssertState(endState);
+
+                    void AssertState((double Clock, double GameTime, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi, bool Emergency) expected)
+                    {
+                        Assert.AreEqual(expected.Clock, replay.ClockTime);
+                        Assert.AreEqual(expected.GameTime, replay.GameTime);
+                        Assert.AreEqual(expected.Speed, replay.PlayerLocomotive.Train.SpeedMpS, 0.001f);
+                        Assert.AreEqual(expected.Front, replay.PlayerLocomotive.Train.FrontLocation);
+                        Assert.AreEqual(expected.Brake, replay.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+                        Assert.AreEqual(expected.BrakePipePsi, replay.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI, 0.001f);
+                        Assert.AreEqual(expected.Emergency, replay.PlayerLocomotive.TrainBrakeController.TCSEmergencyBraking);
+                    }
+                }
 
                 static void AssertMarker(VerifierProcessResult marker, Guid checkpointId,
                     (double Clock, double GameTime, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi, bool Emergency) expected)

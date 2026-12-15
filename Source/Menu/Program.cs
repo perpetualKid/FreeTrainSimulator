@@ -61,7 +61,7 @@ namespace FreeTrainSimulator.Menu
             {
                 while (MainForm.ShowDialog() == DialogResult.OK)
                 {
-                    (string replayCheckpointPath, string replayProfile) = MainForm.TakeCheckpointReplaySelection();
+                    (string replayCheckpointPath, string replayProfile, bool fromPreviousCheckpoint) = MainForm.TakeCheckpointReplaySelection();
                     (RecoveryCandidate recovery, string recoveryProfile) = MainForm.TakeRecoverySelection();
                     string linkedSavePath = MainForm.TakeLinkedSaveSelection();
                     if (replayCheckpointPath == null && recovery == null && linkedSavePath == null && (Control.ModifierKeys & Keys.Alt) == Keys.Alt)
@@ -86,7 +86,9 @@ namespace FreeTrainSimulator.Menu
                             if (replayProfile == null)
                                 processStartInfo.ArgumentList.Add($"{ActivityRunnerLaunchArguments.ReplayPortableCheckpointOption}={replayCheckpointPath}");
                             else
-                                foreach (string argument in ActivityRunnerLaunchArguments.CreateCheckpointReplayArguments(replayProfile, replayCheckpointPath))
+                                foreach (string argument in fromPreviousCheckpoint
+                                    ? ActivityRunnerLaunchArguments.CreatePreviousCheckpointReplayArguments(replayProfile, replayCheckpointPath)
+                                    : ActivityRunnerLaunchArguments.CreateCheckpointReplayArguments(replayProfile, replayCheckpointPath))
                                     processStartInfo.ArgumentList.Add(argument);
                         }
                         else if (recovery != null)

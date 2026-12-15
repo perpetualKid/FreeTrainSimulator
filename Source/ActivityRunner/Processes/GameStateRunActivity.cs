@@ -74,13 +74,15 @@ namespace Orts.ActivityRunner.Processes
         private readonly string recoveryFolder;
         private readonly string replayCheckpointPath;
         private readonly bool portableCheckpoint;
+        private readonly bool replayFromPreviousCheckpoint;
 
-        public GameStateRunActivity(string[] args, string recoveryFolder, string replayCheckpointPath, bool portableCheckpoint)
+        public GameStateRunActivity(string[] args, string recoveryFolder, string replayCheckpointPath, bool portableCheckpoint, bool replayFromPreviousCheckpoint)
         {
             arguments = args;
             this.recoveryFolder = recoveryFolder;
             this.replayCheckpointPath = replayCheckpointPath;
             this.portableCheckpoint = portableCheckpoint;
+            this.replayFromPreviousCheckpoint = replayFromPreviousCheckpoint;
         }
 
         protected override void Dispose(bool disposing)
@@ -260,8 +262,13 @@ namespace Orts.ActivityRunner.Processes
                 {
                     string savePath = Path.GetFullPath(replayCheckpointPath);
                     Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                    simulator = await CommandLog.ReplayBoundJournalMarkerAsync(savePath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, portableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
+                    if (replayFromPreviousCheckpoint)
+                        simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(savePath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                    else
+                    {
+                        simulator = await CommandLog.ReplayBoundJournalMarkerAsync(savePath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, portableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                        CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
+                    }
                 }
                 else
                 {
@@ -275,7 +282,9 @@ namespace Orts.ActivityRunner.Processes
                 or ArgumentException or NotSupportedException or KeyNotFoundException or MissingTrackNodeException)
             {
                 Trace.TraceError($"Command journal playback failed for '{replayCheckpointPath ?? recoveryFolder}': {error}");
-                ExitRecovery(exact ? catalog.GetString("Could not replay to the saved checkpoint '{0}'. Check the log for details.", replayCheckpointPath)
+                ExitRecovery(replayFromPreviousCheckpoint
+                    ? catalog.GetString("Could not replay from a previous save to '{0}'. Check the log for details.", replayCheckpointPath)
+                    : exact ? catalog.GetString("Could not replay to the saved checkpoint '{0}'. Check the log for details.", replayCheckpointPath)
                     : catalog.GetString("Could not recover the command journal from '{0}'. Check the log for details.", recoveryFolder));
                 return;
             }
@@ -288,7 +297,7 @@ namespace Orts.ActivityRunner.Processes
             }
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
-            Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: true));
+            Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: !replayFromPreviousCheckpoint, replayFromPreviousCheckpoint));
 #pragma warning restore CA2000 // Dispose objects before losing scope
             if (!cancellationToken.IsCancellationRequested)
                 await UninitLoading().ConfigureAwait(false);
@@ -592,7 +601,7 @@ namespace Orts.ActivityRunner.Processes
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
             Viewer = new Viewer(simulator, Game);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
-            Viewer.Initialize();
+            Viewer.Initialize(preservePlayerTrainData: replayFromPreviousCheckpoint);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
         }
 

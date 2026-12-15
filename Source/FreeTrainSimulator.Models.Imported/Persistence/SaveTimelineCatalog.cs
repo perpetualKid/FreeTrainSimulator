@@ -16,9 +16,10 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
     public static class SaveTimelineCatalog
     {
         /// <summary>Finds recording profile names for exact links with a local origin, without reading save or journal payloads.</summary>
-        public static async Task<ImmutableDictionary<string, string>> DiscoverLocalReplayProfilesAsync(ImmutableArray<string> savePaths, string recoveryFolder, CancellationToken cancellationToken)
+        public static async Task<ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)>> DiscoverLocalReplayCheckpointsAsync(ImmutableArray<string> savePaths, string recoveryFolder, CancellationToken cancellationToken)
         {
-            ImmutableDictionary<string, string>.Builder profiles = ImmutableDictionary.CreateBuilder<string, string>(StringComparer.OrdinalIgnoreCase);
+            ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)>.Builder checkpoints =
+                ImmutableDictionary.CreateBuilder<string, (Guid, Guid, string)>(StringComparer.OrdinalIgnoreCase);
             Dictionary<Guid, string> recordingProfiles = new Dictionary<Guid, string>();
             foreach (string savePath in savePaths)
             {
@@ -29,8 +30,8 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
 
                 try
                 {
-                    (Guid sessionId, bool marker) = await GameSaveFile.ReadTimelineLinkAsync(linkPath, cancellationToken).ConfigureAwait(false);
-                    if (!marker)
+                    (Guid sessionId, Guid marker) = await GameSaveFile.ReadTimelineMarkerAsync(linkPath, cancellationToken).ConfigureAwait(false);
+                    if (marker == Guid.Empty)
                         continue;
 
                     if (!recordingProfiles.TryGetValue(sessionId, out string profileName))
@@ -44,7 +45,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                         recordingProfiles.Add(sessionId, profileName);
                     }
                     if (!string.IsNullOrWhiteSpace(profileName))
-                        profiles[savePath] = profileName;
+                        checkpoints[savePath] = (sessionId, marker, profileName);
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
                 {
@@ -52,7 +53,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
-            return profiles.ToImmutable();
+            return checkpoints.ToImmutable();
         }
 
         /// <summary>Reads same-stem save links, newest file write first per session, without opening the saves.</summary>

@@ -103,6 +103,13 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             return (sessionId, checkpointId != Guid.Empty);
         }
 
+        /// <summary>Reads the session and marker identities without opening the save.</summary>
+        public static async Task<(Guid SessionId, Guid CheckpointId)> ReadTimelineMarkerAsync(string path, CancellationToken cancellationToken)
+        {
+            (Guid sessionId, Guid checkpointId, _) = await ReadTimelinePayloadAsync(path, cancellationToken).ConfigureAwait(false);
+            return (sessionId, checkpointId);
+        }
+
         private static async Task<(Guid SessionId, Guid CheckpointId, byte[] Digest)> ReadTimelinePayloadAsync(string path, CancellationToken cancellationToken)
         {
             int legacyLength = TimelineSignature.Length + GuidSize;

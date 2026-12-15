@@ -401,7 +401,7 @@ namespace Orts.ActivityRunner.Viewer3D
         /// to load any static graphics content, background
         /// processes haven't started yet.
         /// </summary>
-        internal void Initialize()
+        internal void Initialize(bool preservePlayerTrainData)
         {
             #region Input Command Controller
             KeyboardInputGameComponent keyboardInputGameComponent = new KeyboardInputGameComponent(Game);
@@ -419,7 +419,8 @@ namespace Orts.ActivityRunner.Viewer3D
 
             PlayerLocomotive ??= Simulator.InitialPlayerLocomotive();
             SelectedTrain = PlayerTrain;
-            PlayerTrain.InitializePlayerTrainData();
+            if (!preservePlayerTrainData)
+                PlayerTrain.InitializePlayerTrainData();
             if (PlayerTrain.TrainType == TrainType.AiPlayerHosting)
             {
                 Simulator.InitializeAiPlayerHosting();
@@ -1102,12 +1103,13 @@ namespace Orts.ActivityRunner.Viewer3D
             World.Load();
         }
 
-        public void Update(RenderFrame frame, double elapsedRealTime)
+        public void Update(RenderFrame frame, double elapsedRealTime, bool advanceSimulation)
         {
             RealTime += elapsedRealTime;
             ElapsedTime elapsedTime = new ElapsedTime(Simulator.GetElapsedClockSeconds(elapsedRealTime), elapsedRealTime);
 
-            HandleUserInput(elapsedTime);
+            if (advanceSimulation)
+                HandleUserInput(elapsedTime);
             StartRequestedRecoverySegment();
             commandJournalSession?.NotifyFailure();
             // We need to do it also here, because passing from manual to auto a ReverseFormation may be needed
@@ -1116,14 +1118,21 @@ namespace Orts.ActivityRunner.Viewer3D
                 Camera.AttachedCar.Train.FormationReversed = false;
                 (Camera as TrackingCamera).SwapCameras();
             }
-            ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
-            elapsedTime = new ElapsedTime(updateResult.ConsumedClockSeconds, elapsedRealTime);
-            Camera.AdvanceCameraReplay(Simulator.ClockTime);
-            if (updateResult.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed && !Simulator.GamePaused)
+            if (advanceSimulation)
             {
-                Simulator.Confirmer.Warning(Catalog.GetString("Replay cannot continue at the current simulation state. Continue playing to take control."));
-                Pause(true);
+                ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
+                if (updateResult.Status == ReplayPlaybackState.Complete && Log.JournalTakeoverReady && !AwaitingCommandJournalTakeover)
+                    PrepareCommandJournalTakeover();
+                elapsedTime = new ElapsedTime(updateResult.ConsumedClockSeconds, elapsedRealTime);
+                Camera.AdvanceCameraReplay(Simulator.ClockTime);
+                if (updateResult.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed && !Simulator.GamePaused)
+                {
+                    Simulator.Confirmer.Warning(Catalog.GetString("Replay cannot continue at the current simulation state. Continue playing to take control."));
+                    Pause(true);
+                }
             }
+            else
+                elapsedTime = new ElapsedTime(0, elapsedRealTime);
             if (PlayerLocomotive.Train.BrakingTime == -2) // We just had a wagon with stuck brakes
             {
                 LoadDefectCarSound(PlayerLocomotive.Train.Cars[-(int)PlayerLocomotive.Train.ContinuousBrakingTime], "BrakesStuck.sms");
@@ -1150,7 +1159,8 @@ namespace Orts.ActivityRunner.Viewer3D
             }
             if (Log.ReplayComplete)
             {
-                FinishCameraReplayOverride();
+                if (!AwaitingCommandJournalTakeover)
+                    FinishCameraReplayOverride();
                 Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, "Replay complete", 2);
                 Log.ReplayComplete = false;
             }

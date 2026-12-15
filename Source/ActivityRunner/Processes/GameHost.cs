@@ -87,6 +87,8 @@ namespace Orts.ActivityRunner.Processes
         internal Action FinishSessionShutdown { private get; set; }
         internal bool SessionExitRequested => sessionExitRequested;
 
+        internal void RequestSessionExit() => sessionExitRequested = true;
+
         public GameComponentCollection GameComponents { get; } = new GameComponentCollection();
 
         /// <summary>
@@ -222,7 +224,7 @@ namespace Orts.ActivityRunner.Processes
             // Pause-menu commands can run on the updater; defer shutdown so it never joins itself.
             if (FinishSessionShutdown != null && !processesStopped)
             {
-                sessionExitRequested = true;
+                RequestSessionExit();
                 return;
             }
 

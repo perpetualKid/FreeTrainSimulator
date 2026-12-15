@@ -22,6 +22,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
@@ -49,6 +50,10 @@ namespace Orts.ActivityRunner.Processes
         private Task activeSave = Task.CompletedTask;
         internal bool SaveInProgress => !Volatile.Read(ref activeSave).IsCompleted;
         private bool firstFrame = true;
+        private readonly bool replayFromPreviousCheckpoint;
+        private RenderFrame checkpointStartFrame;
+        private volatile bool checkpointStartRendered;
+        internal bool CanUpdateInputComponents => !replayFromPreviousCheckpoint || checkpointStartRendered;
         private int profileFrames;
 
         private double lastLoadRealTime;
@@ -58,14 +63,17 @@ namespace Orts.ActivityRunner.Processes
 
 
         public GameStateViewer3D(Viewer viewer)
-            : this(viewer, false)
+            : this(viewer, false, false)
         {
         }
 
-        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal)
+        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool replayFromPreviousCheckpoint)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
-            if (recoveredCommandJournal)
+            this.replayFromPreviousCheckpoint = replayFromPreviousCheckpoint;
+            if (replayFromPreviousCheckpoint)
+                Viewer.InitReplay();
+            else if (recoveredCommandJournal)
                 Viewer.PrepareCommandJournalTakeover();
             else
                 Viewer.Pause(viewer.UserSettings.PauseAtStart);
@@ -98,6 +106,8 @@ namespace Orts.ActivityRunner.Processes
         internal override void EndRender(RenderFrame frame)
         {
             Viewer.EndRender(frame);
+            if (ReferenceEquals(frame, Volatile.Read(ref checkpointStartFrame)))
+                checkpointStartRendered = true;
         }
 
         internal override void Update(RenderFrame frame, GameTime gameTime)
@@ -140,7 +150,22 @@ namespace Orts.ActivityRunner.Processes
                     elapsedRealTime += averageElapsedRealTime[i] / averageElapsedRealTime.Length;
             }
 
-            Viewer.Update(frame, elapsedRealTime);
+            bool advanceSimulation = CanUpdateInputComponents;
+            try
+            {
+                Viewer.Update(frame, elapsedRealTime, advanceSimulation);
+            }
+            catch (Exception error) when (replayFromPreviousCheckpoint && Viewer.Log.Status == ReplayPlaybackState.Failed && error is InvalidDataException or InvalidOperationException)
+            {
+                Trace.TraceError($"Command journal replay failed during playback: {error}");
+                if (Game.UserSettings.ErrorDialogEnabled)
+                    MessageBox.Show(Viewer.Catalog.GetString("Replay stopped before the selected save. You can still resume a valid game save."), $"{RuntimeInfo.ProductName} {VersionInfo.Version}", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Environment.ExitCode = -1;
+                Game.RequestSessionExit();
+                return;
+            }
+            if (!advanceSimulation)
+                Interlocked.CompareExchange(ref checkpointStartFrame, frame, null);
             StartPendingSave();
         }
 

@@ -54,7 +54,7 @@ namespace Orts.ActivityRunner.Processes
         {
             CurrentFrame.Clear();
             // The loader can register input before publishing a recovery baseline or arming the takeover gate.
-            if (gameHost.State is GameStateViewer3D)
+            if (gameHost.State is GameStateViewer3D viewer && viewer.CanUpdateInputComponents && !gameHost.SessionExitRequested)
             {
                 for (int i = 0; i < gameHost.Components.Count; i++)
                 {

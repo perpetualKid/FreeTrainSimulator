@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -29,14 +31,20 @@ namespace Orts.Simulation.Commanding
         private sealed class ValidatedJournalPrefix
         {
             public required JournalSegmentBaseline Baseline { get; init; }
-            public required ReplayEntryBuffer Entries { get; init; }
-            public required ImmutableArray<int> PlaybackPositions { get; init; }
-            public required ImmutableArray<double> Steps { get; init; }
-            public required double Cutoff { get; init; }
+            public required JournalPlaybackWindow Playback { get; init; }
+            public JournalPlaybackWindow LeadIn { get; init; }
             public required bool RecordsSteps { get; init; }
             public required bool IncompleteTail { get; init; }
             public required ImmutableArray<long> JournalLengths { get; init; }
             public ReadOnlyMemory<byte> TerminalFrame { get; init; }
+        }
+
+        private sealed record JournalPlaybackWindow
+        {
+            public required ReplayEntryBuffer Entries { get; init; }
+            public required ImmutableArray<int> Positions { get; init; }
+            public required ImmutableArray<double> Steps { get; init; }
+            public required double EndClock { get; init; }
         }
 
         /// <summary>Stages replay through the exact marker bound to the named save, starting at the retained origin.</summary>
@@ -72,7 +80,20 @@ namespace Orts.Simulation.Commanding
             return await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
         }
 
-        private static async Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName, bool requireProfile, bool portable, CancellationToken cancellationToken)
+        private static Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName, bool requireProfile, bool portable, CancellationToken cancellationToken)
+            => ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, requireProfile, portable, false, cancellationToken);
+
+        /// <summary>Reconstructs the previous local save's marker and stages visible playback to the selected save.</summary>
+        public static async Task<Simulator> ReplayFromPreviousBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName,
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(initializeSimulator);
+            ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, true, cancellationToken).ConfigureAwait(false);
+            return await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
+        }
+
+        private static async Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName, bool requireProfile, bool portable,
+            bool fromPreviousSave, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
             if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
@@ -84,9 +105,35 @@ namespace Orts.Simulation.Commanding
             if (string.IsNullOrWhiteSpace(summary?.ProfileName) || (requireProfile && !string.Equals(summary.ProfileName, profileName, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("Checkpoint replay requires the original recording profile.");
             
-            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(RecoveryCatalog.DiscoverSessionPrefixPairs(sessionFolder), 0, checkpointId, sessionId, 1, null,  true, portable, cancellationToken).ConfigureAwait(false);
+            Dictionary<Guid, List<string>> savePaths = null;
+            if (fromPreviousSave)
+            {
+                savePaths = new Dictionary<Guid, List<string>>();
+                foreach (string linkPath in Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(savePath)), "*" + FileNameExtensions.TimelineFile))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string candidatePath = Path.ChangeExtension(linkPath, FileNameExtensions.SaveFile);
+                    if (!File.Exists(candidatePath))
+                        continue;
+                    try
+                    {
+                        (Guid candidateSession, Guid candidateMarker) = await GameSaveFile.ReadTimelineMarkerAsync(linkPath, cancellationToken).ConfigureAwait(false);
+                        if (candidateSession != sessionId || candidateMarker == Guid.Empty || candidateMarker == checkpointId)
+                            continue;
+                        if (!savePaths.TryGetValue(candidateMarker, out List<string> paths))
+                            savePaths.Add(candidateMarker, paths = []);
+                        paths.Add(candidatePath);
+                    }
+                    catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                    {
+                        Trace.TraceWarning($"Could not read previous-save replay metadata for '{linkPath}': {error.Message}");
+                    }
+                }
+            }
+            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(RecoveryCatalog.DiscoverSessionPrefixPairs(sessionFolder), 0, checkpointId, sessionId, 1, null,
+                savePaths, !fromPreviousSave, portable, cancellationToken).ConfigureAwait(false);
 
-            return snapshot.SimulatorSaveState == null || snapshot.SimulatorSaveState.ClockTime != prefix.Cutoff
+            return snapshot.SimulatorSaveState == null || snapshot.SimulatorSaveState.ClockTime != prefix.Playback.EndClock
                 ? throw new InvalidDataException("The committed marker clock does not match the bound save.")
                 : prefix;
         }
@@ -137,7 +184,7 @@ namespace Orts.Simulation.Commanding
             if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
                 throw new InvalidDataException("A pinned replay start requires a single-player Explore save.");
 
-            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, 0, checkpointId, sessionId, 1, startMarker, false, false, cancellationToken).ConfigureAwait(false);
+            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, 0, checkpointId, sessionId, 1, startMarker, null, false, false, cancellationToken).ConfigureAwait(false);
             JournalSegmentBaseline baseline = prefix.Baseline;
             // This is a conservative same-version equality gate, not a canonical snapshot hash.
             if (snapshot.GameTime != baseline.GameTime || snapshot.SimulatorSaveState.ClockTime != baseline.ClockTime
@@ -154,13 +201,13 @@ namespace Orts.Simulation.Commanding
             double recoveryMarginSeconds, Guid? checkpointId, Guid? expectedSessionId, int startSegment, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(initializeSimulator);
-            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, null, false, false, cancellationToken).ConfigureAwait(false);
+            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, null, null, false, false, cancellationToken).ConfigureAwait(false);
             Simulator simulator = await StageValidatedJournalAsync(prefix, checkpointId.HasValue, initializeSimulator, cancellationToken).ConfigureAwait(false);
             return (simulator, prefix.IncompleteTail);
         }
 
         private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId, 
-            Guid? expectedSessionId, int startSegment, Guid? startMarker, bool encodePortableTerminal, bool requirePortableEnd, CancellationToken cancellationToken)
+            Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(retainedPairs);
             if (!double.IsFinite(recoveryMarginSeconds) || recoveryMarginSeconds < 0)
@@ -336,43 +383,87 @@ namespace Orts.Simulation.Commanding
                 }
             }
 
-            ReplayEntryBuffer entries = new ReplayEntryBuffer();
-            List<int> playbackPositions = [];
-            for (int index = firstSelectedInput; index < endInput && (exact || inputs[index].ClockTime < cutoff); index++)
+            JournalPlaybackWindow leadIn = null;
+            if (previousSaves != null)
             {
-                if (inputs[index] is not JournalSaveMarker)
+                if (!recordsSteps)
+                    throw new InvalidDataException("Save-to-save journal replay requires recorded native steps.");
+                for (int index = endInput - 1; index >= firstSelectedInput; index--)
                 {
+                    if (inputs[index] is not JournalSaveMarker marker || !previousSaves.TryGetValue(marker.CheckpointId, out List<string> previousPaths))
+                        continue;
+                    if (inputs.FindIndex(firstSelectedInput, index - firstSelectedInput,
+                        input => input is JournalSaveMarker earlier && earlier.CheckpointId == marker.CheckpointId) >= 0)
+                        throw new InvalidDataException("The selected journal does not contain a unique committed starting marker.");
+                    await ValidatePreviousSaveAsync(marker, previousPaths).ConfigureAwait(false);
+                    leadIn = BuildPlaybackWindow(firstSelectedInput, index, firstSelectedStep, positions[index], marker.ClockTime);
+                    firstSelectedInput = index + 1;
+                    firstSelectedStep = positions[index];
+                    break;
+                }
+                if (leadIn == null)
+                    throw new InvalidDataException("No earlier linked save is present in the committed journal history.");
+            }
+
+            return new ValidatedJournalPrefix
+            {
+                Baseline = selected,
+                Playback = BuildPlaybackWindow(firstSelectedInput, endInput, firstSelectedStep, exact && recordsSteps ? positions[endInput] : steps.Count, cutoff),
+                LeadIn = leadIn,
+                RecordsSteps = recordsSteps,
+                IncompleteTail = incompleteTail,
+                JournalLengths = journalLengths.ToImmutableArray(),
+                TerminalFrame = terminalFrame,
+            };
+
+            async Task ValidatePreviousSaveAsync(JournalSaveMarker marker, List<string> paths)
+            {
+                foreach (string path in paths.Order(StringComparer.Ordinal))
+                {
+                    try
+                    {
+                        (Guid sessionId, Guid markerId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(path, cancellationToken).ConfigureAwait(false);
+                        if (sessionId == expectedSessionId && markerId == marker.CheckpointId && !snapshot.MultiplayerGame && snapshot.ViewerSaveState != null
+                            && snapshot.ProfileSelections?.ActivityType == ActivityType.Explorer && snapshot.SimulatorSaveState?.ClockTime == marker.ClockTime)
+                            return;
+                        Trace.TraceWarning($"Previous save '{path}' does not match its committed Explore marker.");
+                    }
+                    catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+                    {
+                        Trace.TraceWarning($"Could not validate previous save '{path}': {error.Message}");
+                    }
+                }
+                throw new InvalidDataException("The previous save does not match its committed Explore marker.");
+            }
+
+            JournalPlaybackWindow BuildPlaybackWindow(int firstInput, int lastInput, int firstStep, int lastStep, double endClock)
+            {
+                ReplayEntryBuffer entries = new ReplayEntryBuffer();
+                List<int> playbackPositions = [];
+                for (int index = firstInput; index < lastInput && (exact || inputs[index].ClockTime < endClock); index++)
+                {
+                    if (inputs[index] is JournalSaveMarker)
+                        continue;
                     if (inputs[index] is EndOfTrainControlInput or EndOfTrainMountInput && (!recordsSteps || !selected.GameTime.HasValue))
                         throw new InvalidDataException("End-of-train journal inputs require a retained game clock and recorded native steps.");
                     if (inputs[index] is ExplorerSignalInput && (!recordsSteps || selected.SignalCheckpoint == null))
                         throw new InvalidDataException("Explore signal journal inputs require a compatible signal checkpoint and recorded native steps.");
                     entries.Add(inputs[index]);
                     if (recordsSteps)
-                        playbackPositions.Add(positions[index] - firstSelectedStep);
+                        playbackPositions.Add(positions[index] - firstStep);
                 }
-            }
 
-            // Advance through an input-free tail, even when no command falls at the terminal clock.
-            entries.Add(new JournalPlaybackBoundary(cutoff));
-            ImmutableArray<double> playbackSteps = [];
-            if (recordsSteps)
-            {
-                int endStep = exact ? positions[endInput] : steps.Count;
-                playbackPositions.Add(endStep - firstSelectedStep);
-                playbackSteps = ImmutableArray.Create<double>(CollectionsMarshal.AsSpan(steps)[firstSelectedStep..endStep]);
+                entries.Add(new JournalPlaybackBoundary(endClock));
+                if (recordsSteps)
+                    playbackPositions.Add(lastStep - firstStep);
+                return new JournalPlaybackWindow
+                {
+                    Entries = entries,
+                    Positions = playbackPositions.ToImmutableArray(),
+                    Steps = recordsSteps ? ImmutableArray.Create<double>(CollectionsMarshal.AsSpan(steps)[firstStep..lastStep]) : [],
+                    EndClock = endClock,
+                };
             }
-            return new ValidatedJournalPrefix
-            {
-                Baseline = selected,
-                Entries = entries,
-                PlaybackPositions = playbackPositions.ToImmutableArray(),
-                Steps = playbackSteps,
-                Cutoff = cutoff,
-                RecordsSteps = recordsSteps,
-                IncompleteTail = incompleteTail,
-                JournalLengths = journalLengths.ToImmutableArray(),
-                TerminalFrame = terminalFrame,
-            };
         }
 
         private static Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken) =>
@@ -385,16 +476,25 @@ namespace Orts.Simulation.Commanding
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             simulator.Log.journalPlayback = new JournalPlaybackState(locomotive, new Queue<JournalBatch>());
             simulator.Log.journalLeadTransferAvailable = prefix.Baseline.DieselCompanion != null;
-            simulator.Log.BeginReplay(prefix.Entries, !exact, 0);
-
-            if (prefix.RecordsSteps)
-                simulator.Log.recordedJournalPlayback = new RecordedJournalPlayback(prefix.Steps, prefix.PlaybackPositions, simulator.ClockTime);
+            if (prefix.LeadIn != null)
+            {
+                BeginWindow(prefix.LeadIn);
+                CommandJournalRecovery.AdvanceToMarker(simulator, cancellationToken);
+            }
+            BeginWindow(prefix.Playback);
             
-            if (simulator.ClockTime == prefix.Cutoff && (!prefix.RecordsSteps || !exact))
+            if (simulator.ClockTime == prefix.Playback.EndClock && (!prefix.RecordsSteps || !exact))
                 simulator.Update(0);
             
             simulator.Log.recoveryBranchSelections = JournalSegmentBaseline.DetachSelections(prefix.Baseline.ProfileSelections);
             return simulator;
+
+            void BeginWindow(JournalPlaybackWindow window)
+            {
+                simulator.Log.BeginReplay(window.Entries, !exact, 0);
+                if (prefix.RecordsSteps)
+                    simulator.Log.recordedJournalPlayback = new RecordedJournalPlayback(window.Steps, window.Positions, simulator.ClockTime);
+            }
         }
     }
 }

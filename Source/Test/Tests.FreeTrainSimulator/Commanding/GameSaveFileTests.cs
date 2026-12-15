@@ -201,9 +201,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string associationOnly = Path.Combine(directory.FullName, "association" + FileNameExtensions.SaveFile);
                 string unavailable = Path.Combine(directory.FullName, "unavailable" + FileNameExtensions.SaveFile);
                 string corrupt = Path.Combine(directory.FullName, "corrupt" + FileNameExtensions.SaveFile);
+                Guid checkpointId = Guid.NewGuid();
                 await File.WriteAllBytesAsync(journal, [0], token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(exact, [0], token).ConfigureAwait(false);
-                await GameSaveFile.PublishMarkerTimelineLinkAsync(exact, sessionId, Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
+                await GameSaveFile.PublishMarkerTimelineLinkAsync(exact, sessionId, checkpointId, new byte[32], token).ConfigureAwait(false);
                 await GameSaveFile.PublishTimelineLinkAsync(associationOnly, sessionId, token).ConfigureAwait(false);
                 await GameSaveFile.PublishMarkerTimelineLinkAsync(unavailable, Guid.NewGuid(), Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(Path.ChangeExtension(corrupt, FileNameExtensions.TimelineFile), [0], token).ConfigureAwait(false);
@@ -212,14 +213,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     using (FileStream lockedJournal = File.Open(journal, FileMode.Open, FileAccess.Read, FileShare.None))
                     {
-                        ImmutableDictionary<string, string> result = await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync(
+                        ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)> result = await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync(
                             [associationOnly, corrupt, unavailable, exact], recovery.FullName, token).ConfigureAwait(false);
                         Assert.HasCount(1, result);
-                        Assert.AreEqual("Recording profile", result[exact]);
+                        Assert.AreEqual((sessionId, checkpointId, "Recording profile"), result[exact]);
                     }
                 }
                 File.Delete(journal);
-                Assert.IsEmpty(await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync([exact], recovery.FullName, token).ConfigureAwait(false));
+                Assert.IsEmpty(await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync([exact], recovery.FullName, token).ConfigureAwait(false));
             }
             finally
             {

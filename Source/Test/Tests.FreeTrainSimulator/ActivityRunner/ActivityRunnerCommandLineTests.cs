@@ -45,15 +45,20 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
-        public void ReadsCheckpointReplayArgumentsProducedForMenu()
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ReadsCheckpointReplayArgumentsProducedForMenu(bool fromPrevious)
         {
             const string profile = "-Night Shift";
             const string savePath = @"C:\Save Folder\Two Trains.save";
-            ActivityRunnerCommandLine commandLine = Parse([.. ActivityRunnerLaunchArguments.CreateCheckpointReplayArguments(profile, savePath)]);
+            ActivityRunnerCommandLine commandLine = Parse(fromPrevious
+                ? [.. ActivityRunnerLaunchArguments.CreatePreviousCheckpointReplayArguments(profile, savePath)]
+                : [.. ActivityRunnerLaunchArguments.CreateCheckpointReplayArguments(profile, savePath)]);
             Assert.IsEmpty(commandLine.Result.Errors);
             Assert.IsNull(commandLine.ValidationError);
             Assert.IsNull(commandLine.RecoveryFolder);
             Assert.AreEqual(savePath, commandLine.ReplayCheckpointPath);
+            Assert.AreEqual(fromPrevious, commandLine.ReplayFromPreviousCheckpoint);
             Assert.AreEqual(profile, commandLine.ProfileName);
             Assert.IsEmpty(commandLine.GameplayArguments);
         }
@@ -65,6 +70,18 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         public void CheckpointReplayRejectsOtherLaunchModes(string conflictingArgument)
         {
             ActivityRunnerCommandLine commandLine = Parse("--profile=Driver", "--replay-checkpoint=run.save", conflictingArgument);
+            Assert.IsNotNull(commandLine.ValidationError);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--multiplayer-client=false")]
+        [DataRow("--replay-checkpoint=local.save")]
+        [DataRow("--replay-portable-checkpoint=portable.save")]
+        [DataRow("-SingleplayerResume")]
+        public void PreviousCheckpointReplayRejectsOtherLaunchModes(string conflictingArgument)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--profile=Driver", "--replay-previous-checkpoint=run.save", conflictingArgument);
             Assert.IsNotNull(commandLine.ValidationError);
         }
 

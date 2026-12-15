@@ -170,7 +170,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             GameHost game = CreateGame();
             using (LoaderProcess loader = new LoaderProcess(game))
             {
-                using (GameStateRunActivity state = new GameStateRunActivity(Array.Empty<string>(), null, null, false) { Game = game })
+                using (GameStateRunActivity state = new GameStateRunActivity(Array.Empty<string>(), null, null, false, false) { Game = game })
                 {
                     SetField(game, "<LoaderProcess>k__BackingField", loader);
                     loader.Stop();

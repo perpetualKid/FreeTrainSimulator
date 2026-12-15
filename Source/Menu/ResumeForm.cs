@@ -81,6 +81,7 @@ namespace FreeTrainSimulator.Menu
         private readonly TimetableModel timeTable;
         private ImmutableArray<SavePointModel> savePoints;
         private ImmutableDictionary<string, string> localReplayProfiles = ImmutableDictionary<string, string>.Empty;
+        private ImmutableHashSet<string> localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
         private CancellationTokenSource ctsLoader;
         private readonly SemaphoreSlim semaphoreSlim = new SemaphoreSlim(1);
 
@@ -218,6 +219,7 @@ namespace FreeTrainSimulator.Menu
                 OrderByDescending(s => s.RealTime).
                 ToImmutableArray();
             localReplayProfiles = ImmutableDictionary<string, string>.Empty;
+            localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
             saveBindingSource.DataSource = savePoints;
 
             GridSaves_SelectionChanged(null, null);
@@ -250,17 +252,23 @@ namespace FreeTrainSimulator.Menu
 
         private async Task LoadLocalCheckpointReplayAsync(CancellationToken token)
         {
-            ImmutableArray<string> candidates = [.. savePoints.Where(save => save.ValidState != false && !HasLegacyReplay(save) && !HasPortableReplay(save))
+            ImmutableArray<string> candidates = [.. savePoints.Where(save => save.ValidState != false)
                 .Select(save => save.SourceFile())];
             try
             {
-                ImmutableDictionary<string, string> discovered = await SaveTimelineCatalog.DiscoverLocalReplayProfilesAsync(candidates, RuntimeInfo.RecoveryFolder, token).ConfigureAwait(true);
+                ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)> discovered =
+                    await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync(candidates, RuntimeInfo.RecoveryFolder, token).ConfigureAwait(true);
                 if (discovered.IsEmpty)
                     return;
                 ImmutableArray<ProfileModel> profiles = await ((ProfileModel)null).GetProfiles(token).ConfigureAwait(true);
                 token.ThrowIfCancellationRequested();
-                localReplayProfiles = discovered.RemoveRange(discovered.Where(pair => !string.Equals(pair.Value, userSettings.Name, StringComparison.OrdinalIgnoreCase)
-                    && profiles.GetByName(pair.Value) == null).Select(pair => pair.Key));
+                discovered = discovered.RemoveRange(discovered.Where(pair => !string.Equals(pair.Value.ProfileName, userSettings.Name, StringComparison.OrdinalIgnoreCase)
+                    && profiles.GetByName(pair.Value.ProfileName) == null).Select(pair => pair.Key));
+                localReplayProfiles = discovered.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.ProfileName, StringComparer.OrdinalIgnoreCase);
+                // Only ActivityRunner can tell which marker came first, including same-clock saves.
+                localPreviousReplaySaves = discovered.GroupBy(pair => pair.Value.SessionId)
+                    .Where(group => group.Select(pair => pair.Value.CheckpointId).Distinct().Skip(1).Any())
+                    .SelectMany(group => group.Select(pair => pair.Key)).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase);
                 if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
                     UpdateSaveReplayActions(savePoint);
             }
@@ -441,7 +449,7 @@ namespace FreeTrainSimulator.Menu
         {
             bool replayAllowed = savePoint.ValidState != false && !multiplayer;
             bool legacy = replayAllowed && HasLegacyReplay(savePoint);
-            buttonReplayFromPreviousSave.Enabled = legacy;
+            buttonReplayFromPreviousSave.Enabled = legacy || (replayAllowed && localPreviousReplaySaves.Contains(savePoint.SourceFile()));
             buttonReplayFromStart.Enabled = legacy || (replayAllowed && (HasPortableReplay(savePoint) || localReplayProfiles.ContainsKey(savePoint.SourceFile())));
         }
 
@@ -454,8 +462,23 @@ namespace FreeTrainSimulator.Menu
 
         private void ButtonReplayFromPreviousSave_Click(object sender, EventArgs e)
         {
-            SelectedAction = GamePlayAction.SingleplayerReplayFromSave;
-            InitiateReplay(false);
+            if (saveBindingSource.Current is not SavePointModel savePoint || savePoint.ValidState == false || multiplayer)
+                return;
+            if (HasLegacyReplay(savePoint))
+            {
+                SelectedAction = GamePlayAction.SingleplayerReplayFromSave;
+                InitiateReplay(false);
+                return;
+            }
+
+            string savePath = savePoint.SourceFile();
+            if (!localPreviousReplaySaves.Contains(savePath) || !localReplayProfiles.TryGetValue(savePath, out string profile)
+                || (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint)))
+                return;
+            SelectedReplayCheckpointPath = savePath;
+            SelectedRecoveryProfile = profile;
+            SelectedReplayFromPreviousCheckpoint = true;
+            DialogResult = DialogResult.OK;
         }
 
         private void InitiateReplay(bool fromStart)
