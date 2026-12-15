@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 
@@ -13,6 +14,7 @@ using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.World;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -235,6 +237,129 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await previous.StopAsync().ConfigureAwait(false);
                 Directory.Delete(directory, true);
             }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task MovingTableStateBlocksRecoverableBaselinesWithoutDrainingAsync(bool occupied)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(MovingTableStateBlocksRecoverableBaselinesWithoutDrainingAsync), [occupied], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-table-handoff-");
+            string journal = Path.Combine(directory.FullName, "origin.journal");
+            string baseline = Path.ChangeExtension(journal, ".baseline");
+            string successor = Path.Combine(directory.FullName, "successor.journal");
+            string successorBaseline = Path.ChangeExtension(successor, ".baseline");
+            CommandJournalRecording recording = null;
+            CommandJournalRecording next = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName).ConfigureAwait(false);
+                TurnTable table = await AddJournalTestTableAsync(live, directory.FullName, token).ConfigureAwait(false);
+                ProfileSelectionsModel selections = StartupSelections(live);
+
+                SetTableState(true);
+                InvalidOperationException startupError = await Assert.ThrowsExactlyAsync<InvalidOperationException>(StartAsync).ConfigureAwait(false);
+                Assert.Contains("moving tables", startupError.Message);
+                Assert.IsFalse(File.Exists(journal));
+                Assert.IsFalse(File.Exists(baseline));
+
+                SetTableState(false);
+                recording = await StartAsync().ConfigureAwait(false);
+                SetTableState(true);
+                InvalidOperationException handoffError = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+                    () => live.Log.HandoffCommandJournalRecordingAsync(recording, successor, successorBaseline, token)).ConfigureAwait(false);
+                Assert.Contains("moving tables", handoffError.Message);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsFalse(recording.RecordingFailed);
+                Assert.IsFalse(File.Exists(successor));
+                Assert.IsFalse(File.Exists(successorBaseline));
+
+                SetTableState(false);
+                next = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor, successorBaseline, token).ConfigureAwait(false);
+                Assert.IsTrue((await next.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                Task<CommandJournalRecording> StartAsync() => live.Log.StartRecoverableCommandJournalRecordingAsync(
+                    journal, baseline, Guid.NewGuid(), Guid.NewGuid(), selections, token);
+
+                void SetTableState(bool unsupported)
+                {
+                    if (!occupied)
+                        table.RotationDirection = unsupported ? Rotation.Clockwise : Rotation.None;
+                    else if (unsupported)
+                        table.TrainsOnMovingTable.Add(new TrainOnMovingTable(live.PlayerLocomotive.Train.Number, true, false, live.PlayerLocomotive.Train));
+                    else
+                        table.TrainsOnMovingTable.Clear();
+                }
+            }
+            finally
+            {
+                if (next != null)
+                    await next.StopAsync().ConfigureAwait(false);
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task MovingTableOccupancyStopsJournalButLeavesEarlierMarkerDurableAsync(bool updateBeforeSave)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(MovingTableOccupancyStopsJournalButLeavesEarlierMarkerDurableAsync), [updateBeforeSave], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-table-journal-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName).ConfigureAwait(false);
+                TurnTable table = await AddJournalTestTableAsync(live, directory.FullName, token).ConfigureAwait(false);
+                live.ActiveMovingTable = table;
+                string path = Path.Combine(directory.FullName, "origin.journal");
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(path, Path.ChangeExtension(path, ".baseline"),
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Task<bool> markerDurability = live.Log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid());
+                while (!markerDurability.IsCompleted)
+                {
+                    live.Update(0);
+                    await Task.Delay(1, token).ConfigureAwait(false);
+                }
+                Assert.IsTrue(await markerDurability.ConfigureAwait(false));
+
+                table.TrainsOnMovingTable.Add(new TrainOnMovingTable(live.PlayerLocomotive.Train.Number, true, false, live.PlayerLocomotive.Train));
+                if (updateBeforeSave)
+                {
+                    live.Update(0);
+                    Assert.IsTrue(recording.RecordingFailed);
+                }
+                Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.IsTrue(recording.RecordingFailed);
+                Assert.IsFalse((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
+        private static async Task<TurnTable> AddJournalTestTableAsync(Simulation simulator, string directory, CancellationToken token)
+        {
+            string file = Path.Combine(directory, "turntables.dat");
+            await File.WriteAllTextAsync(file, """
+                SIMISA@@@@@@@@@@JINX0D0t______
+                1
+                Turntable ( WFile ( w+000000+000000.w ) UID ( 42 ) )
+                """, token).ConfigureAwait(false);
+            simulator.MovingTables.AddRange(MovingTableFile.ReadTurntableFile(file));
+            return (TurnTable)simulator.MovingTables[0];
         }
 
         private static async Task<Simulation> RecoverHandoffPairAsync(Simulation live, string journal, string baseline, CancellationToken token)

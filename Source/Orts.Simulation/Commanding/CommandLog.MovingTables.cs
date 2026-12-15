@@ -172,6 +172,18 @@ namespace Orts.Simulation.Commanding
                 ? turntable.RotationDirection != Rotation.None || turntable.AutoRotationDirection != Rotation.None
                 : table is TransferTable transfer && transfer.MotionDirection != MidpointDirection.N));
 
+        private static bool MovingTableRequiresViewer(MovingTable table) => table != null
+            && (IsMovingTableInMotion(table) || table.TrainsOnMovingTable.Count != 0);
+
+        private static bool MovingTablesReadyForJournalBaseline(Simulator simulator) =>
+            simulator.PlayerLocomotive?.Train?.ControlMode != TrainControlMode.TurnTable
+            && !MovingTableRequiresViewer(simulator.ActiveMovingTable)
+            && !simulator.MovingTables.Exists(MovingTableRequiresViewer);
+
+        private bool LiveMovingTableStateUnsupported => commandJournalSelections != null
+            && (MovingTableRequiresViewer(Simulator.ActiveMovingTable)
+                || Simulator.PlayerLocomotive?.Train?.ControlMode == TrainControlMode.TurnTable);
+
         private void TrackMovingTableEdge(MovingTable table, MovingTableReplayRequest request, bool replay)
         {
             movingTableInteraction = table;

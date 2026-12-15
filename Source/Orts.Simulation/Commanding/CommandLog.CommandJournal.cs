@@ -374,6 +374,8 @@ namespace Orts.Simulation.Commanding
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedSimulationState);
             else if (!commandJournalTargetsMatch())
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.TargetChanged);
+            else if (LiveMovingTableStateUnsupported)
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedSimulationState);
             else if (!double.IsFinite(Simulator.ClockTime) || Simulator.ClockTime != expectedClock)
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.ClockDiscontinuity);
         }
@@ -544,6 +546,8 @@ namespace Orts.Simulation.Commanding
         {
             if (locomotive.Train.ControlMode == TrainControlMode.OutOfControl)
                 throw new InvalidOperationException("A journal baseline cannot restore an active out-of-control incident.");
+            if (!MovingTablesReadyForJournalBaseline(Simulator))
+                throw new InvalidOperationException("A journal baseline requires stationary, unoccupied moving tables and a player train on fixed track.");
             RequireSettledJournalGearBox(locomotive);
             if (locomotive is MSTSSteamLocomotive && (locomotive.ThrottleController.UpdateValue != 0 || SteamHandleCheckpointIncomplete(locomotive)))
                 throw new InvalidOperationException("A journal baseline requires settled steam controls.");
@@ -612,6 +616,8 @@ namespace Orts.Simulation.Commanding
             double expectedGameTime = Simulator.GameTime + elapsedClockSeconds;
             try
             {
+                if (PeriodicCommandJournalAcceptingInputs && LiveMovingTableStateUnsupported)
+                    InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedSimulationState);
                 nativeStep(elapsedClockSeconds);
                 ObservePeriodicCommandBoundary(expectedClock);
                 if (!double.IsFinite(expectedGameTime) || Simulator.GameTime != expectedGameTime)

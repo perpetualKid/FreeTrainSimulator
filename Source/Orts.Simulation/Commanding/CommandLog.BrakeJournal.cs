@@ -245,6 +245,8 @@ namespace Orts.Simulation.Commanding
 
             if (controller == null || !controller.TrainBrakeCaptureSupported || controller.TrainBrakeInteractionActive)
                 throw new InvalidDataException("The startup baseline does not contain an idle built-in train brake.");
+            if (!MovingTablesReadyForJournalBaseline(simulator))
+                throw new InvalidDataException("The startup baseline contains moving-table state that requires the viewer.");
             if (locomotive is MSTSSteamLocomotive && SteamHandleCheckpointIncomplete(locomotive))
                 throw new InvalidDataException("The startup baseline does not contain settled steam handles.");
             if (baseline.GameTime.HasValue && !EndOfTrainReadyForJournalBaseline(locomotive.Train))
