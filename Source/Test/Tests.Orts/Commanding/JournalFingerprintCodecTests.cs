@@ -15,8 +15,28 @@ using Orts.Simulation.RollingStocks;
 namespace Tests.Orts.Commanding
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public class JournalFingerprintCodecTests
     {
+        [TestMethod]
+        [DataRow(0.25f, true)]
+        [DataRow(0f, true)]
+        [DataRow(-1f, false)]
+        [DataRow(float.NaN, false)]
+        public void NotchedDynamicBrakeKeyTagValidatesEngagementDelay(float delay, bool accepted)
+        {
+            NotchedDynamicBrakeKeyInput input = new NotchedDynamicBrakeKeyInput
+            {
+                ClockTime = 42.5, Increase = false, Pressed = true, EngagementDelay = delay,
+            };
+            (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+            Assert.AreEqual((byte)42, (byte)kind);
+            if (accepted)
+                Assert.AreEqual(input, JournalPayloadCodec.DecodeInput(kind, payload));
+            else
+                Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(kind, payload));
+        }
+
         [TestMethod]
         [DataRow(OutOfControlReason.PassedAtDanger, TrainControlMode.Explorer, 42.5, 32, true)]
         [DataRow(OutOfControlReason.RearPassedAtDanger, TrainControlMode.Explorer, 42.5, 32, false)]

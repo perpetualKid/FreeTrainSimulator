@@ -472,6 +472,9 @@ namespace Orts.Simulation.Commanding
         internal bool SupportsRecordedDynamicBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
             && locomotive.StandaloneJournalDynamicBrakeAvailable;
 
+        internal bool SupportsRecordedNotchedDynamicBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
+            && locomotive.NotchedJournalDynamicBrakeAvailable;
+
         private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;
 
         private bool CanJournalThrottleValue(MSTSLocomotive locomotive) => CanReplayThrottle(locomotive)
@@ -507,6 +510,30 @@ namespace Orts.Simulation.Commanding
 
         internal void RecordLiveDynamicBrakeKey(MSTSLocomotive locomotive, bool increase, bool pressed) =>
             RecordLiveDiscreteCabInput(locomotive, double.IsFinite(Simulator.ClockTime) ? new DynamicBrakeKeyInput(Simulator.ClockTime, increase, pressed) : null, nameof(RecordLiveDynamicBrakeKey));
+
+        internal void RecordLiveNotchedDynamicBrakeKey(MSTSLocomotive locomotive, bool increase, bool pressed)
+        {
+            if (executingReplay)
+                return;
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+
+            double clock = Simulator.ClockTime;
+            bool valid = double.IsFinite(clock);
+            bool supported = !locomotive.DynamicBrakeInterventionActive;
+            CapturePeriodicCabInput(locomotive, supported, valid, supported && valid && PeriodicCommandJournalAcceptingInputs
+                ? new NotchedDynamicBrakeKeyInput { ClockTime = clock, Increase = increase, Pressed = pressed, EngagementDelay = locomotive.DynamicBrakeDelayS }
+                : null, nameof(RecordLiveNotchedDynamicBrakeKey));
+            if (!supported || !valid)
+                MarkManualHistoryIncomplete();
+            else
+                RecordAppliedReplayEntry(new ReplayEntry<BrakeHandleRequest>(clock, new BrakeHandleRequest
+                {
+                    Handle = BrakeHandle.Dynamic,
+                    Action = pressed ? (increase ? BrakeHandleAction.StartIncrease : BrakeHandleAction.StartDecrease)
+                        : (increase ? BrakeHandleAction.StopIncrease : BrakeHandleAction.StopDecrease),
+                }));
+        }
 
         private void RecordLiveDiscreteCabInput(MSTSLocomotive locomotive, IJournalInput input, string command)
         {
@@ -614,7 +641,9 @@ namespace Orts.Simulation.Commanding
             if (locomotive.BrakemanBrakeController is ScriptedBrakeController brakeman && brakeman.UsesBuiltInBrakeScript
                 && (brakeman.UpdateValue != 0 || !float.IsFinite(brakeman.CurrentValue) || brakeman.CurrentValue != brakeman.IntermediateValue))
                 throw new InvalidOperationException("A journal baseline requires a settled brakeman brake controller.");
-            if (locomotive.StandaloneJournalDynamicBrakeAvailable && !locomotive.DynamicBrakeReadyForJournalBaseline)
+            // A recorded uncouple can expose the notched controller to input later in this segment.
+            if ((locomotive.StandaloneJournalDynamicBrakeAvailable && !locomotive.DynamicBrakeReadyForJournalBaseline)
+                || (locomotive.NotchedJournalDynamicBrakeController && !locomotive.NotchedDynamicBrakeReadyForJournalBaseline))
                 throw new InvalidOperationException("A journal baseline requires the standalone dynamic brake to be fully off.");
         }
 

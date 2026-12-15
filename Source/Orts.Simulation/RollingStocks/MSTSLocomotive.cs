@@ -1338,6 +1338,9 @@ namespace Orts.Simulation.RollingStocks
         public override async ValueTask<TrainCarSaveState> Snapshot()
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
+            ControllerSaveState dynamicBrakeState = DynamicBrakeController == null ? null : await DynamicBrakeController.Snapshot().ConfigureAwait(false);
+            if (NotchedJournalDynamicBrakeController)
+                dynamicBrakeState.IntermediateValue = DynamicBrakeController.IntermediateValue;
 
             saveState.LocomotiveSaveState = new LocomotiveSaveState()
             {
@@ -1366,7 +1369,7 @@ namespace Orts.Simulation.RollingStocks
                 TrainBrakeController = TrainBrakeController == null ? null : await TrainBrakeController.Snapshot().ConfigureAwait(false),
                 EngineBrakeController = EngineBrakeController == null ? null : await EngineBrakeController.Snapshot().ConfigureAwait(false),
                 BrakemanBrakeController = BrakemanBrakeController == null ? null : await BrakemanBrakeController.Snapshot().ConfigureAwait(false),
-                DynamicBrakeController = DynamicBrakeController == null ? null : await DynamicBrakeController.Snapshot().ConfigureAwait(false),
+                DynamicBrakeController = dynamicBrakeState,
                 SteamHeatController = SteamHeatController == null ? null : await SteamHeatController.Snapshot().ConfigureAwait(false),
                 PowerReduction = PowerReduction,
                 ScoopBroken = ScoopIsBroken,
@@ -4934,9 +4937,24 @@ namespace Orts.Simulation.RollingStocks
         internal bool StandaloneJournalDynamicBrakeAvailable => ManualDynamicBrakeAvailable && HasSmoothStruc
             && (DynamicBrakeController.Notches.Count == 0 || DynamicBrakeController.Notches.Count == 1 && DynamicBrakeController.Notches[0].Smooth);
 
-        internal bool DynamicBrakeReadyForJournalBaseline => !DynamicBrake && DynamicBrakePercent == -1
+        internal bool NotchedJournalDynamicBrakeAvailable => NotchedJournalDynamicBrakeController && Train?.Cars.Count == 1;
+
+        internal bool NotchedJournalDynamicBrakeController => ManualDynamicBrakeAvailable && !HasSmoothStruc
+            && this is MSTSDieselLocomotive && TrainControlSystem.BuiltInVigilance
+            && !TrainControlSystem.HasOverspeedMonitor && float.IsFinite(DynamicBrakeDelayS) && DynamicBrakeDelayS >= 0
+            && DynamicBrakeController.MinimumValue == 0 && DynamicBrakeController.MaximumValue == 1
+            && DynamicBrakeController.Notches.Count > 1 && DynamicBrakeController.Notches[0].Value == 0
+            && DynamicBrakeController.Notches[^1].Value == 1 && DynamicBrakeController.Notches.All(notch => !notch.Smooth);
+
+        private bool DynamicBrakeSettledOff => !DynamicBrake && DynamicBrakePercent == -1
             && DynamicBrakeIntervention < 0 && !TrainControlSystem.FullDynamicBrakingOrder && DynamicBrakeController.UpdateValue == 0
-            && DynamicBrakeController.CurrentValue == 0 && DynamicBrakeController.IntermediateValue == 0;
+            && DynamicBrakeController.CurrentValue == 0;
+
+        internal bool DynamicBrakeReadyForJournalBaseline => DynamicBrakeSettledOff && DynamicBrakeController.IntermediateValue == 0;
+
+        // A discrete decrease retains the previous notch as IntermediateValue; the snapshot preserves it.
+        internal bool NotchedDynamicBrakeReadyForJournalBaseline => DynamicBrakeSettledOff
+            && DynamicBrakeController.IntermediateValue is >= 0 and <= 1;
 
         /// <summary>Handles an accepted keyboard edge before applying native dynamic-brake effects.</summary>
         public void HandleLiveDynamicBrakeKey(bool increase, bool pressed, Action beforeChange)
@@ -4960,6 +4978,14 @@ namespace Orts.Simulation.RollingStocks
                 return;
             }
 
+            if (log?.SupportsRecordedNotchedDynamicBrake(this) == true)
+            {
+                beforeChange();
+                log.RecordLiveNotchedDynamicBrakeKey(this, increase, pressed);
+                ApplyDynamicBrakeKey(increase, pressed);
+                return;
+            }
+
             beforeChange();
             if (pressed)
             {
@@ -4970,6 +4996,9 @@ namespace Orts.Simulation.RollingStocks
             }
             else
             {
+                if (!HasSmoothStruc && DynamicBrakeController != null && !CanUseDynamicBrake())
+                    log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic,
+                        increase ? BrakeHandleAction.StopIncrease : BrakeHandleAction.StopDecrease, null);
                 StopLiveDynamicBrake(increase);
             }
         }

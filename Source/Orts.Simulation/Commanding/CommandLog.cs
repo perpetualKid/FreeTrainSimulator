@@ -1396,6 +1396,15 @@ namespace Orts.Simulation.Commanding
                             dynamicTarget.ApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed);
                             replayDynamicBrakeMotion = dynamicTarget.DynamicBrakeController.UpdateValue != 0 ? dynamicTarget.DynamicBrakeController : null;
                             break;
+                        case NotchedDynamicBrakeKeyInput notchedBrake:
+                            MSTSLocomotive notchedTarget = journalPlayback.ResolveDynamicBrakeTarget(Simulator);
+                            if (!SupportsRecordedNotchedDynamicBrake(notchedTarget) || notchedTarget.DynamicBrakeInterventionActive
+                                || notchedTarget.DynamicBrakeDelayS != notchedBrake.EngagementDelay)
+                                throw new InvalidDataException("Notched dynamic brake playback requires the recorded standalone controller and engagement delay.");
+                            RequireReplayBrakeMotionTarget(notchedTarget);
+                            // Even an idle release can reset vigilance on the native notched path.
+                            notchedTarget.ApplyDynamicBrakeKey(notchedBrake.Increase, notchedBrake.Pressed);
+                            break;
                         case JournalPlaybackBoundary:
                             _ = journalPlayback.ResolveController(Simulator);
                             break;

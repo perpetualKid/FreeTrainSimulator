@@ -53,6 +53,7 @@ namespace Orts.Simulation.Commanding.Journaling
             DieselRefillInput dieselRefill => (JournalInputKind.DieselRefill, MemoryPackSerializer.Serialize(dieselRefill)),
             DistributedPowerInput distributedPower => (JournalInputKind.DistributedPower, MemoryPackSerializer.Serialize(distributedPower)),
             OutOfControlResetInput reset => (JournalInputKind.OutOfControlReset, MemoryPackSerializer.Serialize(reset)),
+            NotchedDynamicBrakeKeyInput notchedBrake => (JournalInputKind.NotchedDynamicBrakeKey, MemoryPackSerializer.Serialize(notchedBrake)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -101,6 +102,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 JournalInputKind.DieselRefill => Decode<DieselRefillInput>(payload),
                 JournalInputKind.DistributedPower => Decode<DistributedPowerInput>(payload),
                 JournalInputKind.OutOfControlReset => Decode<OutOfControlResetInput>(payload),
+                JournalInputKind.NotchedDynamicBrakeKey => Decode<NotchedDynamicBrakeKeyInput>(payload),
                 _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
             };
 

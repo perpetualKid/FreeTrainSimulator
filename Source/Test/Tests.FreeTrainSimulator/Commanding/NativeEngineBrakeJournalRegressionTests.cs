@@ -175,7 +175,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, CancellationToken token)
             => CreateBrakeJournalExploreAsync(dynamicBrake, false, false, token);
 
-        private async Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, CancellationToken token)
+        private Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, CancellationToken token)
+            => CreateBrakeJournalExploreAsync(dynamicBrake, brakemanBrake, notchedDynamicBrake, false, token);
+
+        private async Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, bool addRearEngine, CancellationToken token)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string enginePath = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -189,6 +192,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TrainBrakesControllerFullServicePressureDrop ( 26psi )
                 TrainBrakesControllerMaxApplicationRate ( 10psi/s )
                 TrainBrakesControllerMaxReleaseRate ( 10psi/s )
+                VigilanceMonitor ( MonitoringDeviceAlarmTimeLimit ( 2s ) MonitoringDeviceMonitorTimeLimit ( 5s )
+                    MonitoringDevicePenaltyTimeLimit ( 4s ) MonitoringDeviceAppliesEmergencyBrake ( 1 )
+                    MonitoringDeviceResetOnZeroSpeed ( 0 ) MonitoringDeviceResetOnDirectionNeutral ( 0 )
+                    MonitoringDeviceResetOnResetButton ( 1 ) )
                 EngineControllers (
                     Throttle ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )
                     Brake_Engine ( 0 1 0.1 0 NumNotches ( 3
@@ -209,6 +216,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     : "EngineControllers (", StringComparison.Ordinal).Replace("Brake_Engine (", brakemanBrake
                     ? "Brake_Brakeman ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) ) Brake_Engine ("
                     : "Brake_Engine (", StringComparison.Ordinal), token).ConfigureAwait(false);
+            if (addRearEngine)
+            {
+                string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("Engine ( UiD ( 0 ) EngineData ( BridgeEngine BridgeEngine ) )", """
+                    Engine ( UiD ( 0 ) EngineData ( BridgeEngine BridgeEngine ) )
+                    Engine ( UiD ( 1 ) EngineData ( BridgeEngine BridgeEngine ) )
+                    """, StringComparison.Ordinal), token).ConfigureAwait(false);
+            }
             Simulation simulator = await fixture.CreateSimulator(false, token).ConfigureAwait(false);
             PathModel path = await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false);
             simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);

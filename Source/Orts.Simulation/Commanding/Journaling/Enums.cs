@@ -58,5 +58,6 @@ namespace Orts.Simulation.Commanding.Journaling
         SteamFiringRate = 39,
         DistributedPower = 40,
         OutOfControlReset = 41,
+        NotchedDynamicBrakeKey = 42,
     }
 }
