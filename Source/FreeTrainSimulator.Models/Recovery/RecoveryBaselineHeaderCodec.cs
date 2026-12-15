@@ -137,6 +137,8 @@ namespace FreeTrainSimulator.Models.Recovery
         /// <summary>Reads only the bounded metadata prefix, including from a packaged baseline.</summary>
         public static async Task<RecoverySummary> ReadSummaryAsync(Stream stream, long length, Guid sessionId, CancellationToken cancellationToken)
         {
+            ArgumentNullException.ThrowIfNull(stream);
+
             byte[] prefix = new byte[signature.Length + sizeof(int)];
             await stream.ReadExactlyAsync(prefix, cancellationToken).ConfigureAwait(false);
             int metadataLength = ReadLength(prefix, length - prefix.Length);

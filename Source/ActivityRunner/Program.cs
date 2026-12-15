@@ -1,21 +1,4 @@
-﻿// COPYRIGHT 2013 by the Open Rails project.
-// 
-// This file is part of Open Rails.
-// 
-// Open Rails is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-// 
-// Open Rails is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-// 
-// You should have received a copy of the GNU General Public License
-// along with Open Rails.  If not, see <http://www.gnu.org/licenses/>.
-
-using System;
+﻿using System;
 using System.CommandLine;
 using System.Diagnostics;
 using System.IO;
@@ -61,7 +44,7 @@ namespace Orts.ActivityRunner
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
                 {
                     Trace.TraceWarning($"Could not export the checkpoint replay: {error}");
-                    Console.Error.WriteLine(error.Message);
+                    await Console.Error.WriteLineAsync(error.Message).ConfigureAwait(false);
                     Environment.ExitCode = 1;
                 }
                 return;
@@ -75,7 +58,7 @@ namespace Orts.ActivityRunner
             ActivityRunnerCommandLine commandLine = new ActivityRunnerCommandLine(args, catalog);
             if (commandLine.Result.Errors.Count != 0 || commandLine.ValidationError != null)
             {
-                ShowLaunchError(commandLine.ValidationError ?? string.Join(Environment.NewLine, commandLine.Result.Errors.Select(error => error.Message)));
+                await ShowLaunchError(commandLine.ValidationError ?? string.Join(Environment.NewLine, commandLine.Result.Errors.Select(error => error.Message))).ConfigureAwait(false);
                 return;
             }
 
@@ -118,9 +101,9 @@ namespace Orts.ActivityRunner
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
                     {
                         Trace.TraceError($"Could not open replay or recovery metadata: {error}");
-                        ShowLaunchError(commandLine.PortableCheckpoint
+                        await ShowLaunchError(commandLine.PortableCheckpoint
                             ? catalog.GetString("Could not open the checkpoint replay in '{0}'.", replayCheckpointPath)
-                            : catalog.GetString("Could not open the recovery session '{0}'. Check the folder and its journal files.", recoveryFolder));
+                            : catalog.GetString("Could not open the recovery session '{0}'. Check the folder and its journal files.", recoveryFolder)).ConfigureAwait(false);
                         return;
                     }
                 }
@@ -134,9 +117,9 @@ namespace Orts.ActivityRunner
                 }
                 if (profile == null)
                 {
-                    ShowLaunchError(commandLine.PortableCheckpoint
+                    await ShowLaunchError(commandLine.PortableCheckpoint
                         ? catalog.GetString("Checkpoint replay requires its original recording profile '{0}'.", profileName)
-                        : catalog.GetString("The recovery profile is unknown or unavailable. Specify an existing profile with {0}.", $"{ActivityRunnerLaunchArguments.ProfileOption} <name>"));
+                        : catalog.GetString("The recovery profile is unknown or unavailable. Specify an existing profile with {0}.", $"{ActivityRunnerLaunchArguments.ProfileOption} <name>")).ConfigureAwait(false);
                     return;
                 }
             }
@@ -163,9 +146,9 @@ namespace Orts.ActivityRunner
             }
         }
 
-        private static void ShowLaunchError(string message)
+        private static async Task ShowLaunchError(string message)
         {
-            Console.Error.WriteLine(message);
+            await Console.Error.WriteLineAsync(message).ConfigureAwait(false);
             MessageBox.Show(message, RuntimeInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
             Environment.ExitCode = -1;
         }

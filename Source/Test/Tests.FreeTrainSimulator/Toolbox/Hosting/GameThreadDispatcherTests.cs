@@ -197,10 +197,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 {
                     await entered.Task.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
                     await host.OnOwnerAsync(host.DispatchControl.Dispose).ConfigureAwait(false);
-                    result.SetCanceled();
+                    result.SetCanceled(TestContext.CancellationToken);
 
-                    await Assert.ThrowsAsync<OperationCanceledException>(
-                        () => operation.WaitAsync(TestContext.CancellationToken)).ConfigureAwait(false);
+                    await Assert.ThrowsAsync<OperationCanceledException>(() => operation.WaitAsync(TestContext.CancellationToken)).ConfigureAwait(false);
                 }
                 finally
                 {

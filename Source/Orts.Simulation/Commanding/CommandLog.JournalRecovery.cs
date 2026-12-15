@@ -58,8 +58,7 @@ namespace Orts.Simulation.Commanding
                         throw new InvalidDataException("A portable replay requires an exact save binding.");
                     string folder = staging.CreateSubdirectory(sessionId.ToString("N")).FullName;
                     await ExtractPortableJournalReplayAsync(portablePath, folder, cancellationToken).ConfigureAwait(false);
-                    prefix = await ReadBoundJournalMarkerAsync(savePath, staging.FullName, profileName, cancellationToken,
-                        requireProfile: true, portable: true).ConfigureAwait(false);
+                    prefix = await ReadBoundJournalMarkerAsync(savePath, staging.FullName, profileName, true, true, cancellationToken).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -68,14 +67,12 @@ namespace Orts.Simulation.Commanding
             }
             else
             {
-                prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, cancellationToken,
-                    requireProfile: true, portable: false).ConfigureAwait(false);
+                prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, cancellationToken).ConfigureAwait(false);
             }
             return await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
         }
 
-        private static async Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName,
-            CancellationToken cancellationToken, bool requireProfile, bool portable)
+        private static async Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName, bool requireProfile, bool portable, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
             if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
@@ -87,8 +84,7 @@ namespace Orts.Simulation.Commanding
             if (string.IsNullOrWhiteSpace(summary?.ProfileName) || (requireProfile && !string.Equals(summary.ProfileName, profileName, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("Checkpoint replay requires the original recording profile.");
             
-            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(RecoveryCatalog.DiscoverSessionPrefixPairs(sessionFolder), 0, checkpointId, sessionId, 1, null, 
-                cancellationToken, encodePortableTerminal: !requireProfile, requirePortableEnd: portable).ConfigureAwait(false);
+            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(RecoveryCatalog.DiscoverSessionPrefixPairs(sessionFolder), 0, checkpointId, sessionId, 1, null,  true, portable, cancellationToken).ConfigureAwait(false);
 
             return snapshot.SimulatorSaveState == null || snapshot.SimulatorSaveState.ClockTime != prefix.Cutoff
                 ? throw new InvalidDataException("The committed marker clock does not match the bound save.")
@@ -141,8 +137,7 @@ namespace Orts.Simulation.Commanding
             if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
                 throw new InvalidDataException("A pinned replay start requires a single-player Explore save.");
 
-            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, 0, checkpointId, sessionId, 1, startMarker, cancellationToken,
-                encodePortableTerminal: false, requirePortableEnd: false).ConfigureAwait(false);
+            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, 0, checkpointId, sessionId, 1, startMarker, false, false, cancellationToken).ConfigureAwait(false);
             JournalSegmentBaseline baseline = prefix.Baseline;
             // This is a conservative same-version equality gate, not a canonical snapshot hash.
             if (snapshot.GameTime != baseline.GameTime || snapshot.SimulatorSaveState.ClockTime != baseline.ClockTime
@@ -159,15 +154,13 @@ namespace Orts.Simulation.Commanding
             double recoveryMarginSeconds, Guid? checkpointId, Guid? expectedSessionId, int startSegment, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(initializeSimulator);
-            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId,
-                expectedSessionId, startSegment, null, cancellationToken, encodePortableTerminal: false, requirePortableEnd: false).ConfigureAwait(false);
+            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, null, false, false, cancellationToken).ConfigureAwait(false);
             Simulator simulator = await StageValidatedJournalAsync(prefix, checkpointId.HasValue, initializeSimulator, cancellationToken).ConfigureAwait(false);
             return (simulator, prefix.IncompleteTail);
         }
 
-        private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs,
-            double recoveryMarginSeconds, Guid? checkpointId, Guid? expectedSessionId, int startSegment, Guid? startMarker, CancellationToken cancellationToken,
-            bool encodePortableTerminal, bool requirePortableEnd)
+        private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId, 
+            Guid? expectedSessionId, int startSegment, Guid? startMarker, bool encodePortableTerminal, bool requirePortableEnd, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(retainedPairs);
             if (!double.IsFinite(recoveryMarginSeconds) || recoveryMarginSeconds < 0)

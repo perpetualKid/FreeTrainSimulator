@@ -139,16 +139,17 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             if (checkpointId == Guid.Empty)
                 throw new InvalidDataException("The save has no marker binding.");
             FileStream stream = new FileStream(savePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
-            await using (stream.ConfigureAwait(false))
+            await using (stream.ConfigureAwait(false))  
             {
                 byte[] observed = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
                 if (!observed.AsSpan().SequenceEqual(digest))
                     throw new InvalidDataException("The save bytes do not match the journal marker binding.");
                 stream.Position = 0;
                 GameSaveState state = await ReadSaveAsync(stream, cancellationToken).ConfigureAwait(false);
-                if (state.SimulatorSaveState == null)
-                    throw new InvalidDataException("The marker binding does not identify a valid native checkpoint.");
-                return (sessionId, checkpointId, state);
+                
+                return state.SimulatorSaveState == null
+                    ? throw new InvalidDataException("The marker binding does not identify a valid native checkpoint.")
+                    : ((Guid SessionId, Guid CheckpointId, GameSaveState Snapshot))(sessionId, checkpointId, state);
             }
         }
 

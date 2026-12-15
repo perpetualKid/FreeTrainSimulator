@@ -24,10 +24,12 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("A portable replay requires an exact save binding.");
 
             string archivePath = Path.ChangeExtension(savePath, FileNameExtensions.JournalReplayFile);
-            using (ZipArchive archive = await ZipFile.OpenReadAsync(archivePath, cancellationToken).ConfigureAwait(false))
+            ZipArchive archive = await ZipFile.OpenReadAsync(archivePath, cancellationToken).ConfigureAwait(false);
+            await using (archive.ConfigureAwait(false))
             {
                 ZipArchiveEntry entry = archive.GetEntry("0001.baseline") ?? throw new InvalidDataException("A portable replay requires an origin baseline.");
-                await using (Stream stream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false))
+                Stream stream = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await using (stream.ConfigureAwait(false))
                 {
                     RecoverySummary summary = await RecoveryBaselineHeaderCodec.ReadSummaryAsync(stream, entry.Length, sessionId, cancellationToken).ConfigureAwait(false);
                     return summary?.ProfileName;
@@ -77,10 +79,11 @@ namespace Orts.Simulation.Commanding
                             throw new DirectoryNotFoundException("The recovery journal bound to this save is not available.");
                         }
 
-                        ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, null, cancellationToken, requireProfile: false, portable).ConfigureAwait(false);
+                        ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, null, false, portable, cancellationToken).ConfigureAwait(false);
                         IReadOnlyList<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPrefixPairs(folder);
                         string archivePath = Path.Combine(staging.FullName, "prefix" + FileNameExtensions.JournalReplayFile);
-                        using (ZipArchive archive = await ZipFile.OpenAsync(archivePath, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false))
+                        ZipArchive archive = await ZipFile.OpenAsync(archivePath, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false);
+                        await using (archive.ConfigureAwait(false))
                         {
                             for (int index = 0; index < prefix.JournalLengths.Length; index++)
                             {
@@ -116,9 +119,11 @@ namespace Orts.Simulation.Commanding
         {
             if (length <= 0 || length > limit - terminal.Length)
                 throw new InvalidDataException("A portable replay entry exceeds its supported size.");
-            await using (FileStream source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous))
+            FileStream source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
+            await using (source.ConfigureAwait(false))
             {
-                await using (Stream destination = await archive.CreateEntry(Path.GetFileName(path)).OpenAsync(cancellationToken).ConfigureAwait(false))
+                Stream destination = await archive.CreateEntry(Path.GetFileName(path)).OpenAsync(cancellationToken).ConfigureAwait(false);
+                await using (destination.ConfigureAwait(false))
                 {
                     await CopyPortableEntryAsync(source, destination, length, cancellationToken).ConfigureAwait(false);
                     if (!terminal.IsEmpty)
@@ -129,7 +134,8 @@ namespace Orts.Simulation.Commanding
 
         private static async Task ExtractPortableJournalReplayAsync(string path, string folder, CancellationToken cancellationToken)
         {
-            using (ZipArchive archive = await ZipFile.OpenReadAsync(path, cancellationToken).ConfigureAwait(false))
+            ZipArchive archive = await ZipFile.OpenReadAsync(path, cancellationToken).ConfigureAwait(false);
+            await using (archive.ConfigureAwait(false))
             {
                 int pairCount = archive.Entries.Count / 2;
                 if (pairCount is <= 0 or > RecoveryCatalog.MaxRetainedPairs || archive.Entries.Count != 2 * pairCount)
@@ -146,9 +152,11 @@ namespace Orts.Simulation.Commanding
                     ZipArchiveEntry entry = archive.GetEntry(filename);
                     if (entry == null || entry.Length <= 0 || entry.Length > limit)
                         throw new InvalidDataException("A portable replay entry is missing or exceeds its supported size.");
-                    await using (Stream source = await entry.OpenAsync(cancellationToken).ConfigureAwait(false))
+                    Stream source = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+                    await using (source.ConfigureAwait(false))
                     {
-                        await using (FileStream destination = new FileStream(Path.Combine(folder, filename), FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous))
+                        FileStream destination = new FileStream(Path.Combine(folder, filename), FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
+                        await using (destination.ConfigureAwait(false))
                         {
                             await CopyPortableEntryAsync(source, destination, entry.Length, cancellationToken).ConfigureAwait(false);
                             if (source.ReadByte() != -1)
