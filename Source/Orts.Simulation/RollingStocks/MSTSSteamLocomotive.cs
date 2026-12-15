@@ -1081,6 +1081,8 @@ namespace Orts.Simulation.RollingStocks
             injector1.IntermediateValue = Injector1Controller.IntermediateValue;
             ControllerSaveState injector2 = await Injector2Controller.Snapshot().ConfigureAwait(false);
             injector2.IntermediateValue = Injector2Controller.IntermediateValue;
+            ControllerSaveState firingRate = await FiringRateController.Snapshot().ConfigureAwait(false);
+            firingRate.IntermediateValue = FiringRateController.IntermediateValue;
 
             saveState.LocomotiveSaveState.SteamLocomotiveSaveState = new SteamLocomotiveSaveState()
             {
@@ -1091,7 +1093,7 @@ namespace Orts.Simulation.RollingStocks
                 BlowerController = blower,
                 DamperController = await DamperController.Snapshot().ConfigureAwait(false),
                 FireboxDoorController = await FireboxDoorController.Snapshot().ConfigureAwait(false),
-                FiringRateController = await FiringRateController.Snapshot().ConfigureAwait(false),
+                FiringRateController = firingRate,
                 SmallEjectorController = await SmallEjectorController.Snapshot().ConfigureAwait(false),
                 LargeEjectorController = await LargeEjectorController.Snapshot().ConfigureAwait(false),
 
@@ -2805,9 +2807,9 @@ namespace Orts.Simulation.RollingStocks
                 if (FireboxDoorController.UpdateValue < 0.0)
                     simulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Decrease, FireboxDoorController.CurrentValue * 100);
                 if (FiringRateController.UpdateValue > 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Increase, FiringRateController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Increase, FiringRateController.CurrentValue * 100);
                 if (FiringRateController.UpdateValue < 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Decrease, FiringRateController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Decrease, FiringRateController.CurrentValue * 100);
             }
 
             if (SmallEjectorControllerFitted)
@@ -2872,9 +2874,9 @@ namespace Orts.Simulation.RollingStocks
             if (IsPlayerTrain)
             {
                 if (FiringRateController.UpdateValue > 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Increase, FiringRateController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Increase, FiringRateController.CurrentValue * 100);
                 if (FiringRateController.UpdateValue < 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Decrease, FiringRateController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Decrease, FiringRateController.CurrentValue * 100);
             }
 
             var oldFireboxDoorValue = FireboxDoorController.CurrentValue;
@@ -7276,10 +7278,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartFiringRateIncrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Increase, target);
-            FiringRateController.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Increase, target);
+            FiringRateController.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.FiringRate, FiringRateController.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.FiringRate, FiringRateController.CurrentValue * 100);
             FiringRateController.StartIncrease(target);
         }
 
@@ -7287,7 +7289,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (FiringRateController.UpdateValue == 0)
                 return;
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Stop, null);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Stop, null);
             FiringRateController.StopIncrease();
         }
 
@@ -7298,10 +7300,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartFiringRateDecrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Decrease, target);
-            FiringRateController.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FiringRate, SteamHandleAction.Decrease, target);
+            FiringRateController.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.FiringRate, FiringRateController.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.FiringRate, FiringRateController.CurrentValue * 100);
             FiringRateController.StartDecrease(target);
         }
 

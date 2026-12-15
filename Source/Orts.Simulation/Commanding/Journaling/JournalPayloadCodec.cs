@@ -25,6 +25,7 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalSteamFiremanInput steamFireman => (JournalInputKind.SteamFireman, MemoryPackSerializer.Serialize(steamFireman)),
             JournalSteamBlowerInput steamBlower => (JournalInputKind.SteamBlower, MemoryPackSerializer.Serialize(steamBlower)),
             JournalSteamInjectorFlowInput steamInjector => (JournalInputKind.SteamInjectorFlow, MemoryPackSerializer.Serialize(steamInjector)),
+            JournalSteamFiringRateInput steamFiringRate => (JournalInputKind.SteamFiringRate, MemoryPackSerializer.Serialize(steamFiringRate)),
             ThrottleKeyInput key => (JournalInputKind.ThrottleKey, MemoryPackSerializer.Serialize(key)),
             ThrottleToZeroInput zero => (JournalInputKind.ThrottleToZero, MemoryPackSerializer.Serialize(zero)),
             ReverserStepInput reverser => (JournalInputKind.ReverserStep, MemoryPackSerializer.Serialize(reverser)),
@@ -68,6 +69,7 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalInputKind.SteamFireman => DecodeSteamFireman(payload),
             JournalInputKind.SteamBlower => DecodeSteamBlower(payload),
             JournalInputKind.SteamInjectorFlow => DecodeSteamInjectorFlow(payload),
+            JournalInputKind.SteamFiringRate => DecodeSteamFiringRate(payload),
             JournalInputKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
             JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
             JournalInputKind.ReverserStep => Decode<ReverserStepInput>(payload),
@@ -97,6 +99,14 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalInputKind.DieselRefill => DecodeDieselRefill(payload),
             _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
+
+        private static JournalSteamFiringRateInput DecodeSteamFiringRate(ReadOnlySpan<byte> payload)
+        {
+            JournalSteamFiringRateInput input = Decode<JournalSteamFiringRateInput>(payload);
+            if (!input.IsValid())
+                throw new InvalidDataException("Invalid journal steam firing rate request.");
+            return input;
+        }
 
         private static JournalSteamInjectorFlowInput DecodeSteamInjectorFlow(ReadOnlySpan<byte> payload)
         {

@@ -1353,6 +1353,9 @@ namespace Orts.Simulation.Commanding
                         case JournalSteamInjectorFlowInput input:
                             ApplyJournalSteamHandle(input.Request);
                             break;
+                        case JournalSteamFiringRateInput input:
+                            ApplyJournalSteamHandle(input.Request);
+                            break;
                         case ThrottleKeyInput or ThrottleToZeroInput:
                             MSTSLocomotive motionTarget = journalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
                             if (!SupportsRecordedThrottle(motionTarget))

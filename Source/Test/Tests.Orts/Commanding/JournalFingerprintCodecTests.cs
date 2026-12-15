@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 using MemoryPack;
 
@@ -6,12 +7,43 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
+using Orts.Simulation.RollingStocks;
 
 namespace Tests.Orts.Commanding
 {
     [TestClass]
     public class JournalFingerprintCodecTests
     {
+        [TestMethod]
+        public void SteamFiringRatePreservesJournalInputLayout()
+        {
+            SteamHandleRequest request = new SteamHandleRequest { Control = SteamHandleControl.FiringRate, Action = SteamHandleAction.Increase, Value = null };
+            // The original firing-rate class used the same MemoryPack layout as the blower class.
+            byte[] original = MemoryPackSerializer.Serialize(new JournalSteamBlowerInput(42.5) { Request = request });
+            JournalSteamFiringRateInput input = Assert.IsInstanceOfType<JournalSteamFiringRateInput>(JournalPayloadCodec.DecodeInput((JournalInputKind)39, original));
+            (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+
+            Assert.AreEqual(42.5, input.ClockTime);
+            Assert.AreEqual(request, input.Request);
+            Assert.AreEqual((byte)39, (byte)kind);
+            Assert.AreSequenceEqual(original, payload);
+        }
+
+        [TestMethod]
+        [DataRow(SteamHandleControl.Blower, SteamHandleAction.Increase, null)]
+        [DataRow(SteamHandleControl.FiringRate, SteamHandleAction.SetValue, 0.5f)]
+        [DataRow(SteamHandleControl.FiringRate, SteamHandleAction.Stop, 0.5f)]
+        public void SteamFiringRateRejectsInvalidRequests(SteamHandleControl control, SteamHandleAction action, float? value)
+        {
+            JournalSteamFiringRateInput input = new JournalSteamFiringRateInput(0)
+            {
+                Request = new SteamHandleRequest { Control = control, Action = action, Value = value },
+            };
+            byte[] payload = MemoryPackSerializer.Serialize(input);
+
+            Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(JournalInputKind.SteamFiringRate, payload));
+        }
+
         [TestMethod]
         public void SignalCheckpointReserializesOriginalFingerprintBytes()
         {

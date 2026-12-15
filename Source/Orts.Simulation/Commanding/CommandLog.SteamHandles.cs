@@ -62,12 +62,15 @@ namespace Orts.Simulation.Commanding
             {
                 bool supported = SupportsJournalStationarySteamControls(locomotive);
                 bool valid = double.IsFinite(Simulator.ClockTime);
-                JournalInput input = null;
+                IJournalInput input = null;
                 if (supported && valid && PeriodicCommandJournalAcceptingInputs)
                 {
-                    input = control == SteamHandleControl.Blower
-                        ? new JournalSteamBlowerInput(Simulator.ClockTime) { Request = request }
-                        : new JournalSteamInjectorFlowInput(Simulator.ClockTime) { Request = request };
+                    input = control switch
+                    {
+                        SteamHandleControl.Blower => new JournalSteamBlowerInput(Simulator.ClockTime) { Request = request },
+                        SteamHandleControl.FiringRate => new JournalSteamFiringRateInput(Simulator.ClockTime) { Request = request },
+                        _ => new JournalSteamInjectorFlowInput(Simulator.ClockTime) { Request = request },
+                    };
                 }
                 CapturePeriodicCabInput(locomotive, supported, valid, input, nameof(RecordSteamHandleInput));
             }
@@ -78,7 +81,8 @@ namespace Orts.Simulation.Commanding
             RecordAppliedReplayEntry(new ReplayEntry<SteamHandleRequest>(Simulator.ClockTime, request));
         }
 
-        private static bool IsJournalSteamHandle(SteamHandleControl control) => control is SteamHandleControl.Blower or SteamHandleControl.Injector1 or SteamHandleControl.Injector2;
+        private static bool IsJournalSteamHandle(SteamHandleControl control) =>
+            control is SteamHandleControl.Blower or SteamHandleControl.Injector1 or SteamHandleControl.Injector2 or SteamHandleControl.FiringRate;
 
         private void ApplyJournalSteamHandle(SteamHandleRequest request)
         {
@@ -124,6 +128,9 @@ namespace Orts.Simulation.Commanding
                     continue;
                 MSTSNotchController controller = locomotive.ResolveSteamHandle(control);
                 if (controller != null && (controller.UpdateValue != 0
+                    || !float.IsFinite(controller.IntermediateValue)
+                    || controller.IntermediateValue < controller.MinimumValue
+                    || controller.IntermediateValue > controller.MaximumValue
                     || (!IsJournalSteamHandle(control) && controller.IntermediateValue != controller.CurrentValue)))
                     return true;
             }
