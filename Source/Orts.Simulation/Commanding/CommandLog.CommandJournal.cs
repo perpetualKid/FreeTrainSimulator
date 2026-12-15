@@ -36,8 +36,23 @@ namespace Orts.Simulation.Commanding
         private bool PeriodicCommandJournalActive => periodicCommandJournal != null && !periodicCommandJournal.Stopped;
         private bool PeriodicCommandJournalAcceptingInputs => PeriodicCommandJournalActive && !CommandJournalFailure.HasValue;
 
-        /// <summary>Whether this run has permanently switched from legacy live replay capture to journal capture.</summary>
+        /// <summary>Whether new replay history for this run can come only from the command journal.</summary>
         public bool JournalOnlyReplay { get; private set; }
+
+        /// <summary>Continues legacy capture after a standalone Explore Resume only if the loaded prefix can be extended.</summary>
+        public void NoteStandaloneExploreResume(double originClock)
+        {
+            NoteSnapshotResume();
+            if (ReplayHistory.Count == 0 || manualHistoryState != ManualHistoryState.Available
+                || (CameraAffectsAlerter && (cameraHistoryOmitted || !HasInitialReplayCabOccupancy(originClock))))
+                UseJournalOnlyReplay();
+        }
+
+        private void UseJournalOnlyReplay()
+        {
+            JournalOnlyReplay = true;
+            DiscardManualReplayHistory();
+        }
 
         /// <summary>Starts command journal recording while the simulation is idle.</summary>
         /// <remarks>Serialize recording lifecycle calls and await startup before handing the simulator to the updater.</remarks>
@@ -226,8 +241,7 @@ namespace Orts.Simulation.Commanding
             CommandJournalRecording recording = await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, Guid.NewGuid(),
                 selections, null, RetainedJournalUsage.Empty, cancellationToken).ConfigureAwait(false);
             // Journal playback has no legacy origin history to continue.
-            JournalOnlyReplay = true;
-            DiscardManualReplayHistory();
+            UseJournalOnlyReplay();
             return recording;
         }
 

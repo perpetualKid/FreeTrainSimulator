@@ -417,12 +417,15 @@ namespace Orts.ActivityRunner.Processes
                 legacyHistoryUnavailable = true;
             }
 
-            simulator.Log.NoteSnapshotResume();
+            bool standaloneExplore = saveState.ProfileSelections.ActivityType == ActivityType.Explorer && !MultiPlayerManager.IsMultiPlayer();
+            if (standaloneExplore)
+                simulator.Log.NoteStandaloneExploreResume(saveState.ProfileSelections.StartTime.ToTimeSpan().TotalSeconds);
+            else
+                simulator.Log.NoteSnapshotResume();
             simulator.Log.ReleaseRestoredPlayerBatteryButtons();
-            if (Game.UserSettings.RecoveryRecording && saveState.ProfileSelections.ActivityType == ActivityType.Explorer
-                && !MultiPlayerManager.IsMultiPlayer())
+            if (Game.UserSettings.RecoveryRecording && standaloneExplore)
                 await StartCommandJournalAsync(saveState.ProfileSelections).ConfigureAwait(false);
-            if (legacyHistoryUnavailable && !Viewer.RecoverySessionId.HasValue)
+            else if (legacyHistoryUnavailable || simulator.Log.JournalOnlyReplay)
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game resumed without replay history. New saves from this session will not have a replay."));
 
 #pragma warning disable CA2000 // Dispose objects before losing scope

@@ -220,8 +220,32 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Simulation resumed = await RestoreExploreSaveAsync(settings, saveB, token).ConfigureAwait(false);
             await resumed.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            resumed.Log.NoteStandaloneExploreResume(origin);
+            Assert.IsFalse(resumed.Log.JournalOnlyReplay, "An extendable legacy prefix must remain usable after Resume.");
             AssertExploreMarker(resumed.Log.ReplayHistory[^1], "explore-B", clockB);
             AssertExploreControls(resumed, clockB, false, TargetBrake, "Resume B");
+            resumed.Log.SetManualBell(true);
+            string continuedReplay = Path.Combine(dataRoot, "explore-resumed" + FileNameExtensions.ReplayFile);
+            await resumed.Log.CaptureReplaySave(continuedReplay, clockB).PublishAsync(token).ConfigureAwait(false);
+            CommandLog continuedHistory = new CommandLog(null);
+            await continuedHistory.LoadReplayHistoryAsync(continuedReplay, clockB, token).ConfigureAwait(false);
+            AssertExploreMarker(continuedHistory.ReplayHistory[^3], "explore-B", clockB);
+            Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(continuedHistory.ReplayHistory[^2]).Payload.Enabled);
+
+            if (!omitCameraHistory)
+            {
+                CommandLog lateCabHistory = new CommandLog(resumed);
+                lateCabHistory.RecordCameraOperation(clockB, new CameraReplayRequest
+                {
+                    Action = CameraReplayAction.EnterCab, X = 0, Y = 0, Z = 0, Duration = 0,
+                });
+                string lateCabReplay = Path.Combine(dataRoot, "explore-late-cab" + FileNameExtensions.ReplayFile);
+                await lateCabHistory.CaptureReplaySave(lateCabReplay, clockB).PublishAsync(token).ConfigureAwait(false);
+                await resumed.Log.LoadReplayHistoryAsync(lateCabReplay, clockB, token).ConfigureAwait(false);
+                Assert.IsFalse(resumed.Log.CameraHistoryOmitted);
+                resumed.Log.NoteStandaloneExploreResume(origin);
+                Assert.IsTrue(resumed.Log.JournalOnlyReplay, "Cab entry at the Resume clock cannot replace origin occupancy.");
+            }
 
             Simulation fromOrigin = await StartExploreReplayScenarioAsync(settings, saveB.ProfileSelections, token).ConfigureAwait(false);
             Assert.IsFalse(fromOrigin.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
@@ -230,6 +254,12 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(omitCameraHistory, fromOrigin.Log.CameraHistoryOmitted, "Save B camera omission flag after reload");
             if (omitCameraHistory)
             {
+                Simulation restrictedResume = await RestoreExploreSaveAsync(settings with { AlerterExternal = true }, saveB, token).ConfigureAwait(false);
+                await restrictedResume.Log.LoadReplayHistoryAsync(replayBPath, clockB, token).ConfigureAwait(false);
+                restrictedResume.Log.NoteStandaloneExploreResume(origin);
+                Assert.IsTrue(restrictedResume.Log.JournalOnlyReplay);
+                Assert.IsEmpty(restrictedResume.Log.ReplayHistory);
+
                 Simulation restrictedOrigin = await StartExploreReplayScenarioAsync(settings with { AlerterExternal = true }, saveB.ProfileSelections, token).ConfigureAwait(false);
                 await restrictedOrigin.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
                 Assert.ThrowsExactly<InvalidDataException>(() => restrictedOrigin.Log.PrepareManualReplay(0));

@@ -1424,6 +1424,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(0.75f, resumed.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f,
                     "Pinned Resume must not apply the later journal input.");
 
+                resumed.Log.NoteStandaloneExploreResume(pinned.ProfileSelections.StartTime.ToTimeSpan().TotalSeconds);
+                Assert.IsTrue(resumed.Log.JournalOnlyReplay);
+                string resumedReplayPath = Path.ChangeExtension(listedCheckpoint.SavePath, FileNameExtensions.ReplayFile);
+                Assert.IsFalse(await resumed.Log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                Assert.ThrowsExactly<NotSupportedException>(() => resumed.Log.CaptureReplaySave(resumedReplayPath, resumed.ClockTime));
+
                 (string JournalPath, string BaselinePath) resumedPair = RetainedPair(sessionRoot, "resumed");
                 CommandJournalRecording resumedRecording = await resumed.Log.StartRecoverableCommandJournalRecordingAsync(resumedPair.JournalPath,
                     resumedPair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), pinned.ProfileSelections, token).ConfigureAwait(false);
@@ -1431,8 +1437,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     resumed.PlayerLocomotive.SetTrainBrakeValue(0.6f);
                     resumed.Update(0.1);
+                    Assert.IsEmpty(resumed.Log.ReplayHistory, "Resume without a prefix must not accumulate a legacy replay suffix.");
                     Guid resumedMarker = Guid.NewGuid();
-                    resumed.Log.CaptureJournalSaveMarker(resumedMarker);
+                    Assert.IsTrue(resumed.Log.CaptureJournalSaveMarker(resumedMarker));
                     Assert.IsTrue((await resumedRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                     Simulation resumedReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([resumedPair], resumedMarker,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(resumed, selections, cancellation), token).ConfigureAwait(false);

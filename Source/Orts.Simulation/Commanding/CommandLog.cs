@@ -1690,14 +1690,16 @@ namespace Orts.Simulation.Commanding
                     && ReplayHistory.Any(entry => entry is ReplayEntry<TractionSwitchRequest>)))
                 throw new InvalidDataException("Replay cannot start from a checkpoint with incomplete traction-switch state.");
             ValidateCameraReplayCompatibility();
-            if (CameraAffectsAlerter && (startIndex != 0 || !ReplayHistory.Any(entry => entry.ClockTime == Simulator.ClockTime
-                && entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action is CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab)))
+            if (CameraAffectsAlerter && (startIndex != 0 || !HasInitialReplayCabOccupancy(Simulator.ClockTime)))
                 throw new InvalidDataException("Replay with the external alerter requires an origin recording with initial cab occupancy.");
 
             MoveHistorySuffixToPendingReplay(startIndex);
             if (startIndex > 0)
                 NoteSnapshotResume();
         }
+
+        private bool HasInitialReplayCabOccupancy(double originClock) => ReplayHistory.Any(entry => entry.ClockTime == originClock
+            && entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action is CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab);
 
         /// <summary>Prepares origin playback for headless verification without desktop admission checks.</summary>
         /// <remarks>Call <see cref="BeginReplay"/> separately to validate and start playback.</remarks>
