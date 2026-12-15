@@ -416,6 +416,10 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         /// Actual change rate of the engine's RPM - useful for exhaust effects
         /// </summary>
         public float EngineRPMchangeRPMpS { get { return dRPM; } }
+
+        // The native snapshot stores RPM, but not the rate reused when actual and demanded RPM are equal.
+        internal bool AtRestForJournalBaseline => RealRPM == IdleRPM && dRPM == 0;
+
         /// <summary>
         /// Actual RPM of the engine
         /// </summary>

@@ -183,7 +183,10 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidOperationException("The retained command journal segment limit has been reached.");
 
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
-            RequireSnapshotReadyJournalCabControls(GetIdleBrakeJournalTarget(true, true));
+            MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true, true);
+            RequireSnapshotReadyJournalCabControls(locomotive);
+            if (journalDistributedPowerAvailable)
+                GetDistributedPowerBaselineRemote(locomotive, true);
             double clock = Simulator.ClockTime;
             CommandJournalDrainResult drain = await current.StopAsync().ConfigureAwait(false);
 
@@ -246,6 +249,7 @@ namespace Orts.Simulation.Commanding
             double gameTime = Simulator.GameTime;
             bool externalVigilance = CameraAffectsAlerter;
             JournalSegmentBaseline baseline = null;
+            MSTSDieselLocomotive distributedPowerRemote = null;
             if (baselinePath != null)
             {
                 if (externalVigilance && !Simulator.PlayerLocomotive.TrainControlSystem.BuiltInVigilance)
@@ -254,10 +258,13 @@ namespace Orts.Simulation.Commanding
                     throw new InvalidOperationException("Launch selections do not match the initialized Explore route and path.");
                 ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
-                SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
                 MSTSDieselLocomotive diesel = Simulator.PlayerLocomotive as MSTSDieselLocomotive;
-                // Replay from an earlier segment must admit every transfer recorded in its successors.
-                MSTSDieselLocomotive companion = predecessor == null || journalLeadTransferAvailable ? FindJournalTransferCompanion(diesel) : null;
+                // Replay from an earlier segment must admit every command recorded in its successors.
+                MSTSDieselLocomotive transferCompanion = predecessor == null || journalLeadTransferAvailable ? FindJournalTransferCompanion(diesel) : null;
+                if (predecessor == null || journalDistributedPowerAvailable)
+                    distributedPowerRemote = GetDistributedPowerBaselineRemote(diesel, predecessor != null);
+                SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
+                MSTSDieselLocomotive companion = transferCompanion ?? distributedPowerRemote;
                 ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(diesel) : GetJournalTransferRelay(diesel);
                 (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = relay?.CaptureJournalTiming() ?? default;
                 baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), profileSelections, snapshot, gameTime)
@@ -302,7 +309,7 @@ namespace Orts.Simulation.Commanding
                 CommandJournalRecording recording = new CommandJournalRecording(journal, () => StopCommandJournalRecordingAsync(journal));
                 commandJournalTargetsMatch = baseline == null ? targetsMatch : () => targetsMatch() && CameraAffectsAlerter == externalVigilance;
                 rebindCommandJournalController = baseline == null ? null : rebind;
-                journalLeadTransferAvailable = baseline?.DieselCompanion != null;
+                SetJournalDieselCapabilities(baseline, Simulator.PlayerLocomotive);
                 periodicCommandClock = clock;
                 periodicCommandJournal = journal;
                 commandJournalRecording = recording;
@@ -336,6 +343,8 @@ namespace Orts.Simulation.Commanding
                 if (clock != Simulator.ClockTime || gameTime != Simulator.GameTime || CameraAffectsAlerter != externalVigilance)
                     throw new InvalidOperationException("The simulation moved while the command journal baseline was being initialized.");
                 confirmBaseline();
+                if (distributedPowerRemote != null && !ReferenceEquals(distributedPowerRemote, GetDistributedPowerBaselineRemote(Simulator.PlayerLocomotive, true)))
+                    throw new InvalidOperationException("The distributed-power target changed while the journal baseline was being initialized.");
             }
         }
 

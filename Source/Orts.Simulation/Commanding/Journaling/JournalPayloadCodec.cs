@@ -53,6 +53,7 @@ namespace Orts.Simulation.Commanding.Journaling
             CabChangeInput cabChange => (JournalInputKind.CabChange, MemoryPackSerializer.Serialize(cabChange)),
             UncoupleInput uncouple => (JournalInputKind.Uncouple, MemoryPackSerializer.Serialize(uncouple)),
             DieselRefillInput dieselRefill => (JournalInputKind.DieselRefill, MemoryPackSerializer.Serialize(dieselRefill)),
+            DistributedPowerInput distributedPower => (JournalInputKind.DistributedPower, MemoryPackSerializer.Serialize(distributedPower)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -97,6 +98,7 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalInputKind.CabChange => DecodeCabChange(payload),
             JournalInputKind.Uncouple => DecodeUncouple(payload),
             JournalInputKind.DieselRefill => DecodeDieselRefill(payload),
+            JournalInputKind.DistributedPower => DecodeDistributedPower(payload),
             _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
         };
 
@@ -162,6 +164,12 @@ namespace Orts.Simulation.Commanding.Journaling
             if (!input.IsValid())
                 throw new InvalidDataException("Invalid journal diesel refill request.");
             return input;
+        }
+
+        private static DistributedPowerInput DecodeDistributedPower(ReadOnlySpan<byte> payload)
+        {
+            DistributedPowerInput input = Decode<DistributedPowerInput>(payload);
+            return input.IsValid() ? input : throw new InvalidDataException("Invalid journal distributed-power request.");
         }
 
         private static UncoupleInput DecodeUncouple(ReadOnlySpan<byte> payload)

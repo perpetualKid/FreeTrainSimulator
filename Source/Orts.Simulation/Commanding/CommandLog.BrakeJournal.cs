@@ -261,7 +261,7 @@ namespace Orts.Simulation.Commanding
             }
 
             JournalDieselCompanionState companionState = baseline.DieselCompanion;
-            MSTSDieselLocomotive companion = companionState == null ? null : FindJournalTransferCompanion(locomotive);
+            MSTSDieselLocomotive companion = companionState == null ? null : FindJournalTransferCompanion(locomotive) ?? FindJournalDistributedPowerRemote(locomotive);
             if (companionState != null)
             {
                 if (companion == null || companion.CarID != companionState.CarId || !IsValidJournalPendingFuel(companionState.PendingFuelConsumption)
@@ -289,6 +289,10 @@ namespace Orts.Simulation.Commanding
                     throw new InvalidDataException("The startup baseline does not contain a valid normalized diesel fuel value.");
                 diesel.FuelController.SetValue(fraction);
             }
+
+            if (companion != null && FindJournalDistributedPowerRemote(locomotive) != null
+                && !DistributedPowerReadyForJournalBaseline((MSTSDieselLocomotive)locomotive, companion))
+                throw new InvalidDataException("The startup baseline does not contain settled distributed-power equipment.");
 
             if (baseline.EngineBrakeMotion != null)
             {

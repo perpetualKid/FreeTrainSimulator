@@ -1434,6 +1434,9 @@ namespace Orts.Simulation.Commanding
                         case UncoupleInput uncouple:
                             ApplyJournalUncouple(uncouple);
                             break;
+                        case DistributedPowerInput distributedPower:
+                            ApplyJournalDistributedPower(distributedPower);
+                            break;
                         case DieselRefillInput dieselRefill:
                             ApplyJournalDieselRefill(dieselRefill.Request);
                             break;

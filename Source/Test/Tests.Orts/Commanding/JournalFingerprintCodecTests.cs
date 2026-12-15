@@ -15,6 +15,39 @@ namespace Tests.Orts.Commanding
     public class JournalFingerprintCodecTests
     {
         [TestMethod]
+        [DataRow(DistributedPowerAction.MoveToBack, 42.5, 0, true, true)]
+        [DataRow(DistributedPowerAction.DynamicBrake, 42.5, 0, true, false)]
+        [DataRow(DistributedPowerAction.Increase, double.NaN, 0, true, false)]
+        [DataRow(DistributedPowerAction.Decrease, 42.5, null, true, false)]
+        [DataRow(DistributedPowerAction.Idle, 42.5, 0, false, false)]
+        [DataRow((DistributedPowerAction)99, 42.5, 0, true, false)]
+        public void DistributedPowerJournalTagValidatesReusableRequest(DistributedPowerAction action, double clock, int? leadIndex, bool fingerprintValid, bool accepted)
+        {
+            DistributedPowerInput input = new DistributedPowerInput
+            {
+                ClockTime = clock,
+                Request = new DistributedPowerRequest
+                {
+                    Action = action,
+                    TrainNumber = 1,
+                    LeadIndex = leadIndex,
+                    ConsistFingerprint = new string(fingerprintValid ? 'A' : 'a', 64),
+                },
+            };
+            if (accepted)
+            {
+                (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+                Assert.AreEqual((byte)40, (byte)kind);
+                Assert.AreEqual(input, JournalPayloadCodec.DecodeInput(kind, payload));
+            }
+            else
+            {
+                byte[] payload = MemoryPackSerializer.Serialize(input);
+                Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(JournalInputKind.DistributedPower, payload));
+            }
+        }
+
+        [TestMethod]
         public void SteamFiringRatePreservesJournalInputLayout()
         {
             SteamHandleRequest request = new SteamHandleRequest { Control = SteamHandleControl.FiringRate, Action = SteamHandleAction.Increase, Value = null };

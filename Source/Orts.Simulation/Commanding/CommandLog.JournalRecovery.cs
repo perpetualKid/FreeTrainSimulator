@@ -475,7 +475,7 @@ namespace Orts.Simulation.Commanding
             Simulator simulator = await RestoreJournalSegmentBaselineAsync(prefix.Baseline, snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
             MSTSLocomotive locomotive = simulator.PlayerLocomotive;
             simulator.Log.journalPlayback = new JournalPlaybackState(locomotive, new Queue<JournalBatch>());
-            simulator.Log.journalLeadTransferAvailable = prefix.Baseline.DieselCompanion != null;
+            simulator.Log.SetJournalDieselCapabilities(prefix.Baseline, locomotive);
             if (prefix.LeadIn != null)
             {
                 BeginWindow(prefix.LeadIn);

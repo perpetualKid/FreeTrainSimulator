@@ -2,16 +2,30 @@ using System;
 using System.IO;
 using System.Linq;
 
+using FreeTrainSimulator.Common;
+
+using Orts.Formats.Msts;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
 namespace Orts.Simulation.Commanding
 {
     public partial class CommandLog
     {
         private bool resumedFromSnapshot;
+        private bool journalDistributedPowerAvailable;
+
+        private void SetJournalDieselCapabilities(JournalSegmentBaseline baseline, MSTSLocomotive lead)
+        {
+            // The adjacent transfer pair and the separated DP pair are disjoint layouts.
+            journalLeadTransferAvailable = baseline?.DieselCompanion != null && FindJournalTransferCompanion(lead) != null;
+            journalDistributedPowerAvailable = baseline?.DieselCompanion != null && FindJournalDistributedPowerRemote(lead) != null;
+        }
 
         /// <summary>Prevents extending histories that require uninterrupted playback across an ordinary Resume.</summary>
         public void NoteSnapshotResume()
@@ -26,8 +40,10 @@ namespace Orts.Simulation.Commanding
 
         public void ChangeDistributedPower(DistributedPowerAction action)
         {
-            Train train = ResolveCabSwitchTarget().Train ?? throw new InvalidOperationException("Distributed power requires a player train.");
-            PrepareManualOnlyInput(nameof(ChangeDistributedPower));
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            MSTSLocomotive player = ResolveCabSwitchTarget();
+            Train train = player.Train ?? throw new InvalidOperationException("Distributed power requires a player train.");
             DistributedPowerRequest request = new DistributedPowerRequest()
             {
                 Action = action,
@@ -35,16 +51,34 @@ namespace Orts.Simulation.Commanding
                 LeadIndex = train.LeadLocomotiveIndex,
                 ConsistFingerprint = GetDistributedPowerConsistFingerprint(train),
             };
+            double clock = Simulator.ClockTime;
+            bool valid = double.IsFinite(clock) && request.IsValid();
+            bool supported = PeriodicCommandJournalAcceptingInputs && SupportsJournalDistributedPower(player, action);
+            CapturePeriodicCabInput(player, supported, valid,
+                supported && valid ? new DistributedPowerInput { ClockTime = clock, Request = request } : null, nameof(ChangeDistributedPower));
             if (resumedFromSnapshot || !request.IsValid() || !ReferenceEquals(train.LeadLocomotive, Simulator.PlayerLocomotive))
                 MarkReplayHistoryUnavailable();
             else
-                RecordAppliedReplayEntry(new ReplayEntry<DistributedPowerRequest>(Simulator.ClockTime, request));
+                RecordAppliedReplayEntry(new ReplayEntry<DistributedPowerRequest>(clock, request));
             ApplyDistributedPower(train, action);
         }
 
         private void ApplyReplayDistributedPower(DistributedPowerRequest request)
         {
             MSTSLocomotive player = Simulator.PlayerLocomotive;
+            ApplyMatchedDistributedPower(player, request);
+        }
+
+        private void ApplyJournalDistributedPower(DistributedPowerInput input)
+        {
+            MSTSLocomotive player = journalPlayback.ResolveController(Simulator);
+            if (!HasRecordedJournalCadence || !input.IsValid() || !SupportsJournalDistributedPower(player, input.Request.Action))
+                throw new InvalidDataException("Journal distributed power requires recorded native steps and an eligible diesel consist and action.");
+            ApplyMatchedDistributedPower(player, input.Request);
+        }
+
+        private void ApplyMatchedDistributedPower(MSTSLocomotive player, DistributedPowerRequest request)
+        {
             Train train = player?.Train;
             if (request?.IsValid() != true || train == null || !ReferenceEquals(train.LeadLocomotive, player)
                 || train.Number != request.TrainNumber || train.LeadLocomotiveIndex != request.LeadIndex
@@ -53,6 +87,79 @@ namespace Orts.Simulation.Commanding
 
             ApplyDistributedPower(train, request.Action);
         }
+
+        private bool SupportsJournalDistributedPower(MSTSLocomotive player, DistributedPowerAction action)
+        {
+            if (!journalDistributedPowerAvailable || !IsOriginalExploreLocomotive(player)
+                || FindJournalDistributedPowerRemote(player) is not MSTSDieselLocomotive remote
+                || player.ThrottlePercent != 0 || player.DynamicBrakePercent != -1 || player.DynamicBrakeInterventionActive
+                || player.ThrottleController.UpdateValue != 0
+                || player.Train.DPDynamicBrakePercent > 0)
+                return false;
+
+            bool idle = player.Train.DistributedPowerMode == DistributedPowerMode.Idle;
+            bool asyncGroup = remote.RemoteControlGroup == RemoteControlGroup.RearGroupAsync;
+            return action switch
+            {
+                DistributedPowerAction.MoveToBack => !asyncGroup && idle && DistributedPowerControllersMatchRestore(player),
+                DistributedPowerAction.MoveToFront => asyncGroup && idle,
+                DistributedPowerAction.Traction => asyncGroup && idle,
+                DistributedPowerAction.Increase or DistributedPowerAction.Decrease => asyncGroup && player.Train.DistributedPowerMode == DistributedPowerMode.Traction,
+                DistributedPowerAction.Idle => asyncGroup && player.Train.DistributedPowerMode == DistributedPowerMode.Traction,
+                _ => false,
+            };
+        }
+
+        private static MSTSDieselLocomotive FindJournalDistributedPowerRemote(MSTSLocomotive player)
+        {
+            if (player is not MSTSDieselLocomotive lead || lead.Train == null)
+                return null;
+            Train train = lead.Train;
+            if (train.Cars.Count != 3 || train.ControlMode != TrainControlMode.Explorer || train.EndOfTrainDevice != null
+                || train.LeadLocomotiveIndex != 0 || !ReferenceEquals(train.Cars[0], lead) || !ReferenceEquals(train.LeadLocomotive, lead)
+                || lead.Flipped || lead.RemoteControlGroup != RemoteControlGroup.FrontGroupSync || lead.DistributedPowerUnitId != 1
+                || lead.DistributedPowerDynamicBrakeController == null || !HasJournalDistributedPowerEquipment(lead)
+                || train.Cars[1] is not MSTSWagon wagon || wagon.GetType() != typeof(MSTSWagon) || wagon.WagonType != WagonType.Freight
+                || wagon.PowerSupply != null || wagon.BrakeSystem?.GetType() != typeof(AirSinglePipe) || wagon.BrakeSystemConvertedForSimplifiedControls
+                || train.Cars[2] is not MSTSDieselLocomotive remote || remote.Flipped || remote.DistributedPowerUnitId != 2
+                || remote.RemoteControlGroup is not (RemoteControlGroup.FrontGroupSync or RemoteControlGroup.RearGroupAsync)
+                || !HasJournalDistributedPowerEquipment(remote))
+                return null;
+            return remote;
+        }
+
+        private static bool HasJournalDistributedPowerEquipment(MSTSDieselLocomotive diesel) =>
+            GetJournalTransferRelay(diesel)?.UsesBuiltInAutomaticRelay == true && diesel.TrainBrakeController.TrainBrakeCaptureSupported
+            && diesel.BrakeSystem?.GetType() == typeof(AirSinglePipe) && !diesel.BrakeSystemConvertedForSimplifiedControls
+            && diesel.ManualDynamicBrakeAvailable && diesel.DieselTransmissionType == DieselTransmissionType.Legacy
+            && diesel.GearBoxController == null && diesel.DieselEngines.Count == 1 && diesel.StandaloneJournalThrottleAvailable;
+
+        private static bool DistributedPowerControllersMatchRestore(MSTSLocomotive lead) =>
+            MatchesRestore(lead.DistributedPowerThrottleController, lead.Train.DPThrottlePercent)
+            && MatchesRestore(lead.DistributedPowerDynamicBrakeController, lead.Train.DPDynamicBrakePercent);
+
+        private static bool MatchesRestore(MSTSNotchController controller, float percent) =>
+            float.IsFinite(percent) && controller.UpdateValue == 0 && !controller.ValueWouldChange(percent / 100f);
+
+        private static MSTSDieselLocomotive GetDistributedPowerBaselineRemote(MSTSLocomotive lead, bool requireReady)
+        {
+            MSTSDieselLocomotive remote = FindJournalDistributedPowerRemote(lead);
+            if (remote != null && DistributedPowerReadyForJournalBaseline((MSTSDieselLocomotive)lead, remote))
+                return remote;
+            return requireReady
+                ? throw new InvalidOperationException("A distributed-power journal baseline requires synchronized groups, reconstructible idle controllers, and settled diesels.")
+                : null;
+        }
+
+        private static bool DistributedPowerReadyForJournalBaseline(MSTSDieselLocomotive lead, MSTSDieselLocomotive remote) =>
+            DistributedPowerControllersMatchRestore(lead) && lead.Train.DistributedPowerMode == DistributedPowerMode.Idle
+            && lead.Train.DPThrottlePercent == 0 && lead.Train.DPDynamicBrakePercent is -1 or 0
+            && remote.RemoteControlGroup == RemoteControlGroup.FrontGroupSync && lead.Train.SpeedMpS == 0
+            && DieselReadyForDistributedPowerBaseline(lead) && DieselReadyForDistributedPowerBaseline(remote);
+
+        private static bool DieselReadyForDistributedPowerBaseline(MSTSDieselLocomotive diesel) =>
+            IsSettledTransferLocomotive(diesel) && diesel.MotiveForceN == 0 && HasRestorableJournalDieselFuel(diesel)
+            && diesel.DieselEngines[0].AtRestForJournalBaseline;
 
         // TODO: Revisit this fingerprint when reviewing the trainset/consist format and model.
         // If the model provides stable vehicle identities, use them for targeting while still
