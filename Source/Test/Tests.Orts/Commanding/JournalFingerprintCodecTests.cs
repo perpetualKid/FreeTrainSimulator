@@ -19,6 +19,28 @@ namespace Tests.Orts.Commanding
     public class JournalFingerprintCodecTests
     {
         [TestMethod]
+        [DataRow(SteamHandleControl.Cutoff, SteamHandleAction.SetPercent, -75f, true)]
+        [DataRow(SteamHandleControl.Damper, SteamHandleAction.Decrease, null, true)]
+        [DataRow(SteamHandleControl.FireboxDoor, SteamHandleAction.Stop, null, true)]
+        [DataRow(SteamHandleControl.SmallEjector, SteamHandleAction.Increase, null, false)]
+        [DataRow(SteamHandleControl.Damper, SteamHandleAction.SetPercent, 50f, false)]
+        [DataRow(SteamHandleControl.FireboxDoor, SteamHandleAction.SetValue, float.NaN, false)]
+        public void SteamCabHandleTagValidatesControlAndAction(SteamHandleControl control, SteamHandleAction action, float? value, bool accepted)
+        {
+            JournalSteamCabHandleInput input = new JournalSteamCabHandleInput
+            {
+                ClockTime = 42.5,
+                Request = new SteamHandleRequest { Control = control, Action = action, Value = value },
+            };
+            (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+            Assert.AreEqual((byte)43, (byte)kind);
+            if (accepted)
+                Assert.AreEqual(input, JournalPayloadCodec.DecodeInput(kind, payload));
+            else
+                Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(kind, payload));
+        }
+
+        [TestMethod]
         [DataRow(0.25f, true)]
         [DataRow(0f, true)]
         [DataRow(-1f, false)]

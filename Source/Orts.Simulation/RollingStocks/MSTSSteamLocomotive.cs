@@ -1075,25 +1075,24 @@ namespace Orts.Simulation.RollingStocks
         public override async ValueTask<TrainCarSaveState> Snapshot()
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            ControllerSaveState blower = await BlowerController.Snapshot().ConfigureAwait(false);
-            blower.IntermediateValue = BlowerController.IntermediateValue;
-            ControllerSaveState injector1 = await Injector1Controller.Snapshot().ConfigureAwait(false);
-            injector1.IntermediateValue = Injector1Controller.IntermediateValue;
-            ControllerSaveState injector2 = await Injector2Controller.Snapshot().ConfigureAwait(false);
-            injector2.IntermediateValue = Injector2Controller.IntermediateValue;
-            ControllerSaveState firingRate = await FiringRateController.Snapshot().ConfigureAwait(false);
-            firingRate.IntermediateValue = FiringRateController.IntermediateValue;
+
+            static async ValueTask<ControllerSaveState> SnapshotHandleAsync(MSTSNotchController controller)
+            {
+                ControllerSaveState state = await controller.Snapshot().ConfigureAwait(false);
+                state.IntermediateValue = controller.IntermediateValue;
+                return state;
+            }
 
             saveState.LocomotiveSaveState.SteamLocomotiveSaveState = new SteamLocomotiveSaveState()
             {
                 RestoreGame = RestoredGame,
-                CutoffController = await CutoffController.Snapshot().ConfigureAwait(false),
-                Injector1Controller = injector1,
-                Injector2Controller = injector2,
-                BlowerController = blower,
-                DamperController = await DamperController.Snapshot().ConfigureAwait(false),
-                FireboxDoorController = await FireboxDoorController.Snapshot().ConfigureAwait(false),
-                FiringRateController = firingRate,
+                CutoffController = await SnapshotHandleAsync(CutoffController).ConfigureAwait(false),
+                Injector1Controller = await SnapshotHandleAsync(Injector1Controller).ConfigureAwait(false),
+                Injector2Controller = await SnapshotHandleAsync(Injector2Controller).ConfigureAwait(false),
+                BlowerController = await SnapshotHandleAsync(BlowerController).ConfigureAwait(false),
+                DamperController = await SnapshotHandleAsync(DamperController).ConfigureAwait(false),
+                FireboxDoorController = await SnapshotHandleAsync(FireboxDoorController).ConfigureAwait(false),
+                FiringRateController = await SnapshotHandleAsync(FiringRateController).ConfigureAwait(false),
                 SmallEjectorController = await SmallEjectorController.Snapshot().ConfigureAwait(false),
                 LargeEjectorController = await LargeEjectorController.Snapshot().ConfigureAwait(false),
 
@@ -2783,13 +2782,13 @@ namespace Orts.Simulation.RollingStocks
                 switch (Direction)
                 {
                     case MidpointDirection.Reverse:
-                        simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.Off);
+                        cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.Off);
                         break;
                     case MidpointDirection.N:
-                        simulator.Confirmer.Confirm(CabControl.SteamLocomotiveReverser, CabSetting.Neutral);
+                        cabControlSimulator.Confirmer.Confirm(CabControl.SteamLocomotiveReverser, CabSetting.Neutral);
                         break;
                     case MidpointDirection.Forward:
-                        simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.On);
+                        cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.On);
                         break;
                 }
             if (IsPlayerTrain)
@@ -2799,13 +2798,13 @@ namespace Orts.Simulation.RollingStocks
                 if (BlowerController.UpdateValue < 0.0)
                     simulator.Confirmer.UpdateWithPerCent(CabControl.Blower, CabSetting.Decrease, BlowerController.CurrentValue * 100);
                 if (DamperController.UpdateValue > 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.Damper, CabSetting.Increase, DamperController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Damper, CabSetting.Increase, DamperController.CurrentValue * 100);
                 if (DamperController.UpdateValue < 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.Damper, CabSetting.Decrease, DamperController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Damper, CabSetting.Decrease, DamperController.CurrentValue * 100);
                 if (FireboxDoorController.UpdateValue > 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Increase, FireboxDoorController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Increase, FireboxDoorController.CurrentValue * 100);
                 if (FireboxDoorController.UpdateValue < 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Decrease, FireboxDoorController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Decrease, FireboxDoorController.CurrentValue * 100);
                 if (FiringRateController.UpdateValue > 0.0)
                     cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FiringRate, CabSetting.Increase, FiringRateController.CurrentValue * 100);
                 if (FiringRateController.UpdateValue < 0.0)
@@ -2866,9 +2865,9 @@ namespace Orts.Simulation.RollingStocks
             if (IsPlayerTrain)
             {
                 if (DamperController.UpdateValue > 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.Damper, CabSetting.Increase, DamperController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Damper, CabSetting.Increase, DamperController.CurrentValue * 100);
                 if (DamperController.UpdateValue < 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.Damper, CabSetting.Decrease, DamperController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Damper, CabSetting.Decrease, DamperController.CurrentValue * 100);
             }
             FiringRateController.Update(elapsedClockSeconds);
             if (IsPlayerTrain)
@@ -2884,9 +2883,9 @@ namespace Orts.Simulation.RollingStocks
             {
                 FireboxDoorController.Update(elapsedClockSeconds);
                 if (FireboxDoorController.UpdateValue > 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Increase, FireboxDoorController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Increase, FireboxDoorController.CurrentValue * 100);
                 if (FireboxDoorController.UpdateValue < 0.0)
-                    simulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Decrease, FireboxDoorController.CurrentValue * 100);
+                    cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, CabSetting.Decrease, FireboxDoorController.CurrentValue * 100);
                 if (oldFireboxDoorValue == 0 && FireboxDoorController.CurrentValue > 0)
                     SignalEvent(TrainEvent.FireboxDoorOpen);
                 else if (oldFireboxDoorValue > 0 && FireboxDoorController.CurrentValue == 0)
@@ -6933,19 +6932,19 @@ namespace Orts.Simulation.RollingStocks
 
         public override void StartReverseIncrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Increase, target);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Increase, target);
             CutoffController.StartIncrease(target);
-            CutoffController.CommandStartTime = simulator.ClockTime;
+            CutoffController.CommandStartTime = cabControlSimulator.ClockTime;
             switch (Direction)
             {
                 case MidpointDirection.Reverse:
-                    simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.Off);
+                    cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.Off);
                     break;
                 case MidpointDirection.N:
-                    simulator.Confirmer.Confirm(CabControl.SteamLocomotiveReverser, CabSetting.Neutral);
+                    cabControlSimulator.Confirmer.Confirm(CabControl.SteamLocomotiveReverser, CabSetting.Neutral);
                     break;
                 case MidpointDirection.Forward:
-                    simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.On);
+                    cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.On);
                     break;
             }
             SignalEvent(TrainEvent.ReverserChange);
@@ -6955,25 +6954,25 @@ namespace Orts.Simulation.RollingStocks
         {
             if (CutoffController.UpdateValue == 0)
                 return;
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Stop, null);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Stop, null);
             CutoffController.StopIncrease();
         }
 
         public override void StartReverseDecrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Decrease, target);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.Decrease, target);
             CutoffController.StartDecrease(target);
-            CutoffController.CommandStartTime = simulator.ClockTime;
+            CutoffController.CommandStartTime = cabControlSimulator.ClockTime;
             switch (Direction)
             {
                 case MidpointDirection.Reverse:
-                    simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.Off);
+                    cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.Off);
                     break;
                 case MidpointDirection.N:
-                    simulator.Confirmer.Confirm(CabControl.SteamLocomotiveReverser, CabSetting.Neutral);
+                    cabControlSimulator.Confirmer.Confirm(CabControl.SteamLocomotiveReverser, CabSetting.Neutral);
                     break;
                 case MidpointDirection.Forward:
-                    simulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.On);
+                    cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.SteamLocomotiveReverser, Math.Abs(Train.MUReverserPercent), CabSetting.On);
                     break;
             }
             SignalEvent(TrainEvent.ReverserChange);
@@ -6986,18 +6985,18 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetCutoffValue(float value)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.SetValue, value);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.SetValue, value);
             MSTSNotchController controller = CutoffController;
             float oldValue = controller.IntermediateValue;
             if (controller.SetValue(value) != 0)
                 SignalEvent(TrainEvent.ReverserChange);
             if (oldValue != controller.IntermediateValue)
-                simulator.Confirmer.UpdateWithPerCent(CabControl.SteamLocomotiveReverser, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.SteamLocomotiveReverser, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
         public void SetCutoffPercent(float percent)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.SetPercent, percent);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Cutoff, SteamHandleAction.SetPercent, percent);
             Train.MUReverserPercent = CutoffController.SetPercent(percent);
             Direction = Train.MUReverserPercent >= 0 ? MidpointDirection.Forward : MidpointDirection.Reverse;
 
@@ -7170,10 +7169,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartDamperIncrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Increase, target);
-            DamperController.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Increase, target);
+            DamperController.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.Damper, CabSetting.Increase, DamperController.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.Damper, CabSetting.Increase, DamperController.CurrentValue * 100);
             DamperController.StartIncrease(target);
             SignalEvent(TrainEvent.DamperChange);
         }
@@ -7182,7 +7181,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (DamperController.UpdateValue == 0)
                 return;
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Stop, null);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Stop, null);
             DamperController.StopIncrease();
         }
 
@@ -7193,10 +7192,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartDamperDecrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Decrease, target);
-            DamperController.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.Decrease, target);
+            DamperController.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.Damper, CabSetting.Decrease, DamperController.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.Damper, CabSetting.Decrease, DamperController.CurrentValue * 100);
             DamperController.StartDecrease(target);
             SignalEvent(TrainEvent.DamperChange);
         }
@@ -7208,13 +7207,13 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetDamperValue(float value)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.SetValue, value);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.Damper, SteamHandleAction.SetValue, value);
             MSTSNotchController controller = DamperController;
             float oldValue = controller.IntermediateValue;
             if (controller.SetValue(value) != 0)
                 SignalEvent(TrainEvent.DamperChange);
             if (oldValue != controller.IntermediateValue)
-                simulator.Confirmer.UpdateWithPerCent(CabControl.Damper, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.Damper, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
         public void StartFireboxDoorIncrease()
@@ -7224,10 +7223,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartFireboxDoorIncrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Increase, target);
-            FireboxDoorController.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Increase, target);
+            FireboxDoorController.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.FireboxDoor, CabSetting.Increase, FireboxDoorController.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.FireboxDoor, CabSetting.Increase, FireboxDoorController.CurrentValue * 100);
             FireboxDoorController.StartIncrease(target);
             SignalEvent(TrainEvent.FireboxDoorChange);
         }
@@ -7236,7 +7235,7 @@ namespace Orts.Simulation.RollingStocks
         {
             if (FireboxDoorController.UpdateValue == 0)
                 return;
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Stop, null);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Stop, null);
             FireboxDoorController.StopIncrease();
         }
 
@@ -7247,10 +7246,10 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartFireboxDoorDecrease(float? target)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Decrease, target);
-            FireboxDoorController.CommandStartTime = simulator.ClockTime;
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.Decrease, target);
+            FireboxDoorController.CommandStartTime = cabControlSimulator.ClockTime;
             if (IsPlayerTrain)
-                simulator.Confirmer.ConfirmWithPerCent(CabControl.FireboxDoor, CabSetting.Decrease, FireboxDoorController.CurrentValue * 100);
+                cabControlSimulator.Confirmer.ConfirmWithPerCent(CabControl.FireboxDoor, CabSetting.Decrease, FireboxDoorController.CurrentValue * 100);
             FireboxDoorController.StartDecrease(target);
             SignalEvent(TrainEvent.FireboxDoorChange);
         }
@@ -7262,13 +7261,13 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetFireboxDoorValue(float value)
         {
-            simulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.SetValue, value);
+            cabControlSimulator.Log.RecordSteamHandleInput(this, SteamHandleControl.FireboxDoor, SteamHandleAction.SetValue, value);
             MSTSNotchController controller = FireboxDoorController;
             float oldValue = controller.IntermediateValue;
             if (controller.SetValue(value) != 0)
                 SignalEvent(TrainEvent.FireboxDoorChange);
             if (oldValue != controller.IntermediateValue)
-                simulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
+                cabControlSimulator.Confirmer.UpdateWithPerCent(CabControl.FireboxDoor, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
         public void StartFiringRateIncrease()

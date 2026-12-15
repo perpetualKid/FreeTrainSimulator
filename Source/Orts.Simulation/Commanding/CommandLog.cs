@@ -147,7 +147,6 @@ namespace Orts.Simulation.Commanding
             if (target is MSTSSteamLocomotive)
             {
                 // The native overrides capture continuous cutoff input, not a discrete step.
-                PrepareManualOnlyInput(nameof(RequestReverserStep));
                 target.ApplyReverserRequest(forward);
                 return;
             }
@@ -1354,6 +1353,9 @@ namespace Orts.Simulation.Commanding
                             ApplyJournalSteamHandle(input.Request);
                             break;
                         case JournalSteamFiringRateInput input:
+                            ApplyJournalSteamHandle(input.Request);
+                            break;
+                        case JournalSteamCabHandleInput input:
                             ApplyJournalSteamHandle(input.Request);
                             break;
                         case ThrottleKeyInput or ThrottleToZeroInput:

@@ -33,6 +33,149 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
+        public async Task SteamCabHandlesReplayExactMarkersAcrossHandoffAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamCabHandlesReplayExactMarkersAcrossHandoffAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            const string damper = "DampersFront ( 0 1 0.1 0.75 NumNotches ( 4 Notch ( 0 0 Dummy ) Notch ( 0.5 0 Dummy ) Notch ( 0.75 0 Dummy ) Notch ( 1 0 Dummy ) ) )";
+            Simulation live = await CreateSteamExploreAsync(SteamEngineType.Compound, string.Empty, damper, token).ConfigureAwait(false);
+            MSTSSteamLocomotive steam = (MSTSSteamLocomotive)live.PlayerLocomotive;
+            steam.DamperController.SetValue(0.75f);
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-steam-cab-handles-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "root");
+            (string JournalPath, string BaselinePath) next = RetainedPair(directory.FullName, "next");
+            (string JournalPath, string BaselinePath) refused = RetainedPair(directory.FullName, "refused");
+            Guid sessionId = Guid.NewGuid();
+            CommandJournalRecording recording = null;
+            try
+            {
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, sessionId, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                live.Log.ToggleSteamFiringControl(SteamFiringControl.ManualFiring);
+                steam.SetCutoffValue(-0.25f);
+                live.Log.RequestReverserStep(true);
+                steam.StartDamperDecrease();
+                steam.StartFireboxDoorIncrease();
+                live.Update(0.125);
+                Guid held = Mark();
+                SteamLocomotiveSaveState heldState = await ReadStateAsync(live).ConfigureAwait(false);
+                Assert.AreEqual(0.5f, heldState.DamperController.CurrentValue);
+                Assert.IsGreaterThan(-0.25f, heldState.CutoffController.CurrentValue);
+                Assert.IsGreaterThan(0f, heldState.FireboxDoorController.CurrentValue);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () => await live.Log.HandoffCommandJournalRecordingAsync(recording, refused.JournalPath, refused.BaselinePath, token).ConfigureAwait(false)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsFalse(File.Exists(refused.BaselinePath));
+
+                steam.StopReverseIncrease();
+                steam.StopDamperDecrease();
+                steam.StopFireboxDoorIncrease();
+                SteamLocomotiveSaveState settledState = await ReadStateAsync(live).ConfigureAwait(false);
+                Assert.AreNotEqual(settledState.DamperController.CurrentValue, settledState.DamperController.IntermediateValue);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, next.JournalPath, next.BaselinePath, token).ConfigureAwait(false);
+                Guid checkpoint = Mark();
+                steam.SetCutoffPercent(25f);
+                steam.SetDamperValue(1f);
+                steam.SetFireboxDoorValue(0.5f);
+                Guid neutral = Mark();
+                SteamLocomotiveSaveState neutralState = await ReadStateAsync(live).ConfigureAwait(false);
+                Assert.AreEqual(MidpointDirection.N, steam.Direction);
+                Assert.AreEqual(-100f, steam.Train.MUReverserPercent);
+                live.Update(0.125);
+                Guid applied = Mark();
+                SteamLocomotiveSaveState appliedState = await ReadStateAsync(live).ConfigureAwait(false);
+                Assert.AreEqual(22.5f, steam.Train.MUReverserPercent);
+                Assert.AreEqual(MidpointDirection.Forward, steam.Direction);
+                Assert.AreEqual(0.5f, appliedState.FireboxDoorController.CurrentValue);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                await AssertMarkerAsync(held, 1, heldState, true, MidpointDirection.Reverse, heldState.CutoffController.CurrentValue * 100f).ConfigureAwait(false);
+                await AssertMarkerAsync(checkpoint, 2, settledState, false, MidpointDirection.Reverse, settledState.CutoffController.CurrentValue * 100f).ConfigureAwait(false);
+                foreach (int segment in new[] { 1, 2 })
+                {
+                    await AssertMarkerAsync(neutral, segment, neutralState, false, MidpointDirection.N, -100f).ConfigureAwait(false);
+                    await AssertMarkerAsync(applied, segment, appliedState, false, MidpointDirection.Forward, 22.5f).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+
+            Guid Mark()
+            {
+                Guid marker = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                return marker;
+            }
+
+            async Task AssertMarkerAsync(Guid marker, int segment, SteamLocomotiveSaveState expected, bool moving, MidpointDirection direction, float reverserPercent)
+            {
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, next], marker, sessionId, segment,
+                    (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
+                CommandJournalRecovery.AdvanceToMarker(replay, token);
+                MSTSSteamLocomotive restored = (MSTSSteamLocomotive)replay.PlayerLocomotive;
+                SteamLocomotiveSaveState actual = await ReadStateAsync(replay).ConfigureAwait(false);
+                AssertController(expected.CutoffController, actual.CutoffController);
+                AssertController(expected.DamperController, actual.DamperController);
+                AssertController(expected.FireboxDoorController, actual.FireboxDoorController);
+                Assert.AreEqual(direction, restored.Direction);
+                Assert.AreEqual(reverserPercent, restored.Train.MUReverserPercent);
+                Assert.AreEqual(moving ? 1f : 0f, restored.CutoffController.UpdateValue);
+                Assert.AreEqual(moving ? -1f : 0f, restored.DamperController.UpdateValue);
+                Assert.AreEqual(moving ? 1f : 0f, restored.FireboxDoorController.UpdateValue);
+            }
+
+            static void AssertController(ControllerSaveState expected, ControllerSaveState actual)
+            {
+                Assert.AreEqual(expected.CurrentValue, actual.CurrentValue);
+                Assert.AreEqual(expected.IntermediateValue, actual.IntermediateValue);
+            }
+
+            static async Task<SteamLocomotiveSaveState> ReadStateAsync(Simulation simulator) =>
+                (await simulator.PlayerLocomotive.Snapshot().ConfigureAwait(false)).LocomotiveSaveState.SteamLocomotiveSaveState;
+        }
+
+        [TestMethod]
+        public async Task SteamCabHandleWithOpenRegulatorStopsOnlyJournalCaptureAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamCabHandleWithOpenRegulatorStopsOnlyJournalCaptureAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            Simulation live = await CreateSteamExploreAsync(SteamEngineType.Compound, token).ConfigureAwait(false);
+            MSTSSteamLocomotive steam = (MSTSSteamLocomotive)live.PlayerLocomotive;
+            steam.SetThrottleValue(0.25f);
+            Assert.AreEqual(0.25f, steam.ThrottleController.CurrentValue);
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-steam-cab-open-regulator-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "root");
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                steam.SetCutoffValue(-0.25f);
+
+                Assert.AreEqual(-0.25f, steam.CutoffController.CurrentValue);
+                Assert.IsTrue(recording.RecordingFailed);
+                Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                ReplayEntry<SteamHandleRequest> entry = Assert.IsInstanceOfType<ReplayEntry<SteamHandleRequest>>(live.Log.ReplayHistory[^1]);
+                Assert.AreEqual(SteamHandleControl.Cutoff, entry.Payload.Control);
+                Assert.AreEqual(SteamHandleAction.SetValue, entry.Payload.Action);
+                Assert.AreEqual(-0.25f, entry.Payload.Value);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
         public async Task SteamValvesJournalPreservesStateAcrossHandoffAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamValvesJournalPreservesStateAcrossHandoffAsync), [], TestContext).ConfigureAwait(false))
