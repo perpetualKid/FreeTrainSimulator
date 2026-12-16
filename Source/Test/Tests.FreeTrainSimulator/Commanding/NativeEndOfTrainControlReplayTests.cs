@@ -104,7 +104,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
                 EndOfTrainDevice invalidDevice = invalidReceiver.OriginalPlayerTrain.EndOfTrainDevice;
                 invalidDevice.InitializeLevel();
-                InvalidDataException dispatchError = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(invalidReceiver, token));
+                InvalidDataException dispatchError = await Assert.ThrowsExactlyAsync<InvalidDataException>(async() => await CommandJournalRecovery.AdvanceToMarkerAsync(invalidReceiver, token).ConfigureAwait(false)).ConfigureAwait(false);
                 Assert.Contains("required arming state", dispatchError.Message);
                 Assert.AreEqual(EndOfTrainState.ArmedTwoWay, invalidDevice.State);
 

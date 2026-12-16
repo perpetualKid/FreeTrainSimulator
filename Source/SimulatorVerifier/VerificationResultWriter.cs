@@ -17,6 +17,14 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 WriteText(result.ExitCode, result.Message);
         }
 
+        public static void Write(MarkerResult result, bool json)
+        {
+            if (json)
+                WriteJson(result);
+            else
+                WriteText(result.ExitCode, result.Message);
+        }
+
         public static void Write<TActual, TExpected>(VerificationResult<TActual, TExpected> result, bool json)
         {
             if (json)

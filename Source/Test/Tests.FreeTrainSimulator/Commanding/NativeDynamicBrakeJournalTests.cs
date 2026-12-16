@@ -125,7 +125,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation mismatched = await RestoreMarkerAsync(armed, 2).ConfigureAwait(false);
                 mismatched.PlayerLocomotive.DynamicBrakeDelayS = 0.5f;
-                Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(mismatched, token));
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(async() => await CommandJournalRecovery.AdvanceToMarkerAsync(mismatched, token).ConfigureAwait(false)).ConfigureAwait(false);
                 Assert.AreEqual(-1f, mismatched.PlayerLocomotive.DynamicBrakePercent);
 
                 void Key(bool increase, bool pressed) => locomotive.HandleLiveDynamicBrakeKey(increase, pressed, () => { });

@@ -272,7 +272,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Simulation replayed = await CommandLog.ReplayCommandJournalToMarkerAsync([root], id,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
-                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replayed, token).ConfigureAwait(false);
                     Assert.AreEqual(ReplayPlaybackState.Complete, replayed.Log.Status);
                     Assert.AreEqual(clock, replayed.ClockTime);
                     Assert.AreEqual(insideCab, replayed.PlayerIsInCab);
@@ -335,7 +335,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(handoff, recovered.ClockTime);
                 Assert.AreEqual(handoffState, (await recovered.PlayerLocomotive.TrainControlSystem.Snapshot().ConfigureAwait(false)).BuiltInVigilance);
                 Assert.AreEqual(emergency, recovered.PlayerLocomotive.TrainBrakeController.TCSEmergencyBraking);
-                CommandJournalRecovery.AdvanceToCutoff(recovered, token);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
                 Assert.AreEqual(ReplayPlaybackState.Cutoff, recovered.Log.Status);
                 Assert.AreEqual(live.ClockTime, recovered.ClockTime);
                 BuiltInVigilanceSaveState observed = (await recovered.PlayerLocomotive.TrainControlSystem.Snapshot().ConfigureAwait(false)).BuiltInVigilance;
@@ -345,7 +345,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation exact = await CommandLog.ReplayCommandJournalToMarkerAsync([root, tip], successorMarker, null, 2,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
                 Assert.AreEqual(handoff, exact.ClockTime);
-                CommandJournalRecovery.AdvanceToMarker(exact, token);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(exact, token).ConfigureAwait(false);
                 Assert.AreEqual(live.ClockTime, exact.ClockTime);
                 Assert.AreEqual((await controls.Snapshot().ConfigureAwait(false)).BuiltInVigilance,
                     (await exact.PlayerLocomotive.TrainControlSystem.Snapshot().ConfigureAwait(false)).BuiltInVigilance);
@@ -518,7 +518,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     else
                         Assert.IsLessThan(handoffClock, replayed.ClockTime, source);
 
-                    CommandJournalRecovery.AdvanceToMarker(replayed, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replayed, token).ConfigureAwait(false);
                     Assert.AreEqual(ReplayPlaybackState.Complete, replayed.Log.Status, source);
                     Assert.AreEqual(expected.Clock, replayed.ClockTime, source);
                     Assert.AreEqual(expected.GameTime, replayed.GameTime, source);

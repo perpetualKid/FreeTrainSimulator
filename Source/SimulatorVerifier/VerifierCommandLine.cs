@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Models.Recovery;
+
 namespace FreeTrainSimulator.SimulatorVerifier
 {
     internal static class VerifierCommandLine
@@ -191,6 +193,10 @@ namespace FreeTrainSimulator.SimulatorVerifier
             {
                 Description = "Start at a retained baseline, numbered from one. Defaults to the origin.",
             };
+            Option<int?> trustedSegment = new Option<int?>("--from-trusted-segment")
+            {
+                Description = "Trust this local handoff (segment 2 or later) and validate only the journal from there to the marker batch.",
+            };
             Option<string> startSave = new Option<string>("--from-save")
             {
                 Description = "Restore a marker-bound .save at an exact retained handoff before the destination marker.",
@@ -204,6 +210,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 journalPath,
                 checkpoint,
                 startSegment,
+                trustedSegment,
                 startSave,
                 profile,
             };
@@ -213,6 +220,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 Guid checkpointId = parseResult.GetValue(checkpoint);
                 bool segmentSpecified = parseResult.GetResult("--from-segment") != null;
                 int segment = segmentSpecified ? parseResult.GetValue(startSegment) : 1;
+                int? trusted = parseResult.GetValue(trustedSegment);
                 string save = parseResult.GetValue(startSave);
                 string profileName = parseResult.GetValue(profile);
                 bool jsonOutput = parseResult.GetValue(json);
@@ -229,7 +237,11 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-save requires a .save path.", jsonOutput));
                 if (save != null && segmentSpecified)
                     return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-save and --from-segment cannot be combined.", jsonOutput));
-                return JournalVerification.InspectMarkerAsync(path, checkpointId, segment, save, profileName, jsonOutput, cancellationToken);
+                if (trusted is < 2 or > RecoveryCatalog.MaxRetainedPairs)
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-trusted-segment requires a retained handoff number, starting at 2.", jsonOutput));
+                if (trusted.HasValue && (segmentSpecified || save != null))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-trusted-segment cannot be combined with --from-segment or --from-save.", jsonOutput));
+                return JournalVerification.InspectMarkerAsync(path, checkpointId, segment, save, trusted, profileName, jsonOutput, cancellationToken);
             });
             return command;
         }

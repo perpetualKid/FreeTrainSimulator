@@ -1275,6 +1275,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 AssertMarker(await InspectMarkerAsync(beforeLaterInput, ["--from-segment", "2"]).ConfigureAwait(false), beforeLaterInput, beforeState);
                 AssertMarker(await InspectMarkerAsync(afterUpdates, []).ConfigureAwait(false), afterUpdates, afterUpdatesState);
                 AssertMarker(await InspectMarkerAsync(afterUpdates, ["--from-segment", "2"]).ConfigureAwait(false), afterUpdates, afterUpdatesState);
+                string[] trustedStart = ["--from-trusted-segment", "2"];
+                VerifierProcessResult trustedMarker = await InspectMarkerAsync(beforeLaterInput, trustedStart).ConfigureAwait(false);
+                AssertMarker(trustedMarker, beforeLaterInput, beforeState);
+                using (JsonDocument document = JsonDocument.Parse(trustedMarker.StandardOutput))
+                {
+                    JsonElement diagnostics = document.RootElement.GetProperty("diagnostics");
+                    Assert.AreEqual(2, diagnostics.GetProperty("trustedSegment").GetInt32());
+                    Assert.IsFalse(diagnostics.GetProperty("earlierHistoryVerified").GetBoolean());
+                    long frameBytes = diagnostics.GetProperty("journalFrameBytes").GetInt64();
+                    Assert.IsTrue(frameBytes > 0);
+                    Assert.IsTrue(diagnostics.GetProperty("spoolBytes").GetInt64() > frameBytes);
+                }
+                AssertMarker(await InspectMarkerAsync(firstStepMarker, trustedStart).ConfigureAwait(false), firstStepMarker, firstStepState);
+                Assert.AreNotEqual(0, (await InspectMarkerAsync(afterUpdates, [.. trustedStart, "--from-segment", "2"]).ConfigureAwait(false)).ExitCode);
+                Assert.AreNotEqual(0, (await InspectMarkerAsync(afterUpdates, ["--from-trusted-segment", "1"]).ConfigureAwait(false)).ExitCode);
+                Assert.AreEqual(3, (await InspectMarkerAsync(afterUpdates, ["--from-trusted-segment", "3"]).ConfigureAwait(false)).ExitCode);
                 string[] pinnedStart = ["--from-save", handoffSave];
                 AssertMarker(await InspectMarkerAsync(restoredMarker, []).ConfigureAwait(false), restoredMarker, handoffState);
                 AssertMarker(await InspectMarkerAsync(restoredMarker, pinnedStart).ConfigureAwait(false), restoredMarker, handoffState);

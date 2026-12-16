@@ -92,7 +92,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
                 MSTSWagon changedRear = (MSTSWagon)mismatched.PlayerLocomotive.Train.Cars[1];
                 mismatched.PlayerLocomotive.Train.Cars.Reverse();
-                Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(mismatched, token));
+                Assert.ThrowsExactly<InvalidDataException>(async() => await CommandJournalRecovery.AdvanceToMarkerAsync(mismatched, token).ConfigureAwait(false));
                 Assert.AreEqual(0f, changedRear.BrakeSystem.HandbrakePercent);
 
                 async Task<Simulation> ReplayAsync(Guid marker, int segment)

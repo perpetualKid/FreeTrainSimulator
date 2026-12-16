@@ -106,12 +106,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(root, pairs.Single(), "Physical rollover must not create another retained baseline/journal pair.");
                 Assert.HasCount(1, Directory.GetFiles(sessionRoot, "*.baseline"));
                 Simulation before = await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, beforeSplit, InitializeAsync, token).ConfigureAwait(false);
-                AssertPinnedState(before, false);
+                await AssertPinnedState(before, false).ConfigureAwait(false);
                 Simulation local = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, recoveryRoot, profileName, InitializeAsync, token).ConfigureAwait(false);
-                AssertPinnedState(local, true);
+                await AssertPinnedState(local, true).ConfigureAwait(false);
                 Simulation previous = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(checkpointPath, recoveryRoot, profileName, InitializeAsync, token).ConfigureAwait(false);
                 Assert.IsFalse(previous.PlayerLocomotive.Wiper, "Visible replay must start before the same-clock wiper input in the continuation.");
-                AssertPinnedState(previous, true);
+                await AssertPinnedState(previous, true).ConfigureAwait(false);
 
                 (Simulation held, bool heldIncomplete) = await CommandLog.RecoverCommandJournalAsync(pairs, RolloverRecoveryStep, InitializeAsync, token).ConfigureAwait(false);
                 Assert.IsFalse(heldIncomplete);
@@ -142,7 +142,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsNotNull(archive.GetEntry(firstPart));
                 }
                 Simulation portable = await CommandLog.ReplayBoundJournalMarkerAsync(importedSave, absentRecovery, profileName, true, InitializeAsync, token).ConfigureAwait(false);
-                AssertPinnedState(portable, true);
+                await AssertPinnedState(portable, true).ConfigureAwait(false);
                 Assert.IsFalse(Directory.Exists(absentRecovery));
 
                 string repackedPath = Path.Combine(directory.FullName, "Repacked.savepack");
@@ -151,7 +151,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await SavePackFile.ImportAsync(repackedPath, repackedRoot, token).ConfigureAwait(false);
                 Simulation repacked = await CommandLog.ReplayBoundJournalMarkerAsync(Path.Combine(repackedRoot, Path.GetFileName(checkpointPath)),
                     absentRecovery, profileName, true, InitializeAsync, token).ConfigureAwait(false);
-                AssertPinnedState(repacked, true);
+                await AssertPinnedState(repacked, true).ConfigureAwait(false);
 
                 string earlierPack = Path.Combine(directory.FullName, "BeforeSplit.savepack");
                 await CommandLog.ExportCheckpointSavePackAsync(earlierPath, earlierPack, recoveryRoot, token).ConfigureAwait(false);
@@ -162,11 +162,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.HasCount(2, archive.Entries, "A marker at the end of the root must not export any continuations.");
                 }
                 Simulation portableEarlier = await CommandLog.ReplayBoundJournalMarkerAsync(importedEarlierSave, absentRecovery, profileName, true, InitializeAsync, token).ConfigureAwait(false);
-                AssertPinnedState(portableEarlier, false);
+                await AssertPinnedState(portableEarlier, false).ConfigureAwait(false);
 
                 Simulation staged = await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, pinned, InitializeAsync, token).ConfigureAwait(false);
                 Directory.Move(sessionRoot, Path.Combine(directory.FullName, "ArchivedSource"));
-                AssertPinnedState(staged, true);
+                await AssertPinnedState(staged, true).ConfigureAwait(false);
 
                 async Task<GameSaveState> SnapshotCheckpointAsync() => new GameSaveState
                 {
@@ -213,12 +213,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsTrue(await durability.ConfigureAwait(false), $"Marker {marker} was not durably committed.");
                 }
 
-                Task<Simulation> InitializeAsync(ProfileSelectionsModel origin, CancellationToken cancellationToken) =>
-                    InitializeRetainedRecoveryAsync(live, origin, cancellationToken);
+                Task<Simulation> InitializeAsync(ProfileSelectionsModel origin, CancellationToken cancellationToken) => InitializeRetainedRecoveryAsync(live, origin, cancellationToken);
 
-                void AssertPinnedState(Simulation replay, bool wiper)
+                async Task AssertPinnedState(Simulation replay, bool wiper)
                 {
-                    CommandJournalRecovery.AdvanceToMarker(replay, token);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                     Assert.AreEqual(ReplayPlaybackState.Complete, replay.Log.Status);
                     Assert.AreEqual(markerClock, replay.ClockTime);
                     Assert.AreEqual(initialBrake, replay.PlayerLocomotive.EngineBrakeController.CurrentValue, 0.001f);
@@ -290,6 +289,17 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsEmpty(RecoveryCatalog.DiscoverCandidates(recoveryRoot), "An active root remains exclusively locked after rollover.");
                 // The handoff baseline keeps accelerated playback short. Staging still validates every predecessor batch.
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                periodic = typeof(CommandLog).GetField("periodicCommandJournal", instance).GetValue(live.Log);
+                commit = periodicType.GetMethod("CommitAtBoundary", instance).CreateDelegate<Action<double>>(periodic);
+                for (int batch = 0; batch < 2 * RolloverBatchesPerFile; batch++)
+                {
+                    Task<bool> marker = live.Log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid());
+                    commit(originClock);
+                    Task write = Assert.IsInstanceOfType<Task>(writeCycle.GetValue(periodic));
+                    await write.WaitAsync(token).ConfigureAwait(false);
+                    commit(originClock);
+                    Assert.IsTrue(marker.IsCompletedSuccessfully && await marker.ConfigureAwait(false));
+                }
                 Assert.IsFalse(live.PlayerLocomotive.Wiper);
                 live.Log.SetWiperState(true);
                 live.Update(RolloverRecoveryStep);
@@ -334,6 +344,48 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
                 Assert.AreEqual(markerClock, recovered.ClockTime);
                 Assert.IsTrue(recovered.PlayerLocomotive.Wiper, "Recovery must exclude the input at its cutoff clock.");
+
+                replay.Log.TakeOverReplay();
+                replay.Update(RolloverRecoveryStep);
+                double nextClock = replay.ClockTime;
+                Assert.AreEqual(markerClock + RolloverRecoveryStep, nextClock);
+                double nextGameTime = replay.GameTime;
+                float nextSpeed = replay.PlayerLocomotive.Train.SpeedMpS;
+                float nextBrakePressure = replay.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI;
+
+                string[] suffixParts = Directory.GetFiles(sessionRoot, "0002.journal.*.part").Order(StringComparer.Ordinal).ToArray();
+                Assert.HasCount(2, suffixParts);
+                long suffixFileBytes = new FileInfo(successor.JournalPath).Length + suffixParts.Sum(part => new FileInfo(part).Length);
+                long originFileBytes = new FileInfo(root.JournalPath).Length + Directory.GetFiles(sessionRoot, "0001.journal.*.part").Sum(part => new FileInfo(part).Length);
+                Assert.IsGreaterThan(suffixFileBytes * 100, originFileBytes);
+                using (FileStream lockedOriginBaseline = File.Open(root.BaselinePath, FileMode.Open, FileAccess.Read, FileShare.None))
+                using (FileStream lockedOriginJournal = File.Open(root.JournalPath, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    (Simulation fast, long frameBytes, long spoolBytes) = await CommandLog.ReplayJournalFromTrustedHandoffAsync(
+                        RecoveryCatalog.DiscoverSessionPrefixPairs(sessionRoot, 2), destination, sessionId,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    Assert.IsTrue(frameBytes > 0 && frameBytes < suffixFileBytes);
+                    Assert.AreEqual(frameBytes + (2 * RolloverBatchesPerFile + 1) * sizeof(double), spoolBytes);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(fast, token).ConfigureAwait(false);
+                    Assert.AreEqual(markerClock, fast.ClockTime);
+                    Assert.IsTrue(fast.PlayerLocomotive.Wiper);
+                    fast.Log.TakeOverReplay();
+                    fast.Update(RolloverRecoveryStep);
+                    Assert.AreEqual(nextClock, fast.ClockTime);
+                    Assert.AreEqual(nextGameTime, fast.GameTime);
+                    Assert.AreEqual(nextSpeed, fast.PlayerLocomotive.Train.SpeedMpS, 0.00001f);
+                    Assert.AreEqual(nextBrakePressure, fast.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI, 0.001f);
+                }
+
+                ImmutableArray<(string JournalPath, string BaselinePath)> suffix = [successor];
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => RejectBeforeRestoreAsync([(successor.JournalPath, root.BaselinePath)], destination)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => RejectBeforeRestoreAsync(suffix, zeroClockDestination)).ConfigureAwait(false);
+                File.Move(suffixParts[0], suffixParts[0] + ".held");
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => RejectBeforeRestoreAsync(suffix, destination)).ConfigureAwait(false);
+
+                Task RejectBeforeRestoreAsync(ImmutableArray<(string JournalPath, string BaselinePath)> candidate, Guid marker) =>
+                    CommandLog.ReplayJournalFromTrustedHandoffAsync(candidate, marker, sessionId,
+                        (_, _) => throw new AssertFailedException("The invalid suffix must not initialize a simulator."), token);
             }
             finally
             {

@@ -15,12 +15,6 @@ namespace Orts.Simulation.Commanding.Journaling
         internal const int MaxLegacyInputs = 16_384;
         internal const int MaxLegacySteps = 1_048_576;
 
-        /// <summary>Advances a staged recovery through the simulator's bounded update path, stopping at the exclusive cutoff.</summary>
-        public static void AdvanceToCutoff(Simulator simulator, CancellationToken cancellationToken) => AdvanceToCutoffAsync(simulator, cancellationToken).GetAwaiter().GetResult();
-
-        /// <summary>Advances a staged exact replay through its committed marker.</summary>
-        public static void AdvanceToMarker(Simulator simulator, CancellationToken cancellationToken) => AdvanceToMarkerAsync(simulator, cancellationToken).GetAwaiter().GetResult();
-
         /// <summary>Advances staged recovery without blocking on the next verified batch.</summary>
         public static Task AdvanceToCutoffAsync(Simulator simulator, CancellationToken cancellationToken) => AdvanceToBoundaryAsync(simulator, ReplayPlaybackState.Cutoff, cancellationToken);
 

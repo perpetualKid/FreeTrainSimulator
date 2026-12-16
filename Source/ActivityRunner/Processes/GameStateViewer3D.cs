@@ -259,7 +259,7 @@ namespace Orts.ActivityRunner.Processes
 
             Viewer.PrepareSave(fileStem);
             // Snapshot providers must not require the updater to resume; the updater holds this boundary until both captures finish.
-            GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
+            GameSaveState saveState = await Snapshot().ConfigureAwait(false);
             Task<bool> markerDurability = simulator.Log.CaptureDurableJournalSaveMarkerAsync(checkpointId);
             Guid? recoverySessionId = Viewer.RecoverySessionId;
             bool journalOnlyReplay = simulator.Log.JournalOnlyReplay;

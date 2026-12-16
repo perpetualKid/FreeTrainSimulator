@@ -39,8 +39,9 @@ namespace FreeTrainSimulator.SimulatorVerifier
             return RecoverAndReportAsync(VerificationCommand.InspectJournal, pathText, margin, null, profileName, json, cancellationToken);
         }
 
-        public static async Task<int> InspectMarkerAsync(string pathText, Guid checkpointId, int startSegment, string startSave, string profileName, bool json, CancellationToken cancellationToken)
+        public static async Task<int> InspectMarkerAsync(string pathText, Guid checkpointId, int startSegment, string startSave, int? trustedSegment, string profileName, bool json, CancellationToken cancellationToken)
         {
+            MarkerResult.TrustedHandoffDiagnostics diagnostics = null;
             try
             {
                 Guid? expectedSession = null;
@@ -55,11 +56,37 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     savedClock = snapshot.SimulatorSaveState.ClockTime;
                     pathText = sessionId.ToString("N");
                 }
-                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: true);
                 StaticRandom.MakeDeterministic();
-                Simulator simulator = startSave == null
-                    ? await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, checkpointId, expectedSession, startSegment, InitializeAsync, cancellationToken).ConfigureAwait(false)
-                    : await CommandLog.ReplayJournalFromBoundSaveAsync(pairs, startSave, checkpointId, expectedSession, InitializeAsync, cancellationToken).ConfigureAwait(false);
+                Simulator simulator;
+                string scope = string.Empty;
+                if (trustedSegment.HasValue)
+                {
+                    if (Guid.TryParseExact(pathText, "N", out Guid sessionId))
+                    {
+                        expectedSession ??= sessionId;
+                        pathText = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
+                    }
+                    if (!Directory.Exists(pathText))
+                        throw new DirectoryNotFoundException("Trusted handoff replay requires a recovery session folder, session ID, or bound destination save.");
+                    ImmutableArray<(string JournalPath, string BaselinePath)> suffix = RecoveryCatalog.DiscoverSessionPrefixPairs(pathText, trustedSegment.Value);
+                    long journalFrameBytes;
+                    long spoolBytes;
+                    (simulator, journalFrameBytes, spoolBytes) = await CommandLog.ReplayJournalFromTrustedHandoffAsync(suffix, checkpointId, expectedSession, InitializeAsync, cancellationToken).ConfigureAwait(false);
+                    diagnostics = new MarkerResult.TrustedHandoffDiagnostics
+                    {
+                        TrustedSegment = trustedSegment.Value,
+                        JournalFrameBytes = journalFrameBytes,
+                        SpoolBytes = spoolBytes,
+                    };
+                    scope = FormattableString.Invariant($" Trusted handoff {trustedSegment.Value}; earlier history not verified. Validated journal frame bytes: {journalFrameBytes}; playback spool bytes: {spoolBytes}.");
+                }
+                else
+                {
+                    ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: true);
+                    simulator = startSave == null
+                        ? await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, checkpointId, expectedSession, startSegment, InitializeAsync, cancellationToken).ConfigureAwait(false)
+                        : await CommandLog.ReplayJournalFromBoundSaveAsync(pairs, startSave, checkpointId, expectedSession, InitializeAsync, cancellationToken).ConfigureAwait(false);
+                }
                 await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
 
                 double clock = simulator.ClockTime;
@@ -74,7 +101,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 MarkerActual actual = new MarkerActual(checkpointId, clock, simulator.GameTime, brake, locomotive.Train.SpeedMpS, locomotive.Train.FrontLocation,
                     locomotive.BrakeSystem.BrakeLine1PressurePSI, locomotive.TrainBrakeController.TCSEmergencyBraking, vigilance);
                 return WriteResult(VerificationOutcome.Inspected, actual,
-                    FormattableString.Invariant($"Marker {checkpointId:D} replayed: clock={clock:R}, brake={brake:R}."));
+                    FormattableString.Invariant($"Marker {checkpointId:D} replayed: clock={clock:R}, brake={brake:R}.") + scope);
             }
             catch (Exception error) when (IsJournalError(error))
             {
@@ -85,8 +112,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
             int WriteResult(VerificationOutcome outcome, MarkerActual actual, string message)
             {
-                VerificationResult<MarkerActual, MarkerActual> result = new VerificationResult<MarkerActual, MarkerActual>(
-                    VerificationSchemas.MarkerV1, VerificationCommand.InspectMarker, outcome, actual, null, message);
+                MarkerResult result = new MarkerResult(outcome, actual, message, diagnostics);
                 VerificationResultWriter.Write(result, json);
                 return result.ExitCode;
             }

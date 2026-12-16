@@ -158,18 +158,27 @@ namespace FreeTrainSimulator.Models.Recovery
         }
 
         /// <summary>Finds candidate pairs for exact replay. The consumer validates only the pairs needed to reach its marker.</summary>
-        public static ImmutableArray<(string JournalPath, string BaselinePath)> DiscoverSessionPrefixPairs(string sessionFolder)
+        public static ImmutableArray<(string JournalPath, string BaselinePath)> DiscoverSessionPrefixPairs(string sessionFolder) => DiscoverSessionPrefixPairs(sessionFolder, 1);
+
+        /// <summary>Finds contiguous candidate pairs starting at the specified segment without looking for earlier pairs.</summary>
+        public static ImmutableArray<(string JournalPath, string BaselinePath)> DiscoverSessionPrefixPairs(string sessionFolder, int firstSegment)
         {
+            ArgumentOutOfRangeException.ThrowIfLessThan(firstSegment, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(firstSegment, MaxRetainedPairs);
             string path = Path.GetFullPath(sessionFolder);
             ImmutableArray<(string JournalPath, string BaselinePath)>.Builder pairs = ImmutableArray.CreateBuilder<(string JournalPath, string BaselinePath)>();
-            for (int segment = 1; segment <= MaxRetainedPairs; segment++)
+            for (int segment = firstSegment; segment <= MaxRetainedPairs; segment++)
             {
                 string journal = Path.Combine(path, FormattableString.Invariant($"{segment:D4}.journal"));
                 if (!File.Exists(journal))
                     break;
                 pairs.Add((journal, Path.ChangeExtension(journal, ".baseline")));
             }
-            return pairs.Count == 0 ? DiscoverSessionPairs(path) : pairs.ToImmutable();
+            return pairs.Count == 0
+                ? firstSegment == 1
+                    ? DiscoverSessionPairs(path)
+                    : throw new FileNotFoundException($"Retained handoff {firstSegment} was not found in '{path}'.")
+                : pairs.ToImmutable();
         }
 
         /// <summary>Resolves the baseline accompanying an explicitly chosen journal file.</summary>

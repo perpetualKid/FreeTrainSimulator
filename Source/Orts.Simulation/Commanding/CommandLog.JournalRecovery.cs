@@ -37,6 +37,7 @@ namespace Orts.Simulation.Commanding
             public required bool IncompleteTail { get; init; }
             public required ImmutableArray<JournalFileExtent> PortableFiles { get; init; }
             public ReadOnlyMemory<byte> TerminalFrame { get; init; }
+            public long JournalFrameBytes { get; init; }
 
             public void Dispose() => Spool?.Dispose();
         }
@@ -186,6 +187,22 @@ namespace Orts.Simulation.Commanding
             return simulator;
         }
 
+        /// <summary>Stages exact replay from an explicitly trusted local handoff, without validating its predecessor history.</summary>
+        public static async Task<(Simulator Simulator, long JournalFrameBytes, long SpoolBytes)> ReplayJournalFromTrustedHandoffAsync(
+            ImmutableArray<(string JournalPath, string BaselinePath)> suffixPairs, Guid checkpointId, Guid? expectedSessionId,
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(initializeSimulator);
+            if (checkpointId == Guid.Empty)
+                throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
+
+            ValidatedJournalPrefix suffix = await ReadValidatedJournalPrefixAsync(suffixPairs, 0, checkpointId, expectedSessionId, 1, null, null, false, false,
+                cancellationToken, trustedHandoff: true).ConfigureAwait(false);
+            long spoolBytes = suffix.Spool.Position;
+            Simulator simulator = await StageValidatedJournalAsync(suffix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
+            return (simulator, suffix.JournalFrameBytes, spoolBytes);
+        }
+
         /// <summary>Stages replay from a bound Explore save at an exact retained handoff to a later committed marker.</summary>
         public static async Task<Simulator> ReplayJournalFromBoundSaveAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs,
             string savePath, Guid checkpointId, Guid? expectedSessionId, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator,
@@ -226,8 +243,14 @@ namespace Orts.Simulation.Commanding
             return (simulator, prefix.IncompleteTail);
         }
 
-        private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId, 
-            Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd, CancellationToken cancellationToken)
+        private static Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
+            Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd, CancellationToken cancellationToken) =>
+            ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, startMarker, previousSaves,
+                encodePortableTerminal, requirePortableEnd, cancellationToken, trustedHandoff: false);
+
+        private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
+            Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd,
+            CancellationToken cancellationToken, bool trustedHandoff)
         {
             cancellationToken.ThrowIfCancellationRequested();
             List<FileStream> baselineLocks = [];
@@ -235,7 +258,7 @@ namespace Orts.Simulation.Commanding
             try
             {
                 ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId,
-                    startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, cancellationToken).ConfigureAwait(false);
+                    startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, cancellationToken).ConfigureAwait(false);
                 if (spool != null)
                     await spool.SealAsync(cancellationToken).ConfigureAwait(false);
                 return prefix;
@@ -254,7 +277,7 @@ namespace Orts.Simulation.Commanding
 
         private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
             Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd,
-            JournalPlaybackSpool spool, List<FileStream> baselineLocks, CancellationToken cancellationToken)
+            JournalPlaybackSpool spool, List<FileStream> baselineLocks, bool trustedHandoff, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(retainedPairs);
             if (!double.IsFinite(recoveryMarginSeconds) || recoveryMarginSeconds < 0)
@@ -281,6 +304,7 @@ namespace Orts.Simulation.Commanding
             int legacyBatchCount = 0;
             long inputCount = 0;
             long stepCount = 0;
+            long journalFrameBytes = 0;
             long lastBatch = 0;
             long lastSequence = 0;
             double horizon = 0;
@@ -361,6 +385,7 @@ namespace Orts.Simulation.Commanding
                     }
                     if (spool != null)
                         await spool.AppendAsync(previousClock, frame, cancellationToken).ConfigureAwait(false);
+                    journalFrameBytes += frame.Length;
                     inputCount += batch.Inputs.Length;
                     stepCount += batch.Steps.Length;
                     return destination == null;
@@ -393,7 +418,13 @@ namespace Orts.Simulation.Commanding
                 
                 JournalPredecessor predecessor = header.Predecessor;
                 
-                if (index == 0 ? predecessor != null : predecessor == null || header.SessionId != segments[0].Header.SessionId
+                if (index == 0 && trustedHandoff)
+                {
+                    if (!recordsSteps || predecessor == null || predecessor.BaselineId == header.BaselineId || !baseline.GameTime.HasValue)
+                        throw new InvalidDataException("Fast replay requires a retained handoff with recorded native steps and a game clock.");
+                    baselineIds.Add(predecessor.BaselineId);
+                }
+                else if (index == 0 ? predecessor != null : predecessor == null || header.SessionId != segments[0].Header.SessionId
                     || predecessor.BaselineId != segments[index - 1].Header.BaselineId || predecessor.BatchNumber != lastBatch
                     || predecessor.InputSequence != lastSequence || header.ClockTime != horizon)
                     throw new InvalidDataException("Retained command journals do not form a contiguous root-to-tip chain.");
@@ -507,6 +538,7 @@ namespace Orts.Simulation.Commanding
                 IncompleteTail = incompleteTail,
                 PortableFiles = portableFiles.ToImmutable(),
                 TerminalFrame = terminalFrame,
+                JournalFrameBytes = journalFrameBytes,
             };
 
             async Task ValidatePreviousSaveAsync(JournalSaveMarker marker, List<string> paths)

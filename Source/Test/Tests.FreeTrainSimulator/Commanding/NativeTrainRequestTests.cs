@@ -236,7 +236,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Signal target = mismatched.SignalEnvironment.Signals.Single(signal => signal.SignalHeads[0].TDBIndex == (propagates ? 1 : 0));
                 target.OverridePermission = target.OverridePermission == SignalPermission.Granted ? SignalPermission.Denied : SignalPermission.Granted;
                 string changed = Observe(mismatched);
-                InvalidDataException authority = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(mismatched, TestContext.CancellationToken));
+                InvalidDataException authority = await Assert.ThrowsExactlyAsync<InvalidDataException>(async() => await CommandJournalRecovery.AdvanceToMarkerAsync(mismatched, TestContext.CancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
                 Assert.Contains("target, route, or authority", authority.Message);
                 Assert.AreEqual(changed, Observe(mismatched), "The native mutation must not run when the recorded authority differs.");
 
@@ -610,7 +610,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         ImmutableArray<byte> bytes = (ImmutableArray<byte>)digest.GetValue(entry);
                         digest.SetValue(entry, bytes.SetItem(0, (byte)(bytes[0] ^ 1)));
                     }
-                    InvalidDataException failure = Assert.ThrowsExactly<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarker(mismatched, token));
+                    InvalidDataException failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(async() => await CommandJournalRecovery.AdvanceToMarkerAsync(mismatched, token).ConfigureAwait(false)).ConfigureAwait(false);
                     Assert.Contains("forward Stop incident and Explore authority", failure.Message);
                     AssertIncident(mismatched, stop.Index);
                     Assert.AreEqual(incidentBoundary, ObserveResetBoundary(mismatched), "A rejected reset must not mutate brakes or authority.");
