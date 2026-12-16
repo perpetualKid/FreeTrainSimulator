@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,6 +13,8 @@ using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
+
+using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -47,6 +50,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 const double step = RolloverRecoveryStep;
                 live.UserSettings.AdvancedAdhesion = false;
                 live.InterimCheckpointIntervalSeconds = step;
+                live.PlayerLocomotive.SetDirection(MidpointDirection.N);
                 Guid session = Guid.NewGuid();
                 Guid firstBatchMarker = Guid.NewGuid();
                 Guid destination = Guid.NewGuid();
@@ -61,6 +65,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                     live.Update(step);
                     await WaitForSlotAsync(1).ConfigureAwait(false);
                     live.InterimCheckpointIntervalSeconds = 0;
+                    live.Log.SetPlayerReverserPosition(live.PlayerLocomotive, MidpointDirection.Forward, static () => { });
+                    Assert.AreEqual(MidpointDirection.Forward, live.PlayerLocomotive.Direction);
+                    await CommitRolloverTestMarkerAsync(live, token).ConfigureAwait(false);
                     live.Log.SetWiperState(true);
                     live.Update(step);
                     Assert.IsTrue(live.Log.CaptureJournalSaveMarker(destination));
@@ -77,7 +84,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (Simulation replay, int? segment, long? batch, long frames, long spool) = await ReplayAsync().ConfigureAwait(false);
                 Assert.AreEqual(1, segment);
                 Assert.AreEqual(2L, batch);
-                Assert.AreEqual(frames + 3 * sizeof(double), spool);
+                Assert.AreEqual(frames + 4 * sizeof(double), spool);
                 await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 double markerClock = origin.ClockTime;
                 Assert.AreEqual(markerClock, replay.ClockTime);
@@ -98,6 +105,18 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandJournalRecovery.AdvanceToMarkerAsync(earlierMarker, token).ConfigureAwait(false);
                 Assert.AreEqual(markerClock - 3 * step, earlierMarker.ClockTime);
 
+                await SetInterimFixtureReverserAsync(pair.JournalPath, 1, MidpointDirection.Forward, token).ConfigureAwait(false);
+                Simulation rejected = null;
+                (Simulation retry, int? retrySegment, long? retryBatch, _, _) = await CommandLog.ReplayJournalUsingInterimCheckpointAsync(pairs, destination, session, TrackFirstAttemptAsync, token).ConfigureAwait(false);
+                Assert.IsNotNull(rejected);
+                Assert.AreEqual(ReplayPlaybackState.Failed, rejected.Log.Status);
+                Assert.AreEqual(1, retrySegment);
+                Assert.AreEqual(1L, retryBatch);
+                Assert.AreEqual(ReplayPlaybackState.Complete, retry.Log.Status);
+                Assert.AreEqual(markerClock, retry.ClockTime);
+                Assert.AreEqual(MidpointDirection.Forward, retry.PlayerLocomotive.Direction);
+                Assert.IsTrue(retry.PlayerLocomotive.Wiper);
+
                 await File.WriteAllBytesAsync(pair.JournalPath + ".interim1", [0x01], token).ConfigureAwait(false);
                 (Simulation older, int? olderSegment, long? olderBatch, _, _) = await ReplayAsync().ConfigureAwait(false);
                 Assert.AreEqual(1, olderSegment);
@@ -116,6 +135,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Task<(Simulation, int?, long?, long, long)> ReplayAsync() =>
                     CommandLog.ReplayJournalUsingInterimCheckpointAsync(pairs, destination, session, InitializeAsync, token);
 
+                async Task<Simulation> TrackFirstAttemptAsync(ProfileSelectionsModel selections, CancellationToken cancellation)
+                {
+                    Simulation attempt = await InitializeAsync(selections, cancellation).ConfigureAwait(false);
+                    rejected ??= attempt;
+                    return attempt;
+                }
+
                 async Task WaitForSlotAsync(int slot)
                 {
                     using (CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(token))
@@ -130,6 +156,91 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 directory.Delete(true);
             }
+        }
+
+        [TestMethod]
+        [Timeout(120000, CooperativeCancellation = true)]
+        public async Task CancellingStagedJournalReplayPreventsPlaybackAndTakeoverAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CancellingStagedJournalReplayPreventsPlaybackAndTakeoverAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-native-replay-cancel-");
+            try
+            {
+                Simulation live = await CreateExploreAsync(true, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "0001");
+                Guid destination = Guid.NewGuid();
+                CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                try
+                {
+                    live.Update(RolloverRecoveryStep);
+                    await CommitRolloverTestMarkerAsync(live, token).ConfigureAwait(false);
+                    live.Log.SetWiperState(true);
+                    live.Update(RolloverRecoveryStep);
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(destination));
+                }
+                finally
+                {
+                    Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
+
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], destination,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                try
+                {
+                    Assert.AreEqual(ReplayPlaybackState.Running, replay.Log.Status);
+                    double startClock = replay.ClockTime;
+                    CancellationToken canceled = new CancellationToken(true);
+                    OperationCanceledException error = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(replay, canceled)).ConfigureAwait(false);
+                    Assert.AreEqual(canceled, error.CancellationToken);
+                    Assert.AreEqual(ReplayPlaybackState.Failed, replay.Log.Status);
+                    Assert.IsFalse(replay.Log.JournalTakeoverReady);
+                    Assert.AreEqual(startClock, replay.ClockTime);
+                    Assert.IsFalse(replay.PlayerLocomotive.Wiper);
+                }
+                finally
+                {
+                    replay.Stop();
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        private static async Task SetInterimFixtureReverserAsync(string journalPath, int slot, MidpointDirection direction, CancellationToken token)
+        {
+            // Use the real codec to preserve the binding and change only a state checked during replay.
+            const BindingFlags staticCodec = BindingFlags.Static | BindingFlags.NonPublic;
+            const BindingFlags instanceCodec = BindingFlags.Instance | BindingFlags.NonPublic;
+            Type checkpointType = typeof(CommandLog).Assembly.GetType("Orts.Simulation.Commanding.Journaling.JournalInterimCheckpoint", true);
+            string path = (string)checkpointType.GetMethod("SlotPath", staticCodec).Invoke(null, [journalPath, slot]);
+            Task read = (Task)checkpointType.GetMethod("ReadAsync", staticCodec).Invoke(null, [path, token]);
+            await read.ConfigureAwait(false);
+            object checkpoint = read.GetType().GetProperty("Result").GetValue(read);
+            object baseline = checkpointType.GetMethod("ReadBaseline", instanceCodec).Invoke(checkpoint, null);
+            Type baselineType = baseline.GetType();
+            SimulatorSaveState snapshot = (SimulatorSaveState)baselineType.GetProperty("Snapshot").GetValue(baseline);
+            snapshot.Trains.Single().MultiUnitDirection = direction;
+            checkpointType.GetProperty("Snapshot").SetValue(checkpoint, ImmutableArray.CreateRange(MemoryPackSerializer.Serialize(baselineType, baseline)));
+            await ((Task)checkpointType.GetMethod("PublishAsync", instanceCodec).Invoke(checkpoint, [journalPath, slot])).ConfigureAwait(false);
+        }
+
+        private static async Task CommitRolloverTestMarkerAsync(Simulation simulator, CancellationToken token)
+        {
+            Task<bool> durability = simulator.Log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid());
+            while (!durability.IsCompleted)
+            {
+                token.ThrowIfCancellationRequested();
+                simulator.Update(0);
+                if (!durability.IsCompleted)
+                    await Task.Delay(1, token).ConfigureAwait(false);
+            }
+            Assert.IsTrue(await durability.ConfigureAwait(false));
         }
 
         [TestMethod]
