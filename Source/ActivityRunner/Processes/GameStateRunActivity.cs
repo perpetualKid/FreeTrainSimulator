@@ -261,13 +261,21 @@ namespace Orts.ActivityRunner.Processes
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
             Catalog catalog = CatalogManager.Catalog;
             bool replayFromPreviousCheckpoint = journal.Mode == ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave;
+            bool exactContinue = journal.Mode == ActivityLaunchRequest.JournalMode.Continue;
 
             CancellationToken cancellationToken = Game.LoaderProcess.CancellationToken;
             bool incompleteTail = false;
+            ViewerSaveState continuedViewer = null;
             try
             {
                 switch (journal.Mode)
                 {
+                    case ActivityLaunchRequest.JournalMode.Continue:
+                        string sessionFolder = Path.GetFullPath(journal.Path);
+                        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                        (simulator, continuedViewer) = await CommandLog.ContinueCommandJournalAsync(sessionFolder, Game.UserSettings.Name,
+                            InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                        break;
                     case ActivityLaunchRequest.JournalMode.Recover:
                         ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(journal.Path);
                         Directory.SetCurrentDirectory(AppContext.BaseDirectory);
@@ -299,6 +307,7 @@ namespace Orts.ActivityRunner.Processes
                 ExitRecovery(journal.Mode switch
                 {
                     ActivityLaunchRequest.JournalMode.Recover => catalog.GetString("Could not recover the command journal from '{0}'. Check the log for details.", journal.Path),
+                    ActivityLaunchRequest.JournalMode.Continue => catalog.GetString("Could not continue the closed session from '{0}'. Check the log for details.", journal.Path),
                     ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave => catalog.GetString("Could not replay from a previous save to '{0}'. Check the log for details.", journal.Path),
                     _ => catalog.GetString("Could not replay to the saved checkpoint '{0}'. Check the log for details.", journal.Path),
                 });
@@ -310,6 +319,21 @@ namespace Orts.ActivityRunner.Processes
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 InitializeViewer();
+                if (exactContinue)
+                {
+                    try
+                    {
+                        await Viewer.Restore(continuedViewer).ConfigureAwait(false);
+                    }
+                    catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)
+                    {
+                        Trace.TraceError($"Could not restore the Exact Continue viewer for '{journal.Path}': {error}");
+                        ExitRecovery(catalog.GetString("Could not continue the closed session from '{0}'. Check the log for details.", journal.Path));
+                        return;
+                    }
+                    if (Game.UserSettings.RecoveryRecording)
+                        await StartCommandJournalAsync(profileSelections, journalOnlyExplore: true).ConfigureAwait(false);
+                }
                 if (incompleteTail)
                 {
                     Trace.TraceWarning($"Command journal recovery skipped an incomplete final write in '{journal.Path}'.");
@@ -317,7 +341,7 @@ namespace Orts.ActivityRunner.Processes
                 }
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: !replayFromPreviousCheckpoint, replayFromPreviousCheckpoint));
+                Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: !replayFromPreviousCheckpoint && !exactContinue, replayFromPreviousCheckpoint, exactContinue));
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 viewerAccepted = true;
             }
@@ -635,7 +659,7 @@ namespace Orts.ActivityRunner.Processes
             Viewer = new Viewer(simulator, Game);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
             Viewer.Initialize(preservePlayerTrainData: launchRequest is ActivityLaunchRequest.Journal journal
-                && journal.Mode == ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave);
+                && journal.Mode is ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave or ActivityLaunchRequest.JournalMode.Continue);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
         }
 

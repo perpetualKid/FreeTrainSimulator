@@ -50,6 +50,12 @@ namespace Orts.ActivityRunner
                 HelpName = "folder",
                 Arity = ArgumentArity.ExactlyOne,
             };
+            Option<string> continueSession = new Option<string>(ActivityRunnerLaunchArguments.ContinueOption)
+            {
+                Description = catalog.GetString("Continue an explicitly closed Explore run from its exact final snapshot."),
+                HelpName = "folder",
+                Arity = ArgumentArity.ExactlyOne,
+            };
             multiplayer = new Option<bool>("--multiplayer-client", "-MultiplayerClient", "/MultiplayerClient")
             {
                 Description = catalog.GetString("Enable the multiplayer client."),
@@ -72,7 +78,7 @@ namespace Orts.ActivityRunner
             {
                 Description = catalog.GetString("Try periodic recovery journal snapshots for a new single-player Explore run."),
             };
-            Option[] startupOptions = [profile, recovery, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore, shortJournalRollover, interimJournalCheckpoints];
+            Option[] startupOptions = [profile, recovery, continueSession, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore, shortJournalRollover, interimJournalCheckpoints];
             RootCommand root = new RootCommand(catalog.GetString("Free Train Simulator Activity Runner."))
             {
                 TreatUnmatchedTokensAsErrors = false,
@@ -99,6 +105,7 @@ namespace Orts.ActivityRunner
                     if (string.IsNullOrWhiteSpace(value) || (!inline && LooksLikeSwitch(value)))
                     {
                         ValidationError = ReferenceEquals(option, portableCheckpoint) ? InvalidPortableOptions()
+                            : ReferenceEquals(option, continueSession) ? InvalidContinueOptions()
                             : ReferenceEquals(option, replayCheckpoint) || ReferenceEquals(option, replayPreviousCheckpoint) ? InvalidCheckpointOptions(option.Name) : ReferenceEquals(option, profile)
                             ? catalog.GetString("Specify a profile name with {0}.", $"{profile.Name} <name>")
                             : catalog.GetString("Specify one recovery session folder with {0}. Do not combine recovery with other launch options except the profile.", $"{recovery.Name} <folder>");
@@ -124,12 +131,19 @@ namespace Orts.ActivityRunner
                 return;
 
             string recoveryFolder = Result.GetValue(recovery);
+            string continueFolder = Result.GetValue(continueSession);
             string localSave = Result.GetValue(replayCheckpoint);
             string previousSave = Result.GetValue(replayPreviousCheckpoint);
             string portableSave = Result.GetValue(portableCheckpoint);
             bool hasOtherLaunchOptions = Result.UnmatchedTokens.Count != 0 || Result.GetResult(multiplayer)?.Implicit == false;
             bool pilot = Result.GetValue(journalOnlyExplore);
-            if (pilot && (recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
+            if (continueFolder != null && (hasOtherLaunchOptions || recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
+                || Result.GetResult(journalOnlyExplore)?.Implicit == false || Result.GetResult(shortJournalRollover)?.Implicit == false
+                || Result.GetResult(interimJournalCheckpoints)?.Implicit == false))
+            {
+                ValidationError = InvalidContinueOptions();
+            }
+            else if (pilot && (recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
                 || Result.GetResult(multiplayer)?.Implicit == false))
             {
                 ValidationError = catalog.GetString("The journal-only pilot cannot be combined with multiplayer, recovery, or checkpoint replay.");
@@ -151,7 +165,8 @@ namespace Orts.ActivityRunner
 
             if (ValidationError == null && Result.Action == null)
             {
-                LaunchRequest = (recoveryFolder, localSave, previousSave, portableSave) switch
+                LaunchRequest = continueFolder != null ? new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.Continue, continueFolder)
+                    : (recoveryFolder, localSave, previousSave, portableSave) switch
                 {
                     (not null, _, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.Recover, recoveryFolder),
                     (_, not null, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, localSave),
@@ -163,6 +178,7 @@ namespace Orts.ActivityRunner
 
             string InvalidCheckpointOptions(string optionName) => catalog.GetString("Specify a saved checkpoint with {0} and its recording profile with {1}. Do not combine checkpoint replay with other launch options.", $"{optionName} <save>", $"{profile.Name} <name>");
             string InvalidPortableOptions() => catalog.GetString("Specify a saved checkpoint with {0}. Portable checkpoint replay uses the recording profile and cannot be combined with other launch options.", $"{portableCheckpoint.Name} <save>");
+            string InvalidContinueOptions() => catalog.GetString("Specify one closed session folder with {0}. Do not combine Exact Continue with other launch options except the original profile.", $"{continueSession.Name} <folder>");
         }
 
         // Inline values are unambiguous; separated values must not consume a legacy gameplay switch.

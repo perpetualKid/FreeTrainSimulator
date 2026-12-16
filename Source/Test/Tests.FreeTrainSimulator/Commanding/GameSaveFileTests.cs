@@ -1,6 +1,8 @@
 using System;
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
@@ -117,6 +119,187 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(File.Exists(importedPortable));
                 Assert.IsFalse(File.Exists(importedReplay));
                 await AssertReadableCheckpointAsync(importedSavePath, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("duplicate")]
+        [DataRow("directory")]
+        [DataRow("entry-count")]
+        [DataRow("underreported-entry-count")]
+        [DataRow("no-snapshot")]
+        [DataRow("invalid-companion-header")]
+        public async Task InvalidSavePackMetadataIsRejectedBeforeReplacingAnyFilesAsync(string caseName)
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-pack-preflight-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string destination = directory.CreateSubdirectory("import").FullName;
+                string save = Path.Combine(destination, "checkpoint.save");
+                string link = Path.ChangeExtension(save, FileNameExtensions.TimelineFile);
+                await File.WriteAllBytesAsync(save, [1], token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(link, [2], token).ConfigureAwait(false);
+                string pack = Path.Combine(directory.FullName, "test.savepack");
+                using (ZipArchive archive = ZipFile.Open(pack, ZipArchiveMode.Create))
+                {
+                    using (Stream entry = archive.CreateEntry(caseName == "no-snapshot" ? "checkpoint.txt" : "checkpoint.save").Open())
+                    { 
+                        entry.WriteByte(3);
+                    }
+
+                    if (caseName == "duplicate")
+                        archive.CreateEntry("CHECKPOINT.save");
+                    else if (caseName == "directory")
+                        archive.CreateEntry("folder/notes.txt");
+                    else if (caseName == "invalid-companion-header")
+                        archive.CreateEntry("checkpoint.timeline");
+                    else if (caseName is "entry-count" or "underreported-entry-count")
+                    {
+                        for (int i = 0; i < 64; i++)
+                            archive.CreateEntry($"notes-{i}.txt");
+                    }
+                }
+                if (caseName is "underreported-entry-count" or "invalid-companion-header")
+                {
+                    byte[] zip = await File.ReadAllBytesAsync(pack, token).ConfigureAwait(false);
+                    if (caseName == "underreported-entry-count")
+                    {
+                        BinaryPrimitives.WriteUInt16LittleEndian(zip.AsSpan(zip.Length - 14, 2), 1);
+                        BinaryPrimitives.WriteUInt16LittleEndian(zip.AsSpan(zip.Length - 12, 2), 1);
+                    }
+                    else
+                    {
+                        int central = BinaryPrimitives.ReadInt32LittleEndian(zip.AsSpan(zip.Length - 6, 4));
+                        int companion = central + 46 + "checkpoint.save".Length;
+                        int local = BinaryPrimitives.ReadInt32LittleEndian(zip.AsSpan(companion + 42, 4));
+                        zip[local] = 0;
+                    }
+                    await File.WriteAllBytesAsync(pack, zip, token).ConfigureAwait(false);
+                }
+
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SavePackFile.ImportAsync(pack, destination, token)).ConfigureAwait(false);
+                Assert.AreSequenceEqual(new byte[] { 1 }, await File.ReadAllBytesAsync(save, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(new byte[] { 2 }, await File.ReadAllBytesAsync(link, token).ConfigureAwait(false));
+                Assert.HasCount(2, Directory.GetFiles(destination));
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(2u)]
+        [DataRow(3u)]
+        [DataRow(4u)]
+        [DataRow(2147483649u)]
+        public async Task SavePackWithInvalidDeclaredLengthPreservesTheExistingSaveAsync(uint declaredLength)
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-pack-length-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string destination = directory.CreateSubdirectory("import").FullName;
+                string save = Path.Combine(destination, "checkpoint.save");
+                await File.WriteAllBytesAsync(save, [42], token).ConfigureAwait(false);
+                string pack = Path.Combine(directory.FullName, "test.savepack");
+                using (ZipArchive archive = ZipFile.Open(pack, ZipArchiveMode.Create))
+                {
+                    using (Stream entry = archive.CreateEntry("checkpoint.save").Open())
+                        entry.Write([1, 2, 3]);
+                }
+
+                byte[] zip = await File.ReadAllBytesAsync(pack, token).ConfigureAwait(false);
+                // This one-file ZIP has no comment or ZIP64 data. Change the directory's declared expanded length only.
+                int directoryOffset = BinaryPrimitives.ReadInt32LittleEndian(zip.AsSpan(zip.Length - 6, 4));
+                BinaryPrimitives.WriteUInt32LittleEndian(zip.AsSpan(directoryOffset + 24, 4), declaredLength);
+                if (declaredLength == 3)
+                    zip[directoryOffset + 16] ^= 1;
+                await File.WriteAllBytesAsync(pack, zip, token).ConfigureAwait(false);
+
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SavePackFile.ImportAsync(pack, destination, token)).ConfigureAwait(false);
+                Assert.AreSequenceEqual(new byte[] { 42 }, await File.ReadAllBytesAsync(save, token).ConfigureAwait(false));
+                Assert.HasCount(1, Directory.GetFiles(destination));
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ImportsSmallSavePackWithZip64DirectoryAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-pack-zip64-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string pack = Path.Combine(directory.FullName, "zip64.savepack");
+                using (ZipArchive archive = ZipFile.Open(pack, ZipArchiveMode.Create))
+                {
+                    using (Stream entry = archive.CreateEntry("checkpoint.save").Open())
+                        entry.Write([1, 2, 3]);
+                }
+
+                byte[] zip = await File.ReadAllBytesAsync(pack, token).ConfigureAwait(false);
+                int footer = zip.Length - 22;
+                byte[] zip64Footer = new byte[76];
+                "PK\u0006\u0006"u8.CopyTo(zip64Footer);
+                BinaryPrimitives.WriteInt64LittleEndian(zip64Footer.AsSpan(4), 44);
+                BinaryPrimitives.WriteUInt16LittleEndian(zip64Footer.AsSpan(12), 45);
+                BinaryPrimitives.WriteUInt16LittleEndian(zip64Footer.AsSpan(14), 45);
+                BinaryPrimitives.WriteInt64LittleEndian(zip64Footer.AsSpan(24), 1);
+                BinaryPrimitives.WriteInt64LittleEndian(zip64Footer.AsSpan(32), 1);
+                BinaryPrimitives.WriteInt64LittleEndian(zip64Footer.AsSpan(40), BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(footer + 12)));
+                BinaryPrimitives.WriteInt64LittleEndian(zip64Footer.AsSpan(48), BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(footer + 16)));
+                "PK\u0006\u0007"u8.CopyTo(zip64Footer.AsSpan(56));
+                BinaryPrimitives.WriteInt64LittleEndian(zip64Footer.AsSpan(64), footer);
+                BinaryPrimitives.WriteUInt32LittleEndian(zip64Footer.AsSpan(72), 1);
+                zip.AsSpan(footer + 8, 12).Fill(byte.MaxValue);
+                await File.WriteAllBytesAsync(pack, [.. zip.AsSpan(0, footer), .. zip64Footer, .. zip.AsSpan(footer)], token).ConfigureAwait(false);
+
+                string destination = directory.CreateSubdirectory("import").FullName;
+                await SavePackFile.ImportAsync(pack, destination, token).ConfigureAwait(false);
+                Assert.AreSequenceEqual(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(Path.Combine(destination, "checkpoint.save"), token).ConfigureAwait(false));
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task PackTransferOnlyIncludesSnapshotsAndTheirRecognizedCompanionsAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-pack-companions-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string save = Path.Combine(directory.FullName, "checkpoint.save");
+                string pack = Path.Combine(directory.FullName, "test.savepack");
+                await File.WriteAllBytesAsync(save, [1], token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.ChangeExtension(save, ".txt"), [2], token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.ChangeExtension(save, ".config"), [3], token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(Path.Combine(directory.FullName, "checkpoint.other.txt"), [4], token).ConfigureAwait(false);
+                await SavePackFile.ExportAsync(pack, save, token).ConfigureAwait(false);
+                using (ZipArchive archive = ZipFile.Open(pack, ZipArchiveMode.Update))
+                {
+                    Assert.AreSequenceEqual(new[] { "checkpoint.save", "checkpoint.txt" }, archive.Entries.Select(entry => entry.FullName));
+                    archive.CreateEntry("checkpoint.config");
+                    archive.CreateEntry("unrelated.txt");
+                    archive.CreateEntry("orphan.replay");
+                    for (int i = 0; i < 59; i++)
+                        archive.CreateEntry($"unrelated-{i}.txt");
+                }
+
+                string destination = directory.CreateSubdirectory("import").FullName;
+                await SavePackFile.ImportAsync(pack, destination, token).ConfigureAwait(false);
+                Assert.AreSequenceEqual(new[] { "checkpoint.save", "checkpoint.txt" }, Directory.GetFiles(destination).Select(Path.GetFileName).Order(StringComparer.Ordinal));
             }
             finally
             {

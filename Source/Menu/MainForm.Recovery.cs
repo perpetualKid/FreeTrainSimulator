@@ -9,6 +9,7 @@ namespace FreeTrainSimulator.Menu
         private string selectedLinkedSavePath;
         private string selectedReplayCheckpointPath;
         private bool selectedReplayFromPreviousCheckpoint;
+        private bool selectedExactContinue;
 
         internal (string SavePath, string ProfileName, bool FromPrevious) TakeCheckpointReplaySelection()
         {
@@ -22,13 +23,15 @@ namespace FreeTrainSimulator.Menu
             return selection;
         }
 
-        internal (RecoveryCandidate Candidate, string ProfileName) TakeRecoverySelection()
+        internal (RecoveryCandidate Candidate, string ProfileName, bool ExactContinue) TakeRecoverySelection()
         {
             RecoveryCandidate candidate = selectedRecoveryCandidate;
             string profileName = selectedRecoveryProfile;
+            bool exactContinue = selectedExactContinue;
             selectedRecoveryCandidate = null;
             selectedRecoveryProfile = null;
-            return (candidate, profileName);
+            selectedExactContinue = false;
+            return (candidate, profileName, exactContinue);
         }
 
         internal string TakeLinkedSaveSelection()

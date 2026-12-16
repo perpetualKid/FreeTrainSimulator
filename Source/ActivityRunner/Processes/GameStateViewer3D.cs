@@ -51,6 +51,7 @@ namespace Orts.ActivityRunner.Processes
         internal bool SaveInProgress => !Volatile.Read(ref activeSave).IsCompleted;
         private bool firstFrame = true;
         private readonly bool replayFromPreviousCheckpoint;
+        private bool holdExactContinue;
         private RenderFrame checkpointStartFrame;
         private volatile bool checkpointStartRendered;
         internal bool CanUpdateInputComponents => !replayFromPreviousCheckpoint || checkpointStartRendered;
@@ -68,15 +69,21 @@ namespace Orts.ActivityRunner.Processes
         }
 
         internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool replayFromPreviousCheckpoint)
+            : this(viewer, recoveredCommandJournal, replayFromPreviousCheckpoint, false)
+        {
+        }
+
+        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool replayFromPreviousCheckpoint, bool exactContinue)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
             this.replayFromPreviousCheckpoint = replayFromPreviousCheckpoint;
+            holdExactContinue = exactContinue;
             if (replayFromPreviousCheckpoint)
                 Viewer.InitReplay();
             else if (recoveredCommandJournal)
                 Viewer.PrepareCommandJournalTakeover();
             else
-                Viewer.Pause(viewer.UserSettings.PauseAtStart);
+                Viewer.Pause(exactContinue || viewer.UserSettings.PauseAtStart);
         }
 
         internal override void BeginRender(RenderFrame frame)
@@ -153,7 +160,8 @@ namespace Orts.ActivityRunner.Processes
             bool advanceSimulation = CanUpdateInputComponents;
             try
             {
-                Viewer.Update(frame, elapsedRealTime, advanceSimulation);
+                Viewer.Update(frame, elapsedRealTime, advanceSimulation, holdExactContinue);
+                holdExactContinue &= Viewer.Simulator.GamePaused;
             }
             catch (Exception error) when (replayFromPreviousCheckpoint && Viewer.Log.Status == ReplayPlaybackState.Failed
                 && error is IOException or InvalidDataException or InvalidOperationException)

@@ -13,6 +13,7 @@ namespace Orts.ActivityRunner
         internal enum JournalMode
         {
             Recover,
+            Continue,
             ReplayLocalCheckpoint,
             ReplayPortableCheckpoint,
             ReplayFromPreviousSave,

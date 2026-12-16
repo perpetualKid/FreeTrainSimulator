@@ -262,7 +262,7 @@ namespace Orts.Simulation.Commanding
                 try
                 {
                     ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId,
-                        startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts, cancellationToken).ConfigureAwait(false);
+                        startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts, null, null, cancellationToken).ConfigureAwait(false);
                     if (spool != null)
                         await spool.SealAsync(cancellationToken).ConfigureAwait(false);
                     // The returned prefix owns the spool until staging either transfers or disposes it.
@@ -283,7 +283,7 @@ namespace Orts.Simulation.Commanding
 
         private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
             Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd,
-            JournalPlaybackSpool spool, List<FileStream> baselineLocks, bool trustedHandoff, List<InterimReplayStart> interimStarts, CancellationToken cancellationToken)
+            JournalPlaybackSpool spool, List<FileStream> baselineLocks, bool trustedHandoff, List<InterimReplayStart> interimStarts, JournalContinueSnapshot cleanClose, IncrementalHash historyHash, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(retainedPairs);
             if (!double.IsFinite(recoveryMarginSeconds) || recoveryMarginSeconds < 0)
@@ -330,6 +330,8 @@ namespace Orts.Simulation.Commanding
                 // The selected baseline may only be known at the tip. Retain the file, not its decoded snapshot.
                 baselineLocks.Add(File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read));
                 JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+                if (historyHash != null)
+                    historyHash.AppendData(await SHA256.HashDataAsync(baselineLocks[^1], cancellationToken).ConfigureAwait(false));
                 double? segmentGameTime = baseline.GameTime;
                 List<InterimReplayStart> anchors = interimStarts == null || index != 0 ? null : await ReadInterimAnchorsAsync(journalPath, index + 1, cancellationToken).ConfigureAwait(false);
                 byte[] interimDigest = anchors?.Count > 0 ? await JournalInterimCheckpoint.HashBaselineAsync(baselinePath, cancellationToken).ConfigureAwait(false) : null;
@@ -344,6 +346,7 @@ namespace Orts.Simulation.Commanding
 
                     long offset = spool?.Position ?? 0;
                     finalBatch = batch;
+                    historyHash?.AppendData(frame.Span[^SHA256.HashSizeInBytes..]);
                     if (segmentGameTime.HasValue)
                     {
                         double gameTime = segmentGameTime.Value;
@@ -423,8 +426,8 @@ namespace Orts.Simulation.Commanding
                     }
                 }, maxFileExtents, cancellationToken).ConfigureAwait(false);
 
-                if (requirePortableEnd && JournalFile.HasLaterContinuation(journalPath, scan.LastPart))
-                    throw new InvalidDataException("A portable replay contains unvalidated journal continuations.");
+                if ((requirePortableEnd || cleanClose != null) && JournalFile.HasLaterContinuation(journalPath, scan.LastPart))
+                    throw new InvalidDataException("The selected journal contains unvalidated continuations.");
 
                 JournalHeader header = scan.Header;
                 if (expectedSessionId.HasValue && header.SessionId != expectedSessionId.Value)
@@ -487,6 +490,15 @@ namespace Orts.Simulation.Commanding
                     }
                     break;
                 }
+            }
+
+            if (cleanClose != null)
+            {
+                JournalSegmentBaseline final = cleanClose.Baseline;
+                if (incompleteTail || !recordsSteps || final.BaselineId != segments[^1].Header.BaselineId || cleanClose.SegmentCount != segments.Count || cleanClose.BatchNumber != lastBatch || cleanClose.InputSequence != lastSequence
+                    || final.ClockTime != horizon || !elapsedGameTime.HasValue || final.GameTime != elapsedGameTime || final.ExternalVigilance != origin.ExternalVigilance || final.ProfileSelections != origin.ProfileSelections
+                    || !string.Equals(final.RouteHierarchy, origin.RouteHierarchy, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("The Continue snapshot does not match the terminal journal boundary.");
             }
 
             double cutoff = Math.Max(segments[0].Header.ClockTime, horizon - recoveryMarginSeconds);

@@ -82,12 +82,20 @@ namespace Orts.ActivityRunner.Processes
         private readonly Stack<GameState> gameStates;
         private bool processesStopped;
         private volatile bool sessionExitRequested;
+        private volatile bool inGameQuitRequested;
+        private volatile bool fatalExitReported;
 
         // Registered by the loader or by the updater at recovery takeover; invoked once after the workers join.
-        internal Action FinishSessionShutdown { private get; set; }
+        internal Action<bool> FinishSessionShutdown { private get; set; }
         internal bool SessionExitRequested => sessionExitRequested;
 
         internal void RequestSessionExit() => sessionExitRequested = true;
+
+        internal void QuitFromPauseMenu()
+        {
+            inGameQuitRequested = true;
+            PopState();
+        }
 
         public GameComponentCollection GameComponents { get; } = new GameComponentCollection();
 
@@ -199,9 +207,9 @@ namespace Orts.ActivityRunner.Processes
             SoundProcess.WaitForTermination();
             SystemProcess.WaitForTermination();
             processesStopped = true;
-            Action finishShutdown = FinishSessionShutdown;
+            Action<bool> finishShutdown = FinishSessionShutdown;
             FinishSessionShutdown = null;
-            finishShutdown?.Invoke();
+            finishShutdown?.Invoke(inGameQuitRequested && !fatalExitReported);
         }
 
         protected override void Dispose(bool disposing)
@@ -252,6 +260,7 @@ namespace Orts.ActivityRunner.Processes
         /// <param name="error">The <see cref="Exception"/> to report.</param>
         public void ProcessReportError(Exception error)
         {
+            fatalExitReported = true;
             // Log the error first in case we're burning.
             Trace.WriteLine(new FatalException(error));
             // Show the user that it's all gone horribly wrong.

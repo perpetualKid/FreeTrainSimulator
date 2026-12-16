@@ -62,7 +62,7 @@ namespace FreeTrainSimulator.Menu
                 while (MainForm.ShowDialog() == DialogResult.OK)
                 {
                     (string replayCheckpointPath, string replayProfile, bool fromPreviousCheckpoint) = MainForm.TakeCheckpointReplaySelection();
-                    (RecoveryCandidate recovery, string recoveryProfile) = MainForm.TakeRecoverySelection();
+                    (RecoveryCandidate recovery, string recoveryProfile, bool exactContinue) = MainForm.TakeRecoverySelection();
                     string linkedSavePath = MainForm.TakeLinkedSaveSelection();
                     if (replayCheckpointPath == null && recovery == null && linkedSavePath == null && (Control.ModifierKeys & Keys.Alt) == Keys.Alt)
                     {
@@ -93,7 +93,8 @@ namespace FreeTrainSimulator.Menu
                         }
                         else if (recovery != null)
                         {
-                            foreach (string argument in ActivityRunnerLaunchArguments.CreateRecoveryArguments(recoveryProfile, recovery.FolderPath))
+                            foreach (string argument in exactContinue ? ActivityRunnerLaunchArguments.CreateContinueArguments(recoveryProfile, recovery.FolderPath)
+                                : ActivityRunnerLaunchArguments.CreateRecoveryArguments(recoveryProfile, recovery.FolderPath))
                                 processStartInfo.ArgumentList.Add(argument);
                         }
                         else if (linkedSavePath != null)

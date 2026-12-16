@@ -1101,7 +1101,7 @@ namespace Orts.ActivityRunner.Viewer3D
             World.Load();
         }
 
-        public void Update(RenderFrame frame, double elapsedRealTime, bool advanceSimulation)
+        public void Update(RenderFrame frame, double elapsedRealTime, bool advanceSimulation, bool holdPausedSimulation)
         {
             ArgumentNullException.ThrowIfNull(frame, nameof(frame));
 
@@ -1118,7 +1118,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 Camera.AttachedCar.Train.FormationReversed = false;
                 (Camera as TrackingCamera).SwapCameras();
             }
-            if (advanceSimulation)
+            if (advanceSimulation && (!holdPausedSimulation || !Simulator.GamePaused))
             {
                 ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
                 if (updateResult.Status == ReplayPlaybackState.Complete && Log.JournalTakeoverReady && !AwaitingCommandJournalTakeover)
@@ -1419,7 +1419,7 @@ namespace Orts.ActivityRunner.Viewer3D
         internal void BeginCommandJournalSession(CommandJournalRecording recording, Guid sessionId, string sessionFolder)
         {
             commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionId, sessionFolder);
-            Game.FinishSessionShutdown = commandJournalSession.DrainOnShutdown;
+            Game.FinishSessionShutdown = explicitQuit => commandJournalSession.DrainOnShutdown(explicitQuit, Log, Snapshot);
             Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Recovery recording started."));
         }
 

@@ -53,6 +53,32 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
+        public void ReadsExactContinueArgumentsProducedForMenu()
+        {
+            const string profile = "-Night Shift";
+            const string folder = @"C:\Recovery Folder\session";
+            ActivityRunnerCommandLine commandLine = Parse([.. ActivityRunnerLaunchArguments.CreateContinueArguments(profile, folder)]);
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            AssertJournalLaunch(commandLine, ActivityLaunchRequest.JournalMode.Continue, folder);
+            Assert.AreEqual(profile, commandLine.ProfileName);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--multiplayer-client=false")]
+        [DataRow("--replay-checkpoint=local.save")]
+        [DataRow("--journal-only-explore")]
+        [DataRow("--short-journal-rollover")]
+        [DataRow("-SingleplayerResume")]
+        public void ExactContinueRejectsOtherLaunchModes(string conflictingArgument)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--continue=session", conflictingArgument);
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public void ReadsCheckpointReplayArgumentsProducedForMenu(bool fromPrevious)

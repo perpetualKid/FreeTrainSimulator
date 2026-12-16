@@ -29,15 +29,19 @@ namespace FreeTrainSimulator.Menu
         private ILookup<Guid, SaveTimelineCheckpoint> linkedCheckpoints;
         private ImmutableArray<SaveTimelineCheckpoint> selectedRunCheckpoints = [];
         private bool recoveryLoaded;
+        private readonly Button continueSession = new Button { AutoSize = true, Enabled = false };
+        private string recoveryCurrentProfile;
 
         internal RecoveryCandidate SelectedRecoveryCandidate { get; private set; }
         internal string SelectedRecoveryProfile { get; private set; }
         internal string SelectedLinkedSavePath { get; private set; }
         internal string SelectedReplayCheckpointPath { get; private set; }
         internal bool SelectedReplayFromPreviousCheckpoint { get; private set; }
+        internal bool SelectedExactContinue { get; private set; }
 
         private void ConfigureRecoveryTab(string profileName)
         {
+            recoveryCurrentProfile = profileName;
             savesTab.Text = catalog.GetString("Saves and replays");
             recoveryTab.Text = catalog.GetString("Recovery (preview)");
             manualSavesUnavailable.Text = catalog.GetString("Select a route and scenario in the launcher to browse manual saves.");
@@ -51,6 +55,27 @@ namespace FreeTrainSimulator.Menu
             recoveryConsistColumn.Text = catalog.GetString("Consist");
             recoveryRecordedColumn.Text = catalog.GetString("Last recorded");
             recoverSession.Text = catalog.GetString("Recover");
+            continueSession.Text = catalog.GetString("Exact Continue");
+            FlowLayoutPanel runActions = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right, WrapContents = false };
+            runActions.Controls.Add(continueSession);
+            runActions.Controls.Add(recoverSession);
+            recoveryLayout.Controls.Add(runActions, 0, 7);
+            recoveryLayout.SetColumnSpan(runActions, 2);
+            continueSession.Click += (_, _) =>
+            {
+                RecoveryCandidate candidate = RecoverySelection;
+                string original = ResolveRecordingProfile(profileName);
+                if (original == null || !RecoveryCatalog.ContinueAvailable(candidate))
+                {
+                    MessageBox.Show(this, catalog.GetString("The closed session or its original profile is no longer available."),
+                        recoveryTab.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                SelectedRecoveryCandidate = candidate;
+                SelectedRecoveryProfile = original;
+                SelectedExactContinue = true;
+                DialogResult = DialogResult.OK;
+            };
             ConfigureCheckpointPicker(profileName);
 
             recoveryFolderFilter.TextChanged += (_, _) => RefreshRecoveryRows();
@@ -303,6 +328,7 @@ namespace FreeTrainSimulator.Menu
             if (candidate != null)
                 recoverySummaries.TryGetValue(candidate.FolderPath, out summary);
             recoverSession.Enabled = candidate?.RecoverAvailable == true && recoverySummaries.ContainsKey(candidate.FolderPath);
+            continueSession.Enabled = ResolveRecordingProfile(recoveryCurrentProfile) != null && RecoveryCatalog.ContinueAvailable(candidate);
             if (candidate == null)
                 recoveryDetails.Text = string.Empty;
             else if (summary == null)

@@ -1,8 +1,11 @@
 using System;
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.IO.Hashing;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,6 +17,12 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
     /// <summary>Packages a manual save and its same-stem companions in a flat ZIP archive.</summary>
     public static class SavePackFile
     {
+        private const int EntryLimit = 64;
+        private const long ExpandedSizeLimit = 2L * 1024 * 1024 * 1024;
+        private const long ArchiveSizeLimit = ExpandedSizeLimit + 16 * 1024 * 1024;
+        private const int DirectoryEndBytes = 22;
+        private const int DirectoryEntryBytes = 46;
+
         public static Task ExportAsync(string packPath, string savePath, CancellationToken cancellationToken) =>
             ExportAsync(packPath, savePath, null, cancellationToken);
 
@@ -40,6 +49,8 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                         foreach (string companion in Directory.EnumerateFiles(Path.GetDirectoryName(source), Path.GetFileNameWithoutExtension(source) + ".*"))
                         {
                             if (!HasExtension(companion, FileNameExtensions.JournalReplayFile)
+                                && (IsSaveAssociationName(companion) || IsSaveMedia(companion))
+                                && string.Equals(Path.GetFileNameWithoutExtension(companion), Path.GetFileNameWithoutExtension(source), StringComparison.OrdinalIgnoreCase)
                                 && !string.Equals(companion, source, StringComparison.OrdinalIgnoreCase)
                                 && !string.Equals(companion, destination, StringComparison.OrdinalIgnoreCase)
                                 && !string.Equals(companion, temporary, StringComparison.OrdinalIgnoreCase))
@@ -48,6 +59,12 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                         if (journalReplayPath != null)
                             await archive.CreateEntryFromFileAsync(journalReplayPath, Path.GetFileName(Path.ChangeExtension(source, FileNameExtensions.JournalReplayFile)), cancellationToken).ConfigureAwait(false);
                     }
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                ZipArchive completed = await OpenBoundedArchiveAsync(temporary, cancellationToken).ConfigureAwait(false);
+                await using (completed.ConfigureAwait(false))
+                {
+                    ValidateEntries(completed, cancellationToken);
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(temporary, destination, overwrite: true);
@@ -67,12 +84,30 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
         {
             cancellationToken.ThrowIfCancellationRequested();
             destinationFolder = Path.GetFullPath(destinationFolder);
-            ZipArchive archive = await ZipFile.OpenReadAsync(packPath, cancellationToken).ConfigureAwait(false);
+            ZipArchive archive = await OpenBoundedArchiveAsync(packPath, cancellationToken).ConfigureAwait(false);
             await using (archive.ConfigureAwait(false))
             {
+                ValidateEntries(archive, cancellationToken);
                 HashSet<string> importedSaves = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                HashSet<string> packagedSaves = archive.Entries.Where(entry => HasExtension(entry, FileNameExtensions.SaveFile))
+                    .Select(entry => entry.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (ZipArchiveEntry entry in archive.Entries)
+                {
+                    if (HasExtension(entry, FileNameExtensions.SaveFile) || ((IsSaveAssociation(entry) || IsSaveMedia(entry.Name))
+                        && packagedSaves.Contains(Path.ChangeExtension(entry.Name, FileNameExtensions.SaveFile))))
+                    {
+                        Stream source = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
+                        await source.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
                 foreach (ZipArchiveEntry entry in archive.Entries.Where(entry => !IsSaveAssociation(entry)))
                 {
+                    if (!HasExtension(entry, FileNameExtensions.SaveFile)
+                        && (!IsSaveMedia(entry.Name) || !packagedSaves.Contains(Path.ChangeExtension(entry.Name, FileNameExtensions.SaveFile))))
+                    {
+                        Trace.TraceWarning($"Ignoring unsupported or unrelated save-pack file: '{entry.Name}'.");
+                        continue;
+                    }
                     string destination = Path.Combine(destinationFolder, entry.Name);
                     await ExtractEntryAsync(entry, destination, cancellationToken).ConfigureAwait(false);
                     if (HasExtension(entry, FileNameExtensions.SaveFile))
@@ -94,6 +129,119 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             }
         }
 
+        private static async Task<ZipArchive> OpenBoundedArchiveAsync(string path, CancellationToken cancellationToken)
+        {
+            FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
+            try
+            {
+                if (stream.Length > ArchiveSizeLimit)
+                    throw new InvalidDataException("The save pack exceeds the archive size limit.");
+                ValidateDirectoryBounds(stream, cancellationToken);
+                return await ZipArchive.CreateAsync(stream, ZipArchiveMode.Read, leaveOpen: false, entryNameEncoding: null, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+                throw;
+            }
+        }
+
+        private static void ValidateDirectoryBounds(FileStream stream, CancellationToken cancellationToken)
+        {
+            // Bound the central directory before ZipArchive builds its in-memory entry collection.
+            byte[] tail = new byte[(int)Math.Min(stream.Length, DirectoryEndBytes + ushort.MaxValue)];
+            stream.Position = stream.Length - tail.Length;
+            stream.ReadExactly(tail);
+            int endOffset = tail.AsSpan().LastIndexOf("PK\u0005\u0006"u8);
+            if (endOffset < 0 || tail.Length - endOffset < DirectoryEndBytes)
+                throw new InvalidDataException("The save pack is missing its ZIP directory footer.");
+            ReadOnlySpan<byte> end = tail.AsSpan(endOffset);
+            long footerOffset = stream.Length - end.Length;
+            long count = BinaryPrimitives.ReadUInt16LittleEndian(end[10..]);
+            long size = BinaryPrimitives.ReadUInt32LittleEndian(end[12..]);
+            long offset = BinaryPrimitives.ReadUInt32LittleEndian(end[16..]);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(end[4..]) != 0 || BinaryPrimitives.ReadUInt16LittleEndian(end[8..]) != count
+                || DirectoryEndBytes + BinaryPrimitives.ReadUInt16LittleEndian(end[20..]) != end.Length)
+                throw new InvalidDataException("The save pack ZIP directory is unsupported or exceeds its entry limit.");
+
+            if (footerOffset >= 20 && size + offset != footerOffset)
+            {
+                Span<byte> locator = stackalloc byte[20];
+                stream.Position = footerOffset - locator.Length;
+                stream.ReadExactly(locator);
+                if (locator[..4].SequenceEqual("PK\u0006\u0007"u8))
+                {
+                    Span<byte> zip64 = stackalloc byte[56];
+                    long zip64Offset = BinaryPrimitives.ReadInt64LittleEndian(locator[8..]);
+                    if (zip64Offset < 0 || zip64Offset > footerOffset - locator.Length - zip64.Length
+                        || BinaryPrimitives.ReadUInt32LittleEndian(locator[4..]) != 0 || BinaryPrimitives.ReadUInt32LittleEndian(locator[16..]) != 1)
+                        throw new InvalidDataException("Invalid ZIP64 save pack locator.");
+                    stream.Position = zip64Offset;
+                    stream.ReadExactly(zip64);
+                    long zip64Count = BinaryPrimitives.ReadInt64LittleEndian(zip64[32..]);
+                    long zip64Size = BinaryPrimitives.ReadInt64LittleEndian(zip64[40..]);
+                    long zip64Directory = BinaryPrimitives.ReadInt64LittleEndian(zip64[48..]);
+                    if (!zip64[..4].SequenceEqual("PK\u0006\u0006"u8)
+                        || BinaryPrimitives.ReadInt64LittleEndian(zip64[4..]) != footerOffset - locator.Length - zip64Offset - 12
+                        || BinaryPrimitives.ReadUInt64LittleEndian(zip64[16..]) != 0
+                        || BinaryPrimitives.ReadInt64LittleEndian(zip64[24..]) != zip64Count
+                        || (count != ushort.MaxValue && count != zip64Count) || (size != uint.MaxValue && size != zip64Size)
+                        || (offset != uint.MaxValue && offset != zip64Directory))
+                        throw new InvalidDataException("Invalid or conflicting ZIP64 save pack directory.");
+                    (count, size, offset, footerOffset) = (zip64Count, zip64Size, zip64Directory, zip64Offset);
+                }
+            }
+            if (count is <= 0 or > EntryLimit || offset < 0 || offset > footerOffset || size != footerOffset - offset)
+                throw new InvalidDataException("The save pack ZIP directory is unsupported or exceeds its entry limit.");
+
+            stream.Position = offset;
+            long directoryEnd = offset + size;
+            Span<byte> header = stackalloc byte[DirectoryEntryBytes];
+            for (int i = 0; i < count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (directoryEnd - stream.Position < header.Length)
+                    throw new InvalidDataException("The save pack ZIP directory is truncated.");
+                stream.ReadExactly(header);
+                if (!header[..4].SequenceEqual("PK\u0001\u0002"u8))
+                    throw new InvalidDataException("The save pack ZIP directory is invalid.");
+                stream.Position += BinaryPrimitives.ReadUInt16LittleEndian(header[28..])
+                    + BinaryPrimitives.ReadUInt16LittleEndian(header[30..]) + BinaryPrimitives.ReadUInt16LittleEndian(header[32..]);
+            }
+            if (stream.Position != directoryEnd)
+                throw new InvalidDataException("The save pack ZIP directory does not match its declared entry count.");
+            stream.Position = 0;
+        }
+
+        private static void ValidateEntries(ZipArchive archive, CancellationToken cancellationToken)
+        {
+            if (archive.Entries.Count > EntryLimit)
+                throw new InvalidDataException("The save pack contains too many files.");
+
+            HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            long remainingBytes = ExpandedSizeLimit;
+            bool containsSnapshot = false;
+            foreach (ZipArchiveEntry entry in archive.Entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string name = entry.FullName;
+                string deviceName = name.Split('.', 2)[0].TrimEnd(' ').ToUpperInvariant();
+                if (name.Length is 0 or > 255 || name.EndsWith('.') || name.EndsWith(' ')
+                    || name.AsSpan().ContainsAny("<>:\"/\\|?*") || name.Any(char.IsControl)
+                    || deviceName is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"
+                    || (deviceName.Length == 4 && (deviceName.StartsWith("COM", StringComparison.Ordinal) || deviceName.StartsWith("LPT", StringComparison.Ordinal))
+                        && "123456789\u00b9\u00b2\u00b3".Contains(deviceName[3]))
+                    || !names.Add(name))
+                    throw new InvalidDataException($"The save pack contains an invalid or duplicate filename: '{name}'.");
+                if (entry.Length < 0 || entry.Length > remainingBytes)
+                    throw new InvalidDataException("The save pack exceeds the expanded size limit.");
+                remainingBytes -= entry.Length;
+                containsSnapshot |= HasExtension(name, FileNameExtensions.SaveFile);
+            }
+            if (!containsSnapshot)
+                throw new InvalidDataException("The save pack does not contain a snapshot.");
+        }
+
         private static async Task ExtractEntryAsync(ZipArchiveEntry entry, string destination, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -108,7 +256,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                     created = true;
                     await using (output.ConfigureAwait(false))
                     {
-                        await source.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+                        await CopyEntryAsync(source, output, entry.Length, entry.Crc32, cancellationToken).ConfigureAwait(false);
                     }
                 }
 
@@ -130,6 +278,32 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             }
         }
 
+        private static async Task CopyEntryAsync(Stream source, Stream output, long remaining, uint expectedCrc, CancellationToken cancellationToken)
+        {
+            Crc32 checksum = new Crc32();
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+            try
+            {
+                while (remaining > 0)
+                {
+                    int count = await source.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), cancellationToken).ConfigureAwait(false);
+                    if (count == 0)
+                        throw new InvalidDataException("A save pack entry is shorter than declared.");
+                    checksum.Append(buffer.AsSpan(0, count));
+                    await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken).ConfigureAwait(false);
+                    remaining -= count;
+                }
+                if (await source.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false) != 0)
+                    throw new InvalidDataException("A save pack entry is longer than declared.");
+                if (checksum.GetCurrentHashAsUInt32() != expectedCrc)
+                    throw new InvalidDataException("A save pack entry failed its checksum check.");
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+
         private static void DeleteTemporaryFile(string path)
         {
             try
@@ -142,7 +316,11 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             }
         }
 
-        private static bool IsSaveAssociation(ZipArchiveEntry entry) => HasExtension(entry, FileNameExtensions.TimelineFile) || HasExtension(entry, FileNameExtensions.JournalReplayFile) || HasExtension(entry, FileNameExtensions.ReplayFile);
+        private static bool IsSaveAssociation(ZipArchiveEntry entry) => IsSaveAssociationName(entry.Name);
+
+        private static bool IsSaveAssociationName(string path) => HasExtension(path, FileNameExtensions.TimelineFile) || HasExtension(path, FileNameExtensions.JournalReplayFile) || HasExtension(path, FileNameExtensions.ReplayFile);
+
+        private static bool IsSaveMedia(string path) => HasExtension(path, ".png") || HasExtension(path, FileNameExtensions.TextReport);
 
         private static void DeleteReplacedAssociation(string savePath, string extension)
         {

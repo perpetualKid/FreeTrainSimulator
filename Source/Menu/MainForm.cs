@@ -571,6 +571,7 @@ namespace FreeTrainSimulator.Menu
                     {
                         selectedRecoveryCandidate = form.SelectedRecoveryCandidate;
                         selectedRecoveryProfile = form.SelectedRecoveryProfile;
+                        selectedExactContinue = form.SelectedExactContinue;
                         DialogResult = DialogResult.OK;
                         return;
                     }

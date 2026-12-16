@@ -89,20 +89,21 @@ namespace Orts.ActivityRunner
             if (launchRequest is ActivityLaunchRequest.Journal journal)
             {
                 bool portable = journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint;
+                bool exactContinue = journal.Mode == ActivityLaunchRequest.JournalMode.Continue;
                 if (string.IsNullOrWhiteSpace(profileName))
                 {
                     try
                     {
-                        if (portable)
-                            profileName = await CommandLog.ReadPortableCheckpointProfileAsync(journal.Path, CancellationToken.None).ConfigureAwait(false);
-                        else
-                            profileName = (await RecoveryCatalog.ReadSessionSummaryAsync(journal.Path, CancellationToken.None).ConfigureAwait(false))?.ProfileName;
+                        profileName = portable
+                            ? await CommandLog.ReadPortableCheckpointProfileAsync(journal.Path, CancellationToken.None).ConfigureAwait(false)
+                            : ((await RecoveryCatalog.ReadSessionSummaryAsync(journal.Path, CancellationToken.None).ConfigureAwait(false))?.ProfileName);
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
                     {
                         Trace.TraceError($"Could not open replay or recovery metadata: {error}");
                         await ShowLaunchError(portable
                             ? catalog.GetString("Could not open the checkpoint replay in '{0}'.", journal.Path)
+                            : exactContinue ? catalog.GetString("Could not open the closed session in '{0}'.", journal.Path)
                             : catalog.GetString("Could not open the recovery session '{0}'. Check the folder and its journal files.", journal.Path)).ConfigureAwait(false);
                         return;
                     }
@@ -119,6 +120,7 @@ namespace Orts.ActivityRunner
                 {
                     await ShowLaunchError(portable
                         ? catalog.GetString("Checkpoint replay requires its original recording profile '{0}'.", profileName)
+                        : exactContinue ? catalog.GetString("Exact Continue requires the original recording profile.")
                         : catalog.GetString("The recovery profile is unknown or unavailable. Specify an existing profile with {0}.", $"{ActivityRunnerLaunchArguments.ProfileOption} <name>")).ConfigureAwait(false);
                     return;
                 }

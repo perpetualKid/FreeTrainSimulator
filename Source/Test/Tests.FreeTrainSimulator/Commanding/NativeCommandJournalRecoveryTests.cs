@@ -790,8 +790,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     Assert.IsTrue(recovered.Log.JournalOnlyReplay);
                     Assert.IsEmpty(recovered.Log.ReplayHistory);
-                    Action drain = Assert.IsInstanceOfType<Action>(shutdown.GetValue(game));
-                    continuation = Assert.IsInstanceOfType<CommandJournalRecording>(drain.Target.GetType().GetField("recording", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(drain.Target));
+                    Assert.IsInstanceOfType<Action<bool>>(shutdown.GetValue(game));
+                    continuation = Assert.IsInstanceOfType<CommandJournalRecording>(typeof(CommandLog).GetField("commandJournalRecording", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(recovered.Log));
                     string branchJournal = Path.Combine(Directory.GetDirectories(RuntimeInfo.RecoveryFolder).Single(), "0001.journal");
                     Assert.IsTrue(File.Exists(branchJournal));
                     Assert.IsTrue(File.Exists(Path.ChangeExtension(branchJournal, ".baseline")));

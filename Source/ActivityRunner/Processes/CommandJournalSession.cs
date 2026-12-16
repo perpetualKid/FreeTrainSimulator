@@ -2,9 +2,12 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Imported.State;
 
 using MemoryPack;
 
@@ -82,17 +85,30 @@ namespace Orts.ActivityRunner.Processes
             }
         }
 
-        internal void DrainOnShutdown()
+        internal void DrainOnShutdown(bool explicitQuit, CommandLog log, Func<ValueTask<ViewerSaveState>> captureViewer)
         {
             // Quitting waits for the final durable write after the simulation workers have stopped.
-            bool wasActive = recording.RecordingActive;
+            bool active = recording.RecordingActive;
+            if (explicitQuit && active)
+            {
+                try
+                {
+                    log.PublishCleanJournalCloseAsync(recording, sessionFolder, captureViewer).GetAwaiter().GetResult();
+                }
+                catch (Exception error) when (IsPublicationFailure(error))
+                {
+                    Trace.TraceWarning($"Could not publish Exact Continue for '{sessionFolder}': {error}");
+                }
+            }
+
             CommandJournalDrainResult result = recording.StopAsync().GetAwaiter().GetResult();
             // A failed handoff can leave an already cleanly drained predecessor, not a shutdown write.
-            if (wasActive || !result.CompletedCleanly)
+            if (active || !result.CompletedCleanly)
             {
                 string segmentFile = successorStarted ? "0002.journal" : "0001.journal";
-                Trace.TraceInformation($"Command journal shutdown: '{Path.Combine(sessionFolder, segmentFile)}'; clean={result.CompletedCleanly}; final batch inputs={result.FinalBatchInputCount}; unacknowledged inputs={result.UnacknowledgedInputCount}.");
+                Trace.TraceInformation($"Command journal shutdown: '{Path.Combine(sessionFolder, segmentFile)}'; clean={result.CompletedCleanly}; final batch inputs={result.FinalBatchInputCount}; unacknowledged inputs={result.UnacknowledgedInputCount}; explicit quit={explicitQuit}.");
             }
+
             if (!result.CompletedCleanly && !warningShown)
             {
                 string warning = recording.RetentionLimitReached ? GetRetentionLimitWarning()

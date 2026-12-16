@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,6 +13,60 @@ namespace FreeTrainSimulator.Models.Recovery
     {
         /// <summary>The maximum number of baseline and journal pairs in a retained chain.</summary>
         public const int MaxRetainedPairs = 16;
+
+        public const string ContinueSnapshotName = "continue.snapshot";
+        public const string CleanCloseName = "continue.closed";
+        public const int ContinueSnapshotPayloadLimit = 64 * 1024 * 1024;
+        public static ReadOnlySpan<byte> CleanCloseSignature => "FTSCL1"u8;
+        public static ReadOnlySpan<byte> ContinueSnapshotSignature => "FTSCS1"u8;
+
+        public static bool ContinueAvailable(RecoveryCandidate candidate)
+        {
+            if (candidate?.RecoverAvailable != true)
+                return false;
+            try
+            {
+                _ = ReadCleanCloseDigest(candidate.FolderPath);
+                string path = Path.Combine(candidate.FolderPath, ContinueSnapshotName);
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    return false;
+                using (FileStream stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    Span<byte> signature = stackalloc byte[ContinueSnapshotSignature.Length];
+                    long payloadLength = stream.Length - signature.Length - SHA256.HashSizeInBytes;
+                    if (payloadLength is <= 0 or > ContinueSnapshotPayloadLimit)
+                        return false;
+                    stream.ReadExactly(signature);
+                    return signature.SequenceEqual(ContinueSnapshotSignature);
+                }
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Reads the fixed-size clean-close record, not the snapshot it identifies.</summary>
+        public static byte[] ReadCleanCloseDigest(string folder)
+        {
+            const int digestSize = SHA256.HashSizeInBytes;
+            string path = Path.Combine(folder, CleanCloseName);
+            _ = ProbeRecoveryFile(path, false, false);
+            using (FileStream stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Span<byte> signature = stackalloc byte[CleanCloseSignature.Length];
+                if (stream.Length != signature.Length + 2 * digestSize)
+                    throw new InvalidDataException("Invalid clean-close record length.");
+                stream.ReadExactly(signature);
+                byte[] digest = new byte[digestSize];
+                stream.ReadExactly(digest);
+                Span<byte> checksum = stackalloc byte[digestSize];
+                stream.ReadExactly(checksum);
+                if (!signature.SequenceEqual(CleanCloseSignature) || !checksum.SequenceEqual(SHA256.HashData(digest)))
+                    throw new InvalidDataException("Invalid clean-close record.");
+                return digest;
+            }
+        }
 
         /// <summary>Lists readable sessions with supported baseline framing, without validating journal or snapshot contents.</summary>
         public static ImmutableArray<RecoveryCandidate> DiscoverCandidates(string recoveryFolder) => DiscoverCandidates(recoveryFolder, false);
@@ -140,7 +196,9 @@ namespace FreeTrainSimulator.Models.Recovery
         public static ImmutableArray<(string JournalPath, string BaselinePath)> DiscoverSessionPairs(string sessionFolder)
         {
             string path = Path.GetFullPath(sessionFolder);
-            string[] journals = Directory.GetFiles(path, "*.journal");
+            string[] journals = Directory.EnumerateFiles(path, "*.journal").Take(MaxRetainedPairs + 1).ToArray();
+            if (journals.Length > MaxRetainedPairs)
+                throw new InvalidDataException($"Too many recovery segments in '{path}'.");
             if (journals.Length == 0)
                 throw new InvalidDataException($"Session folder '{path}' has no .journal files; expected 0001.journal.");
 
