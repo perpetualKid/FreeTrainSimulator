@@ -29,7 +29,7 @@ namespace FreeTrainSimulator.Menu
         private ILookup<Guid, SaveTimelineCheckpoint> linkedCheckpoints;
         private ImmutableArray<SaveTimelineCheckpoint> selectedRunCheckpoints = [];
         private bool recoveryLoaded;
-        private readonly Button continueSession = new Button { AutoSize = true, Enabled = false };
+        private bool movingRecoverySession;
         private string recoveryCurrentProfile;
 
         internal RecoveryCandidate SelectedRecoveryCandidate { get; private set; }
@@ -56,11 +56,15 @@ namespace FreeTrainSimulator.Menu
             recoveryRecordedColumn.Text = catalog.GetString("Last recorded");
             recoverSession.Text = catalog.GetString("Recover");
             continueSession.Text = catalog.GetString("Exact Continue");
-            FlowLayoutPanel runActions = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right, WrapContents = false };
-            runActions.Controls.Add(continueSession);
-            runActions.Controls.Add(recoverSession);
-            recoveryLayout.Controls.Add(runActions, 0, 7);
-            recoveryLayout.SetColumnSpan(runActions, 2);
+            moveRecoverySession.Text = catalog.GetString("Delete recovery session");
+            showRecoveryTrash.Text = catalog.GetString("Show deleted recovery sessions");
+            showRecoveryTrash.CheckedChanged += async (_, _) =>
+            {
+                moveRecoverySession.Text = showRecoveryTrash.Checked ? catalog.GetString("Undelete recovery session") : catalog.GetString("Delete recovery session");
+                continueSession.Visible = recoverSession.Visible = !showRecoveryTrash.Checked;
+                await ReloadRecoverySessionsAsync().ConfigureAwait(true);
+            };
+            moveRecoverySession.Click += async (_, _) => await MoveSelectedRecoverySessionAsync().ConfigureAwait(true);
             continueSession.Click += (_, _) =>
             {
                 RecoveryCandidate candidate = RecoverySelection;
@@ -172,7 +176,7 @@ namespace FreeTrainSimulator.Menu
         private void SelectRecoverySession(string currentProfile)
         {
             RecoveryCandidate candidate = RecoverySelection;
-            if (candidate?.RecoverAvailable != true || !recoverySummaries.TryGetValue(candidate.FolderPath, out RecoverySummary summary))
+            if (showRecoveryTrash.Checked || candidate?.RecoverAvailable != true || !recoverySummaries.TryGetValue(candidate.FolderPath, out RecoverySummary summary))
                 return;
 
             string originalProfile = summary?.ProfileName;
@@ -191,6 +195,79 @@ namespace FreeTrainSimulator.Menu
             DialogResult = DialogResult.OK;
         }
 
+        private Task ReloadRecoverySessionsAsync()
+        {
+            recoveryLoaded = false;
+            return LoadRecoverySessionsAsync();
+        }
+
+        private async Task MoveSelectedRecoverySessionAsync()
+        {
+            RecoveryCandidate candidate = RecoverySelection;
+            if (candidate == null || recoveryLoader != null || movingRecoverySession)
+                return;
+            string sessionName = Path.GetFileName(candidate.FolderPath);
+            string selectedCheckpoint = checkpointList.SelectedIndex < 0 ? null : selectedRunCheckpoints[checkpointList.SelectedIndex].SavePath;
+            bool restore = showRecoveryTrash.Checked;
+            if (!restore && MessageBox.Show(this,
+                catalog.GetString("Move this whole session to Recovery Trash? Manual saves remain available, but local journal replay is unavailable until you undelete the session."),
+                recoveryTab.Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            movingRecoverySession = true;
+            showRecoveryTrash.Enabled = false;
+            if (saveBindingSource.Current is SavePointModel currentSave)
+                UpdateSaveReplayActions(currentSave);
+            UpdateRecoverySelection();
+            try
+            {
+                await Task.Run(() =>
+                {
+                    if (restore)
+                        RecoverySessionTrash.RestoreFromTrash(RuntimeInfo.RecoveryFolder, sessionName);
+                    else
+                        RecoverySessionTrash.MoveToTrash(RuntimeInfo.RecoveryFolder, sessionName);
+                }).ConfigureAwait(true);
+                if (!IsDisposed && !Disposing)
+                {
+                    Task replayRefresh = manualSavesAvailable && !savePoints.IsDefault ? LoadLocalCheckpointReplayAsync(CancellationToken.None) : Task.CompletedTask;
+                    await ReloadRecoverySessionsAsync().ConfigureAwait(true);
+                    await replayRefresh.ConfigureAwait(true);
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+            {
+                Trace.TraceWarning($"Could not move recovery session '{candidate.FolderPath}': {error}");
+                if (!IsDisposed && !Disposing)
+                    MessageBox.Show(this, restore
+                        ? catalog.GetString("Could not undelete this recovery session. The destination may already exist, or the session may be in use. Check the log for details.")
+                        : catalog.GetString("Could not delete this recovery session. It may be in use or already in Recovery Trash. Check the log for details."),
+                        recoveryTab.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                movingRecoverySession = false;
+                if (!IsDisposed && !Disposing)
+                {
+                    showRecoveryTrash.Enabled = true;
+                    UpdateRecoverySelection();
+                    if (saveBindingSource.Current is SavePointModel selectedSave)
+                        UpdateSaveReplayActions(selectedSave);
+                    if (selectedCheckpoint != null && ReferenceEquals(candidate, RecoverySelection))
+                    {
+                        for (int index = 0; index < selectedRunCheckpoints.Length; index++)
+                        {
+                            if (string.Equals(selectedRunCheckpoints[index].SavePath, selectedCheckpoint, StringComparison.OrdinalIgnoreCase))
+                            {
+                                checkpointList.SelectedIndex = index;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         private async Task LoadRecoverySessionsAsync()
         {
             if (recoveryLoaded)
@@ -200,11 +277,20 @@ namespace FreeTrainSimulator.Menu
             {
                 recoveryLoader = loader;
                 CancellationToken token = loader.Token;
+                bool showTrash = showRecoveryTrash.Checked;
+                string folder = showTrash ? RecoverySessionTrash.TrashFolder(RuntimeInfo.RecoveryFolder) : RuntimeInfo.RecoveryFolder;
+                showRecoveryTrash.Enabled = false;
+                recoveryCandidates = [];
+                recoverySummaries.Clear();
+                linkedCheckpoints = null;
+                ++checkpointCatalogVersion;
+                RefreshRecoveryRows();
                 recoveryStatus.Text = catalog.GetString("Loading recovery sessions…");
                 try
                 {
                     recoveryProfiles = await ((ProfileModel)null).GetProfiles(token).ConfigureAwait(true);
-                    recoveryCandidates = await Task.Run(() => RecoveryCatalog.DiscoverTimelineCandidates(RuntimeInfo.RecoveryFolder)
+                    recoveryCandidates = await Task.Run(() => (showTrash ? RecoverySessionTrash.DiscoverDeletedSessions(RuntimeInfo.RecoveryFolder)
+                        : RecoveryCatalog.DiscoverTimelineCandidates(folder))
                         .OrderByDescending(candidate => candidate.LastWriteUtc)
                         .ThenBy(candidate => candidate.FolderPath, StringComparer.Ordinal)
                         .ToImmutableArray(), token).ConfigureAwait(true);
@@ -229,22 +315,30 @@ namespace FreeTrainSimulator.Menu
                             UpdateRecoverySelection();
                     }
                     recoveryStatus.Text = recoveryCandidates.IsEmpty
-                        ? catalog.GetString("No recovery candidates were found. Active, incomplete, or incompatible sessions are not listed.")
+                        ? showTrash ? catalog.GetString("Recovery Trash is empty.")
+                            : catalog.GetString("No recovery candidates were found. Active, incomplete, or incompatible sessions are not listed.")
                         : string.Empty;
-                    await RefreshLinkedCheckpointsAsync(token).ConfigureAwait(true);
+                    if (!showTrash)
+                        await RefreshLinkedCheckpointsAsync(token).ConfigureAwait(true);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
-                    Trace.TraceWarning($"Could not read recovery sessions in '{RuntimeInfo.RecoveryFolder}': {error}");
+                    Trace.TraceWarning($"Could not read recovery sessions in '{folder}': {error}");
                     if (!token.IsCancellationRequested)
-                        recoveryStatus.Text = catalog.GetString("Could not read the recovery folder. Check the log for details.");
+                        recoveryStatus.Text = showTrash ? catalog.GetString("Could not read Recovery Trash. Check the log for details.")
+                            : catalog.GetString("Could not read the recovery folder. Check the log for details.");
                 }
                 finally
                 {
                     recoveryLoader = null;
+                    if (!token.IsCancellationRequested)
+                    {
+                        showRecoveryTrash.Enabled = !movingRecoverySession;
+                        UpdateRecoverySelection();
+                    }
                 }
             }
         }
@@ -253,6 +347,8 @@ namespace FreeTrainSimulator.Menu
 
         private async Task RefreshLinkedCheckpointsAsync(CancellationToken token)
         {
+            if (showRecoveryTrash.Checked)
+                return;
             int version = ++checkpointCatalogVersion;
             ImmutableArray<RecoveryCandidate> candidates = recoveryCandidates;
             try
@@ -327,8 +423,10 @@ namespace FreeTrainSimulator.Menu
             RecoverySummary summary = null;
             if (candidate != null)
                 recoverySummaries.TryGetValue(candidate.FolderPath, out summary);
-            recoverSession.Enabled = candidate?.RecoverAvailable == true && recoverySummaries.ContainsKey(candidate.FolderPath);
-            continueSession.Enabled = ResolveRecordingProfile(recoveryCurrentProfile) != null && RecoveryCatalog.ContinueAvailable(candidate);
+            bool liveSelection = !showRecoveryTrash.Checked && !movingRecoverySession;
+            moveRecoverySession.Enabled = candidate != null && recoveryLoader == null && !movingRecoverySession;
+            recoverSession.Enabled = liveSelection && candidate?.RecoverAvailable == true && recoverySummaries.ContainsKey(candidate.FolderPath);
+            continueSession.Enabled = liveSelection && ResolveRecordingProfile(recoveryCurrentProfile) != null && RecoveryCatalog.ContinueAvailable(candidate);
             if (candidate == null)
                 recoveryDetails.Text = string.Empty;
             else if (summary == null)
@@ -337,7 +435,7 @@ namespace FreeTrainSimulator.Menu
                 recoveryDetails.Text = catalog.GetString("Recording profile: {0}. Explore start: {1:t} · {2} · {3}. Session: {4}",
                     summary.ProfileName ?? catalog.GetString("Unknown"), summary.StartTime,
                     summary.Season.GetLocalizedDescription(), summary.Weather.GetLocalizedDescription(), Path.GetFileName(candidate.FolderPath));
-            UpdateCheckpointPicker(candidate);
+            UpdateCheckpointPicker(liveSelection ? candidate : null);
         }
 
         private void UpdateCheckpointPicker(RecoveryCandidate candidate)

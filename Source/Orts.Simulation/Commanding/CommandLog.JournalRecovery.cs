@@ -117,6 +117,7 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("A checkpoint replay requires a single-player Explore save.");
 
             string sessionFolder = Path.Combine(recoveryRoot, sessionId.ToString("N"));
+            using FileStream sessionLease = portable || export ? null : RecoverySessionTrash.AcquireSessionReadLease(recoveryRoot, sessionId);
             RecoverySummary summary = await RecoveryCatalog.ReadOriginSummaryAsync(sessionFolder, cancellationToken).ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(summary?.ProfileName) || (requireProfile && !string.Equals(summary.ProfileName, profileName, StringComparison.OrdinalIgnoreCase)))

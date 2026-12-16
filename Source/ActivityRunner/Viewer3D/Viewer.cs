@@ -1416,10 +1416,16 @@ namespace Orts.ActivityRunner.Viewer3D
 
         internal Guid? RecoverySessionId => commandJournalSession?.SessionId;
 
-        internal void BeginCommandJournalSession(CommandJournalRecording recording, Guid sessionId, string sessionFolder)
+        internal void BeginCommandJournalSession(CommandJournalRecording recording, Guid sessionId, string sessionFolder, FileStream sessionLease)
         {
             commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionId, sessionFolder);
-            Game.FinishSessionShutdown = explicitQuit => commandJournalSession.DrainOnShutdown(explicitQuit, Log, Snapshot);
+            Game.FinishSessionShutdown = explicitQuit =>
+            {
+                using (sessionLease)
+                {
+                    commandJournalSession.DrainOnShutdown(explicitQuit, Log, Snapshot);
+                }
+            };
             Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Recovery recording started."));
         }
 
@@ -1466,9 +1472,11 @@ namespace Orts.ActivityRunner.Viewer3D
                 return;
             }
 
+            FileStream sessionLease = null;
             try
             {
                 Guid sessionId = Guid.NewGuid();
+                sessionLease = FreeTrainSimulator.Models.Recovery.RecoverySessionTrash.AcquireSessionLease(RuntimeInfo.RecoveryFolder, sessionId);
                 string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
@@ -1477,13 +1485,18 @@ namespace Orts.ActivityRunner.Viewer3D
                     Path.ChangeExtension(journalPath, ".baseline"), sessionId,
                     Camera == null ? null : Camera.Style is CameraStyle.Cab or CameraStyle.Cab3D, CancellationToken.None).GetAwaiter().GetResult();
                 Trace.TraceInformation($"Command journal branch started: {journalPath}");
-                BeginCommandJournalSession(recording, sessionId, sessionFolder);
+                BeginCommandJournalSession(recording, sessionId, sessionFolder, sessionLease);
+                sessionLease = null;
             }
             catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
             {
                 TakeOverReplay();
                 Trace.TraceWarning($"Command journal branch could not start: {error}");
                 NotifyCommandJournalStartFailure();
+            }
+            finally
+            {
+                sessionLease?.Dispose();
             }
         }
 

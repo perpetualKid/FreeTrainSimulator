@@ -21,6 +21,9 @@ namespace Orts.Simulation.Commanding
         /// <summary>Drains and publishes an exact continuation for an explicit quit under exclusive simulation and viewer access.</summary>
         public async Task PublishCleanJournalCloseAsync(CommandJournalRecording current, string folder, Func<ValueTask<ViewerSaveState>> captureViewer)
         {
+            ArgumentNullException.ThrowIfNull(current, nameof(current));
+            ArgumentNullException.ThrowIfNull(captureViewer, nameof(captureViewer));
+
             PeriodicCommandJournal journal = periodicCommandJournal;
             if (!ReferenceEquals(current, commandJournalRecording) || !current.RecordingActive || commandJournalSelections == null
                 || periodicNativeClock.HasValue || ReplayOwnsInput || !Guid.TryParseExact(Path.GetFileName(folder), "N", out Guid sessionId)
@@ -60,6 +63,8 @@ namespace Orts.Simulation.Commanding
         /// <summary>Validates an inactive clean-close session and restores its final native simulator and viewer snapshots without replay.</summary>
         public static async Task<(Simulator Simulator, ViewerSaveState Viewer)> ContinueCommandJournalAsync(string folder, string profileName, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
+            ArgumentNullException.ThrowIfNull(initializeSimulator, nameof(initializeSimulator));
+
             folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
             if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out Guid sessionId) || sessionId == Guid.Empty)
                 throw new InvalidDataException("Continue requires a recovery session folder.");

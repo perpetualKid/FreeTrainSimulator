@@ -266,8 +266,15 @@ namespace FreeTrainSimulator.Menu
             }
         }
 
+        private int localReplayCatalogVersion;
+
         private async Task LoadLocalCheckpointReplayAsync(CancellationToken token)
         {
+            int version = ++localReplayCatalogVersion;
+            localReplayProfiles = ImmutableDictionary<string, string>.Empty;
+            localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
+            if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel current)
+                UpdateSaveReplayActions(current);
             ImmutableArray<string> candidates = [.. savePoints.Where(save => save.ValidState != false)
                 .Select(save => save.SourceFile())];
             try
@@ -278,6 +285,8 @@ namespace FreeTrainSimulator.Menu
                     return;
                 ImmutableArray<ProfileModel> profiles = await ((ProfileModel)null).GetProfiles(token).ConfigureAwait(true);
                 token.ThrowIfCancellationRequested();
+                if (IsDisposed || Disposing || version != localReplayCatalogVersion)
+                    return;
                 discovered = discovered.RemoveRange(discovered.Where(pair => !string.Equals(pair.Value.ProfileName, userSettings.Name, StringComparison.OrdinalIgnoreCase)
                     && profiles.GetByName(pair.Value.ProfileName) == null).Select(pair => pair.Key));
                 localReplayProfiles = discovered.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.ProfileName, StringComparer.OrdinalIgnoreCase);
@@ -459,7 +468,7 @@ namespace FreeTrainSimulator.Menu
 
             string savePath = savePoint.SourceFile();
             string profile = null;
-            if (!HasPortableReplay(savePoint) && !localReplayProfiles.TryGetValue(savePath, out profile))
+            if (!HasPortableReplay(savePoint) && (movingRecoverySession || !localReplayProfiles.TryGetValue(savePath, out profile)))
                 return;
             if (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint))
                 return;
@@ -472,8 +481,9 @@ namespace FreeTrainSimulator.Menu
         {
             bool replayAllowed = savePoint.ValidState != false && !multiplayer;
             bool legacy = replayAllowed && HasLegacyReplay(savePoint);
-            buttonReplayFromPreviousSave.Enabled = legacy || (replayAllowed && localPreviousReplaySaves.Contains(savePoint.SourceFile()));
-            buttonReplayFromStart.Enabled = legacy || (replayAllowed && (HasPortableReplay(savePoint) || localReplayProfiles.ContainsKey(savePoint.SourceFile())));
+            buttonReplayFromPreviousSave.Enabled = legacy || (replayAllowed && !movingRecoverySession && localPreviousReplaySaves.Contains(savePoint.SourceFile()));
+            buttonReplayFromStart.Enabled = legacy || (replayAllowed && (HasPortableReplay(savePoint)
+                || (!movingRecoverySession && localReplayProfiles.ContainsKey(savePoint.SourceFile()))));
         }
 
         private static bool HasLegacyReplay(SavePointModel savePoint) =>
@@ -495,7 +505,7 @@ namespace FreeTrainSimulator.Menu
             }
 
             string savePath = savePoint.SourceFile();
-            if (!localPreviousReplaySaves.Contains(savePath) || !localReplayProfiles.TryGetValue(savePath, out string profile)
+            if (movingRecoverySession || !localPreviousReplaySaves.Contains(savePath) || !localReplayProfiles.TryGetValue(savePath, out string profile)
                 || (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint)))
                 return;
             SelectedReplayCheckpointPath = savePath;

@@ -17,6 +17,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
     /// <summary>Packages a manual save and its same-stem companions in a flat ZIP archive.</summary>
     public static class SavePackFile
     {
+        private static readonly SearchValues<char> searchChars = SearchValues.Create("<>:\"/\\|?*");
         private const int EntryLimit = 64;
         private const long ExpandedSizeLimit = 2L * 1024 * 1024 * 1024;
         private const long ArchiveSizeLimit = ExpandedSizeLimit + 16 * 1024 * 1024;
@@ -226,11 +227,9 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                 cancellationToken.ThrowIfCancellationRequested();
                 string name = entry.FullName;
                 string deviceName = name.Split('.', 2)[0].TrimEnd(' ').ToUpperInvariant();
-                if (name.Length is 0 or > 255 || name.EndsWith('.') || name.EndsWith(' ')
-                    || name.AsSpan().ContainsAny("<>:\"/\\|?*") || name.Any(char.IsControl)
-                    || deviceName is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$"
-                    || (deviceName.Length == 4 && (deviceName.StartsWith("COM", StringComparison.Ordinal) || deviceName.StartsWith("LPT", StringComparison.Ordinal))
-                        && "123456789\u00b9\u00b2\u00b3".Contains(deviceName[3]))
+                if (name.Length is 0 or > 255 || name.EndsWith('.') || name.EndsWith(' ') || name.AsSpan().ContainsAny(searchChars) || name.Any(char.IsControl)
+                    || deviceName is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" || (deviceName.Length == 4 && (deviceName.StartsWith("COM", StringComparison.Ordinal) 
+                    || deviceName.StartsWith("LPT", StringComparison.Ordinal)) && "123456789\u00b9\u00b2\u00b3".Contains(deviceName[3], StringComparison.Ordinal))
                     || !names.Add(name))
                     throw new InvalidDataException($"The save pack contains an invalid or duplicate filename: '{name}'.");
                 if (entry.Length < 0 || entry.Length > remainingBytes)
@@ -278,7 +277,7 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             }
         }
 
-        private static async Task CopyEntryAsync(Stream source, Stream output, long remaining, uint expectedCrc, CancellationToken cancellationToken)
+        private static async Task CopyEntryAsync(Stream source, FileStream output, long remaining, uint expectedCrc, CancellationToken cancellationToken)
         {
             Crc32 checksum = new Crc32();
             byte[] buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);

@@ -31,7 +31,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-continue-");
             Guid sessionId = Guid.NewGuid();
             Guid baselineId = Guid.NewGuid();
-            string folder = directory.CreateSubdirectory(sessionId.ToString("N")).FullName;
+            DirectoryInfo recovery = directory.CreateSubdirectory("Recovery");
+            string folder = recovery.CreateSubdirectory(sessionId.ToString("N")).FullName;
             string journal = Path.Combine(folder, "0001.journal");
             string baseline = Path.ChangeExtension(journal, ".baseline");
             string close = Path.Combine(folder, RecoveryCatalog.CleanCloseName);
@@ -52,8 +53,18 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await live.Log.PublishCleanJournalCloseAsync(recording, folder, () => ValueTask.FromResult(new ViewerSaveState { SelectedCameraIndex = 2 })).ConfigureAwait(false);
                 Assert.IsFalse(recording.RecordingActive);
                 await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.PublishCleanJournalCloseAsync(recording, folder, () => ValueTask.FromResult(new ViewerSaveState()))).ConfigureAwait(false);
-                RecoveryCandidate candidate = RecoveryCatalog.DiscoverCandidates(directory.FullName)[0];
+                RecoveryCandidate candidate = RecoveryCatalog.DiscoverCandidates(recovery.FullName)[0];
                 Assert.IsTrue(RecoveryCatalog.ContinueAvailable(candidate));
+                using (RecoverySessionTrash.AcquireSessionLease(recovery.FullName, sessionId))
+                {
+                    Assert.IsEmpty(RecoveryCatalog.DiscoverTimelineCandidates(recovery.FullName));
+                }
+                RecoverySessionTrash.MoveToTrash(recovery.FullName, sessionId.ToString("N"));
+                Assert.IsEmpty(RecoveryCatalog.DiscoverTimelineCandidates(recovery.FullName));
+                Assert.HasCount(1, RecoverySessionTrash.DiscoverDeletedSessions(recovery.FullName));
+                RecoverySessionTrash.RestoreFromTrash(recovery.FullName, sessionId.ToString("N"));
+                Assert.IsEmpty(RecoverySessionTrash.DiscoverDeletedSessions(recovery.FullName));
+                Assert.IsTrue(RecoveryCatalog.ContinueAvailable(RecoveryCatalog.DiscoverCandidates(recovery.FullName)[0]));
 
                 byte[] originalJournal = await File.ReadAllBytesAsync(journal, token).ConfigureAwait(false);
                 (Simulation continued, ViewerSaveState viewer) = await ContinueAsync().ConfigureAwait(false);

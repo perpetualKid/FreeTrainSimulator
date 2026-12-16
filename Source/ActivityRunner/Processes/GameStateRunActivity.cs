@@ -268,36 +268,40 @@ namespace Orts.ActivityRunner.Processes
             ViewerSaveState continuedViewer = null;
             try
             {
-                switch (journal.Mode)
+                string journalFolder = exactContinue || journal.Mode == ActivityLaunchRequest.JournalMode.Recover ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(journal.Path)) : null;
+                using (FileStream sessionLease = journalFolder != null && string.Equals(Path.GetDirectoryName(journalFolder), RuntimeInfo.RecoveryFolder, StringComparison.OrdinalIgnoreCase)
+                    && Guid.TryParseExact(Path.GetFileName(journalFolder), "N", out Guid sessionId) && sessionId != Guid.Empty ? RecoverySessionTrash.AcquireSessionReadLease(RuntimeInfo.RecoveryFolder, sessionId) : null)
                 {
-                    case ActivityLaunchRequest.JournalMode.Continue:
-                        string sessionFolder = Path.GetFullPath(journal.Path);
-                        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                        (simulator, continuedViewer) = await CommandLog.ContinueCommandJournalAsync(sessionFolder, Game.UserSettings.Name,
-                            InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                        break;
-                    case ActivityLaunchRequest.JournalMode.Recover:
-                        ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(journal.Path);
-                        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                        (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                        await CommandJournalRecovery.AdvanceToCutoffAsync(simulator, cancellationToken).ConfigureAwait(false);
-                        break;
-                    case ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint:
-                    case ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint:
-                        string checkpointPath = Path.GetFullPath(journal.Path);
-                        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                        simulator = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name,
-                            journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                        await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
-                        break;
-                    case ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave:
-                        string destinationPath = Path.GetFullPath(journal.Path);
-                        Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                        simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destinationPath, RuntimeInfo.UserDataFolder, RuntimeInfo.RecoveryFolder,
-                            Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                        break;
-                    default:
-                        throw new InvalidOperationException($"Unsupported journal launch mode: {journal.Mode}.");
+                    switch (journal.Mode)
+                    {
+                        case ActivityLaunchRequest.JournalMode.Continue:
+                            Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                            (simulator, continuedViewer) = await CommandLog.ContinueCommandJournalAsync(journalFolder, Game.UserSettings.Name,
+                                InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                            break;
+                        case ActivityLaunchRequest.JournalMode.Recover:
+                            ImmutableArray<(string JournalPath, string BaselinePath)> pairs = RecoveryCatalog.DiscoverSessionPairs(journalFolder);
+                            Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                            (simulator, incompleteTail) = await CommandLog.RecoverCommandJournalAsync(pairs, CommandJournalRecovery.DefaultMarginSeconds, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                            await CommandJournalRecovery.AdvanceToCutoffAsync(simulator, cancellationToken).ConfigureAwait(false);
+                            break;
+                        case ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint:
+                        case ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint:
+                            string checkpointPath = Path.GetFullPath(journal.Path);
+                            Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                            simulator = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name,
+                                journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                            await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
+                            break;
+                        case ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave:
+                            string destinationPath = Path.GetFullPath(journal.Path);
+                            Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+                            simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destinationPath, RuntimeInfo.UserDataFolder, RuntimeInfo.RecoveryFolder,
+                                Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                            break;
+                        default:
+                            throw new InvalidOperationException($"Unsupported journal launch mode: {journal.Mode}.");
+                    }
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
@@ -419,8 +423,10 @@ namespace Orts.ActivityRunner.Processes
         private async Task StartCommandJournalAsync(ProfileSelectionsModel profileSelections, bool journalOnlyExplore)
         {
             Guid sessionId = Guid.NewGuid();
+            FileStream sessionLease = null;
             try
             {
+                sessionLease = RecoverySessionTrash.AcquireSessionLease(RuntimeInfo.RecoveryFolder, sessionId);
                 string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
@@ -430,12 +436,17 @@ namespace Orts.ActivityRunner.Processes
                 Trace.TraceInformation($"Command journal recording started: {journalPath}");
                 if (journalOnlyExplore)
                     Trace.TraceInformation("Journal-only Explore pilot enabled; manual replay capture is disabled for this run.");
-                Viewer.BeginCommandJournalSession(recording, sessionId, sessionFolder);
+                Viewer.BeginCommandJournalSession(recording, sessionId, sessionFolder, sessionLease);
+                sessionLease = null;
             }
             catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
             {
                 Trace.TraceWarning($"Command journal could not start: {error}");
                 Viewer.NotifyCommandJournalStartFailure();
+            }
+            finally
+            {
+                sessionLease?.Dispose();
             }
         }
 

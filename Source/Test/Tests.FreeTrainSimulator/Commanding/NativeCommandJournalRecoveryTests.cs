@@ -811,6 +811,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     CommandJournalDrainResult branchDrain = await continuation.StopAsync().ConfigureAwait(false);
                     Assert.IsTrue(branchDrain.CompletedCleanly);
                     Assert.AreEqual(1, branchDrain.FinalBatchInputCount);
+                    ((Action<bool>)shutdown.GetValue(game))(false);
                 }
                 TriggerKey(viewer, key, KeyEventType.KeyReleased);
                 Assert.ThrowsExactly<NotSupportedException>(() => recovered.Log.CaptureReplaySave(Path.Combine(directory.FullName, "takeover.replay"), recovered.ClockTime));

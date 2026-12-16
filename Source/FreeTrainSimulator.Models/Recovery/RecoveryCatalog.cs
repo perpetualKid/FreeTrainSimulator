@@ -136,6 +136,7 @@ namespace FreeTrainSimulator.Models.Recovery
             string folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(sessionFolder));
             if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException($"Unexpected reparse point at '{folder}'.");
+            RecoverySessionTrash.RequireUnleasedSession(folder);
 
             ImmutableArray<(string JournalPath, string BaselinePath)> pairs = prefixOnly ? DiscoverSessionPrefixPairs(folder) : DiscoverSessionPairs(folder);
             if (pairs.Length > MaxRetainedPairs)
