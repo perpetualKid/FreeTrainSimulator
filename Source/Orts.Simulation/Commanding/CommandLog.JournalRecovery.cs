@@ -254,9 +254,9 @@ namespace Orts.Simulation.Commanding
         {
             cancellationToken.ThrowIfCancellationRequested();
             List<FileStream> baselineLocks = [];
-            JournalPlaybackSpool spool;
+            JournalPlaybackSpool spool = encodePortableTerminal ? null : new JournalPlaybackSpool();
 
-            using (spool = encodePortableTerminal ? null : new JournalPlaybackSpool())
+            try
             {
                 try
                 {
@@ -264,18 +264,19 @@ namespace Orts.Simulation.Commanding
                         startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts, cancellationToken).ConfigureAwait(false);
                     if (spool != null)
                         await spool.SealAsync(cancellationToken).ConfigureAwait(false);
+                    // The returned prefix owns the spool until staging either transfers or disposes it.
                     return prefix;
-                }
-                catch
-                {
-                    spool?.Dispose();
-                    throw;
                 }
                 finally
                 {
                     foreach (FileStream baselineLock in baselineLocks)
                         await baselineLock.DisposeAsync().ConfigureAwait(false);
                 }
+            }
+            catch
+            {
+                spool?.Dispose();
+                throw;
             }
         }
 
