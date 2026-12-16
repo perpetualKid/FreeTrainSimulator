@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 
@@ -28,12 +29,12 @@ namespace Orts.Simulation.Commanding
         private EndOfTrainDevice periodicEndOfTrainDevice;
         private int periodicEndOfTrainCarCount;
 
-        private (Action ConfirmBaseline, Func<bool> TargetsMatch, Action<MSTSLocomotive> Rebind) PrepareCommandJournalCapture(bool recoverable)
+        private (Action ConfirmBaseline, Func<bool> TargetsMatch, Action<MSTSLocomotive> Rebind) PrepareCommandJournalCapture(bool recoverable, bool authoredActivity)
         {
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true);
             if (recoverable)
                 RequireSnapshotReadyJournalCabControls(locomotive);
-            if (Simulator.TimetableMode || Simulator.ActivityRun != null || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
+            if (Simulator.TimetableMode || (Simulator.ActivityRun != null) != authoredActivity || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
                 throw new InvalidOperationException("Periodic brake journaling requires the original player locomotive in single-player explore mode.");
             ScriptedBrakeController controller = locomotive.TrainBrakeController;
             MSTSNotchController throttleController = locomotive.ThrottleController;
@@ -227,14 +228,20 @@ namespace Orts.Simulation.Commanding
             Simulator simulator = await initializeSimulator(JournalSegmentBaseline.DetachSelections(baseline.ProfileSelections), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             
-            if (simulator == null || simulator.PlayerLocomotive != null || MultiPlayerManager.IsMultiPlayer() || simulator.TimetableMode || simulator.ActivityRun != null)
-                throw new InvalidOperationException("Startup recovery requires a fresh single-player Explore simulator.");
+            bool authoredActivity = baseline.ProfileSelections.ActivityType == ActivityType.Activity;
+            if (simulator == null || simulator.PlayerLocomotive != null || MultiPlayerManager.IsMultiPlayer() || simulator.TimetableMode || (simulator.ActivityRun != null) != authoredActivity)
+                throw new InvalidOperationException("Startup recovery requires a fresh single-player simulator in the recorded mode.");
 
-            if (!JournalSegmentBaseline.MatchesExploreSelections(simulator, baseline.ProfileSelections)
+            if (!(authoredActivity ? JournalSegmentBaseline.MatchesActivitySelections(simulator, baseline.ProfileSelections) && baseline.AuthoredActivityDigest.AsSpan().SequenceEqual(simulator.AuthoredActivityDigest.AsSpan())
+                    && snapshot.Activity?.Events?.Count == simulator.ActivityRun.EventList.Count : JournalSegmentBaseline.MatchesExploreSelections(simulator, baseline.ProfileSelections))
                 || !string.Equals(simulator.RouteModel.Hierarchy(), baseline.RouteHierarchy, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The initialized Explore route or path does not match the startup baseline.");
+                throw new InvalidDataException("The initialized route, path, or authored Activity definition does not match the startup baseline.");
             if (baseline.ExternalVigilance.HasValue && baseline.ExternalVigilance.Value != simulator.Log.CameraAffectsAlerter)
                 throw new InvalidDataException("The replay profile's external-vigilance setting does not match the recording.");
+            if (authoredActivity && (simulator.UserSettings.ActivityRandomizationLevel != 0 || simulator.UserSettings.WeatherRandomizationLevel != 0))
+                throw new InvalidDataException("The replay profile must disable Activity and weather randomization for authored Activity recovery.");
+            if (authoredActivity && simulator.ActivityRun.TempSpeedPostItems?.Count > 0)
+                throw new InvalidDataException("Authored Activity recovery does not support temporary speed posts.");
 
             simulator.BeforeRestore(baseline.PathName, baseline.InitialLocation);
             await simulator.Restore(snapshot, baseline.GameTime, baseline.OccupationDirections,

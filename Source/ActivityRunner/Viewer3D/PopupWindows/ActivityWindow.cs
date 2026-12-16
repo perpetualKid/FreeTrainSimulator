@@ -90,8 +90,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
                     _ = DismissWindow();
                 }
                 // Playback owns the recorded wall-time wait; the live timer must not preempt it.
-                else if (!viewer.Log.ReplayActive && currentEvent.ActivityEvent.OrtsContinue >= 0
-                    && Stopwatch.GetElapsedTime(openTime).TotalSeconds >= currentEvent.ActivityEvent.OrtsContinue)
+                else if (!viewer.AwaitingCommandJournalTakeover && !viewer.Log.ReplayActive && currentEvent.ActivityEvent.OrtsContinue >= 0 && Stopwatch.GetElapsedTime(openTime).TotalSeconds >= currentEvent.ActivityEvent.OrtsContinue)
                 {
                     _ = Close();
                 }
@@ -137,6 +136,8 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
         public override bool Close()
         {
+            if (viewer.AwaitingCommandJournalTakeover && currentEvent != null && Simulator.Instance.ActivityRun?.IsPendingEvent(currentEvent) == true)
+                viewer.TakeOverRecoveredCommandJournal();
             bool replaying = Simulator.Instance.IsReplaying;
             if (currentEvent != null && viewer.Log.AcknowledgeActivity(currentEvent, Stopwatch.GetElapsedTime(openTime).TotalSeconds) && replaying)
                 Simulator.Instance.Confirmer.Confirm(CabControl.Activity, CabSetting.On);

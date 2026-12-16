@@ -374,10 +374,11 @@ namespace Orts.Simulation.Activities
             StartTime = saveState.StartTime;
 
             await EventList.RestoreCollectionOnExistingInstances(saveState.Events).ConfigureAwait(false);
-            if (saveState.TriggeredEvent > -1 && saveState.TriggeredEvent < EventList.Count)
-                triggeredEvent = EventList[saveState.TriggeredEvent];
-            if (saveState.DeferredCompletionEvent >= 0 && saveState.DeferredCompletionEvent < EventList.Count)
-                completionEvent = EventList[saveState.DeferredCompletionEvent.Value];
+            triggeredEvent = saveState.TriggeredEvent >= 0 && saveState.TriggeredEvent < EventList.Count ? EventList[saveState.TriggeredEvent] : null;
+            completionEvent = saveState.DeferredCompletionEvent >= 0 && saveState.DeferredCompletionEvent < EventList.Count
+                ? EventList[saveState.DeferredCompletionEvent.Value] : null;
+            if (triggeredEvent != null)
+                simulator.GamePaused = true;
             // restore logging info
             stationStopLogActive = saveState.LogStationStops;
             if (stationStopLogActive)

@@ -94,7 +94,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private CommandJournalSession commandJournalSession;
         private bool commandJournalStartFailed;
         private bool recoverySegmentRequested;
-        internal bool CanRequestRecoverySegment => commandJournalSession?.CanStartSuccessor == true;
+        internal bool CanRequestRecoverySegment => Simulator.ActivityType == ActivityType.Explorer && commandJournalSession?.CanStartSuccessor == true;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
 
         private bool pauseWindow;
@@ -1402,7 +1402,9 @@ namespace Orts.ActivityRunner.Viewer3D
             Trace.TraceInformation(FormattableString.Invariant($"Command journal playback endpoint: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
             Simulator.Confirmer.Message(ConfirmLevel.Information,
                 !Log.ReplayCutoff ? Catalog.GetString("Checkpoint replay paused. Use the train brake keys or a supported throttle key to take control.")
-                : UserSettings.RecoveryRecording
+                : Simulator.ActivityRun?.PendingEvent == true
+                    ? Catalog.GetString("Recovery paused at an Activity message. Use Resume in that message to take control without starting a new recording.")
+                : Simulator.ActivityRun == null && UserSettings.RecoveryRecording
                     ? Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording.")
                     : Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control without recording."));
         }
@@ -1464,6 +1466,11 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             AwaitingCommandJournalTakeover = false;
             Simulator.GamePaused = Simulator.ActivityRun?.PendingEvent == true;
+            if (Simulator.ActivityType == ActivityType.Activity)
+            {
+                TakeOverReplay();
+                return;
+            }
             if (!UserSettings.RecoveryRecording)
             {
                 TakeOverReplay();

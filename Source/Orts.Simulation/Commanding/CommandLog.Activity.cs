@@ -1,6 +1,9 @@
 using System.IO;
 
+using FreeTrainSimulator.Common;
+
 using Orts.Simulation.Activities;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 
@@ -15,8 +18,17 @@ namespace Orts.Simulation.Commanding
             if (activityEvent == null || activity?.IsPendingEvent(activityEvent) != true)
                 return false;
 
-            PrepareManualOnlyInput(nameof(AcknowledgeActivity));
             ActivityAcknowledgementRequest request = activity.CaptureAcknowledgement(activityEvent, pauseDurationSeconds);
+            if (PeriodicCommandJournalAcceptingInputs && commandJournalSelections?.ActivityType == ActivityType.Activity && request?.PayloadValid() == true)
+            {
+                ObservePeriodicJournalInputBoundary();
+                if (PeriodicCommandJournalAcceptingInputs)
+                    RecordPeriodicJournalInput(new ActivityAcknowledgementInput { ClockTime = Simulator.ClockTime, Request = request });
+            }
+            else
+            {
+                PrepareManualOnlyInput(nameof(AcknowledgeActivity));
+            }
             if (!activity.AcknowledgeEvent(activityEvent))
                 return false;
 
@@ -26,6 +38,12 @@ namespace Orts.Simulation.Commanding
             else
                 MarkReplayHistoryUnavailable();
             return true;
+        }
+
+        private void ApplyJournalActivityAcknowledgement(ActivityAcknowledgementInput input)
+        {
+            if (Simulator.ActivityType != ActivityType.Activity || Simulator.ActivityRun?.AcknowledgeReplayEvent(input.Request) != true)
+                throw new InvalidDataException("Journal acknowledgement does not match the pending authored event occurrence.");
         }
 
         private bool CanReplayAcknowledgeActivity(ActivityAcknowledgementRequest request) =>

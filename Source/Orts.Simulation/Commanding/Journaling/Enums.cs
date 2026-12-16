@@ -60,5 +60,6 @@ namespace Orts.Simulation.Commanding.Journaling
         OutOfControlReset = 41,
         NotchedDynamicBrakeKey = 42,
         SteamCabHandle = 43,
+        ActivityAcknowledgement = 44,
     }
 }

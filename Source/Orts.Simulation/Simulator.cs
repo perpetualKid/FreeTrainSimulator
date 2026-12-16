@@ -22,6 +22,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -159,6 +160,7 @@ namespace Orts.Simulation
         public bool TimetableMode { get; private set; }
         public bool PreUpdate { get; internal set; }
         public ActivityFile ActivityFile { get; private set; }
+        internal ImmutableArray<byte> AuthoredActivityDigest { get; private set; }
         public Activity ActivityRun { get; private set; }
         public TrainList Trains { get; private set; }
         public Dictionary<int, Train> TrainDictionary { get; } = new Dictionary<int, Train>();
@@ -358,12 +360,17 @@ namespace Orts.Simulation
             ActivityType = activityModel.ActivityType;
 
             string activityPath = activityModel.SourceFile();
-            ActivityFile = new ActivityFile(activityPath);
+            using (FileStream definition = File.Open(activityPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                ActivityFile = new ActivityFile(activityPath);
+                AuthoredActivityDigest = ActivityFile.ReadsExternalIncludes ? default : ImmutableArray.CreateRange(SHA256.HashData(definition));
+            }
 
             // check for existence of activity file in OpenRails subfolder
             activityPath = Path.Combine(RouteFolder.OpenRailsActivitiesFolder, Path.GetFileName(activityPath));
             if (File.Exists(activityPath))
             {
+                AuthoredActivityDigest = default;
                 ORActivitySettingsFile orActivitySettings = new ORActivitySettingsFile(activityPath);
                 OverrideUserSettings(UserSettings, orActivitySettings.Activity);    // Override user settings for the purposes of this activity
                 //TODO override Activity.Activity.AIHornAtCrossings from orActivitySettings

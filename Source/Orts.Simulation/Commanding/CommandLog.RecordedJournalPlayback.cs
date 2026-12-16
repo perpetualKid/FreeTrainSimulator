@@ -35,7 +35,7 @@ namespace Orts.Simulation.Commanding
                     break;
                 }
 
-                if (Simulator.GamePaused)
+                if (Simulator.GamePaused && !(Simulator.ActivityRun?.PendingEvent == true && playback.HasNextStep && playback.NextStep == 0))
                 {
                     Status = ReplayPlaybackState.Blocked;
                     break;

@@ -26,13 +26,20 @@ namespace Orts.ActivityRunner
 
             /// <summary>Requests journal-only recording for a fresh single-player Explore run.</summary>
             internal bool JournalOnlyExplore { get; }
+            internal bool ActivityRecovery { get; }
 
             internal Gameplay(ImmutableArray<string> arguments, bool journalOnlyExplore)
+                : this(arguments, journalOnlyExplore, false)
+            {
+            }
+
+            internal Gameplay(ImmutableArray<string> arguments, bool journalOnlyExplore, bool activityRecovery)
             {
                 if (arguments.IsDefault)
                     throw new ArgumentException("Supply gameplay arguments or an empty array.", nameof(arguments));
                 Arguments = arguments;
                 JournalOnlyExplore = journalOnlyExplore;
+                ActivityRecovery = activityRecovery;
             }
         }
 

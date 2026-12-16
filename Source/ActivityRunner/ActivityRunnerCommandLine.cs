@@ -78,7 +78,11 @@ namespace Orts.ActivityRunner
             {
                 Description = catalog.GetString("Try periodic recovery journal snapshots for a new single-player Explore run."),
             };
-            Option[] startupOptions = [profile, recovery, continueSession, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore, shortJournalRollover, interimJournalCheckpoints];
+            Option<bool> activityRecovery = new Option<bool>("--activity-recovery")
+            {
+                Description = catalog.GetString("Try recovery recording for a supported new single-player Activity."),
+            };
+            Option[] startupOptions = [profile, recovery, continueSession, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore, shortJournalRollover, interimJournalCheckpoints, activityRecovery];
             RootCommand root = new RootCommand(catalog.GetString("Free Train Simulator Activity Runner."))
             {
                 TreatUnmatchedTokensAsErrors = false,
@@ -137,7 +141,13 @@ namespace Orts.ActivityRunner
             string portableSave = Result.GetValue(portableCheckpoint);
             bool hasOtherLaunchOptions = Result.UnmatchedTokens.Count != 0 || Result.GetResult(multiplayer)?.Implicit == false;
             bool pilot = Result.GetValue(journalOnlyExplore);
-            if (continueFolder != null && (hasOtherLaunchOptions || recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
+            bool activityPilot = Result.GetValue(activityRecovery);
+            if (activityPilot && (continueFolder != null || recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
+                || Result.GetResult(multiplayer)?.Implicit == false || pilot || Result.GetValue(interimJournalCheckpoints)))
+            {
+                ValidationError = catalog.GetString("The Activity recovery pilot cannot be combined with multiplayer, journal-only Explore, interim checkpoints, or playback options.");
+            }
+            else if (continueFolder != null && (hasOtherLaunchOptions || recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
                 || Result.GetResult(journalOnlyExplore)?.Implicit == false || Result.GetResult(shortJournalRollover)?.Implicit == false
                 || Result.GetResult(interimJournalCheckpoints)?.Implicit == false))
             {
@@ -172,7 +182,7 @@ namespace Orts.ActivityRunner
                     (_, not null, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, localSave),
                     (_, _, not null, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave, previousSave),
                     (_, _, _, not null) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, portableSave),
-                    _ => new ActivityLaunchRequest.Gameplay([.. Result.UnmatchedTokens], pilot),
+                    _ => new ActivityLaunchRequest.Gameplay([.. Result.UnmatchedTokens], pilot, activityPilot),
                 };
             }
 

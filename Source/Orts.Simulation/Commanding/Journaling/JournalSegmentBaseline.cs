@@ -53,6 +53,7 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>The lead diesel's exact normalized fuel value, before conversion to snapshot litres.</summary>
         public float? LeadDieselFuelFraction { get; init; }
         public JournalDieselCompanionState DieselCompanion { get; init; }
+        public ImmutableArray<byte> AuthoredActivityDigest { get; init; }
 
         public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy,
             ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, double? gameTime)
@@ -60,8 +61,10 @@ namespace Orts.Simulation.Commanding.Journaling
             ArgumentException.ThrowIfNullOrWhiteSpace(routeHierarchy);
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || !double.IsFinite(clockTime))
                 throw new ArgumentException("Startup baseline requires session and baseline identities and a finite clock.");
-            if (snapshot == null || snapshot.ClockTime != clockTime || snapshot.Activity != null || !string.IsNullOrEmpty(snapshot.TimetableFile))
-                throw new ArgumentException("Startup baseline requires a matching Explore snapshot.", nameof(snapshot));
+            ProfileSelections = DetachSelections(profileSelections);
+            if (snapshot == null || snapshot.ClockTime != clockTime || (snapshot.Activity != null) != (ProfileSelections.ActivityType == ActivityType.Activity)
+                || !string.IsNullOrEmpty(snapshot.TimetableFile))
+                throw new ArgumentException("Startup baseline requires a snapshot matching the launch mode.", nameof(snapshot));
             if (gameTime.HasValue && (!double.IsFinite(gameTime.Value) || gameTime.Value < 0))
                 throw new ArgumentOutOfRangeException(nameof(gameTime));
 
@@ -69,7 +72,6 @@ namespace Orts.Simulation.Commanding.Journaling
             BaselineId = baselineId;
             ClockTime = clockTime;
             RouteHierarchy = routeHierarchy;
-            ProfileSelections = DetachSelections(profileSelections);
             Snapshot = snapshot;
             GameTime = gameTime;
         }
@@ -77,6 +79,21 @@ namespace Orts.Simulation.Commanding.Journaling
         internal static ProfileSelectionsModel DetachSelections(ProfileSelectionsModel selections)
         {
             ArgumentNullException.ThrowIfNull(selections);
+            if (selections.ActivityType == ActivityType.Activity && !string.IsNullOrWhiteSpace(selections.FolderName)
+                && !string.IsNullOrWhiteSpace(selections.RouteId) && !string.IsNullOrWhiteSpace(selections.ActivityId))
+                return new ProfileSelectionsModel
+                {
+                    ActivityType = ActivityType.Activity,
+                    FolderName = selections.FolderName,
+                    RouteId = selections.RouteId,
+                    ActivityId = selections.ActivityId,
+                    PathId = selections.PathId,
+                    WagonSetId = selections.WagonSetId,
+                    StartTime = selections.StartTime,
+                    Season = selections.Season,
+                    Weather = selections.Weather,
+                    GamePlayAction = GamePlayAction.SingleplayerNewGame,
+                };
             return selections.ActivityType != ActivityType.Explorer || string.IsNullOrWhiteSpace(selections.FolderName)
                 || string.IsNullOrWhiteSpace(selections.RouteId) || string.IsNullOrWhiteSpace(selections.PathId)
                 || string.IsNullOrWhiteSpace(selections.WagonSetId) || !Enum.IsDefined(selections.Season) || !Enum.IsDefined(selections.Weather)
@@ -101,6 +118,12 @@ namespace Orts.Simulation.Commanding.Journaling
             && string.Equals(simulator.RouteModel.Parent?.Name, selections.FolderName, StringComparison.OrdinalIgnoreCase)
             && string.Equals(simulator.RouteModel.Id, selections.RouteId, StringComparison.OrdinalIgnoreCase)
             && string.Equals(simulator.PlayerPath?.Id, selections.PathId, StringComparison.OrdinalIgnoreCase);
+
+        internal static bool MatchesActivitySelections(Simulator simulator, ProfileSelectionsModel selections) =>
+            simulator.ActivityType == ActivityType.Activity && simulator.ActivityRun != null
+            && string.Equals(simulator.RouteModel.Parent?.Name, selections.FolderName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(simulator.RouteModel.Id, selections.RouteId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(simulator.ActivityModel?.Id, selections.ActivityId, StringComparison.OrdinalIgnoreCase);
 
         internal static string ResolvePath(string path)
         {
@@ -127,6 +150,8 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal void ValidateCheckpointState()
         {
+            if (ProfileSelections.ActivityType == ActivityType.Activity && (AuthoredActivityDigest.IsDefault || AuthoredActivityDigest.Length != SHA256.HashSizeInBytes))
+                throw new InvalidDataException("Missing authored Activity definition digest.");
             ValidateOccupationDirections();
             ValidateSignalTopology();
         }

@@ -6,17 +6,21 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Recovery
 {
-    /// <summary>Original Explore launch details for display alongside a recovery candidate.</summary>
+    /// <summary>Original launch details for display alongside a recovery candidate.</summary>
     [MemoryPackable]
     public sealed partial record RecoverySummary
     {
+        /// <summary>The launch mode from the enclosing recovery header.</summary>
+        [MemoryPackIgnore]
+        public ActivityType Mode { get; init; }
+
         /// <summary>The original launcher content folder name.</summary>
         public required string ContentFolderName { get; init; }
 
         /// <summary>The route display name or its saved identifier.</summary>
         public required string RouteName { get; init; }
 
-        /// <summary>The path display name or its saved identifier.</summary>
+        /// <summary>The Explore path or authored Activity display name or identifier.</summary>
         public required string PathName { get; init; }
 
         /// <summary>The consist display name or its saved identifier.</summary>

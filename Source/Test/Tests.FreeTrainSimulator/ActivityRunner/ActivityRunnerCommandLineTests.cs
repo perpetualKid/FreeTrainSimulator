@@ -53,6 +53,30 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
+        public void ReadsActivityRecoveryPilotWithGameplayArguments()
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--activity-recovery", "-SingleplayerNewGame", "Authored scenario");
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.IsInstanceOfType<ActivityLaunchRequest.Gameplay>(commandLine.LaunchRequest);
+            ActivityLaunchRequest.Gameplay gameplay = (ActivityLaunchRequest.Gameplay)commandLine.LaunchRequest;
+            Assert.IsTrue(gameplay.ActivityRecovery);
+            Assert.AreSequenceEqual(new[] { "-SingleplayerNewGame", "Authored scenario" }, (string[])[.. gameplay.Arguments]);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--continue=session")]
+        [DataRow("--journal-only-explore")]
+        [DataRow("--interim-journal-checkpoints")]
+        [DataRow("--multiplayer-client")]
+        public void ActivityRecoveryPilotRejectsConflictingModes(string option)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--activity-recovery", option);
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
         public void ReadsExactContinueArgumentsProducedForMenu()
         {
             const string profile = "-Night Shift";

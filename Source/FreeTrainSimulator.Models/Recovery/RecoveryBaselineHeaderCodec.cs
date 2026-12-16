@@ -33,7 +33,7 @@ namespace FreeTrainSimulator.Models.Recovery
                 {
                     ContentFolderName = DisplayName(null, selections.FolderName),
                     RouteName = DisplayName(routeName, selections.RouteId),
-                    PathName = DisplayName(pathName, selections.PathId),
+                    PathName = DisplayName(pathName, selections.ActivityType == ActivityType.Activity ? selections.ActivityId : selections.PathId),
                     ConsistName = DisplayName(consistName, selections.WagonSetId),
                     StartTime = selections.StartTime,
                     Season = selections.Season,
@@ -162,14 +162,14 @@ namespace FreeTrainSimulator.Models.Recovery
                 throw new InvalidDataException("Invalid recovery baseline metadata payload.", error);
             }
 
-            if (header.Mode != ActivityType.Explorer || !Guid.TryParseExact(folderName, "N", out Guid sessionId) || sessionId == Guid.Empty || header.SessionId != sessionId)
+            if (header.Mode is not (ActivityType.Explorer or ActivityType.Activity) || !Guid.TryParseExact(folderName, "N", out Guid sessionId) || sessionId == Guid.Empty || header.SessionId != sessionId)
                 throw new InvalidDataException("Invalid recovery summary mode or session identity.");
 
             RecoverySummary summary = header.Summary;
             return summary == null || !ValidName(summary.ContentFolderName) || !ValidName(summary.RouteName) || !ValidName(summary.PathName) || !ValidName(summary.ConsistName)
                 || !Enum.IsDefined(summary.Season) || !Enum.IsDefined(summary.Weather) || summary.StartTime.Ticks is < 0 or >= TimeSpan.TicksPerDay
                 ? throw new InvalidDataException("Invalid recovery summary launch details.")
-                : ValidName(summary.ProfileName) ? summary : summary with { ProfileName = null };
+                : summary with { Mode = header.Mode, ProfileName = ValidName(summary.ProfileName) ? summary.ProfileName : null };
         }
 
         private static string DisplayName(string name, string identifier)

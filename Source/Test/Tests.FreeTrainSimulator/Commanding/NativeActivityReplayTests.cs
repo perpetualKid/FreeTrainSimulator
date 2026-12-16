@@ -3,10 +3,17 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
+using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Recovery;
+using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Models.Shim;
 
 using MemoryPack;
 
@@ -14,7 +21,10 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Parsers;
+using Orts.Simulation;
 using Orts.Simulation.Activities;
+using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 
@@ -366,7 +376,195 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.ThrowsExactly<NotSupportedException>(() => simulator.Log.CaptureReplaySave("activity" + FileNameExtensions.ReplayFile, simulator.ClockTime));
         }
 
+        [TestMethod]
+        public async Task ActivitySnapshotRestoresPendingOccurrenceAndActivationAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ActivitySnapshotRestoresPendingOccurrenceAndActivationAsync),
+                [], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            Activity original = AttachActivityEvents(simulator);
+            original.Update();
+            Assert.IsTrue(original.IsPendingEvent(original.EventList[0]));
+            original.EventList[1].ActivityEvent.ActivationLevel = 3;
+            ActivitySaveState snapshot = await original.Snapshot().ConfigureAwait(false);
+            snapshot = MemoryPackSerializer.Deserialize<ActivitySaveState>(MemoryPackSerializer.Serialize(snapshot));
+
+            Activity restored = AttachActivityEvents(simulator);
+            simulator.GamePaused = false;
+            await restored.Restore(snapshot).ConfigureAwait(false);
+
+            Assert.IsTrue(restored.IsPendingEvent(restored.EventList[0]));
+            Assert.IsFalse(restored.IsPendingEvent(restored.EventList[1]));
+            Assert.AreEqual(1, restored.EventList[0].TimesTriggered);
+            Assert.AreEqual(3, restored.EventList[1].ActivityEvent.ActivationLevel);
+            Assert.IsTrue(simulator.GamePaused);
+            Assert.IsTrue(restored.AcknowledgeEvent(restored.EventList[0]));
+            Assert.IsFalse(restored.AcknowledgeEvent(restored.EventList[0]));
+            Assert.IsFalse(simulator.GamePaused);
+        }
+
         private static Activity AttachActivityEvents(Simulation simulator) => AttachActivityEvents(simulator, string.Empty);
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task AuthoredActivityNativeSnapshotRestoresPendingCompletionAsync(bool journal)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AuthoredActivityNativeSnapshotRestoresPendingCompletionAsync),
+                [journal], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(RuntimeInfo.UserDataFolder, "NativeContent"));
+            Simulation setup = await fixture.CreateSimulator(false, token).ConfigureAwait(false);
+            PathModel path = await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false);
+            string consistId = Path.GetFileNameWithoutExtension(fixture.ConsistFile);
+            const string activityId = "RecoveryPopup";
+            string activityPath = setup.RouteFolder.ActivityFile(activityId);
+            string servicePath = setup.RouteFolder.ServiceFile(activityId);
+            Directory.CreateDirectory(Path.GetDirectoryName(activityPath));
+            Directory.CreateDirectory(Path.GetDirectoryName(servicePath));
+            await File.WriteAllTextAsync(servicePath, $"""
+                SIMISA@@@@@@@@@@JINX0v0t______
+
+                Service_Definition ( Serial ( 1 ) Name ( {activityId} ) Train_Config ( {consistId} )
+                    PathID ( "{path.Id}" ) Efficiency ( 0.9 ) TimeTable ( ) )
+                """, token).ConfigureAwait(false);
+            await File.WriteAllTextAsync(activityPath, $"""
+                SIMISA@@@@@@@@@@JINX0a0t______
+
+                Tr_Activity (
+                    Serial ( 1 )
+                    Tr_Activity_Header ( RouteID ( "{setup.RouteModel.Id}" ) Name ( "Recovery popup" )
+                        PathID ( "{path.Id}" ) StartTime ( 11 0 0 ) )
+                    Tr_Activity_File (
+                        Player_Service_Definition ( {activityId} Player_Traffic_Definition ( 39600 ) UiD ( 0 ) )
+                        Events (
+                            EventCategoryTime ( ID ( 7 ) Name ( Finish ) Activation_Level ( 1 ) Time ( 1 )
+                                Outcomes ( DisplayMessage ( Complete ) ActivitySuccess ( ) ) )
+                            EventCategoryTime ( ID ( 8 ) Name ( Later ) Activation_Level ( 3 ) Time ( 10 )
+                                Outcomes ( DisplayMessage ( Later ) ) )
+                        )
+                    )
+                )
+                """, token).ConfigureAwait(false);
+
+            ContentModel content = await ((ContentModel)null).Setup([(setup.RouteModel.Parent.Name, setup.RouteModel.Parent.ContentPath)], token).ConfigureAwait(false);
+            Assert.IsNotNull(content);
+            Assert.IsTrue((await ActivityModelImportHandler.ExpandActivityModels(setup.RouteModel, token).ConfigureAwait(false))
+                .Any(activity => activity.Id == activityId));
+            ProfileSelectionsModel selections = new ProfileSelectionsModel
+            {
+                ActivityType = ActivityType.Activity,
+                FolderName = setup.RouteModel.Parent.Name,
+                RouteId = setup.RouteModel.Id,
+                ActivityId = activityId,
+                GamePlayAction = GamePlayAction.SingleplayerNewGame,
+            };
+            ProfileUserSettingsModel settings = setup.UserSettings with { PauseAtStart = false };
+            Simulation live = await ScenarioSimulatorFactory.CreateAsync(settings, selections, token).ConfigureAwait(false);
+            live.Start(token);
+            if (journal)
+            {
+                string journalPath = Path.Combine(RuntimeInfo.UserDataFolder, "0001.journal");
+                string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
+                Guid sessionId = Guid.NewGuid();
+                CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
+                    sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                MidpointDirection initialDirection = live.PlayerLocomotive.Direction;
+                try
+                {
+                    live.PlayerLocomotive.HandleReverserKey(initialDirection != MidpointDirection.Forward, () => { });
+                    Assert.AreNotEqual(initialDirection, live.PlayerLocomotive.Direction);
+                    live.Update(1);
+                    live.Update(0);
+                    live.PlayerLocomotive.SetTrainBrakeValue(0.7f);
+                    Assert.IsTrue(live.Log.AcknowledgeActivity(live.ActivityRun.EventList[0], 0));
+                    live.Update(1);
+                    Assert.IsTrue(live.ActivityRun.IsPendingEvent(live.ActivityRun.EventList[2]));
+                    Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
+                finally
+                {
+                    await recording.StopAsync().ConfigureAwait(false);
+                }
+
+                using (FileStream baseline = File.OpenRead(baselinePath))
+                {
+                    RecoverySummary recoverySummary = await RecoveryBaselineHeaderCodec.ReadSummaryAsync(baseline, baseline.Length, sessionId, token).ConfigureAwait(false);
+                    Assert.AreEqual(ActivityType.Activity, recoverySummary.Mode);
+                    Assert.AreEqual(new TimeOnly(11, 0), recoverySummary.StartTime);
+                    Assert.AreEqual(live.ActivityModel.Name, recoverySummary.PathName);
+                }
+
+                (Simulation atPopup, _) = await CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 1,
+                    (profile, ct) => ScenarioSimulatorFactory.CreateAsync(settings, profile, ct), token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(atPopup, token).ConfigureAwait(false);
+                Assert.AreEqual(39601d, atPopup.ClockTime);
+                Assert.AreEqual(live.PlayerLocomotive.Direction, atPopup.PlayerLocomotive.Direction);
+                Assert.HasCount(2, atPopup.ActivityRun.EventList);
+                Assert.IsTrue(atPopup.ActivityRun.IsPendingEvent(atPopup.ActivityRun.EventList[0]));
+                atPopup.Log.TakeOverReplay();
+                Assert.IsTrue(atPopup.GamePaused);
+                Assert.IsTrue(atPopup.Log.AcknowledgeActivity(atPopup.ActivityRun.EventList[0], 0));
+
+                (Simulation afterAcknowledgement, _) = await CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 0,
+                    (profile, ct) => ScenarioSimulatorFactory.CreateAsync(settings, profile, ct), token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(afterAcknowledgement, token).ConfigureAwait(false);
+                Assert.AreEqual(39602d, afterAcknowledgement.ClockTime);
+                Assert.AreEqual(live.PlayerLocomotive.TrainBrakeController.CurrentValue, afterAcknowledgement.PlayerLocomotive.TrainBrakeController.CurrentValue);
+                Assert.HasCount(3, afterAcknowledgement.ActivityRun.EventList);
+                Assert.IsTrue(afterAcknowledgement.ActivityRun.IsPendingEvent(afterAcknowledgement.ActivityRun.EventList[2]));
+
+                ProfileUserSettingsModel randomized = settings with { WeatherRandomizationLevel = 1 };
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 0,
+                    (profile, ct) => ScenarioSimulatorFactory.CreateAsync(randomized, profile, ct), token)).ConfigureAwait(false);
+
+                string changed = (await File.ReadAllTextAsync(activityPath, token).ConfigureAwait(false)).Replace("ID ( 7 )", "ID ( 9 )", StringComparison.Ordinal);
+                await File.WriteAllTextAsync(activityPath, changed, token).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 0,
+                    (profile, ct) => ScenarioSimulatorFactory.CreateAsync(settings, profile, ct), token)).ConfigureAwait(false);
+                return;
+            }
+            live.Update(1);
+            Assert.AreEqual(activityId, live.ActivityModel.Id);
+            Assert.IsTrue(live.ActivityRun.IsPendingEvent(live.ActivityRun.EventList[0]));
+            Assert.IsTrue(live.ActivityRun.Completed);
+            Assert.IsTrue(live.ActivityRun.Succeeded);
+            SimulatorSaveState snapshot = await live.Snapshot().ConfigureAwait(false);
+            snapshot = MemoryPackSerializer.Deserialize<SimulatorSaveState>(MemoryPackSerializer.Serialize(snapshot));
+
+            Simulation restored = await ScenarioSimulatorFactory.CreateAsync(settings, selections, token).ConfigureAwait(false);
+            restored.BeforeRestore(live.PathName, live.InitialLocation);
+            await restored.Restore(snapshot).ConfigureAwait(false);
+            restored.PlayerLocomotive = restored.OriginalPlayerTrain.LeadLocomotive;
+            Activity activity = restored.ActivityRun;
+            EventWrapper pending = activity.EventList[0];
+            Assert.IsTrue(activity.IsPendingEvent(pending));
+            Assert.AreEqual(7, pending.ActivityEvent.ID);
+            Assert.AreEqual(1, pending.TimesTriggered);
+            Assert.AreEqual(3, activity.EventList[1].ActivityEvent.ActivationLevel);
+            Assert.IsTrue(restored.GamePaused);
+            Assert.IsTrue(activity.Completed);
+            Assert.IsTrue(activity.Succeeded);
+
+            restored.Update(0);
+            Assert.HasCount(2, activity.EventList);
+            Assert.IsTrue(activity.IsPendingEvent(pending));
+            Assert.IsTrue(restored.GamePaused);
+
+            Assert.IsTrue(activity.AcknowledgeEvent(pending));
+            restored.Update(0);
+            Assert.HasCount(3, activity.EventList);
+            EventWrapper summary = activity.EventList[2];
+            Assert.IsTrue(activity.IsPendingEvent(summary));
+            Assert.IsTrue(activity.AcknowledgeEvent(summary));
+            restored.Update(0);
+            Assert.HasCount(3, activity.EventList);
+            Assert.IsFalse(activity.PendingEvent);
+        }
 
         private static Activity AttachActivityEvents(Simulation simulator, string silentOutcomes)
         {

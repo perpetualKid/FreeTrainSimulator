@@ -279,6 +279,7 @@ namespace Orts.Formats.Msts.Files
     public class ActivityFile
     {
         public Activity Activity { get; private set; }
+        public bool ReadsExternalIncludes { get; }
 
         public ActivityFile(string fileName)
         {
@@ -288,6 +289,7 @@ namespace Orts.Formats.Msts.Files
                 });
                 if (Activity == null)
                     STFException.TraceWarning(stf, "Missing Tr_Activity statement");
+                ReadsExternalIncludes = stf.ReadExternalInclude;
             }
         }
 

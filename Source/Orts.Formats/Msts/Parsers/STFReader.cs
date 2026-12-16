@@ -166,6 +166,7 @@ namespace Orts.Formats.Msts.Parsers
     /// </exception>
     public class STFReader : IDisposable
     {
+        internal bool ReadExternalInclude { get; private set; }
         /// <summary>
         /// Returned in lieu of an item for a comment that is the last item in a block.
         /// </summary>
@@ -1924,6 +1925,7 @@ namespace Orts.Formats.Msts.Parsers
                 {
                     #region Process special token - include
                     case "INCLUDE":
+                        ReadExternalInclude = true;
                         string fileName = ReadItem(skip_mode, string_mode);
                         if (fileName.Length > 0 && fileName[0] == '(')
                         {
@@ -2553,6 +2555,7 @@ namespace Orts.Parsers.Msts
     #region Preprocessing of comments, include, ...
     class StfTokenStreamPreprocessor : StfTokenStreamBlockProcessor, IStfTokenStream
     {
+        internal bool ReadExternalInclude { get; private set; }
         /// <summary>
         /// Constructor
         /// </summary>
@@ -2636,6 +2639,7 @@ namespace Orts.Parsers.Msts
 
         void HandleInclude()
         {
+            ReadExternalInclude = true;
             MustMatchBlockStart();
             StfToken token = NextToken();
             MustMatch(")");
@@ -2755,6 +2759,7 @@ namespace Orts.Parsers.Msts
     /// </exception>
     public sealed class STFReader : StfTokenStreamBlockProcessor, IDisposable
     {
+        internal bool ReadExternalInclude => SourceTokenStream is StfTokenStreamPreprocessor preprocessor && preprocessor.ReadExternalInclude;
         #region Properties
         /// <summary>Property that returns true when the EOF (End-of-file) has been reached </summary>
         public bool Eof { get { return this.UpcomingTokenFromSource.IsEOF; } }
