@@ -32,7 +32,8 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal static async Task<byte[]> HashBaselineAsync(string path, CancellationToken token)
         {
-            await using (FileStream stream = File.OpenRead(path))
+            FileStream stream = File.OpenRead(path);
+            await using (stream.ConfigureAwait(false))
                 return await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
         }
 

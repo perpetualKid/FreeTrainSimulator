@@ -258,8 +258,8 @@ namespace Orts.ActivityRunner.Processes
             string savePath = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile);
 
             Viewer.PrepareSave(fileStem);
-            // Snapshot providers must not require the updater to resume; the updater holds this boundary until both captures finish.
-            GameSaveState saveState = await Snapshot().ConfigureAwait(false);
+            // Keep the updater at this native boundary through snapshot and marker capture, even if a provider yields.
+            GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
             Task<bool> markerDurability = simulator.Log.CaptureDurableJournalSaveMarkerAsync(checkpointId);
             Guid? recoverySessionId = Viewer.RecoverySessionId;
             bool journalOnlyReplay = simulator.Log.JournalOnlyReplay;

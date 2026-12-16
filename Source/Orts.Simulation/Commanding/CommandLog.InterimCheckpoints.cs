@@ -50,8 +50,7 @@ namespace Orts.Simulation.Commanding
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
             List<InterimReplayStart> candidates = [];
-            using (ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(pairs, 0, checkpointId, expectedSessionId, 1, null, null, false, false,
-                cancellationToken, trustedHandoff: false, interimStarts: candidates).ConfigureAwait(false))
+            using (ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(pairs, 0, checkpointId, expectedSessionId, 1, null, null, false, false,false, candidates, cancellationToken).ConfigureAwait(false))
             {
                 long spoolBytes = prefix.Spool.Position;
                 for (int index = candidates.Count - 1; index >= 0; index--)

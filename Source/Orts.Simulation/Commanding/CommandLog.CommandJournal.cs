@@ -368,7 +368,7 @@ namespace Orts.Simulation.Commanding
                 // Replay from an earlier segment must admit every command recorded in its successors.
                 MSTSDieselLocomotive transferCompanion = !successor || journalLeadTransferAvailable ? FindJournalTransferCompanion(diesel) : null;
                 MSTSDieselLocomotive distributedPowerRemote = !successor || journalDistributedPowerAvailable ? GetDistributedPowerBaselineRemote(diesel, successor) : null;
-                SimulatorSaveState snapshot = await (interim ? Simulator.CaptureSnapshotAsync() : Simulator.Snapshot()).ConfigureAwait(false);
+                SimulatorSaveState snapshot = interim ? await Simulator.CaptureSnapshotAsync().ConfigureAwait(false) : await Simulator.Snapshot().ConfigureAwait(false);
                 MSTSDieselLocomotive companion = transferCompanion ?? distributedPowerRemote;
                 ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(diesel) : GetJournalTransferRelay(diesel);
                 (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = relay?.CaptureJournalTiming() ?? default;

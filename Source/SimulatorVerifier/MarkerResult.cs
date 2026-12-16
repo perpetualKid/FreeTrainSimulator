@@ -19,12 +19,14 @@ namespace FreeTrainSimulator.SimulatorVerifier
         {
             public required long JournalFrameBytes { get; init; }
             public required long SpoolBytes { get; init; }
+
+            public abstract bool EarlierHistoryVerified { get; }
         }
 
         internal sealed record TrustedHandoffDiagnostics : ReplayDiagnostics
         {
             public required int TrustedSegment { get; init; }
-            public bool EarlierHistoryVerified => false;
+            public override bool EarlierHistoryVerified => false;
         }
 
         internal sealed record InterimCheckpointDiagnostics : ReplayDiagnostics
@@ -32,7 +34,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
             public required int? InterimCheckpointSegment { get; init; }
             public required long? InterimCheckpointBatch { get; init; }
             public bool FellBackToOrigin => !InterimCheckpointSegment.HasValue;
-            public bool EarlierHistoryVerified => true;
+            public override bool EarlierHistoryVerified => true;
         }
     }
 }

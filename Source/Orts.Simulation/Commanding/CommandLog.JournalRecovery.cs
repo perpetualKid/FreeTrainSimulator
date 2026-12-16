@@ -197,8 +197,7 @@ namespace Orts.Simulation.Commanding
             if (checkpointId == Guid.Empty)
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
-            ValidatedJournalPrefix suffix = await ReadValidatedJournalPrefixAsync(suffixPairs, 0, checkpointId, expectedSessionId, 1, null, null, false, false,
-                cancellationToken, trustedHandoff: true, interimStarts: null).ConfigureAwait(false);
+            ValidatedJournalPrefix suffix = await ReadValidatedJournalPrefixAsync(suffixPairs, 0, checkpointId, expectedSessionId, 1, null, null, false, false, true, null, cancellationToken).ConfigureAwait(false);
             long spoolBytes = suffix.Spool.Position;
             Simulator simulator = await StageValidatedJournalAsync(suffix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
             return (simulator, suffix.JournalFrameBytes, spoolBytes);
@@ -235,8 +234,8 @@ namespace Orts.Simulation.Commanding
             }
         }
 
-        private static async Task<(Simulator Simulator, bool IncompleteTail)> StageCommandJournalAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs,
-            double recoveryMarginSeconds, Guid? checkpointId, Guid? expectedSessionId, int startSegment, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        private static async Task<(Simulator Simulator, bool IncompleteTail)> StageCommandJournalAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId, 
+            Guid? expectedSessionId, int startSegment, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(initializeSimulator);
             ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, null, null, false, false, cancellationToken).ConfigureAwait(false);
@@ -247,32 +246,36 @@ namespace Orts.Simulation.Commanding
         private static Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
             Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd, CancellationToken cancellationToken) =>
             ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, startMarker, previousSaves,
-                encodePortableTerminal, requirePortableEnd, cancellationToken, trustedHandoff: false, interimStarts: null);
+                encodePortableTerminal, requirePortableEnd, false, null, cancellationToken);
 
         private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
             Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd,
-            CancellationToken cancellationToken, bool trustedHandoff, List<InterimReplayStart> interimStarts)
+            bool trustedHandoff, List<InterimReplayStart> interimStarts, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             List<FileStream> baselineLocks = [];
-            JournalPlaybackSpool spool = encodePortableTerminal ? null : new JournalPlaybackSpool();
-            try
+            JournalPlaybackSpool spool;
+
+            using (spool = encodePortableTerminal ? null : new JournalPlaybackSpool())
             {
-                ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId,
-                    startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts, cancellationToken).ConfigureAwait(false);
-                if (spool != null)
-                    await spool.SealAsync(cancellationToken).ConfigureAwait(false);
-                return prefix;
-            }
-            catch
-            {
-                spool?.Dispose();
-                throw;
-            }
-            finally
-            {
-                foreach (FileStream baselineLock in baselineLocks)
-                    await baselineLock.DisposeAsync().ConfigureAwait(false);
+                try
+                {
+                    ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId,
+                        startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts, cancellationToken).ConfigureAwait(false);
+                    if (spool != null)
+                        await spool.SealAsync(cancellationToken).ConfigureAwait(false);
+                    return prefix;
+                }
+                catch
+                {
+                    spool?.Dispose();
+                    throw;
+                }
+                finally
+                {
+                    foreach (FileStream baselineLock in baselineLocks)
+                        await baselineLock.DisposeAsync().ConfigureAwait(false);
+                }
             }
         }
 
