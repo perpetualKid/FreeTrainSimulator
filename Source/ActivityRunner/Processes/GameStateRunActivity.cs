@@ -285,7 +285,8 @@ namespace Orts.ActivityRunner.Processes
                     case ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave:
                         string destinationPath = Path.GetFullPath(journal.Path);
                         Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                        simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destinationPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                        simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destinationPath, RuntimeInfo.UserDataFolder, RuntimeInfo.RecoveryFolder,
+                            Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
                         break;
                     default:
                         throw new InvalidOperationException($"Unsupported journal launch mode: {journal.Mode}.");
@@ -500,7 +501,7 @@ namespace Orts.ActivityRunner.Processes
         /// </summary>
         private async ValueTask ReplayFromSave(ProfileSelectionsModel profileSelections)
         {
-            static string SnapshotPath(ReplaySaveMarker marker) => Path.Combine(RuntimeInfo.UserDataFolder, marker.FileStem + FileNameExtensions.SaveFile);
+            string SnapshotPath(ReplaySaveMarker marker) => SaveFileResolver.ResolveManualReplayCheckpoint(profileSelections.GameSaveFile, marker.FileStem);
 
             GameSaveState targetSave = await GameSaveFile.ReadAsync(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             // Find previous save file and then move commands to be replayed into replay list.
@@ -945,7 +946,8 @@ namespace Orts.ActivityRunner.Processes
                     profileSelections = new ProfileSelectionsModel()
                     {
                         GamePlayAction = actionType,
-                        GameSaveFile = GetSaveFile(parameters?.Length == 1 ? parameters[0] : string.Empty)
+                        GameSaveFile = SaveFileResolver.ResolveLaunchSave(RuntimeInfo.UserDataFolder, parameters?.Length == 1 ? parameters[0] : string.Empty,
+                            includeDedicatedFolder: false)
                     };
                     break;
                 default:
@@ -954,25 +956,6 @@ namespace Orts.ActivityRunner.Processes
             }
 
             return profileSelections;
-        }
-
-        private static string GetSaveFile(string fileName)
-        {
-            if (string.IsNullOrEmpty(fileName))
-            {
-                // return the latest save file
-                DirectoryInfo directory = new DirectoryInfo(RuntimeInfo.UserDataFolder);
-                FileInfo file = directory.EnumerateFiles("*" + FileNameExtensions.SaveFile).OrderByDescending(f => f.LastWriteTime).FirstOrDefault();
-                return file == null
-                    ? throw new FileNotFoundException($"No activity save file '*{FileNameExtensions.SaveFile}' found in folder {directory}")
-                    : file.FullName;
-            }
-            string saveFile = fileName;
-            if (!saveFile.EndsWith(FileNameExtensions.SaveFile, StringComparison.OrdinalIgnoreCase))
-            {
-                saveFile += FileNameExtensions.SaveFile;
-            }
-            return Path.Combine(RuntimeInfo.UserDataFolder, saveFile);
         }
 
         private static long GetProcessBytesLoaded()

@@ -320,7 +320,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await AssertPinnedState(before, false).ConfigureAwait(false);
                 Simulation local = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, recoveryRoot, profileName, InitializeAsync, token).ConfigureAwait(false);
                 await AssertPinnedState(local, true).ConfigureAwait(false);
-                Simulation previous = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(checkpointPath, recoveryRoot, profileName, InitializeAsync, token).ConfigureAwait(false);
+                Simulation previous = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(checkpointPath, directory.FullName, recoveryRoot, profileName, InitializeAsync, token).ConfigureAwait(false);
                 Assert.IsFalse(previous.PlayerLocomotive.Wiper, "Visible replay must start before the same-clock wiper input in the continuation.");
                 await AssertPinnedState(previous, true).ConfigureAwait(false);
 

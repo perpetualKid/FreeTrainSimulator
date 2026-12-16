@@ -237,7 +237,6 @@ namespace FreeTrainSimulator.Menu
             buttonUndelete.Size = new System.Drawing.Size(100, 28);
             buttonUndelete.TabIndex = 8;
             buttonUndelete.Text = "Undelete";
-            toolTip.SetToolTip(buttonUndelete, "Restores all saves deleted in this session.");
             buttonUndelete.UseVisualStyleBackColor = true;
             buttonUndelete.Click += ButtonUndelete_Click;
             // 

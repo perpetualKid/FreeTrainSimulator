@@ -57,14 +57,18 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
         }
 
         /// <summary>Reads same-stem save links, newest file write first per session, without opening the saves.</summary>
-        public static async Task<ILookup<Guid, SaveTimelineCheckpoint>> DiscoverAsync(string saveFolder, ImmutableArray<RecoveryCandidate> sessions, CancellationToken cancellationToken)
+        public static Task<ILookup<Guid, SaveTimelineCheckpoint>> DiscoverAsync(string saveFolder, ImmutableArray<RecoveryCandidate> sessions, CancellationToken cancellationToken) =>
+            DiscoverAsync(saveFolder, sessions, includeDedicatedFolder: false, cancellationToken);
+
+        /// <summary>Discovers checkpoints, optionally including the proposed dedicated Saves directory.</summary>
+        public static async Task<ILookup<Guid, SaveTimelineCheckpoint>> DiscoverAsync(string saveFolder, ImmutableArray<RecoveryCandidate> sessions, bool includeDedicatedFolder, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             ImmutableHashSet<Guid> sessionIds = sessions.Select(session => Guid.ParseExact(Path.GetFileName(session.FolderPath), "N")).ToImmutableHashSet();
             ImmutableArray<(Guid SessionId, SaveTimelineCheckpoint Checkpoint, DateTime SavedAt)>.Builder saves = ImmutableArray.CreateBuilder<(Guid, SaveTimelineCheckpoint, DateTime)>();
             if (!sessionIds.IsEmpty)
             {
-                foreach (string linkPath in Directory.EnumerateFiles(saveFolder, "*" + FileNameExtensions.TimelineFile))
+                foreach (string linkPath in SaveFileResolver.EnumerateTimelineLinks(saveFolder, includeDedicatedFolder))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     try

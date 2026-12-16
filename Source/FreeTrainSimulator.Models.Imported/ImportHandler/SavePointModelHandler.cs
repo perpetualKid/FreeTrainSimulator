@@ -8,7 +8,6 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
@@ -63,27 +62,21 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
             ConcurrentBag<SavePointModel> results = new ConcurrentBag<SavePointModel>();
 
-            string sourceFolder = RuntimeInfo.UserDataFolder;
-
-            if (Directory.Exists(sourceFolder))
+            IEnumerable<string> saveFiles = SaveFileResolver.EnumerateSaveFiles(RuntimeInfo.UserDataFolder, activityPrefix, includeDedicatedFolder: true);
+            await Parallel.ForEachAsync(saveFiles, cancellationToken, async (savePoint, token) =>
             {
-                // load existing MSTS files
-                ConcurrentBag<string> savepointFiles = new ConcurrentBag<string>(Directory.EnumerateFiles(sourceFolder, Path.ChangeExtension($"{activityPrefix}*", FileNameExtensions.SaveFile)));
+                Task<SavePointModel> modelTask = Cast(Convert(savePoint, routeModel, token));
 
-                await Parallel.ForEachAsync(savepointFiles, cancellationToken, async (savePoint, token) =>
+                SavePointModel savePointModel = await modelTask.ConfigureAwait(false);
+
+                if (null != savePointModel)
                 {
-                    Task<SavePointModel> modelTask = Cast(Convert(savePoint, routeModel, cancellationToken));
-
-                    SavePointModel savePointModel = await modelTask.ConfigureAwait(false);
-
-                    if (null != savePointModel)
-                    {
-                        string key = savePointModel.Hierarchy();
-                        results.Add(savePointModel);
-                        modelTaskCache[key] = modelTask;
-                    }
-                }).ConfigureAwait(false);
-            }
+                    results.Add(savePointModel);
+                    // This cache is keyed by the legacy stem, not by a physical save path.
+                    if (string.Equals(Path.GetDirectoryName(savePoint), Path.TrimEndingDirectorySeparator(RuntimeInfo.UserDataFolder), StringComparison.OrdinalIgnoreCase))
+                        modelTaskCache[savePointModel.Hierarchy()] = modelTask;
+                }
+            }).ConfigureAwait(false);
 
             ImmutableArray<SavePointModel> result = results.ToImmutableArray();
             string key = routeModel.Hierarchy();
@@ -118,6 +111,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                         Tags = new Dictionary<string, string> { { SourceNameKey, filePath } }.ToImmutableDictionary(),
                     };
                     return result;
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException && error is not InvalidDataException)
+                {
+                    Trace.TraceWarning($"Could not read savepoint file {filePath}: {error.Message}");
+                    return null;
                 }
                 catch (InvalidDataException error)
                 {

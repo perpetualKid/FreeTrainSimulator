@@ -91,12 +91,14 @@ namespace FreeTrainSimulator.Menu
         private readonly bool manualSavesAvailable;
 
         private readonly Catalog catalog;
+        private readonly DeletedSaveStore deletedSaves = new DeletedSaveStore(RuntimeInfo.UserDataFolder, Path.Combine(RuntimeInfo.UserDataFolder, "Save Trash"));
 
         internal ResumeForm(ProfileUserSettingsModel userSettings, ProfileSelectionsModel profileSelections, RouteModelHeader route, ActivityModelHeader activity, TimetableModel timeTable, string profileName, bool multiplayer)
         {
             catalog = CatalogManager.Catalog;
             InitializeComponent();  // Needed so that setting StartPosition = CenterParent is respected.
             Localizer.Localize(this, catalog);
+            toolTip.SetToolTip(buttonUndelete, catalog.GetString("Restores deleted saves to their original folders without replacing existing files."));
 
             this.userSettings = userSettings;
             this.profileSelectionsModel = profileSelections;
@@ -136,6 +138,14 @@ namespace FreeTrainSimulator.Menu
 
         private async void ResumeForm_Shown(object sender, EventArgs e)
         {
+            try
+            {
+                deletedSaves.RecoverInterruptedMoves();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not check for interrupted save moves: {error.Message}");
+            }
             if (manualSavesAvailable)
                 await LoadSavePointsAsync().ConfigureAwait(true);
         }
@@ -217,10 +227,16 @@ namespace FreeTrainSimulator.Menu
                 // If so, add it with a warning.
                 Where(s => globalRoutes.Any(route => string.Equals(s.Route, route.Id, StringComparison.OrdinalIgnoreCase))).
                 OrderByDescending(s => s.RealTime).
+                ThenBy(s => s.SourceFile(), StringComparer.OrdinalIgnoreCase).
                 ToImmutableArray();
             localReplayProfiles = ImmutableDictionary<string, string>.Empty;
             localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
             saveBindingSource.DataSource = savePoints;
+            foreach (DataGridViewRow row in gridSaves.Rows)
+            {
+                if (row.DataBoundItem is SavePointModel savePoint)
+                    row.Cells[realTimeDataGridViewTextBoxColumn.Index].ToolTipText = savePoint.SourceFile();
+            }
 
             GridSaves_SelectionChanged(null, null);
             if (!multiplayer && profileSelectionsModel.ActivityType == ActivityType.Explorer)
@@ -319,7 +335,10 @@ namespace FreeTrainSimulator.Menu
                 {
                     string thumbFileName = Path.ChangeExtension(savePoint.SourceFile(), "png");
                     if (File.Exists(thumbFileName))
-                        pictureBoxScreenshot.Image = new Bitmap(thumbFileName);
+                    {
+                        using (Bitmap thumbnail = new Bitmap(thumbFileName))
+                            pictureBoxScreenshot.Image = new Bitmap(thumbnail);
+                    }
 
                     buttonDelete.Enabled = true;
                     buttonResume.Enabled = (savePoint.ValidState != false); // I.e. either true or null
@@ -336,7 +355,15 @@ namespace FreeTrainSimulator.Menu
             }
 
             buttonDeleteInvalid.Enabled = true; // Always enabled because there may be Saves to be deleted for other activities not just this one.
-            buttonUndelete.Enabled = Directory.Exists(RuntimeInfo.DeletedSaveFolder) && Directory.GetFiles(RuntimeInfo.DeletedSaveFolder).Length > 0;
+            try
+            {
+                buttonUndelete.Enabled = deletedSaves.EnumerateDeletedSaves().Any();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not list deleted saves: {error.Message}");
+                buttonUndelete.Enabled = false;
+            }
         }
 
         private void GridSaves_DoubleClick(object sender, EventArgs e)
@@ -356,70 +383,66 @@ namespace FreeTrainSimulator.Menu
 
         private async void ButtonDelete_Click(object sender, EventArgs e)
         {
-            DataGridViewSelectedRowCollection selectedRows = gridSaves.SelectedRows;
-            if (selectedRows.Count > 0)
+            ImmutableArray<string> selectedPaths = [.. gridSaves.SelectedRows.Cast<DataGridViewRow>()
+                .Select(row => row.DataBoundItem).OfType<SavePointModel>().Select(save => save.SourceFile())];
+            if (!selectedPaths.IsEmpty)
             {
                 gridSaves.ClearSelection();
-
-                for (int i = 0; i < selectedRows.Count; i++)
-                {
-                    DeleteSavePoint(selectedRows[i].DataBoundItem as SavePointModel);
-                }
-                await LoadSavePointsAsync().ConfigureAwait(true);
+                MoveSaveGroups(selectedPaths, restore: false);
+                await RefreshAfterSaveMovesAsync().ConfigureAwait(true);
             }
         }
 
-        private static void DeleteSavePoint(SavePointModel savePoint)
+        private void MoveSaveGroups(ImmutableArray<string> savePaths, bool restore)
         {
-            if (null != savePoint)
+            bool failed = false;
+            foreach (string savePath in savePaths)
             {
-                if (!Directory.Exists(RuntimeInfo.DeletedSaveFolder))
-                    Directory.CreateDirectory(RuntimeInfo.DeletedSaveFolder);
-
-                foreach (string fileName in Directory.EnumerateFiles(Path.GetDirectoryName(savePoint.SourceFile()), savePoint.Name + ".*"))
+                try
                 {
-                    try
-                    {
-                        File.Move(fileName, Path.Combine(RuntimeInfo.DeletedSaveFolder, Path.GetFileName(fileName)));
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is FileNotFoundException || ex is UnauthorizedAccessException)
-                    { }
+                    if (restore)
+                        deletedSaves.Restore(savePath);
+                    else
+                        deletedSaves.Delete(savePath);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    Trace.TraceWarning($"Could not {(restore ? "restore" : "delete")} save '{savePath}': {error.Message}");
+                    failed = true;
                 }
             }
+            if (failed)
+                MessageBox.Show(this, restore
+                    ? catalog.GetString("Some deleted saves could not be restored. Existing files were not replaced. Check the log for details.")
+                    : catalog.GetString("Some saves could not be deleted. Existing files were not replaced. Check the log for details."), Text);
         }
 
         private async void ButtonUndelete_Click(object sender, EventArgs e)
         {
-            if (Directory.Exists(RuntimeInfo.DeletedSaveFolder))
+            try
             {
-                foreach (string filePath in Directory.EnumerateFiles(RuntimeInfo.DeletedSaveFolder))
-                {
-                    try
-                    {
-                        File.Move(filePath, Path.Combine(RuntimeInfo.UserDataFolder, Path.GetFileName(filePath)));
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is FileNotFoundException || ex is UnauthorizedAccessException)
-                    { }
-                }
-                Directory.Delete(RuntimeInfo.DeletedSaveFolder);
+                MoveSaveGroups([.. deletedSaves.EnumerateDeletedSaves()], restore: true);
             }
-            await LoadSavePointsAsync().ConfigureAwait(true);
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not list deleted saves: {error.Message}");
+                MessageBox.Show(this, catalog.GetString("Could not read the deleted saves. Check the log for details."), Text);
+            }
+            await RefreshAfterSaveMovesAsync().ConfigureAwait(true);
         }
 
         private async void ButtonDeleteInvalid_Click(object sender, EventArgs e)
         {
             gridSaves.ClearSelection();
-            int deleted = 0;
-            foreach (SavePointModel savePoint in savePoints)
-            {
-                if (savePoint.ValidState == false)
-                {
-                    DeleteSavePoint(savePoint);
-                    deleted++;
-                }
-            }
-            MessageBox.Show(catalog.GetString($"{deleted} invalid saves have been deleted."), $"{RuntimeInfo.ProductName} {VersionInfo.Version}");
+            MoveSaveGroups([.. savePoints.Where(save => save.ValidState == false).Select(save => save.SourceFile())], restore: false);
+            await RefreshAfterSaveMovesAsync().ConfigureAwait(true);
+        }
+
+        private async Task RefreshAfterSaveMovesAsync()
+        {
             await LoadSavePointsAsync().ConfigureAwait(true);
+            if (recoveryLoaded && !IsDisposed)
+                await RefreshLinkedCheckpointsAsync(ctsLoader?.Token ?? CancellationToken.None).ConfigureAwait(true);
         }
 
         private void ButtonReplayFromStart_Click(object sender, EventArgs e)

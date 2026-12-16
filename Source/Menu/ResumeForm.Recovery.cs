@@ -92,7 +92,10 @@ namespace FreeTrainSimulator.Menu
                 string recordingProfile = ResolveRecordingProfile(currentProfile);
                 if (recordingProfile == null)
                     return;
-                SelectedReplayCheckpointPath = selectedRunCheckpoints[checkpointList.SelectedIndex].SavePath;
+                string path = selectedRunCheckpoints[checkpointList.SelectedIndex].SavePath;
+                if (!CheckpointFileAvailable(path))
+                    return;
+                SelectedReplayCheckpointPath = path;
                 SelectedRecoveryProfile = recordingProfile;
                 DialogResult = DialogResult.OK;
             };
@@ -123,14 +126,19 @@ namespace FreeTrainSimulator.Menu
                 return;
 
             string path = selectedRunCheckpoints[index].SavePath;
-            if (!File.Exists(path))
-            {
-                MessageBox.Show(this, catalog.GetString("Could not open the saved checkpoint '{0}'.", Path.GetFileName(path)),
-                    recoveryTab.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!CheckpointFileAvailable(path))
                 return;
-            }
             SelectedLinkedSavePath = path;
             DialogResult = DialogResult.OK;
+        }
+
+        private bool CheckpointFileAvailable(string path)
+        {
+            if (File.Exists(path))
+                return true;
+            MessageBox.Show(this, catalog.GetString("Could not open the saved checkpoint '{0}'.", Path.GetFileName(path)),
+                recoveryTab.Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
         }
 
         private RecoveryCandidate RecoverySelection => recoverySessions.SelectedItems.Count == 1
@@ -198,18 +206,7 @@ namespace FreeTrainSimulator.Menu
                     recoveryStatus.Text = recoveryCandidates.IsEmpty
                         ? catalog.GetString("No recovery candidates were found. Active, incomplete, or incompatible sessions are not listed.")
                         : string.Empty;
-                    try
-                    {
-                        linkedCheckpoints = await Task.Run(() => SaveTimelineCatalog.DiscoverAsync(RuntimeInfo.UserDataFolder, recoveryCandidates, token), token).ConfigureAwait(true);
-                        token.ThrowIfCancellationRequested();
-                        UpdateCheckpointPicker(RecoverySelection);
-                    }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                    {
-                        Trace.TraceWarning($"Could not discover saved checkpoints: {error}");
-                        if (!token.IsCancellationRequested)
-                            recoveryStatus.Text = catalog.GetString("Could not list saved checkpoints. You can still recover from the journal.");
-                    }
+                    await RefreshLinkedCheckpointsAsync(token).ConfigureAwait(true);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -223,6 +220,37 @@ namespace FreeTrainSimulator.Menu
                 finally
                 {
                     recoveryLoader = null;
+                }
+            }
+        }
+
+        private int checkpointCatalogVersion;
+
+        private async Task RefreshLinkedCheckpointsAsync(CancellationToken token)
+        {
+            int version = ++checkpointCatalogVersion;
+            ImmutableArray<RecoveryCandidate> candidates = recoveryCandidates;
+            try
+            {
+                ILookup<Guid, SaveTimelineCheckpoint> checkpoints = await Task.Run(() =>
+                    SaveTimelineCatalog.DiscoverAsync(RuntimeInfo.UserDataFolder, candidates, includeDedicatedFolder: true, token), token).ConfigureAwait(true);
+                if (!token.IsCancellationRequested && version == checkpointCatalogVersion)
+                {
+                    linkedCheckpoints = checkpoints;
+                    UpdateCheckpointPicker(RecoverySelection);
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not discover saved checkpoints: {error}");
+                if (!token.IsCancellationRequested && version == checkpointCatalogVersion)
+                {
+                    linkedCheckpoints = null;
+                    UpdateCheckpointPicker(RecoverySelection);
+                    recoveryStatus.Text = catalog.GetString("Could not list saved checkpoints. You can still recover from the journal.");
                 }
             }
         }
@@ -294,7 +322,7 @@ namespace FreeTrainSimulator.Menu
 
             checkpointList.Items.Clear();
             foreach (SaveTimelineCheckpoint checkpoint in selectedRunCheckpoints)
-                checkpointList.Items.Add(Path.GetFileNameWithoutExtension(checkpoint.SavePath));
+                checkpointList.Items.Add(Path.GetRelativePath(RuntimeInfo.UserDataFolder, checkpoint.SavePath));
             bool checkpointsAvailable = !selectedRunCheckpoints.IsEmpty;
             checkpointPanel.Visible = checkpointsAvailable;
             if (checkpointsAvailable)

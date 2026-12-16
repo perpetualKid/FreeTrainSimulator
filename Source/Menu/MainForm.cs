@@ -215,10 +215,6 @@ namespace FreeTrainSimulator.Menu
                 await ctsFolderLoading.CancelAsync().ConfigureAwait(false);
             if (null != ctsRouteLoading && !ctsRouteLoading.IsCancellationRequested)
                 await ctsRouteLoading.CancelAsync().ConfigureAwait(false);
-
-            // Remove any deleted saves
-            if (Directory.Exists(RuntimeInfo.DeletedSaveFolder))
-                Directory.Delete(RuntimeInfo.DeletedSaveFolder, true);   // true removes all contents as well as folder
         }
 
         private async Task CheckForUpdateAsync()

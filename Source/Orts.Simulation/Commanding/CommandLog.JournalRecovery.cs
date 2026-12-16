@@ -85,7 +85,7 @@ namespace Orts.Simulation.Commanding
                         throw new InvalidDataException("A portable replay requires an exact save binding.");
                     string folder = staging.CreateSubdirectory(sessionId.ToString("N")).FullName;
                     await ExtractPortableJournalReplayAsync(portablePath, folder, cancellationToken).ConfigureAwait(false);
-                    prefix = await ReadBoundJournalMarkerAsync(savePath, staging.FullName, profileName, true, true, false, false, cancellationToken).ConfigureAwait(false);
+                    prefix = await ReadBoundJournalMarkerAsync(savePath, staging.FullName, profileName, true, true, null, false, cancellationToken).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -94,22 +94,23 @@ namespace Orts.Simulation.Commanding
             }
             else
             {
-                prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, false, false, cancellationToken).ConfigureAwait(false);
+                prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, null, false, cancellationToken).ConfigureAwait(false);
             }
             return await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>Reconstructs the previous local save's marker and stages visible playback to the selected save.</summary>
-        public static async Task<Simulator> ReplayFromPreviousBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName,
+        public static async Task<Simulator> ReplayFromPreviousBoundJournalMarkerAsync(string savePath, string userDataFolder, string recoveryRoot, string profileName,
             Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(initializeSimulator);
-            ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, true, false, cancellationToken).ConfigureAwait(false);
+            IEnumerable<string> previousSaveLinks = SaveFileResolver.EnumeratePreviousSaveLinks(savePath, userDataFolder);
+            ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, recoveryRoot, profileName, true, false, previousSaveLinks, false, cancellationToken).ConfigureAwait(false);
             return await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
         }
 
         private static async Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName, bool requireProfile, bool portable,
-            bool fromPreviousSave, bool export, CancellationToken cancellationToken)
+            IEnumerable<string> previousSaveLinks, bool export, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
             if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
@@ -122,10 +123,10 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("Checkpoint replay requires the original recording profile.");
             
             Dictionary<Guid, List<string>> savePaths = null;
-            if (fromPreviousSave)
+            if (previousSaveLinks != null)
             {
                 savePaths = new Dictionary<Guid, List<string>>();
-                foreach (string linkPath in Directory.EnumerateFiles(Path.GetDirectoryName(Path.GetFullPath(savePath)), "*" + FileNameExtensions.TimelineFile))
+                foreach (string linkPath in previousSaveLinks)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     string candidatePath = Path.ChangeExtension(linkPath, FileNameExtensions.SaveFile);

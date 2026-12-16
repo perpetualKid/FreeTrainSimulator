@@ -1106,7 +1106,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string checkpointPath = Path.Combine(dataRoot, $"Pinned {sessionId:N}{FileNameExtensions.SaveFile}");
                 string handoffSave = Path.Combine(sessionRoot, "Handoff.save");
                 string sameClockSave = Path.Combine(dataRoot, "SameClock.save");
-                string laterSave = Path.Combine(dataRoot, "Later.save");
+                string laterSave = Path.Combine(Directory.CreateDirectory(Path.Combine(dataRoot, "Saves")).FullName, "Later.save");
                 string earlierSave = Path.Combine(dataRoot, "Earlier.save");
                 string differentSnapshot = Path.Combine(sessionRoot, "DifferentSnapshot.save");
                 Guid handoffMarker = Guid.NewGuid();
@@ -1191,7 +1191,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await AssertSaveRangeAsync(sameClockSave, beforeState, afterState).ConfigureAwait(false);
                 await AssertSaveRangeAsync(checkpointPath, handoffState, beforeState).ConfigureAwait(false);
                 await AssertSaveRangeAsync(laterSave, afterState, afterUpdatesState).ConfigureAwait(false);
-                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(earlierSave, recoveryRoot, profileName,
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(earlierSave, dataRoot, recoveryRoot, profileName,
                     (_, _) => throw new AssertFailedException("A later save cannot be used as the range start."), token)).ConfigureAwait(false);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, recoveryRoot, "Other profile",
                     (_, _) => throw new AssertFailedException("A mismatched profile must not initialize a simulator."), token)).ConfigureAwait(false);
@@ -1205,7 +1205,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     interruptedTip.SetLength(interruptedTip.Length - 1);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, interruptedRoot, profileName,
                     (_, _) => throw new AssertFailedException("A torn marker batch must not initialize a simulator."), token)).ConfigureAwait(false);
-                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(laterSave, interruptedRoot, profileName,
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(laterSave, dataRoot, interruptedRoot, profileName,
                     (_, _) => throw new AssertFailedException("A torn range must not initialize a simulator."), token)).ConfigureAwait(false);
 
                 Directory.CreateDirectory(tornSession);
@@ -1395,7 +1395,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     (double Clock, double GameTime, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi, bool Emergency) startState,
                     (double Clock, double GameTime, float Speed, global::FreeTrainSimulator.Common.Position.WorldLocation Front, float Brake, float BrakePipePsi, bool Emergency) endState)
                 {
-                    Simulation replay = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destination, recoveryRoot, profileName,
+                    Simulation replay = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destination, dataRoot, recoveryRoot, profileName,
                         (origin, cancellationToken) => InitializeRetainedRecoveryAsync(live, origin, cancellationToken), token).ConfigureAwait(false);
                     Assert.AreEqual(ReplayPlaybackState.Running, replay.Log.Status);
                     Assert.IsFalse(replay.Log.JournalTakeoverReady);
