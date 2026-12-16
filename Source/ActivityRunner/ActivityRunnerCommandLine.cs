@@ -82,7 +82,11 @@ namespace Orts.ActivityRunner
             {
                 Description = catalog.GetString("Try recovery recording for a supported new single-player Activity."),
             };
-            Option[] startupOptions = [profile, recovery, continueSession, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore, shortJournalRollover, interimJournalCheckpoints, activityRecovery];
+            Option<bool> playFromOrigin = new Option<bool>(ActivityRunnerLaunchArguments.PlayFromOriginOption)
+            {
+                Description = catalog.GetString("Show journal playback from the start instead of opening at the saved checkpoint."),
+            };
+            Option[] startupOptions = [profile, recovery, continueSession, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore, shortJournalRollover, interimJournalCheckpoints, activityRecovery, playFromOrigin];
             RootCommand root = new RootCommand(catalog.GetString("Free Train Simulator Activity Runner."))
             {
                 TreatUnmatchedTokensAsErrors = false,
@@ -142,7 +146,10 @@ namespace Orts.ActivityRunner
             bool hasOtherLaunchOptions = Result.UnmatchedTokens.Count != 0 || Result.GetResult(multiplayer)?.Implicit == false;
             bool pilot = Result.GetValue(journalOnlyExplore);
             bool activityPilot = Result.GetValue(activityRecovery);
-            if (activityPilot && (continueFolder != null || recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
+            bool visibleOrigin = Result.GetValue(playFromOrigin);
+            if (visibleOrigin && localSave == null && portableSave == null)
+                ValidationError = catalog.GetString("Playback from the start requires a local or portable checkpoint.");
+            else if (activityPilot && (continueFolder != null || recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
                 || Result.GetResult(multiplayer)?.Implicit == false || pilot || Result.GetValue(interimJournalCheckpoints)))
             {
                 ValidationError = catalog.GetString("The Activity recovery pilot cannot be combined with multiplayer, journal-only Explore, interim checkpoints, or playback options.");
@@ -179,9 +186,9 @@ namespace Orts.ActivityRunner
                     : (recoveryFolder, localSave, previousSave, portableSave) switch
                 {
                     (not null, _, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.Recover, recoveryFolder),
-                    (_, not null, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, localSave),
+                    (_, not null, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, localSave) { PlayFromOrigin = visibleOrigin },
                     (_, _, not null, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave, previousSave),
-                    (_, _, _, not null) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, portableSave),
+                    (_, _, _, not null) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, portableSave) { PlayFromOrigin = visibleOrigin },
                     _ => new ActivityLaunchRequest.Gameplay([.. Result.UnmatchedTokens], pilot, activityPilot),
                 };
             }

@@ -56,5 +56,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public SoundState? BellState { get; set; }
         /// <summary>Gets or sets the driver emergency button latch, independently of controller emergency demand.</summary>
         public bool EmergencyPushButtonLatched { get; set; }
+        /// <summary>Local throttle at the snapshot boundary, independent of the train MU line. Absent in older snapshots.</summary>
+        public float? LocalThrottlePercent { get; set; }
     }
 }

@@ -8,17 +8,17 @@ namespace FreeTrainSimulator.Menu
         private string selectedRecoveryProfile;
         private string selectedLinkedSavePath;
         private string selectedReplayCheckpointPath;
-        private bool selectedReplayFromPreviousCheckpoint;
+        private ResumeForm.CheckpointPlayback selectedCheckpointPlayback;
         private bool selectedExactContinue;
 
-        internal (string SavePath, string ProfileName, bool FromPrevious) TakeCheckpointReplaySelection()
+        internal (string SavePath, string ProfileName, ResumeForm.CheckpointPlayback Playback) TakeCheckpointReplaySelection()
         {
-            (string, string, bool) selection = (selectedReplayCheckpointPath, selectedRecoveryProfile, selectedReplayFromPreviousCheckpoint);
+            (string, string, ResumeForm.CheckpointPlayback) selection = (selectedReplayCheckpointPath, selectedRecoveryProfile, selectedCheckpointPlayback);
             if (selectedReplayCheckpointPath != null)
             {
                 selectedReplayCheckpointPath = null;
                 selectedRecoveryProfile = null;
-                selectedReplayFromPreviousCheckpoint = false;
+                selectedCheckpointPlayback = ResumeForm.CheckpointPlayback.Seek;
             }
             return selection;
         }

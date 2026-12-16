@@ -50,11 +50,11 @@ namespace Orts.ActivityRunner.Processes
         private Task activeSave = Task.CompletedTask;
         internal bool SaveInProgress => !Volatile.Read(ref activeSave).IsCompleted;
         private bool firstFrame = true;
-        private readonly bool replayFromPreviousCheckpoint;
+        private readonly bool visibleCheckpointPlayback;
         private bool holdExactContinue;
         private RenderFrame checkpointStartFrame;
         private volatile bool checkpointStartRendered;
-        internal bool CanUpdateInputComponents => !replayFromPreviousCheckpoint || checkpointStartRendered;
+        internal bool CanUpdateInputComponents => !visibleCheckpointPlayback || checkpointStartRendered;
         private int profileFrames;
 
         private double lastLoadRealTime;
@@ -68,17 +68,17 @@ namespace Orts.ActivityRunner.Processes
         {
         }
 
-        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool replayFromPreviousCheckpoint)
-            : this(viewer, recoveredCommandJournal, replayFromPreviousCheckpoint, false)
+        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool visibleCheckpointPlayback)
+            : this(viewer, recoveredCommandJournal, visibleCheckpointPlayback, false)
         {
         }
 
-        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool replayFromPreviousCheckpoint, bool exactContinue)
+        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool visibleCheckpointPlayback, bool exactContinue)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
-            this.replayFromPreviousCheckpoint = replayFromPreviousCheckpoint;
+            this.visibleCheckpointPlayback = visibleCheckpointPlayback;
             holdExactContinue = exactContinue;
-            if (replayFromPreviousCheckpoint)
+            if (visibleCheckpointPlayback)
                 Viewer.InitReplay();
             else if (recoveredCommandJournal)
                 Viewer.PrepareCommandJournalTakeover();
@@ -163,7 +163,7 @@ namespace Orts.ActivityRunner.Processes
                 Viewer.Update(frame, elapsedRealTime, advanceSimulation, holdExactContinue);
                 holdExactContinue &= Viewer.Simulator.GamePaused;
             }
-            catch (Exception error) when (replayFromPreviousCheckpoint && Viewer.Log.Status == ReplayPlaybackState.Failed
+            catch (Exception error) when (visibleCheckpointPlayback && Viewer.Log.Status == ReplayPlaybackState.Failed
                 && error is IOException or InvalidDataException or InvalidOperationException)
             {
                 Trace.TraceError($"Command journal replay failed during playback: {error}");

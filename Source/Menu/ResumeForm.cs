@@ -91,6 +91,7 @@ namespace FreeTrainSimulator.Menu
         private readonly bool manualSavesAvailable;
 
         private readonly Catalog catalog;
+        private readonly ToolStripMenuItem useManualReplay;
         private readonly DeletedSaveStore deletedSaves = new DeletedSaveStore(RuntimeInfo.UserDataFolder, Path.Combine(RuntimeInfo.UserDataFolder, "Save Trash"));
 
         internal ResumeForm(ProfileUserSettingsModel userSettings, ProfileSelectionsModel profileSelections, RouteModelHeader route, ActivityModelHeader activity, TimetableModel timeTable, string profileName, bool multiplayer)
@@ -98,6 +99,15 @@ namespace FreeTrainSimulator.Menu
             catalog = CatalogManager.Catalog;
             InitializeComponent();  // Needed so that setting StartPosition = CenterParent is respected.
             Localizer.Localize(this, catalog);
+            checkBoxReplayPauseBeforeEnd.Text = catalog.GetString("Pause manual replay at end");
+            ContextMenuStrip replayOptions = new ContextMenuStrip(components);
+            useManualReplay = new ToolStripMenuItem(catalog.GetString("Use manual replay for this save")) { CheckOnClick = true };
+            replayOptions.Items.Add(useManualReplay);
+            useManualReplay.Click += (_, _) => UpdateSaveReplayActions(saveBindingSource.Current as SavePointModel);
+            buttonReplayFromPreviousSave.ContextMenuStrip = buttonReplayFromStart.ContextMenuStrip = replayOptions;
+            string replayHint = catalog.GetString("When both histories exist, right-click or press Shift+F10 to choose manual replay.");
+            toolTip.SetToolTip(buttonReplayFromStart, replayHint);
+            toolTip.SetToolTip(buttonReplayFromPreviousSave, replayHint);
             toolTip.SetToolTip(buttonUndelete, catalog.GetString("Restores deleted saves to their original folders without replacing existing files."));
 
             this.userSettings = userSettings;
@@ -267,10 +277,12 @@ namespace FreeTrainSimulator.Menu
         }
 
         private int localReplayCatalogVersion;
+        private bool loadingLocalReplayCatalog;
 
         private async Task LoadLocalCheckpointReplayAsync(CancellationToken token)
         {
             int version = ++localReplayCatalogVersion;
+            loadingLocalReplayCatalog = true;
             localReplayProfiles = ImmutableDictionary<string, string>.Empty;
             localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
             if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel current)
@@ -294,12 +306,19 @@ namespace FreeTrainSimulator.Menu
                 localPreviousReplaySaves = discovered.GroupBy(pair => pair.Value.SessionId)
                     .Where(group => group.Select(pair => pair.Value.CheckpointId).Distinct().Skip(1).Any())
                     .SelectMany(group => group.Select(pair => pair.Key)).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase);
-                if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
-                    UpdateSaveReplayActions(savePoint);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 Trace.TraceWarning($"Could not list local checkpoint replay profiles: {error.Message}");
+            }
+            finally
+            {
+                if (!IsDisposed && !Disposing && version == localReplayCatalogVersion)
+                {
+                    loadingLocalReplayCatalog = false;
+                    if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
+                        UpdateSaveReplayActions(savePoint);
+                }
             }
         }
 
@@ -330,6 +349,8 @@ namespace FreeTrainSimulator.Menu
 
         private void GridSaves_SelectionChanged(object sender, EventArgs e)
         {
+            if (useManualReplay != null)
+                useManualReplay.Checked = false;
             // Clean up old thumbnail.
             if (pictureBoxScreenshot.Image != null)
             {
@@ -338,29 +359,23 @@ namespace FreeTrainSimulator.Menu
             }
 
             // Load new thumbnail.
-            if (gridSaves.SelectedRows.Count > 0)
+            if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
             {
-                if (saveBindingSource.Current is SavePointModel savePoint)
+                string thumbFileName = Path.ChangeExtension(savePoint.SourceFile(), "png");
+                if (File.Exists(thumbFileName))
                 {
-                    string thumbFileName = Path.ChangeExtension(savePoint.SourceFile(), "png");
-                    if (File.Exists(thumbFileName))
-                    {
-                        using (Bitmap thumbnail = new Bitmap(thumbFileName))
-                            pictureBoxScreenshot.Image = new Bitmap(thumbnail);
-                    }
+                    using (Bitmap thumbnail = new Bitmap(thumbFileName))
+                        pictureBoxScreenshot.Image = new Bitmap(thumbnail);
+                }
 
-                    buttonDelete.Enabled = true;
-                    buttonResume.Enabled = (savePoint.ValidState != false); // I.e. either true or null
-                    UpdateSaveReplayActions(savePoint);
-                }
-                else
-                {
-                    buttonDelete.Enabled = buttonResume.Enabled = buttonReplayFromStart.Enabled = buttonReplayFromPreviousSave.Enabled = false;
-                }
+                buttonDelete.Enabled = true;
+                buttonResume.Enabled = savePoint.ValidState != false;
+                UpdateSaveReplayActions(savePoint);
             }
             else
             {
-                buttonDelete.Enabled = buttonResume.Enabled = buttonReplayFromStart.Enabled = buttonReplayFromPreviousSave.Enabled = false;
+                buttonDelete.Enabled = buttonResume.Enabled = false;
+                UpdateSaveReplayActions(null);
             }
 
             buttonDeleteInvalid.Enabled = true; // Always enabled because there may be Saves to be deleted for other activities not just this one.
@@ -454,36 +469,39 @@ namespace FreeTrainSimulator.Menu
                 await RefreshLinkedCheckpointsAsync(ctsLoader?.Token ?? CancellationToken.None).ConfigureAwait(true);
         }
 
-        private void ButtonReplayFromStart_Click(object sender, EventArgs e)
+        private enum SaveReplaySource { None, LocalJournal, PortableJournal, Manual }
+
+        private SaveReplaySource SelectReplaySource(SavePointModel savePoint, bool fromPrevious)
         {
-            if (saveBindingSource.Current is not SavePointModel savePoint || savePoint.ValidState == false || multiplayer)
-                return;
+            if (multiplayer || savePoint == null || savePoint.ValidState == false)
+                return SaveReplaySource.None;
 
-            if (HasLegacyReplay(savePoint))
-            {
-                SelectedAction = GamePlayAction.SingleplayerReplay;
-                InitiateReplay(true);
-                return;
-            }
-
-            string savePath = savePoint.SourceFile();
-            string profile = null;
-            if (!HasPortableReplay(savePoint) && (movingRecoverySession || !localReplayProfiles.TryGetValue(savePath, out profile)))
-                return;
-            if (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint))
-                return;
-            SelectedReplayCheckpointPath = savePath;
-            SelectedRecoveryProfile = profile;
-            DialogResult = DialogResult.OK;
+            string path = savePoint.SourceFile();
+            if (useManualReplay?.Checked == true && HasLegacyReplay(savePoint))
+                return SaveReplaySource.Manual;
+            bool portable = HasPortableReplay(savePoint);
+            if (portable && !fromPrevious)
+                return SaveReplaySource.PortableJournal;
+            if (loadingLocalReplayCatalog || movingRecoverySession)
+                return SaveReplaySource.None;
+            if (localReplayProfiles.ContainsKey(path) && (!fromPrevious || localPreviousReplaySaves.Contains(path)))
+                return SaveReplaySource.LocalJournal;
+            return HasLegacyReplay(savePoint) ? SaveReplaySource.Manual : SaveReplaySource.None;
         }
+
+        private void ButtonReplayFromStart_Click(object sender, EventArgs e) => SelectSaveReplay(false);
 
         private void UpdateSaveReplayActions(SavePointModel savePoint)
         {
-            bool replayAllowed = savePoint.ValidState != false && !multiplayer;
-            bool legacy = replayAllowed && HasLegacyReplay(savePoint);
-            buttonReplayFromPreviousSave.Enabled = legacy || (replayAllowed && !movingRecoverySession && localPreviousReplaySaves.Contains(savePoint.SourceFile()));
-            buttonReplayFromStart.Enabled = legacy || (replayAllowed && (HasPortableReplay(savePoint)
-                || (!movingRecoverySession && localReplayProfiles.ContainsKey(savePoint.SourceFile()))));
+            SaveReplaySource previous = SelectReplaySource(savePoint, true);
+            SaveReplaySource origin = SelectReplaySource(savePoint, false);
+            if (useManualReplay != null)
+                useManualReplay.Enabled = savePoint != null && !multiplayer && savePoint.ValidState != false && HasLegacyReplay(savePoint)
+                    && (localReplayProfiles.ContainsKey(savePoint.SourceFile()) || HasPortableReplay(savePoint));
+            buttonReplayFromPreviousSave.Enabled = previous != SaveReplaySource.None;
+            buttonReplayFromStart.Enabled = origin != SaveReplaySource.None;
+            checkBoxReplayPauseBeforeEnd.Enabled = numericReplayPauseBeforeEnd.Enabled = label1.Enabled =
+                previous == SaveReplaySource.Manual || origin == SaveReplaySource.Manual;
         }
 
         private static bool HasLegacyReplay(SavePointModel savePoint) =>
@@ -493,24 +511,27 @@ namespace FreeTrainSimulator.Menu
             File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.JournalReplayFile))
             && File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.TimelineFile));
 
-        private void ButtonReplayFromPreviousSave_Click(object sender, EventArgs e)
+        private void ButtonReplayFromPreviousSave_Click(object sender, EventArgs e) => SelectSaveReplay(true);
+
+        private void SelectSaveReplay(bool fromPrevious)
         {
-            if (saveBindingSource.Current is not SavePointModel savePoint || savePoint.ValidState == false || multiplayer)
+            if (saveBindingSource.Current is not SavePointModel savePoint)
                 return;
-            if (HasLegacyReplay(savePoint))
+            SaveReplaySource source = SelectReplaySource(savePoint, fromPrevious);
+            if (source == SaveReplaySource.None)
+                return;
+            if (source == SaveReplaySource.Manual)
             {
-                SelectedAction = GamePlayAction.SingleplayerReplayFromSave;
-                InitiateReplay(false);
+                SelectedAction = fromPrevious ? GamePlayAction.SingleplayerReplayFromSave : GamePlayAction.SingleplayerReplay;
+                InitiateReplay(!fromPrevious);
                 return;
             }
 
-            string savePath = savePoint.SourceFile();
-            if (movingRecoverySession || !localPreviousReplaySaves.Contains(savePath) || !localReplayProfiles.TryGetValue(savePath, out string profile)
-                || (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint)))
+            if (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint))
                 return;
-            SelectedReplayCheckpointPath = savePath;
-            SelectedRecoveryProfile = profile;
-            SelectedReplayFromPreviousCheckpoint = true;
+            SelectedReplayCheckpointPath = savePoint.SourceFile();
+            SelectedRecoveryProfile = source == SaveReplaySource.LocalJournal ? localReplayProfiles[SelectedReplayCheckpointPath] : null;
+            SelectedCheckpointPlayback = fromPrevious ? CheckpointPlayback.FromPrevious : CheckpointPlayback.FromOrigin;
             DialogResult = DialogResult.OK;
         }
 

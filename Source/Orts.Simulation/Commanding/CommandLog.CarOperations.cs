@@ -31,7 +31,7 @@ namespace Orts.Simulation.Commanding
 
             MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
             Train train = locomotive?.Train;
-            bool journalSupported = PeriodicCommandJournalAcceptingInputs && IsOriginalExploreLocomotive(locomotive) && CanJournalCarOperation(car, operation);
+            bool journalSupported = PeriodicCommandJournalAcceptingInputs && IsOriginalExploreLocomotive(locomotive) && CanJournalCarOperation(car, operation, enabled);
             CarOperationRequest request = null;
             if ((!resumedFromSnapshot || journalSupported) && train != null && ReferenceEquals(car.Train, train))
             {
@@ -97,13 +97,13 @@ namespace Orts.Simulation.Commanding
         {
             MSTSLocomotive locomotive = journalPlayback.ResolveController(Simulator);
             MSTSWagon car = ResolveCarOperationTarget(request);
-            if (!IsOriginalExploreLocomotive(locomotive) || car == null || !CanJournalCarOperation(car, request.Operation) || CarOperationIsNativeNoOp(car, request.Operation))
-                throw new InvalidDataException("Journal car operation does not match the recorded player car and brake equipment.");
+            if (!IsOriginalExploreLocomotive(locomotive) || car == null || !CanJournalCarOperation(car, request.Operation, request.Enabled.Value) || CarOperationIsNativeNoOp(car, request.Operation))
+                throw new InvalidDataException("Journal car operation does not match the recorded player car and equipment.");
 
             ApplyCarOperation(car, request.Operation, request.Enabled.Value);
         }
 
-        private bool CanJournalCarOperation(MSTSWagon car, CarOperation operation)
+        private bool CanJournalCarOperation(MSTSWagon car, CarOperation operation, bool enabled)
         {
             if (Simulator.UserSettings.ValidateBrakingParams
                 || car.Train == null || car.BrakeSystem?.GetType() != typeof(AirSinglePipe)
@@ -115,6 +115,15 @@ namespace Orts.Simulation.Commanding
                 if (vehicle.WheelBrakeSlideProtectionFitted || vehicle is MSTSWagon wagon && wagon.BrakeSystemConvertedForSimplifiedControls
                     || vehicle.BrakeSystem is AirSinglePipe airBrake && airBrake.UsesEmergencyBrakePipeDropRate)
                     return false;
+            if (operation == CarOperation.MultipleUnitConnection)
+                return car is MSTSDieselLocomotive diesel && ReferenceEquals(car, Simulator.PlayerLocomotive)
+                    && car.Train.Cars.Count == 1 && car.Train.ControlMode == TrainControlMode.Explorer && car.Train.SpeedMpS == 0
+                    && car.Train.MUDirection == MidpointDirection.N && diesel.DynamicBrakeController == null
+                    && diesel.DieselTransmissionType == DieselTransmissionType.Legacy && diesel.DieselEngines.Count == 1
+                    && !diesel.DieselEngines[0].HasGearBox && diesel.StandaloneJournalThrottleAvailable
+                    && GetJournalTransferRelay(diesel)?.UsesBuiltInAutomaticRelay == true
+                    && (enabled ? car.RemoteControlGroup == RemoteControlGroup.Unconnected
+                        : car.RemoteControlGroup == RemoteControlGroup.FrontGroupSync && car.LocalThrottlePercent == 0 && car.Train.MUThrottlePercent == 0);
             return true;
         }
 

@@ -36,7 +36,8 @@ namespace FreeTrainSimulator.Menu
         internal string SelectedRecoveryProfile { get; private set; }
         internal string SelectedLinkedSavePath { get; private set; }
         internal string SelectedReplayCheckpointPath { get; private set; }
-        internal bool SelectedReplayFromPreviousCheckpoint { get; private set; }
+        internal enum CheckpointPlayback { Seek, FromOrigin, FromPrevious }
+        internal CheckpointPlayback SelectedCheckpointPlayback { get; private set; }
         internal bool SelectedExactContinue { get; private set; }
 
         private void ConfigureRecoveryTab(string profileName)

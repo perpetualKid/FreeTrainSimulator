@@ -50,6 +50,7 @@ namespace Orts.ActivityRunner
 
             /// <summary>The session folder for recovery, or the selected save path for replay.</summary>
             internal string Path { get; }
+            internal bool PlayFromOrigin { get; init; }
 
             internal Journal(JournalMode mode, string path)
             {

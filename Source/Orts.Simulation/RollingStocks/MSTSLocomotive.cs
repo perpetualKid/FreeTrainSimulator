@@ -1379,6 +1379,7 @@ namespace Orts.Simulation.RollingStocks
                 GenericItem1 = GenericItem1,
                 GenericItem2 = GenericItem2,
                 RemoteControlGroup = RemoteControlGroup,
+                LocalThrottlePercent = LocalThrottlePercent,
                 DistributedPowerUnitId = DistributedPowerUnitId,
                 PreviousGearBoxNotch = previousGearBoxNotch,
                 PreviousChangedGearBoxNotch = previousChangedGearBoxNotch,
@@ -1457,6 +1458,8 @@ namespace Orts.Simulation.RollingStocks
             GenericItem1 = locomotiveSaveState.GenericItem1;
             GenericItem2 = locomotiveSaveState.GenericItem2;
             RemoteControlGroup = locomotiveSaveState.RemoteControlGroup;
+            if (locomotiveSaveState.LocalThrottlePercent.HasValue)
+                LocalThrottlePercent = locomotiveSaveState.LocalThrottlePercent.Value;
             DistributedPowerUnitId = locomotiveSaveState.DistributedPowerUnitId;
             previousGearBoxNotch = locomotiveSaveState.PreviousGearBoxNotch;
             previousChangedGearBoxNotch = locomotiveSaveState.PreviousChangedGearBoxNotch;

@@ -563,7 +563,7 @@ namespace FreeTrainSimulator.Menu
                     {
                         selectedReplayCheckpointPath = form.SelectedReplayCheckpointPath;
                         selectedRecoveryProfile = form.SelectedRecoveryProfile;
-                        selectedReplayFromPreviousCheckpoint = form.SelectedReplayFromPreviousCheckpoint;
+                        selectedCheckpointPlayback = form.SelectedCheckpointPlayback;
                         DialogResult = DialogResult.OK;
                         return;
                     }

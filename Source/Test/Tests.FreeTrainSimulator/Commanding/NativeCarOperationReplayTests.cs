@@ -25,6 +25,126 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
+        public async Task StandaloneResumePreservesDisconnectedLocalThrottleAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(StandaloneResumePreservesDisconnectedLocalThrottleAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-mu-save-");
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                MSTSLocomotive lead = live.PlayerLocomotive;
+                live.Log.SetCarOperation(lead, CarOperation.MultipleUnitConnection, false);
+                lead.SetThrottlePercentWithSound(30);
+                live.Update(0.125);
+                Assert.AreEqual(30f, lead.LocalThrottlePercent, 0.001f);
+                Assert.AreEqual(0f, lead.Train.MUThrottlePercent);
+
+                string path = Path.Combine(directory.FullName, "disconnected" + FileNameExtensions.SaveFile);
+                GameSaveState snapshot = new GameSaveState
+                {
+                    Path = live.PathName,
+                    InitialLocation = live.InitialLocation,
+                    ProfileSelections = StartupSelections(live),
+                    ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(lead.Train), PlayerLocomotiveIndex = lead.Train.Cars.IndexOf(lead) },
+                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                };
+                await GameSaveFile.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
+                GameSaveState saved = await GameSaveFile.ReadAsync(path, token).ConfigureAwait(false);
+                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(saved.Path, saved.InitialLocation);
+                await resumed.Restore(saved.SimulatorSaveState).ConfigureAwait(false);
+                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.ViewerSaveState.PlayerTrainIndex].Cars[saved.ViewerSaveState.PlayerLocomotiveIndex];
+                Assert.AreEqual(RemoteControlGroup.Unconnected, resumed.PlayerLocomotive.RemoteControlGroup);
+                Assert.AreEqual(lead.LocalThrottlePercent, resumed.PlayerLocomotive.LocalThrottlePercent);
+                Assert.AreEqual(lead.ThrottlePercent, resumed.PlayerLocomotive.ThrottlePercent);
+                Assert.AreEqual(lead.Train.MUThrottlePercent, resumed.PlayerLocomotive.Train.MUThrottlePercent);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ExploreJournalReplaysSingleDieselMuConnectionAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalReplaysSingleDieselMuConnectionAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-mu-journal-");
+            (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            (string JournalPath, string BaselinePath) underLocalThrottle = RetainedPair(directory.FullName, "0003");
+            (string JournalPath, string BaselinePath) afterReconnect = RetainedPair(directory.FullName, "0004");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                MSTSLocomotive lead = live.PlayerLocomotive;
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Guid connected = CaptureMarker();
+                live.Log.SetCarOperation(lead, CarOperation.MultipleUnitConnection, false);
+                Assert.AreEqual(RemoteControlGroup.Unconnected, lead.RemoteControlGroup);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                Guid disconnected = CaptureMarker();
+                lead.SetThrottlePercentWithSound(30);
+                live.Update(0.125);
+                Assert.AreEqual(30f, lead.LocalThrottlePercent, 0.001f);
+                Assert.AreEqual(0f, lead.Train.MUThrottlePercent);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, underLocalThrottle.JournalPath, underLocalThrottle.BaselinePath, token).ConfigureAwait(false);
+                Guid local = CaptureMarker();
+                live.Log.SetCarOperation(lead, CarOperation.MultipleUnitConnection, true);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, afterReconnect.JournalPath, afterReconnect.BaselinePath, token).ConfigureAwait(false);
+                Guid reconnected = CaptureMarker();
+                live.Update(0.125);
+                Guid transmitted = CaptureMarker();
+                Assert.AreEqual(30f, lead.Train.MUThrottlePercent, 0.001f);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                await AssertMarkerAsync(1, connected, RemoteControlGroup.FrontGroupSync, 0, 0).ConfigureAwait(false);
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    await AssertMarkerAsync(segment, disconnected, RemoteControlGroup.Unconnected, 0, 0).ConfigureAwait(false);
+                    await AssertMarkerAsync(segment, local, RemoteControlGroup.Unconnected, 30, 0).ConfigureAwait(false);
+                    await AssertMarkerAsync(segment, reconnected, RemoteControlGroup.FrontGroupSync, 30, 0).ConfigureAwait(false);
+                    await AssertMarkerAsync(segment, transmitted, RemoteControlGroup.FrontGroupSync, 30, 30).ConfigureAwait(false);
+                }
+                await AssertMarkerAsync(3, local, RemoteControlGroup.Unconnected, 30, 0).ConfigureAwait(false);
+                await AssertMarkerAsync(4, reconnected, RemoteControlGroup.FrontGroupSync, 30, 0).ConfigureAwait(false);
+                await AssertMarkerAsync(4, transmitted, RemoteControlGroup.FrontGroupSync, 30, 30).ConfigureAwait(false);
+
+                Guid CaptureMarker()
+                {
+                    Guid marker = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                    return marker;
+                }
+
+                async Task AssertMarkerAsync(int segment, Guid marker, RemoteControlGroup group, float localThrottle, float trainThrottle)
+                {
+                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair, successor, underLocalThrottle, afterReconnect], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
+                    Assert.AreEqual(group, replay.PlayerLocomotive.RemoteControlGroup);
+                    Assert.AreEqual(localThrottle, replay.PlayerLocomotive.LocalThrottlePercent, 0.001f);
+                    Assert.AreEqual(trainThrottle, replay.PlayerLocomotive.Train.MUThrottlePercent, 0.001f);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public async Task ExploreJournalReplaysPerCarAirBrakeOperationsAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalReplaysPerCarAirBrakeOperationsAsync), [], TestContext).ConfigureAwait(false))
@@ -116,11 +236,12 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow(false)]
-        [DataRow(true)]
-        public async Task ExcludedPerCarOperationsApplyLiveButStopJournalAsync(bool convertedBrakes)
+        [DataRow(false, CarOperation.MainPower)]
+        [DataRow(false, CarOperation.MultipleUnitConnection)]
+        [DataRow(true, CarOperation.Handbrake)]
+        public async Task ExcludedPerCarOperationsApplyLiveButStopJournalAsync(bool convertedBrakes, CarOperation operation)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExcludedPerCarOperationsApplyLiveButStopJournalAsync), [convertedBrakes], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExcludedPerCarOperationsApplyLiveButStopJournalAsync), [convertedBrakes, operation], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -167,8 +288,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
                     Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
-                live.Log.SetCarOperation(rear, CarOperation.MainPower, false);
-                Assert.IsTrue(rear.DieselEngines[0].State is DieselEngineState.Stopping or DieselEngineState.Stopped);
+                live.Log.SetCarOperation(rear, operation, false);
+                if (operation == CarOperation.MainPower)
+                    Assert.IsTrue(rear.DieselEngines[0].State is DieselEngineState.Stopping or DieselEngineState.Stopped);
+                else
+                    Assert.AreEqual(RemoteControlGroup.Unconnected, rear.RemoteControlGroup);
                 Assert.IsTrue(recording.RecordingFailed);
                 Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
                 CommandJournalDrainResult result = await recording.StopAsync().ConfigureAwait(false);

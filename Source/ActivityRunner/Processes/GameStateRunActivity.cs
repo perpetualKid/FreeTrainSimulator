@@ -265,7 +265,7 @@ namespace Orts.ActivityRunner.Processes
         {
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
             Catalog catalog = CatalogManager.Catalog;
-            bool replayFromPreviousCheckpoint = journal.Mode == ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave;
+            bool visibleJournalReplay = journal.PlayFromOrigin || journal.Mode == ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave;
             bool exactContinue = journal.Mode == ActivityLaunchRequest.JournalMode.Continue;
 
             CancellationToken cancellationToken = Game.LoaderProcess.CancellationToken;
@@ -296,7 +296,8 @@ namespace Orts.ActivityRunner.Processes
                             Directory.SetCurrentDirectory(AppContext.BaseDirectory);
                             simulator = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name,
                                 journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
-                            await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
+                            if (!journal.PlayFromOrigin)
+                                await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
                             break;
                         case ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave:
                             string destinationPath = Path.GetFullPath(journal.Path);
@@ -350,7 +351,7 @@ namespace Orts.ActivityRunner.Processes
                 }
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: !replayFromPreviousCheckpoint && !exactContinue, replayFromPreviousCheckpoint, exactContinue));
+                Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: !visibleJournalReplay && !exactContinue, visibleJournalReplay, exactContinue));
 #pragma warning restore CA2000 // Dispose objects before losing scope
                 viewerAccepted = true;
             }
@@ -451,7 +452,8 @@ namespace Orts.ActivityRunner.Processes
             }
             finally
             {
-                sessionLease?.Dispose();
+                if (sessionLease != null)
+                    await sessionLease.DisposeAsync().ConfigureAwait(false);
             }
         }
 

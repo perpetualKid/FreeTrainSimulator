@@ -89,6 +89,31 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        public void OriginPlaybackIsDistinctFromSeekingToLocalOrPortableMarker(bool portable, bool visible)
+        {
+            string[] arguments = portable ? ["--replay-portable-checkpoint=bound.save"] : ["--profile=Driver", "--replay-checkpoint=bound.save"];
+            ActivityRunnerCommandLine commandLine = Parse(visible ? [.. ActivityRunnerLaunchArguments.CreateOriginReplayArguments(portable ? null : "Driver", "bound.save")] : arguments);
+            Assert.IsNull(commandLine.ValidationError);
+            AssertJournalLaunch(commandLine, portable ? ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint : ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, "bound.save");
+            Assert.AreEqual(visible, ((ActivityLaunchRequest.Journal)commandLine.LaunchRequest).PlayFromOrigin);
+        }
+
+        [TestMethod]
+        [DataRow()]
+        [DataRow("--recover=session")]
+        [DataRow("--continue=session")]
+        public void OriginPlaybackRequiresCheckpoint(params string[] options)
+        {
+            ActivityRunnerCommandLine commandLine = Parse([ActivityRunnerLaunchArguments.PlayFromOriginOption, .. options]);
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
         [DataRow("--recover=session")]
         [DataRow("--multiplayer-client=false")]
         [DataRow("--replay-checkpoint=local.save")]
@@ -135,6 +160,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [DataRow("--multiplayer-client=false")]
         [DataRow("--replay-checkpoint=local.save")]
         [DataRow("--replay-portable-checkpoint=portable.save")]
+        [DataRow("--play-from-origin")]
         [DataRow("-SingleplayerResume")]
         public void PreviousCheckpointReplayRejectsOtherLaunchModes(string conflictingArgument)
         {
