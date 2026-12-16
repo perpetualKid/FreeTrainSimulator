@@ -1275,6 +1275,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                 AssertMarker(await InspectMarkerAsync(beforeLaterInput, ["--from-segment", "2"]).ConfigureAwait(false), beforeLaterInput, beforeState);
                 AssertMarker(await InspectMarkerAsync(afterUpdates, []).ConfigureAwait(false), afterUpdates, afterUpdatesState);
                 AssertMarker(await InspectMarkerAsync(afterUpdates, ["--from-segment", "2"]).ConfigureAwait(false), afterUpdates, afterUpdatesState);
+                VerifierProcessResult interim = await InspectMarkerAsync(afterUpdates, ["--use-interim-checkpoints"]).ConfigureAwait(false);
+                AssertMarker(interim, afterUpdates, afterUpdatesState);
+                using (JsonDocument document = JsonDocument.Parse(interim.StandardOutput))
+                {
+                    JsonElement diagnostics = document.RootElement.GetProperty("diagnostics");
+                    Assert.IsTrue(diagnostics.GetProperty("earlierHistoryVerified").GetBoolean());
+                    Assert.IsTrue(diagnostics.GetProperty("fellBackToOrigin").GetBoolean());
+                    Assert.AreEqual(JsonValueKind.Null, diagnostics.GetProperty("interimCheckpointBatch").ValueKind);
+                }
                 string[] trustedStart = ["--from-trusted-segment", "2"];
                 VerifierProcessResult trustedMarker = await InspectMarkerAsync(beforeLaterInput, trustedStart).ConfigureAwait(false);
                 AssertMarker(trustedMarker, beforeLaterInput, beforeState);

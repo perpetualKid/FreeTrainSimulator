@@ -14,11 +14,13 @@ namespace Orts.ActivityRunner
         private readonly Option<string> profile;
         private readonly Option<bool> multiplayer;
         private readonly Option<bool> shortJournalRollover;
+        private readonly Option<bool> interimJournalCheckpoints;
 
         internal ParseResult Result { get; }
         internal string ProfileName => Result.GetValue(profile);
         internal bool MultiplayerClient => Result.GetValue(multiplayer);
         internal bool ShortJournalRollover => Result.GetValue(shortJournalRollover);
+        internal bool InterimJournalCheckpoints => Result.GetValue(interimJournalCheckpoints);
         internal ActivityLaunchRequest LaunchRequest { get; }
         internal string ValidationError { get; }
 
@@ -66,7 +68,11 @@ namespace Orts.ActivityRunner
             {
                 Description = catalog.GetString("Use shorter recovery journal rollover thresholds for testing on Windows."),
             };
-            Option[] startupOptions = [profile, recovery, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore, shortJournalRollover];
+            interimJournalCheckpoints = new Option<bool>("--interim-journal-checkpoints")
+            {
+                Description = catalog.GetString("Try periodic recovery journal snapshots for a new single-player Explore run."),
+            };
+            Option[] startupOptions = [profile, recovery, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, journalOnlyExplore, shortJournalRollover, interimJournalCheckpoints];
             RootCommand root = new RootCommand(catalog.GetString("Free Train Simulator Activity Runner."))
             {
                 TreatUnmatchedTokensAsErrors = false,

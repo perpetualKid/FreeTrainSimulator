@@ -5,20 +5,34 @@ namespace FreeTrainSimulator.SimulatorVerifier
     internal sealed class MarkerResult : VerificationResult<MarkerActual, MarkerActual>
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public TrustedHandoffDiagnostics Diagnostics { get; }
+        public ReplayDiagnostics Diagnostics { get; }
 
-        public MarkerResult(VerificationOutcome outcome, MarkerActual actual, string message, TrustedHandoffDiagnostics diagnostics)
+        public MarkerResult(VerificationOutcome outcome, MarkerActual actual, string message, ReplayDiagnostics diagnostics)
             : base(VerificationSchemas.MarkerV1, VerificationCommand.InspectMarker, outcome, actual, null, message)
         {
             Diagnostics = diagnostics;
         }
 
-        internal sealed record TrustedHandoffDiagnostics
+        [JsonDerivedType(typeof(TrustedHandoffDiagnostics))]
+        [JsonDerivedType(typeof(InterimCheckpointDiagnostics))]
+        internal abstract record ReplayDiagnostics
+        {
+            public required long JournalFrameBytes { get; init; }
+            public required long SpoolBytes { get; init; }
+        }
+
+        internal sealed record TrustedHandoffDiagnostics : ReplayDiagnostics
         {
             public required int TrustedSegment { get; init; }
             public bool EarlierHistoryVerified => false;
-            public required long JournalFrameBytes { get; init; }
-            public required long SpoolBytes { get; init; }
+        }
+
+        internal sealed record InterimCheckpointDiagnostics : ReplayDiagnostics
+        {
+            public required int? InterimCheckpointSegment { get; init; }
+            public required long? InterimCheckpointBatch { get; init; }
+            public bool FellBackToOrigin => !InterimCheckpointSegment.HasValue;
+            public bool EarlierHistoryVerified => true;
         }
     }
 }

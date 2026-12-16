@@ -49,6 +49,7 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Gets whether batches record simulation step durations and input positions.</summary>
         internal bool RecordsSteps { get; }
         internal long NextBatchNumber => nextBatch;
+        internal ReadOnlySpan<byte> LastCommitChecksum => lastCommitChecksum;
 
 
         private JournalFile(FileStream stream, JournalHeader header, bool recordsSteps, int batchesPerFile, TimeProvider developmentRolloverClock)

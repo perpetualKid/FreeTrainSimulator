@@ -72,11 +72,18 @@ namespace Orts.ActivityRunner.Processes
 
         private readonly ActivityLaunchRequest launchRequest;
         private readonly bool shortJournalRollover;
+        private readonly bool interimJournalCheckpoints;
 
-        public GameStateRunActivity(ActivityLaunchRequest launchRequest, bool shortJournalRollover = false)
+        public GameStateRunActivity(ActivityLaunchRequest launchRequest, bool shortJournalRollover)
+            : this(launchRequest, shortJournalRollover, false)
+        {
+        }
+
+        public GameStateRunActivity(ActivityLaunchRequest launchRequest, bool shortJournalRollover, bool interimJournalCheckpoints)
         {
             this.launchRequest = launchRequest ?? throw new ArgumentNullException(nameof(launchRequest));
             this.shortJournalRollover = shortJournalRollover;
+            this.interimJournalCheckpoints = interimJournalCheckpoints;
         }
 
         protected override void Dispose(bool disposing)
@@ -802,6 +809,10 @@ namespace Orts.ActivityRunner.Processes
             }
 
             simulator.ShortJournalRollover = shortJournalRollover;
+            if (interimJournalCheckpoints && launchRequest is ActivityLaunchRequest.Gameplay
+                && profileSelections.GamePlayAction == GamePlayAction.SingleplayerNewGame
+                && profileSelections.ActivityType == ActivityType.Explorer && userSettings.RecoveryRecording)
+                simulator.InterimCheckpointIntervalSeconds = 300;
             loadingScreen ??= new LoadingScreenPrimitive(Game);
 
             if (userSettings.MultiPlayer)

@@ -120,10 +120,15 @@ namespace Orts.Simulation.Commanding.Journaling
             {
                 await RecoveryBaselineHeaderCodec.SkipAsync(stream, cancellationToken).ConfigureAwait(false);
                 JournalSegmentBaseline baseline = await JournalSnapshotFile.ReadPayloadAsync<JournalSegmentBaseline>(stream, cancellationToken).ConfigureAwait(false);
-                baseline?.ValidateOccupationDirections();
-                baseline?.ValidateSignalTopology();
+                baseline?.ValidateCheckpointState();
                 return baseline;
             }
+        }
+
+        internal void ValidateCheckpointState()
+        {
+            ValidateOccupationDirections();
+            ValidateSignalTopology();
         }
 
         private void ValidateSignalTopology()

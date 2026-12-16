@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -197,7 +198,7 @@ namespace Orts.Simulation.Commanding
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
             ValidatedJournalPrefix suffix = await ReadValidatedJournalPrefixAsync(suffixPairs, 0, checkpointId, expectedSessionId, 1, null, null, false, false,
-                cancellationToken, trustedHandoff: true).ConfigureAwait(false);
+                cancellationToken, trustedHandoff: true, interimStarts: null).ConfigureAwait(false);
             long spoolBytes = suffix.Spool.Position;
             Simulator simulator = await StageValidatedJournalAsync(suffix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
             return (simulator, suffix.JournalFrameBytes, spoolBytes);
@@ -246,11 +247,11 @@ namespace Orts.Simulation.Commanding
         private static Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
             Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd, CancellationToken cancellationToken) =>
             ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, startMarker, previousSaves,
-                encodePortableTerminal, requirePortableEnd, cancellationToken, trustedHandoff: false);
+                encodePortableTerminal, requirePortableEnd, cancellationToken, trustedHandoff: false, interimStarts: null);
 
         private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
             Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd,
-            CancellationToken cancellationToken, bool trustedHandoff)
+            CancellationToken cancellationToken, bool trustedHandoff, List<InterimReplayStart> interimStarts)
         {
             cancellationToken.ThrowIfCancellationRequested();
             List<FileStream> baselineLocks = [];
@@ -258,7 +259,7 @@ namespace Orts.Simulation.Commanding
             try
             {
                 ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId,
-                    startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, cancellationToken).ConfigureAwait(false);
+                    startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts, cancellationToken).ConfigureAwait(false);
                 if (spool != null)
                     await spool.SealAsync(cancellationToken).ConfigureAwait(false);
                 return prefix;
@@ -277,7 +278,7 @@ namespace Orts.Simulation.Commanding
 
         private static async Task<ValidatedJournalPrefix> ReadValidatedJournalPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId,
             Guid? expectedSessionId, int startSegment, Guid? startMarker, Dictionary<Guid, List<string>> previousSaves, bool encodePortableTerminal, bool requirePortableEnd,
-            JournalPlaybackSpool spool, List<FileStream> baselineLocks, bool trustedHandoff, CancellationToken cancellationToken)
+            JournalPlaybackSpool spool, List<FileStream> baselineLocks, bool trustedHandoff, List<InterimReplayStart> interimStarts, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(retainedPairs);
             if (!double.IsFinite(recoveryMarginSeconds) || recoveryMarginSeconds < 0)
@@ -325,6 +326,8 @@ namespace Orts.Simulation.Commanding
                 baselineLocks.Add(File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read));
                 JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
                 double? segmentGameTime = baseline.GameTime;
+                List<InterimReplayStart> anchors = interimStarts == null || index != 0 ? null : await ReadInterimAnchorsAsync(journalPath, index + 1, cancellationToken).ConfigureAwait(false);
+                byte[] interimDigest = anchors?.Count > 0 ? await JournalInterimCheckpoint.HashBaselineAsync(baselinePath, cancellationToken).ConfigureAwait(false) : null;
                 JournalBatch finalBatch = null;
                 int maxFileExtents = encodePortableTerminal ? PortableReplayEntryLimit - portableFiles.Count - 1 : 0;
                 if (encodePortableTerminal && maxFileExtents <= 0)
@@ -385,6 +388,17 @@ namespace Orts.Simulation.Commanding
                     }
                     if (spool != null)
                         await spool.AppendAsync(previousClock, frame, cancellationToken).ConfigureAwait(false);
+                    if (interimDigest != null && hasSteps && destination == null)
+                    {
+                        interimDigest = JournalInterimCheckpoint.ExtendDigest(interimDigest, frame.Span[^SHA256.HashSizeInBytes..]);
+                        foreach (InterimReplayStart anchor in anchors)
+                        {
+                            if (anchor.Batch == batch.Number && interimDigest.AsSpan().SequenceEqual(anchor.Digest.AsSpan()))
+                                interimStarts.Add(anchor with { Offset = spool.Position, SegmentBaseline = baseline.BaselineId, Session = baseline.SessionId,
+                                    Clock = batch.ClockTime, GameTime = segmentGameTime, ExternalVigilance = baseline.ExternalVigilance,
+                                    Route = baseline.RouteHierarchy, PathId = baseline.ProfileSelections.PathId, SignalCheckpointRequired = baseline.SignalCheckpoint != null });
+                        }
+                    }
                     journalFrameBytes += frame.Length;
                     inputCount += batch.Inputs.Length;
                     stepCount += batch.Steps.Length;
@@ -567,35 +581,54 @@ namespace Orts.Simulation.Commanding
             StageValidatedJournalAsync(prefix, exact, initializeSimulator, prefix.Baseline.Snapshot, cancellationToken);
 
         private static async Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator,
-            SimulatorSaveState snapshot, CancellationToken cancellationToken)
+            SimulatorSaveState snapshot, CancellationToken cancellationToken) =>
+            await StageValidatedJournalAsync(prefix, exact, initializeSimulator, snapshot, null, 0, null, cancellationToken).ConfigureAwait(false);
+
+        private static async Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator,
+            SimulatorSaveState snapshot, JournalSegmentBaseline interimBaseline, long interimOffset, Simulator restored, CancellationToken cancellationToken)
         {
-            using (prefix)
+            using (interimBaseline == null ? prefix : null)
             {
-                Simulator simulator = await RestoreJournalSegmentBaselineAsync(prefix.Baseline, snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                JournalSegmentBaseline baseline = interimBaseline ?? prefix.Baseline;
+                Simulator simulator = restored ?? await RestoreJournalSegmentBaselineAsync(baseline, snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
                 CommandLog log = simulator.Log;
+                JournalWindowReader interimReader = null;
                 try
                 {
                     MSTSLocomotive locomotive = simulator.PlayerLocomotive;
                     log.journalPlayback = new JournalPlaybackState(locomotive, new Queue<JournalBatch>());
-                    log.SetJournalDieselCapabilities(prefix.Baseline, locomotive);
+                    log.SetJournalDieselCapabilities(baseline, locomotive);
                     if (prefix.LeadIn != null)
                     {
                         await log.BeginJournalWindowAsync(prefix.Spool, prefix.LeadIn, prefix.RecordsSteps, true, cancellationToken).ConfigureAwait(false);
                         await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
                     }
-                    await log.BeginJournalWindowAsync(prefix.Spool, prefix.Playback, prefix.RecordsSteps, exact, cancellationToken).ConfigureAwait(false);
-                    log.ownedJournalSpool = prefix.Spool;
-                    prefix.Spool = null;
+                    JournalPlaybackWindow playback = interimBaseline == null ? prefix.Playback : prefix.Playback with { Start = new JournalPlaybackPosition { Offset = interimOffset } };
+                    await log.BeginJournalWindowAsync(prefix.Spool, playback, prefix.RecordsSteps, exact, cancellationToken).ConfigureAwait(false);
+                    if (interimBaseline == null)
+                    {
+                        log.ownedJournalSpool = prefix.Spool;
+                        prefix.Spool = null;
+                    }
+                    else
+                    {
+                        interimReader = log.journalWindowReader;
+                        await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
+                    }
 
                     if (simulator.ClockTime == prefix.Playback.EndClock && (!prefix.RecordsSteps || !exact))
                         simulator.Update(0);
 
-                    log.recoveryBranchSelections = JournalSegmentBaseline.DetachSelections(prefix.Baseline.ProfileSelections);
+                    log.recoveryBranchSelections = JournalSegmentBaseline.DetachSelections(baseline.ProfileSelections);
                     return simulator;
                 }
                 catch
                 {
+                    Task pendingRead = (interimReader ?? (interimBaseline == null ? null : log.journalWindowReader))?.PendingRead;
                     log.ReleaseJournalPlaybackData();
+                    // Another candidate will reuse the spool's stream and read buffer.
+                    if (pendingRead != null)
+                        await pendingRead.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                     throw;
                 }
             }

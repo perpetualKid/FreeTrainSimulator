@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -43,6 +44,10 @@ namespace Orts.Simulation.Commanding.Journaling
         private List<double> frozenSteps;
         private List<int> frozenPositions;
         private Task<Exception> writeCycle;
+        private Task interimPublication;
+        private int interimSlot;
+        private ImmutableArray<byte> frozenInterim;
+        private byte[] interimPrefixDigest;
         private long lastCycleStarted;
         private double frozenClock;
         private double acknowledgedClock;
@@ -88,6 +93,10 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal bool Stopped => finished;
         internal Guid SessionId => writer.Header.SessionId;
+        internal Guid BaselineId => writer.Header.BaselineId;
+        internal bool InterimEnabled => interimPrefixDigest != null;
+
+        internal void EnableInterimCheckpoints(byte[] baselineDigest) => interimPrefixDigest = baselineDigest;
         internal bool CanAddRetainedPair => retainedPairCount < RecoveryCatalog.MaxRetainedPairs;
 
         internal bool HasLowRetentionHeadroom(double clock)
@@ -219,7 +228,9 @@ namespace Orts.Simulation.Commanding.Journaling
             }
         }
 
-        internal void CommitAtBoundary(double clock)
+        internal void CommitAtBoundary(double clock) => CommitAtBoundaryWithInterim(clock, null);
+
+        internal void CommitAtBoundaryWithInterim(double clock, Func<ImmutableArray<byte>> captureInterim)
         {
             long now = timeProvider.GetTimestamp();
             lock (submissionGate)
@@ -229,16 +240,20 @@ namespace Orts.Simulation.Commanding.Journaling
                 CollectCompletedCycle();
                 if (writeCycle != null)
                     return;
+                ImmutableArray<byte> interim = default;
                 bool intervalElapsed = timeProvider.GetElapsedTime(lastCycleStarted, now) >= commitInterval;
                 if (frozen == null)
                 {
+                    if (failure == 0 && InterimEnabled && pendingSteps.Count > 0 && (interimPublication == null || interimPublication.IsCompleted))
+                        interim = captureInterim?.Invoke() ?? default;
                     bool inputBudgetFilled = !writer.RecordsSteps && pending.Count > 0 && acknowledgedInputCount + pending.Count == CommandJournalRecovery.MaxLegacyInputs;
                     if (failure != 0 || !HasPendingBoundary(clock)
-                        || (awaitedMarker == null && pending.Count < batchThreshold && pendingSteps.Count < stepBatchThreshold && !inputBudgetFilled
+                        || (interim.IsDefault && awaitedMarker == null && pending.Count < batchThreshold && pendingSteps.Count < stepBatchThreshold && !inputBudgetFilled
                             && !intervalElapsed && !writer.DevelopmentRolloverDue(pending.Count)))
                         return;
                     if (!TryFreezeBatch(clock))
                         return;
+                    frozenInterim = interim;
                 }
                 else if (!intervalElapsed || !CanRetryFrozenBatch)
                 {
@@ -301,6 +316,7 @@ namespace Orts.Simulation.Commanding.Journaling
             List<double> steps = frozenSteps;
             List<int> positions = frozenPositions;
             double clock = frozenClock;
+            ImmutableArray<byte> interim = frozenInterim;
             writeCycle = Task.Run(async () =>
             {
                 for (int attempt = 0; ; attempt++)
@@ -313,6 +329,29 @@ namespace Orts.Simulation.Commanding.Journaling
                             await writer.AppendAsync(clock, batch, steps, positions, CancellationToken.None).ConfigureAwait(false);
                         else
                             await writer.AppendAsync(clock, batch, CancellationToken.None).ConfigureAwait(false);
+                        if (InterimEnabled)
+                            interimPrefixDigest = JournalInterimCheckpoint.ExtendDigest(interimPrefixDigest, writer.LastCommitChecksum);
+                        if (!interim.IsDefault)
+                        {
+                            JournalInterimCheckpoint checkpoint = new JournalInterimCheckpoint
+                            {
+                                Batch = writer.NextBatchNumber - 1,
+                                PrefixDigest = ImmutableArray.CreateRange(interimPrefixDigest),
+                                Snapshot = interim,
+                            };
+                            interimPublication = Task.Run(async () =>
+                            {
+                                try
+                                {
+                                    await checkpoint.PublishAsync(stream.Name, interimSlot).ConfigureAwait(false);
+                                    interimSlot = (interimSlot + 1) % JournalInterimCheckpoint.SlotCount;
+                                }
+                                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or MemoryPack.MemoryPackSerializationException)
+                                {
+                                    Trace.TraceWarning($"Could not publish an interim journal checkpoint: {error.Message}");
+                                }
+                            });
+                        }
                         return null;
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ObjectDisposedException)
@@ -343,6 +382,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 frozen = null;
                 frozenSteps = null;
                 frozenPositions = null;
+                frozenInterim = default;
                 failedCycles = 0;
             }
             else
@@ -382,6 +422,8 @@ namespace Orts.Simulation.Commanding.Journaling
                     if (frozen == null)
                         finalBatchInputCount = inputCount;
                 }
+                if (interimPublication != null)
+                    await interimPublication.ConfigureAwait(false);
             }
             finally
             {

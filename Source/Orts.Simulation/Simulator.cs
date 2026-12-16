@@ -267,6 +267,8 @@ namespace Orts.Simulation
 
         /// <summary>Use shorter rollover thresholds when opening step-recording journals on Windows.</summary>
         public bool ShortJournalRollover { get; set; }
+        /// <summary>Experimental simulation-time interval for recording interim checkpoints; zero disables capture.</summary>
+        public double InterimCheckpointIntervalSeconds { get; set; }
         public ReplayEntryBuffer PendingReplayEntries { get; } = new ReplayEntryBuffer();
         private readonly Action<double> nativeUpdate;
 
@@ -493,7 +495,11 @@ namespace Orts.Simulation
         public async ValueTask<SimulatorSaveState> Snapshot()
         {
             AI.BeforeSnapshot();
+            return await CaptureSnapshotAsync().ConfigureAwait(false);
+        }
 
+        internal async ValueTask<SimulatorSaveState> CaptureSnapshotAsync()
+        {
             return new SimulatorSaveState()
             {
                 ClockTime = ClockTime,

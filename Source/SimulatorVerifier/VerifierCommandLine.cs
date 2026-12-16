@@ -201,6 +201,10 @@ namespace FreeTrainSimulator.SimulatorVerifier
             {
                 Description = "Restore a marker-bound .save at an exact retained handoff before the destination marker.",
             };
+            Option<bool> useInterimCheckpoints = new Option<bool>("--use-interim-checkpoints")
+            {
+                Description = "Verify the full journal prefix and start from a usable local interim checkpoint, or replay from the origin if none is usable.",
+            };
             Option<string> profile = new Option<string>("--profile")
             {
                 Description = "Profile containing local content and verifier settings. Defaults to the current profile.",
@@ -212,6 +216,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 startSegment,
                 trustedSegment,
                 startSave,
+                useInterimCheckpoints,
                 profile,
             };
             command.SetAction((parseResult, cancellationToken) =>
@@ -222,6 +227,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 int segment = segmentSpecified ? parseResult.GetValue(startSegment) : 1;
                 int? trusted = parseResult.GetValue(trustedSegment);
                 string save = parseResult.GetValue(startSave);
+                bool interimCheckpointsEnabled = parseResult.GetValue(useInterimCheckpoints);
                 string profileName = parseResult.GetValue(profile);
                 bool jsonOutput = parseResult.GetValue(json);
 
@@ -241,7 +247,9 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-trusted-segment requires a retained handoff number, starting at 2.", jsonOutput));
                 if (trusted.HasValue && (segmentSpecified || save != null))
                     return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-trusted-segment cannot be combined with --from-segment or --from-save.", jsonOutput));
-                return JournalVerification.InspectMarkerAsync(path, checkpointId, segment, save, trusted, profileName, jsonOutput, cancellationToken);
+                if (interimCheckpointsEnabled && (segmentSpecified || save != null || trusted.HasValue))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--use-interim-checkpoints cannot be combined with --from-segment, --from-save, or --from-trusted-segment.", jsonOutput));
+                return JournalVerification.InspectMarkerAsync(path, checkpointId, segment, save, trusted, interimCheckpointsEnabled, profileName, jsonOutput, cancellationToken);
             });
             return command;
         }

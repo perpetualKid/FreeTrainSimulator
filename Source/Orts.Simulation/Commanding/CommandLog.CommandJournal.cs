@@ -275,43 +275,7 @@ namespace Orts.Simulation.Commanding
             MSTSDieselLocomotive distributedPowerRemote = null;
             if (baselinePath != null)
             {
-                if (Simulator.PlayerLocomotive.Train.IndependentDistributedPowerBrake)
-                    throw new InvalidOperationException("A recovery baseline cannot start during independent distributed-power braking.");
-                if (externalVigilance && !Simulator.PlayerLocomotive.TrainControlSystem.BuiltInVigilance)
-                    throw new InvalidOperationException("External vigilance recording requires the built-in monitor.");
-                if (!JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections))
-                    throw new InvalidOperationException("Launch selections do not match the initialized Explore route and path.");
-                ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
-                TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
-                MSTSDieselLocomotive diesel = Simulator.PlayerLocomotive as MSTSDieselLocomotive;
-                // Replay from an earlier segment must admit every command recorded in its successors.
-                MSTSDieselLocomotive transferCompanion = predecessor == null || journalLeadTransferAvailable ? FindJournalTransferCompanion(diesel) : null;
-                if (predecessor == null || journalDistributedPowerAvailable)
-                    distributedPowerRemote = GetDistributedPowerBaselineRemote(diesel, predecessor != null);
-                SimulatorSaveState snapshot = await Simulator.Snapshot().ConfigureAwait(false);
-                MSTSDieselLocomotive companion = transferCompanion ?? distributedPowerRemote;
-                ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(diesel) : GetJournalTransferRelay(diesel);
-                (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = relay?.CaptureJournalTiming() ?? default;
-                baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), profileSelections, snapshot, gameTime)
-                {
-                    PathName = Simulator.PathName,
-                    InitialLocation = Simulator.InitialLocation,
-                    EngineBrakeMotion = engineBrakeMotion,
-                    ExternalVigilance = externalVigilance,
-                    OccupationDirections = SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState),
-                    SignalCheckpoint = Simulator.SignalEnvironment.CaptureJournalSignalCheckpoint(),
-                    LeadDieselPendingFuelConsumption = diesel?.PendingFuelConsumption,
-                    LeadDieselRelayPreviousState = previousState,
-                    LeadDieselRelayClosingTimeRemaining = closingTimeRemaining,
-                    LeadDieselFuelFraction = companion != null || SupportsJournalDieselRefill(diesel) ? diesel.FuelController.CurrentValue : null,
-                    DieselCompanion = companion == null ? null : new JournalDieselCompanionState
-                    {
-                        CarId = companion.CarID,
-                        PendingFuelConsumption = companion.PendingFuelConsumption,
-                        FuelFraction = companion.FuelController.CurrentValue,
-                        PreviousRelayState = GetJournalTransferRelay(companion).CaptureJournalTiming().PreviousState.Value,
-                    },
-                };
+                (baseline, distributedPowerRemote) = await CaptureJournalBaselineAsync(sessionId, baselineId, profileSelections, predecessor != null, false).ConfigureAwait(false);
                 ConfirmStartupBoundary();
             }
 
@@ -331,6 +295,17 @@ namespace Orts.Simulation.Commanding
                 }
                 PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage,
                     baseline != null, Simulator.ShortJournalRollover, TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                if (baseline != null && predecessor == null && Simulator.InterimCheckpointIntervalSeconds > 0)
+                {
+                    try
+                    {
+                        journal.EnableInterimCheckpoints(await JournalInterimCheckpoint.HashBaselineAsync(baselinePath, cancellationToken).ConfigureAwait(false));
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        Trace.TraceWarning($"Could not enable interim journal checkpoints: {error.Message}");
+                    }
+                }
                 ConfirmStartupBoundary();
                 CommandJournalRecording recording = new CommandJournalRecording(journal, () => StopCommandJournalRecordingAsync(journal));
                 commandJournalTargetsMatch = baseline == null ? targetsMatch : () => targetsMatch() && CameraAffectsAlerter == externalVigilance;
@@ -340,6 +315,7 @@ namespace Orts.Simulation.Commanding
                 periodicCommandJournal = journal;
                 commandJournalRecording = recording;
                 commandJournalSelections = profileSelections;
+                nextInterimCheckpoint = gameTime + Simulator.InterimCheckpointIntervalSeconds;
                 stream = null;
                 return recording;
             }
@@ -372,6 +348,51 @@ namespace Orts.Simulation.Commanding
                 if (distributedPowerRemote != null && !ReferenceEquals(distributedPowerRemote, GetDistributedPowerBaselineRemote(Simulator.PlayerLocomotive, true)))
                     throw new InvalidOperationException("The distributed-power target changed while the journal baseline was being initialized.");
             }
+        }
+
+        private async ValueTask<(JournalSegmentBaseline Baseline, MSTSDieselLocomotive Remote)> CaptureJournalBaselineAsync(
+            Guid sessionId, Guid baselineId, ProfileSelectionsModel profileSelections, bool successor, bool interim)
+        {
+            double clock = Simulator.ClockTime;
+            double gameTime = Simulator.GameTime;
+            bool externalVigilance = CameraAffectsAlerter;
+                if (Simulator.PlayerLocomotive.Train.IndependentDistributedPowerBrake)
+                    throw new InvalidOperationException("A recovery baseline cannot start during independent distributed-power braking.");
+                if (externalVigilance && !Simulator.PlayerLocomotive.TrainControlSystem.BuiltInVigilance)
+                    throw new InvalidOperationException("External vigilance recording requires the built-in monitor.");
+                if (!JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections))
+                    throw new InvalidOperationException("Launch selections do not match the initialized Explore route and path.");
+                ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
+                TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
+                MSTSDieselLocomotive diesel = Simulator.PlayerLocomotive as MSTSDieselLocomotive;
+                // Replay from an earlier segment must admit every command recorded in its successors.
+                MSTSDieselLocomotive transferCompanion = !successor || journalLeadTransferAvailable ? FindJournalTransferCompanion(diesel) : null;
+                MSTSDieselLocomotive distributedPowerRemote = !successor || journalDistributedPowerAvailable ? GetDistributedPowerBaselineRemote(diesel, successor) : null;
+                SimulatorSaveState snapshot = await (interim ? Simulator.CaptureSnapshotAsync() : Simulator.Snapshot()).ConfigureAwait(false);
+                MSTSDieselLocomotive companion = transferCompanion ?? distributedPowerRemote;
+                ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(diesel) : GetJournalTransferRelay(diesel);
+                (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = relay?.CaptureJournalTiming() ?? default;
+                JournalSegmentBaseline baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), profileSelections, snapshot, gameTime)
+                {
+                    PathName = Simulator.PathName,
+                    InitialLocation = Simulator.InitialLocation,
+                    EngineBrakeMotion = engineBrakeMotion,
+                    ExternalVigilance = externalVigilance,
+                    OccupationDirections = SignalEnvironment.CaptureJournalOccupationDirections(snapshot.SignalEnvironmentSaveState),
+                    SignalCheckpoint = Simulator.SignalEnvironment.CaptureJournalSignalCheckpoint(),
+                    LeadDieselPendingFuelConsumption = diesel?.PendingFuelConsumption,
+                    LeadDieselRelayPreviousState = previousState,
+                    LeadDieselRelayClosingTimeRemaining = closingTimeRemaining,
+                    LeadDieselFuelFraction = companion != null || SupportsJournalDieselRefill(diesel) ? diesel.FuelController.CurrentValue : null,
+                    DieselCompanion = companion == null ? null : new JournalDieselCompanionState
+                    {
+                        CarId = companion.CarID,
+                        PendingFuelConsumption = companion.PendingFuelConsumption,
+                        FuelFraction = companion.FuelController.CurrentValue,
+                        PreviousRelayState = GetJournalTransferRelay(companion).CaptureJournalTiming().PreviousState.Value,
+                    },
+                };
+                return (baseline, distributedPowerRemote);
         }
 
         private static void RemoveFailedStartupArtifact(string path)
@@ -696,7 +717,9 @@ namespace Orts.Simulation.Commanding
             ObservePeriodicCommandBoundary(expectedClock);
             if (periodicCommandJournal != null && !CommandJournalFailure.HasValue)
                 periodicCommandClock = expectedClock;
-            periodicCommandJournal?.CommitAtBoundary(periodicCommandClock);
+            periodicCommandJournal?.CommitAtBoundaryWithInterim(periodicCommandClock,
+                periodicCommandJournal.InterimEnabled && Simulator.InterimCheckpointIntervalSeconds > 0 && Simulator.GameTime >= nextInterimCheckpoint
+                    ? CaptureInterimCheckpoint : null);
         }
     }
 }

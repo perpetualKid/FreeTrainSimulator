@@ -34,6 +34,106 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         [TestMethod]
         [Timeout(120000, CooperativeCancellation = true)]
+        public async Task ExploreInterimCheckpointReplaysAndFallsBackAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreInterimCheckpointReplaysAndFallsBackAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-native-interim-");
+            try
+            {
+                Simulation live = await CreateExploreAsync(true, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                const double step = RolloverRecoveryStep;
+                live.UserSettings.AdvancedAdhesion = false;
+                live.InterimCheckpointIntervalSeconds = step;
+                Guid session = Guid.NewGuid();
+                Guid firstBatchMarker = Guid.NewGuid();
+                Guid destination = Guid.NewGuid();
+                (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "0001");
+                CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    session, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                try
+                {
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(firstBatchMarker));
+                    live.Update(step);
+                    await WaitForSlotAsync(0).ConfigureAwait(false);
+                    live.Update(step);
+                    await WaitForSlotAsync(1).ConfigureAwait(false);
+                    live.InterimCheckpointIntervalSeconds = 0;
+                    live.Log.SetWiperState(true);
+                    live.Update(step);
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(destination));
+                    live.Log.SetWiperState(false);
+                }
+                finally
+                {
+                    Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
+
+                ImmutableArray<(string JournalPath, string BaselinePath)> pairs = [pair];
+                Simulation origin = await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, destination, session, InitializeAsync, token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(origin, token).ConfigureAwait(false);
+                (Simulation replay, int? segment, long? batch, long frames, long spool) = await ReplayAsync().ConfigureAwait(false);
+                Assert.AreEqual(1, segment);
+                Assert.AreEqual(2L, batch);
+                Assert.AreEqual(frames + 3 * sizeof(double), spool);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
+                double markerClock = origin.ClockTime;
+                Assert.AreEqual(markerClock, replay.ClockTime);
+                Assert.IsTrue(origin.PlayerLocomotive.Wiper);
+                Assert.IsTrue(replay.PlayerLocomotive.Wiper);
+                origin.Log.TakeOverReplay();
+                replay.Log.TakeOverReplay();
+                origin.Update(step);
+                replay.Update(step);
+                Assert.AreEqual(markerClock + step, replay.ClockTime);
+                Assert.AreEqual(origin.GameTime, replay.GameTime);
+                Assert.AreEqual(origin.PlayerLocomotive.Train.FrontLocation, replay.PlayerLocomotive.Train.FrontLocation);
+                Assert.AreEqual(origin.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI, replay.PlayerLocomotive.BrakeSystem.BrakeLine1PressurePSI, 0.001f);
+
+                (Simulation earlierMarker, int? earlierSegment, _, _, _) = await CommandLog.ReplayJournalUsingInterimCheckpointAsync(
+                    pairs, firstBatchMarker, session, InitializeAsync, token).ConfigureAwait(false);
+                Assert.IsNull(earlierSegment, "A batch-end snapshot cannot restore a marker inside that batch.");
+                await CommandJournalRecovery.AdvanceToMarkerAsync(earlierMarker, token).ConfigureAwait(false);
+                Assert.AreEqual(markerClock - 3 * step, earlierMarker.ClockTime);
+
+                await File.WriteAllBytesAsync(pair.JournalPath + ".interim1", [0x01], token).ConfigureAwait(false);
+                (Simulation older, int? olderSegment, long? olderBatch, _, _) = await ReplayAsync().ConfigureAwait(false);
+                Assert.AreEqual(1, olderSegment);
+                Assert.AreEqual(1L, olderBatch);
+                Assert.AreEqual(markerClock, older.ClockTime);
+
+                await File.WriteAllBytesAsync(pair.JournalPath + ".interim0", [0x01], token).ConfigureAwait(false);
+                (Simulation fallback, int? fallbackSegment, long? fallbackBatch, _, _) = await ReplayAsync().ConfigureAwait(false);
+                Assert.IsNull(fallbackSegment);
+                Assert.IsNull(fallbackBatch);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(fallback, token).ConfigureAwait(false);
+                Assert.AreEqual(markerClock, fallback.ClockTime);
+                Assert.IsTrue(fallback.PlayerLocomotive.Wiper);
+
+                Task<Simulation> InitializeAsync(ProfileSelectionsModel selections, CancellationToken cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation);
+                Task<(Simulation, int?, long?, long, long)> ReplayAsync() =>
+                    CommandLog.ReplayJournalUsingInterimCheckpointAsync(pairs, destination, session, InitializeAsync, token);
+
+                async Task WaitForSlotAsync(int slot)
+                {
+                    using (CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(token))
+                    {
+                        wait.CancelAfter(TimeSpan.FromSeconds(10));
+                        while (!File.Exists(FormattableString.Invariant($"{pair.JournalPath}.interim{slot}")))
+                            await Task.Delay(20, wait.Token).ConfigureAwait(false);
+                    }
+                }
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
+        [Timeout(120000, CooperativeCancellation = true)]
         public async Task ExploreJournalRollsOverDuringHeldEngineBrakeAndReplaysPinnedSaveAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalRollsOverDuringHeldEngineBrakeAndReplaysPinnedSaveAsync), [], TestContext).ConfigureAwait(false))

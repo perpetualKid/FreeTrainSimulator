@@ -283,6 +283,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
                 Assert.Contains("--recover <folder>", help);
                 Assert.Contains("--journal-only-explore", help);
                 Assert.Contains("--short-journal-rollover", help);
+                Assert.Contains("--interim-journal-checkpoints", help);
                 Assert.DoesNotContain("--journal ", help);
                 Assert.DoesNotContain("--command-journal", help);
                 Assert.DoesNotContain("-cj", help);

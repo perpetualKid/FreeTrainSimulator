@@ -39,9 +39,10 @@ namespace FreeTrainSimulator.SimulatorVerifier
             return RecoverAndReportAsync(VerificationCommand.InspectJournal, pathText, margin, null, profileName, json, cancellationToken);
         }
 
-        public static async Task<int> InspectMarkerAsync(string pathText, Guid checkpointId, int startSegment, string startSave, int? trustedSegment, string profileName, bool json, CancellationToken cancellationToken)
+        public static async Task<int> InspectMarkerAsync(string pathText, Guid checkpointId, int startSegment, string startSave, int? trustedSegment,
+            bool interimCheckpointsEnabled, string profileName, bool json, CancellationToken cancellationToken)
         {
-            MarkerResult.TrustedHandoffDiagnostics diagnostics = null;
+            MarkerResult.ReplayDiagnostics diagnostics = null;
             try
             {
                 Guid? expectedSession = null;
@@ -83,9 +84,32 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 else
                 {
                     ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: true);
-                    simulator = startSave == null
-                        ? await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, checkpointId, expectedSession, startSegment, InitializeAsync, cancellationToken).ConfigureAwait(false)
-                        : await CommandLog.ReplayJournalFromBoundSaveAsync(pairs, startSave, checkpointId, expectedSession, InitializeAsync, cancellationToken).ConfigureAwait(false);
+                    if (interimCheckpointsEnabled)
+                    {
+                        if (Guid.TryParseExact(pathText, "N", out Guid sessionId))
+                            expectedSession ??= sessionId;
+
+                        (Simulator stagedSimulator, int? segment, long? batch, long journalFrameBytes, long spoolBytes) =
+                            await CommandLog.ReplayJournalUsingInterimCheckpointAsync(pairs, checkpointId, expectedSession, InitializeAsync, cancellationToken).ConfigureAwait(false);
+                        simulator = stagedSimulator;
+                        diagnostics = new MarkerResult.InterimCheckpointDiagnostics
+                        {
+                            InterimCheckpointSegment = segment,
+                            InterimCheckpointBatch = batch,
+                            JournalFrameBytes = journalFrameBytes,
+                            SpoolBytes = spoolBytes,
+                        };
+                        scope = (segment.HasValue
+                            ? FormattableString.Invariant($" Used local interim checkpoint in segment {segment.Value}, batch {batch}.")
+                            : " No usable local interim checkpoint; fell back to origin replay.")
+                            + FormattableString.Invariant($" Full journal prefix verified. Validated journal frame bytes: {journalFrameBytes}; playback spool bytes: {spoolBytes}.");
+                    }
+                    else
+                    {
+                        simulator = startSave == null
+                            ? await CommandLog.ReplayCommandJournalToMarkerAsync(pairs, checkpointId, expectedSession, startSegment, InitializeAsync, cancellationToken).ConfigureAwait(false)
+                            : await CommandLog.ReplayJournalFromBoundSaveAsync(pairs, startSave, checkpointId, expectedSession, InitializeAsync, cancellationToken).ConfigureAwait(false);
+                    }
                 }
                 await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
 
