@@ -1396,6 +1396,7 @@ namespace Orts.Simulation.RollingStocks
                 AxleSaveState = await LocomotiveAxle.Snapshot().ConfigureAwait(false),
                 CruiseControlSaveState = CruiseControl == null ? null : await CruiseControl.Snapshot().ConfigureAwait(false),
                 PowerSupplySaveState = LocomotivePowerSupply == null ? null : await LocomotivePowerSupply.Snapshot().ConfigureAwait(false),
+                CabSpringReturn = MultiPositionControllers.Count == 1 ? MultiPositionControllers[0].SnapshotReleasedCabSpring() : null,
             };
 
             return saveState;
@@ -1492,6 +1493,8 @@ namespace Orts.Simulation.RollingStocks
             LocomotiveAxle.Reset(adhesionSimulator.GameTime, axleSpeedMpS);
             if (null != CruiseControl)
                 await CruiseControl.Restore(locomotiveSaveState.CruiseControlSaveState).ConfigureAwait(false);
+            if (MultiPositionControllers.Count == 1)
+                MultiPositionControllers[0].RestoreReleasedCabSpring(locomotiveSaveState.CabSpringReturn);
         }
 
         public bool IsLeadLocomotive()
@@ -1857,9 +1860,9 @@ namespace Orts.Simulation.RollingStocks
         private Collection<MultiPositionController> CloneMultiPositionController(MSTSLocomotive locomotive)
         {
             Collection<MultiPositionController> multiPositionControllers = new Collection<MultiPositionController>();
-            foreach (MultiPositionController mpc in MultiPositionControllers)
+            foreach (MultiPositionController mpc in locomotive.MultiPositionControllers)
             {
-                multiPositionControllers.Add(new MultiPositionController(mpc, locomotive));
+                multiPositionControllers.Add(new MultiPositionController(mpc, this));
             }
             return multiPositionControllers;
         }

@@ -393,6 +393,7 @@ namespace Orts.Simulation.Commanding
                             {
                                 case JournalWeatherLimitation:
                                 case AdhesionInput:
+                                case CabMultiPositionInput:
                                 case ExploreWeatherInput weather when weather.Weather.Type != WeatherType.Clear:
                                     historyRequiresFullReplay = true;
                                     break;

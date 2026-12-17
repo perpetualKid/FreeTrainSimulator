@@ -64,5 +64,6 @@ namespace FreeTrainSimulator.Models.Imported.State
         public float CombinedLocalDynamicBrakePercent { get; set; }
         public float CombinedDynamicBrakeForce { get; set; }
         public TrainCategory SelectedTrainType { get; set; }
+        public CabSpringReturnSaveState CabSpringReturn { get; set; }
     }
 }

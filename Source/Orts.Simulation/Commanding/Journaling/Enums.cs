@@ -71,5 +71,6 @@ namespace Orts.Simulation.Commanding.Journaling
         CruiseCabAdjustment = 52,
         CruiseAuxiliary = 53,
         Adhesion = 54,
+        CabMultiPosition = 55,
     }
 }

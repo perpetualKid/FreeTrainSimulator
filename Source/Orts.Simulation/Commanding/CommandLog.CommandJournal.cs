@@ -249,6 +249,7 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidOperationException("Branch recording requires Explore journal playback at its endpoint.");
 
             RequireAdhesionJournalCutReady();
+            RequireCabMultiPositionCutReady(Simulator.PlayerLocomotive);
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             ProfileSelectionsModel selections = recoveryBranchSelections;
             TakeOverReplay();
@@ -393,6 +394,7 @@ namespace Orts.Simulation.Commanding
                     || Simulator.ActivityRun.TempSpeedPostItems?.Count > 0))
                     throw new InvalidOperationException("Launch state is outside the supported startup journal scope.");
                 RequireRestorableCruiseAndCombinedDynamicBrake(Simulator.PlayerLocomotive);
+                RequireCabMultiPositionCutReady(Simulator.PlayerLocomotive);
                 ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
                 MSTSDieselLocomotive diesel = Simulator.PlayerLocomotive as MSTSDieselLocomotive;
@@ -671,6 +673,7 @@ namespace Orts.Simulation.Commanding
 
         private void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
+            RequireCabMultiPositionCutReady(locomotive);
             if (IsOriginalExploreLocomotive(locomotive) && locomotive.Train.Cars.Count == 1 && HasCruiseInputJournalEquipment(locomotive)
                 && !locomotive.CruiseControl.CruiseInputJournalCutReady)
                 throw new InvalidOperationException("A journal baseline requires settled cruise controls with no active hold or automatic force.");

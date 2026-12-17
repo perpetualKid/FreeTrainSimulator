@@ -926,33 +926,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                             if (mpc.ControllerId == control.ControlId)
                             {
                                 p = UpdateCommandValue(0, buttonEventType, delta);
-                                if (mpc.StateChanged && p == 0 && buttonEventType == GenericButtonEventType.Down)
-                                    continue;
-                                viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(), () =>
-                                {
-                                    if (!mpc.StateChanged)
-                                        mpc.StateChanged = true;
-                                    if (p != 0 && locomotive.CruiseControl.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce &&
-                                        locomotive.CruiseControl.ForceRegulatorAutoWhenNonZeroSpeedSelectedAndThrottleAtZero && locomotive.ThrottleController.CurrentValue == 0 &&
-                                        locomotive.DynamicBrakeController.CurrentValue == 0 && locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual)
-                                        locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
-                                    if (p == 1)
-                                    {
-                                        if (mpc.ControllerBinding == CruiseControllerBinding.SelectedSpeed && locomotive.CruiseControl.ForceRegulatorAutoWhenNonZeroSpeedSelected)
-                                        {
-                                            locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
-                                            locomotive.CruiseControl.SpeedSelectorMode = SpeedSelectorMode.On;
-                                        }
-                                        mpc.DoMovement(Movement.Forward);
-                                    }
-                                    if (p == -1)
-                                        mpc.DoMovement(Movement.Backward);
-                                    if (p == 0 && buttonEventType != GenericButtonEventType.Down)
-                                    {
-                                        mpc.DoMovement(Movement.Neutral);
-                                        mpc.StateChanged = false;
-                                    }
-                                });
+                                viewer.Log.ApplyCabMultiPosition(locomotive, mpc, p, buttonEventType == GenericButtonEventType.Down,
+                                    buttonEventType == GenericButtonEventType.Released, viewer.TakeOverReplayForLiveInput);
                             }
                         }
                         break;

@@ -761,6 +761,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayCabButtons();
             ReleaseReplaySpeedPreset();
             ReleaseReplayAuxiliaryCruiseButtons();
+            InterruptReplayCabMultiPosition();
             InterruptReplayCruiseControl();
             InterruptReplayAlerter();
             InterruptReplayTcsButtons();
@@ -820,6 +821,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayCabButtons();
             ReleaseReplaySpeedPreset();
             ReleaseReplayAuxiliaryCruiseButtons();
+            InterruptReplayCabMultiPosition();
             InterruptReplayCruiseControl();
             InterruptReplayAlerter();
             InterruptReplayTcsButtons();
@@ -1393,6 +1395,9 @@ namespace Orts.Simulation.Commanding
                             break;
                         case AdhesionInput input:
                             ApplyJournalAdhesion(input);
+                            break;
+                        case CabMultiPositionInput input:
+                            ApplyJournalCabMultiPosition(input);
                             break;
                         case JournalGearBoxValueInput input:
                             ApplyJournalGearBoxValue(input);
