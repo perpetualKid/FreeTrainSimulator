@@ -107,6 +107,7 @@ namespace FreeTrainSimulator.Menu
 
         private void ConfigureCheckpointPicker(string currentProfile)
         {
+            checkpointPanel.Visible = false;
             checkpointLabel.Text = checkpointList.AccessibleName = catalog.GetString("Saved checkpoints");
             resumeCheckpoint.Text = catalog.GetString("Resume saved checkpoint");
             replayCheckpoint.Text = catalog.GetString("Replay to checkpoint");

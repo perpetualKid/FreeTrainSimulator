@@ -91,20 +91,21 @@ namespace FreeTrainSimulator.Menu
         private readonly bool manualSavesAvailable;
 
         private readonly Catalog catalog;
-        private readonly ToolStripMenuItem useManualReplay;
-        private readonly DeletedSaveStore deletedSaves = new DeletedSaveStore(RuntimeInfo.UserDataFolder, Path.Combine(RuntimeInfo.UserDataFolder, "Save Trash"));
+        private readonly DeletedSaveStore deletedSaves;
+
+        public ResumeForm()
+        {
+            InitializeComponent();
+        }
 
         internal ResumeForm(ProfileUserSettingsModel userSettings, ProfileSelectionsModel profileSelections, RouteModelHeader route, ActivityModelHeader activity, TimetableModel timeTable, string profileName, bool multiplayer)
+            : this()
         {
             catalog = CatalogManager.Catalog;
-            InitializeComponent();  // Needed so that setting StartPosition = CenterParent is respected.
+            deletedSaves = new DeletedSaveStore(RuntimeInfo.UserDataFolder, Path.Combine(RuntimeInfo.UserDataFolder, "Save Trash"));
             Localizer.Localize(this, catalog);
             checkBoxReplayPauseBeforeEnd.Text = catalog.GetString("Pause manual replay at end");
-            ContextMenuStrip replayOptions = new ContextMenuStrip(components);
-            useManualReplay = new ToolStripMenuItem(catalog.GetString("Use manual replay for this save")) { CheckOnClick = true };
-            replayOptions.Items.Add(useManualReplay);
-            useManualReplay.Click += (_, _) => UpdateSaveReplayActions(saveBindingSource.Current as SavePointModel);
-            buttonReplayFromPreviousSave.ContextMenuStrip = buttonReplayFromStart.ContextMenuStrip = replayOptions;
+            useManualReplay.Text = catalog.GetString("Use manual replay for this save");
             string replayHint = catalog.GetString("When both histories exist, right-click or press Shift+F10 to choose manual replay.");
             toolTip.SetToolTip(buttonReplayFromStart, replayHint);
             toolTip.SetToolTip(buttonReplayFromPreviousSave, replayHint);
@@ -139,8 +140,8 @@ namespace FreeTrainSimulator.Menu
             {
                 Text += $" - {catalog.GetString("Multiplayer")} ";
                 resumeTabs.Hide();
-                Padding = new Padding(12, 11, 12, 11);
-                Controls.Add(tableLayoutPanel);
+                multiplayerSavesPanel.Controls.Add(tableLayoutPanel);
+                multiplayerSavesPanel.Show();
             }
             else
                 ConfigureRecoveryTab(profileName);
@@ -148,6 +149,9 @@ namespace FreeTrainSimulator.Menu
 
         private async void ResumeForm_Shown(object sender, EventArgs e)
         {
+            if (deletedSaves == null)
+                return;
+
             try
             {
                 deletedSaves.RecoverInterruptedMoves();
@@ -349,8 +353,10 @@ namespace FreeTrainSimulator.Menu
 
         private void GridSaves_SelectionChanged(object sender, EventArgs e)
         {
-            if (useManualReplay != null)
-                useManualReplay.Checked = false;
+            if (deletedSaves == null)
+                return;
+
+            useManualReplay.Checked = false;
             // Clean up old thumbnail.
             if (pictureBoxScreenshot.Image != null)
             {
@@ -490,6 +496,8 @@ namespace FreeTrainSimulator.Menu
         }
 
         private void ButtonReplayFromStart_Click(object sender, EventArgs e) => SelectSaveReplay(false);
+
+        private void UseManualReplay_Click(object sender, EventArgs e) => UpdateSaveReplayActions(saveBindingSource.Current as SavePointModel);
 
         private void UpdateSaveReplayActions(SavePointModel savePoint)
         {

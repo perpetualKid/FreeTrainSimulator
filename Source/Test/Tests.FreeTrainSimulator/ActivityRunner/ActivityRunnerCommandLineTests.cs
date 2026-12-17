@@ -60,7 +60,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             Assert.IsInstanceOfType<ActivityLaunchRequest.Gameplay>(commandLine.LaunchRequest);
             ActivityLaunchRequest.Gameplay gameplay = (ActivityLaunchRequest.Gameplay)commandLine.LaunchRequest;
             Assert.IsTrue(gameplay.ActivityRecovery);
-            Assert.AreSequenceEqual(new[] { "-SingleplayerNewGame", "Authored scenario" }, (string[])[.. gameplay.Arguments]);
+            Assert.AreSequenceEqual(expected, (string[])[.. gameplay.Arguments]);
         }
 
         [TestMethod]
@@ -209,6 +209,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         private static readonly string[] expectedArraySinglePlayerResume = new[] { "-SingleplayerResume", "false" };
         private static readonly string[] expectedArraySingleplayerNewGame = new[] { "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear" };
         private static readonly string[] expectedArraySingleplayerResumeSave = new[] { "-SingleplayerResume", "@existing-save" };
+        private static readonly string[] expected = new[] { "-SingleplayerNewGame", "Authored scenario" };
 
         [TestMethod]
         public void ShortJournalRolloverIsOptInAndPreservesLaunchMode()
