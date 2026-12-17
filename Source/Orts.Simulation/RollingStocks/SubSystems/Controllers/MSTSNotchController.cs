@@ -390,6 +390,16 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             return current != CurrentValue || intermediate != IntermediateValue || notch != NotchIndex;
         }
 
+        internal bool ValueWouldChangeOrNotify(float value)
+        {
+            (float current, float intermediate, int notch) = ResolveSetValue(value);
+            return current != CurrentValue || intermediate != IntermediateValue || ReportedValueChange(current, notch, NotchIndex) != 0;
+        }
+
+        private int ReportedValueChange(float current, int notch, int oldNotch) =>
+            notch > oldNotch || current > previousValue + 0.1f || current == 1 && previousValue < 1
+                ? 1 : notch < oldNotch || current < previousValue - 0.1f || current == 0 && previousValue > 0 ? -1 : 0;
+
         private (float Current, float Intermediate, int Notch) ResolveSetValue(float value)
         {
             float intermediate = MathHelper.Clamp(value, MinimumValue, MaximumValue);
@@ -412,11 +422,10 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         /// Sign is indicating the direction of change, being displayed by confirmer text.</returns>
         public int SetValue(float value)
         {
-            var oldNotch = NotchIndex;
+            int oldNotch = NotchIndex;
             (CurrentValue, IntermediateValue, NotchIndex) = ResolveSetValue(value);
 
-            var change = NotchIndex > oldNotch || CurrentValue > previousValue + 0.1f || CurrentValue == 1 && previousValue < 1
-                ? 1 : NotchIndex < oldNotch || CurrentValue < previousValue - 0.1f || CurrentValue == 0 && previousValue > 0 ? -1 : 0;
+            int change = ReportedValueChange(CurrentValue, NotchIndex, oldNotch);
             if (change != 0)
                 previousValue = CurrentValue;
 

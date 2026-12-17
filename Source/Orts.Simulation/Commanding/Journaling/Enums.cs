@@ -66,5 +66,8 @@ namespace Orts.Simulation.Commanding.Journaling
         CruiseCabThrottle = 47,
         DirectCruise = 48,
         CombinedAirBrake = 49,
+        CombinedDynamicBrake = 50,
+        CruiseControl = 51,
+        CruiseCabAdjustment = 52,
     }
 }

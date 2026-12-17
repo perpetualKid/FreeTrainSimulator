@@ -84,8 +84,10 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
 
             weather = this.viewer.Simulator.Weather;
             updateLiveWeather = UpdateLiveWeather;
+#pragma warning disable CA5394 // Do not use insecure randomness
             if (viewer.Simulator.ActivityType == ActivityType.Explorer && !MultiPlayerManager.IsMultiPlayer())
                 exploreWindRandom = new Random();
+#pragma warning restore CA5394 // Do not use insecure randomness
 
             ImmutableArray<string> pathArray = ImmutableArray.Create(Path.Combine(Simulator.Instance.RouteFolder.SoundFolder),
                 Path.Combine(Simulator.Instance.RouteFolder.ContentFolder.SoundFolder));

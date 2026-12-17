@@ -61,6 +61,9 @@ namespace Orts.Simulation.Commanding.Journaling
             CruiseCabThrottleInput throttle => (JournalInputKind.CruiseCabThrottle, MemoryPackSerializer.Serialize(throttle)),
             DirectCruiseInput cruise => (JournalInputKind.DirectCruise, MemoryPackSerializer.Serialize(cruise)),
             CombinedAirBrakeInput brake => (JournalInputKind.CombinedAirBrake, MemoryPackSerializer.Serialize(brake)),
+            CombinedDynamicBrakeInput brake => (JournalInputKind.CombinedDynamicBrake, MemoryPackSerializer.Serialize(brake)),
+            CruiseControlInput cruise => (JournalInputKind.CruiseControl, MemoryPackSerializer.Serialize(cruise)),
+            CruiseCabAdjustmentInput cruise => (JournalInputKind.CruiseCabAdjustment, MemoryPackSerializer.Serialize(cruise)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -117,6 +120,9 @@ namespace Orts.Simulation.Commanding.Journaling
                 JournalInputKind.CruiseCabThrottle => Decode<CruiseCabThrottleInput>(payload),
                 JournalInputKind.DirectCruise => Decode<DirectCruiseInput>(payload),
                 JournalInputKind.CombinedAirBrake => Decode<CombinedAirBrakeInput>(payload),
+                JournalInputKind.CombinedDynamicBrake => Decode<CombinedDynamicBrakeInput>(payload),
+                JournalInputKind.CruiseControl => Decode<CruiseControlInput>(payload),
+                JournalInputKind.CruiseCabAdjustment => Decode<CruiseCabAdjustmentInput>(payload),
                 _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
             };
 

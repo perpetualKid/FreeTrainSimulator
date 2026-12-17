@@ -1339,7 +1339,8 @@ namespace Orts.Simulation.RollingStocks
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
             ControllerSaveState dynamicBrakeState = DynamicBrakeController == null ? null : await DynamicBrakeController.Snapshot().ConfigureAwait(false);
-            if (NotchedJournalDynamicBrakeController)
+            bool saveCombinedDynamicBrake = CombinedDynamicBrakeJournalEquipment && CombinedDynamicBrakePhaseRestorable;
+            if (NotchedJournalDynamicBrakeController || saveCombinedDynamicBrake)
                 dynamicBrakeState.IntermediateValue = DynamicBrakeController.IntermediateValue;
 
             saveState.LocomotiveSaveState = new LocomotiveSaveState()
@@ -1370,6 +1371,11 @@ namespace Orts.Simulation.RollingStocks
                 EngineBrakeController = EngineBrakeController == null ? null : await EngineBrakeController.Snapshot().ConfigureAwait(false),
                 BrakemanBrakeController = BrakemanBrakeController == null ? null : await BrakemanBrakeController.Snapshot().ConfigureAwait(false),
                 DynamicBrakeController = dynamicBrakeState,
+                CombinedDynamicBrakeEngaged = saveCombinedDynamicBrake ? DynamicBrake : null,
+                CombinedDynamicBrakeCommandStartTime = saveCombinedDynamicBrake ? DynamicBrakeCommandStartTime : 0,
+                CombinedDynamicBrakeControllerStartTime = saveCombinedDynamicBrake ? DynamicBrakeController.CommandStartTime : 0,
+                CombinedLocalDynamicBrakePercent = saveCombinedDynamicBrake ? LocalDynamicBrakePercent : 0,
+                CombinedDynamicBrakeForce = saveCombinedDynamicBrake ? DynamicBrakeForceN : 0,
                 SteamHeatController = SteamHeatController == null ? null : await SteamHeatController.Snapshot().ConfigureAwait(false),
                 PowerReduction = PowerReduction,
                 ScoopBroken = ScoopIsBroken,
@@ -1444,6 +1450,15 @@ namespace Orts.Simulation.RollingStocks
                 await BrakemanBrakeController.Restore(locomotiveSaveState.BrakemanBrakeController).ConfigureAwait(false);
             if (locomotiveSaveState.DynamicBrakeController != null)
                 await DynamicBrakeController.Restore(locomotiveSaveState.DynamicBrakeController).ConfigureAwait(false);
+            // TCS scripts are not initialized yet while the train snapshot is being restored.
+            if (locomotiveSaveState.CombinedDynamicBrakeEngaged.HasValue && CombinedControlType == CombinedControl.ThrottleDynamic && DynamicBrakeController != null)
+            {
+                DynamicBrake = locomotiveSaveState.CombinedDynamicBrakeEngaged.Value;
+                DynamicBrakeCommandStartTime = locomotiveSaveState.CombinedDynamicBrakeCommandStartTime;
+                DynamicBrakeController.CommandStartTime = locomotiveSaveState.CombinedDynamicBrakeControllerStartTime;
+                LocalDynamicBrakePercent = locomotiveSaveState.CombinedLocalDynamicBrakePercent;
+                DynamicBrakeForceN = locomotiveSaveState.CombinedDynamicBrakeForce;
+            }
             if (locomotiveSaveState.SteamHeatController != null)
                 await SteamHeatController.Restore(locomotiveSaveState.SteamHeatController).ConfigureAwait(false);
             PowerReduction = locomotiveSaveState.PowerReduction;
@@ -4307,6 +4322,64 @@ namespace Orts.Simulation.RollingStocks
 
         private float CombinedThrottleValue(float value) => 1 - MathHelper.Clamp(value, 0, CombinedControlSplitPosition) / CombinedControlSplitPosition;
 
+        internal bool CombinedDynamicBrakeJournalEquipment => CombinedControlType == CombinedControl.ThrottleDynamic
+            && CombinedControlSplitPosition is > 0 and < 1 && this is MSTSDieselLocomotive && CruiseControl == null
+            && !DynamicBrakeBlendingEnabled && MultiPositionControllers.Count == 0
+            && TrainControlSystem.BuiltInVigilance && !TrainControlSystem.HasOverspeedMonitor
+            && float.IsFinite(DynamicBrakeDelayS) && DynamicBrakeDelayS >= 0
+            && DynamicBrakeController != null && DynamicBrakeController.MinimumValue == 0 && DynamicBrakeController.MaximumValue == 1
+            && ThrottleController != null && ThrottleController.MinimumValue == 0 && ThrottleController.MaximumValue == 1
+            && ThrottleController.Notches.All(notch => notch.Smooth);
+
+        private bool CombinedDynamicBrakePhaseRestorable => !DynamicBrakeInterventionActive && !PreviousFullDynamicBrakingOrder
+            && PreviousDynamicBrakeIntervention < 0;
+
+        internal bool CombinedDynamicBrakeJournalStateReady => CombinedDynamicBrakePhaseRestorable
+            && DynamicBrakeController.UpdateValue == 0 && ThrottleController.UpdateValue == 0
+            && ThrottleController.CurrentValue == ThrottleController.IntermediateValue && ThrottleController.CurrentValue is >= 0 and <= 1
+            && DynamicBrakeController.CurrentValue is >= 0 and <= 1 && DynamicBrakeController.IntermediateValue is >= 0 and <= 1
+            && DynamicBrakePercent is >= -1 and <= 100 && double.IsFinite(DynamicBrakeCommandStartTime)
+            && double.IsFinite(DynamicBrakeController.CommandStartTime);
+
+        internal CombinedDynamicBrakeAction ResolveCombinedDynamicBrake(float value, out float mappedValue)
+        {
+            mappedValue = 0;
+            if (DynamicBrake)
+            {
+                if (DynamicBrakePercent < 0)
+                    return CombinedDynamicBrakeAction.None;
+                if (DynamicBrakeController.CurrentValue == 0 && value < CombinedControlSplitPosition)
+                    return CombinedDynamicBrakeAction.Disengage;
+                mappedValue = CombinedBrakeValue(value);
+                return DynamicBrakeController.ValueWouldChangeOrNotify(mappedValue) ? CombinedDynamicBrakeAction.Brake : CombinedDynamicBrakeAction.None;
+            }
+            if (DynamicBrakePercent >= 0)
+                return CombinedDynamicBrakeAction.None;
+            if (ThrottleController.CurrentValue == 0 && value > CombinedControlSplitPosition)
+                return CombinedDynamicBrakeAction.Arm;
+            mappedValue = CombinedThrottleValue(value);
+            return ThrottleController.ValueWouldChangeOrNotify(mappedValue) ? CombinedDynamicBrakeAction.Throttle : CombinedDynamicBrakeAction.None;
+        }
+
+        internal void ApplyCombinedDynamicBrake(CombinedDynamicBrakeAction action, float mappedValue)
+        {
+            switch (action)
+            {
+                case CombinedDynamicBrakeAction.Arm:
+                    ApplyDynamicBrakeActiveState(true);
+                    break;
+                case CombinedDynamicBrakeAction.Disengage:
+                    ApplyDynamicBrakeActiveState(false);
+                    break;
+                case CombinedDynamicBrakeAction.Brake:
+                    ApplyDynamicBrakeControllerValue(mappedValue);
+                    break;
+                case CombinedDynamicBrakeAction.Throttle:
+                    ApplyThrottleValue(mappedValue, false);
+                    break;
+            }
+        }
+
         /// <summary>
         /// Determines which sub-control of combined handle is to be set when receiving a combined value.
         /// Combined value is in 0-1 range, where arrangement is [[1--throttle--0]split[0--dynamic|airbrake--1]].
@@ -5267,17 +5340,7 @@ namespace Orts.Simulation.RollingStocks
             bool changesValue = controller.ValueWouldChange(value);
             if (changesValue)
                 RecordRequest();
-            float oldValue = controller.IntermediateValue;
-            int change = controller.SetValue(value);
-            if (change != 0)
-            {
-                if (!changesValue)
-                    RecordRequest();
-                SignalEvent(TrainEvent.DynamicBrakeChange);
-                AlerterReset(TCSEvent.DynamicBrakeChanged);
-            }
-            if (oldValue != controller.IntermediateValue)
-                simulator.Confirmer.UpdateWithPerCent(CabControl.DynamicBrake, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, DynamicBrakeController.CurrentValue * 100);
+            ApplyDynamicBrakeControllerValue(value, RecordRequest);
 
             void RecordRequest()
             {
@@ -5286,6 +5349,22 @@ namespace Orts.Simulation.RollingStocks
                 recorded = true;
                 log?.RecordManualBrakeHandle(this, BrakeHandle.Dynamic, BrakeHandleAction.SetValue, value);
             }
+        }
+
+        private void ApplyDynamicBrakeControllerValue(float value) => ApplyDynamicBrakeControllerValue(value, null);
+
+        private void ApplyDynamicBrakeControllerValue(float value, Action recordChangedValue)
+        {
+            MSTSNotchController controller = DynamicBrakeController;
+            float oldValue = controller.IntermediateValue;
+            if (controller.SetValue(value) != 0)
+            {
+                recordChangedValue?.Invoke();
+                SignalEvent(TrainEvent.DynamicBrakeChange);
+                AlerterReset(TCSEvent.DynamicBrakeChanged);
+            }
+            if (oldValue != controller.IntermediateValue)
+                simulator.Confirmer.UpdateWithPerCent(CabControl.DynamicBrake, oldValue < controller.IntermediateValue ? CabSetting.Increase : CabSetting.Decrease, controller.CurrentValue * 100);
         }
 
         public void SetDynamicBrakePercent(float percent)

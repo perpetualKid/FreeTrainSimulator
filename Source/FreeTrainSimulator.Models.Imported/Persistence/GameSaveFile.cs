@@ -49,12 +49,11 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
         }
 
         /// <summary>Publishes the standalone save, then returns the independent timeline publication task. The inner task reports whether a marker was linked.</summary>
-        public static async Task<Task<bool>> PublishNewWithTimelineAsync(string path, GameSaveState snapshot, Guid sessionId, Guid checkpointId,
-            Task<bool> markerDurability, CancellationToken cancellationToken)
+        public static async Task<Task<bool>> PublishNewWithTimelineAsync(string path, GameSaveState snapshot, Guid sessionId, Guid checkpointId, Task<bool> markerDurability, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(markerDurability);
             byte[] digest = null;
-            if (!markerDurability.IsCompletedSuccessfully || markerDurability.Result)
+            if (!markerDurability.IsCompletedSuccessfully || await markerDurability.ConfigureAwait(false))
                 digest = await PublishNewWithDigestAsync(path, snapshot, cancellationToken).ConfigureAwait(false);
             else
                 await PublishNewAsync(path, snapshot, cancellationToken).ConfigureAwait(false);

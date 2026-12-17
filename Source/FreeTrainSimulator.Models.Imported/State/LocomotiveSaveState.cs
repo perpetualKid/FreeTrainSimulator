@@ -58,5 +58,10 @@ namespace FreeTrainSimulator.Models.Imported.State
         public bool EmergencyPushButtonLatched { get; set; }
         /// <summary>Local throttle at the snapshot boundary, independent of the train MU line. Absent in older snapshots.</summary>
         public float? LocalThrottlePercent { get; set; }
+        public bool? CombinedDynamicBrakeEngaged { get; set; }
+        public double CombinedDynamicBrakeCommandStartTime { get; set; }
+        public double CombinedDynamicBrakeControllerStartTime { get; set; }
+        public float CombinedLocalDynamicBrakePercent { get; set; }
+        public float CombinedDynamicBrakeForce { get; set; }
     }
 }

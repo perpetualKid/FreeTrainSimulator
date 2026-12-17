@@ -366,9 +366,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
             return viewer.Log;
         }
 
-        /// <summary>
-        /// Handles cabview mouse events, and changes the corresponding locomotive control values.
-        /// </summary>
+        private void ApplyCruiseMode(CruiseControlAction action) =>
+            viewer.Log.SetCruiseControlInput(locomotive, action, viewer.TakeOverReplayForLiveInput);
+
+        /// <summary>Handles cabview mouse events and changes the corresponding locomotive controls.</summary>
         public void HandleUserInput(GenericButtonEventType buttonEventType, Point position, Vector2 delta)
         {
             if (buttonEventType is not (GenericButtonEventType.Pressed or GenericButtonEventType.Down or GenericButtonEventType.Released))
@@ -421,7 +422,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 if (combinedHandle)
                 {
                     float combinedValue = UpdateCommandValue(currentValue, buttonEventType, delta);
-                    viewer.Log.SetCabCombinedAirBrake(locomotive, combinedValue, viewer.TakeOverReplayForLiveInput);
+                    viewer.Log.SetCabCombinedHandle(locomotive, combinedValue, viewer.TakeOverReplayForLiveInput);
                     return;
                 }
 
@@ -839,6 +840,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Regulator_Mode:
+                    if (locomotive.CruiseControl == null)
+                        break;
                     p = UpdateCommandValue(0, buttonEventType, delta);
                     if (control.ControlStyle == CabViewControlStyle.OnOff)
                     {
@@ -846,13 +849,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         {
                             if (locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual)
                             {
-                                viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                                    locomotive.CruiseControl.SpeedRegulatorModeIncrease);
+                                ApplyCruiseMode(CruiseControlAction.IncreaseRegulatorMode);
                             }
                             else if (locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                             {
-                                viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                                    locomotive.CruiseControl.SpeedRegulatorModeDecrease);
+                                ApplyCruiseMode(CruiseControlAction.DecreaseRegulatorMode);
                             }
                         }
                     }
@@ -860,35 +861,32 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     {
                         if (p == 1)
                         {
-                            viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                                locomotive.CruiseControl.SpeedRegulatorModeIncrease);
+                            ApplyCruiseMode(CruiseControlAction.IncreaseRegulatorMode);
                         }
                         else if (p == -1)
                         {
-                            viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                                locomotive.CruiseControl.SpeedRegulatorModeDecrease);
+                            ApplyCruiseMode(CruiseControlAction.DecreaseRegulatorMode);
                         }
                     }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Mode:
+                    if (locomotive.CruiseControl == null)
+                        break;
                     p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p == 1)
                     {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            locomotive.CruiseControl.SpeedSelectorModeStartIncrease);
+                        ApplyCruiseMode(CruiseControlAction.IncreaseSelectorModePressed);
                     }
                     else if (locomotive.CruiseControl.SpeedSelectorMode == SpeedSelectorMode.Start)
                     {
                         if (buttonEventType == GenericButtonEventType.Released)
                         {
-                            viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                                locomotive.CruiseControl.SpeedSelectorModeStopIncrease);
+                            ApplyCruiseMode(CruiseControlAction.IncreaseSelectorModeReleased);
                         }
                     }
                     else if (p == -1)
                     {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            locomotive.CruiseControl.SpeedSelectorModeDecrease);
+                        ApplyCruiseMode(CruiseControlAction.DecreaseSelectorMode);
                     }
                     break;
                 case CabViewControlType.Orts_Restricted_Speed_Zone_Active:
@@ -910,16 +908,15 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p != 0)
                     {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            () => locomotive.CruiseControl.SpeedRegulatorSelectedSpeedChangeByMouse(p, control.ControlUnit == CabViewControlUnit.Km_Per_Hour, (float)control.ScaleRangeMax));
+                        viewer.Log.AdjustCruiseFromCab(locomotive, false, control.ControlUnit == CabViewControlUnit.Km_Per_Hour,
+                            p, (float)control.ScaleRangeMax, viewer.TakeOverReplayForLiveInput);
                     }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Maximum_Acceleration:
                     p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p != 0)
                     {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            () => locomotive.CruiseControl.SpeedRegulatorMaxForceChangeByMouse(p, (float)control.ScaleRangeMax));
+                        viewer.Log.AdjustCruiseFromCab(locomotive, true, false, p, (float)control.ScaleRangeMax, viewer.TakeOverReplayForLiveInput);
                     }
                     break;
                 case CabViewControlType.Orts_Multi_Position_Controller:

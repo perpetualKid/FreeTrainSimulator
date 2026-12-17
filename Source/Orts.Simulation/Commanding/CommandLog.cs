@@ -760,6 +760,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayPowerButtons();
             InterruptReplayCabButtons();
             ReleaseReplaySpeedPreset();
+            InterruptReplayCruiseControl();
             InterruptReplayAlerter();
             InterruptReplayTcsButtons();
             replayTcsTarget = Simulator.PlayerLocomotive?.TrainControlSystem;
@@ -817,6 +818,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayPowerButtons();
             InterruptReplayCabButtons();
             ReleaseReplaySpeedPreset();
+            InterruptReplayCruiseControl();
             InterruptReplayAlerter();
             InterruptReplayTcsButtons();
             ReleaseReplayOdometerReset();
@@ -1374,6 +1376,15 @@ namespace Orts.Simulation.Commanding
                             break;
                         case CombinedAirBrakeInput input:
                             ApplyJournalCombinedAirBrake(input);
+                            break;
+                        case CombinedDynamicBrakeInput input:
+                            ApplyJournalCombinedDynamicBrake(input);
+                            break;
+                        case CruiseControlInput input:
+                            ApplyJournalCruiseControl(input);
+                            break;
+                        case CruiseCabAdjustmentInput input:
+                            ApplyJournalCruiseCabAdjustment(input);
                             break;
                         case JournalGearBoxValueInput input:
                             ApplyJournalGearBoxValue(input);

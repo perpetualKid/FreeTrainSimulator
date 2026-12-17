@@ -390,6 +390,7 @@ namespace Orts.Simulation.Commanding
                     || Simulator.UserSettings.WeatherRandomizationLevel != 0 || Simulator.ActivityRun.WeatherChangesPresent
                     || Simulator.ActivityRun.TempSpeedPostItems?.Count > 0))
                     throw new InvalidOperationException("Launch state is outside the supported startup journal scope.");
+                RequireRestorableCruiseAndCombinedDynamicBrake(Simulator.PlayerLocomotive);
                 ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
                 MSTSDieselLocomotive diesel = Simulator.PlayerLocomotive as MSTSDieselLocomotive;
@@ -668,6 +669,9 @@ namespace Orts.Simulation.Commanding
 
         private void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
+            if (IsOriginalExploreLocomotive(locomotive) && locomotive.Train.Cars.Count == 1 && HasCruiseInputJournalEquipment(locomotive)
+                && !locomotive.CruiseControl.CruiseInputJournalCutReady)
+                throw new InvalidOperationException("A journal baseline requires settled cruise controls with no active hold or automatic force.");
             if (locomotive.Train.ControlMode == TrainControlMode.OutOfControl)
                 throw new InvalidOperationException("A journal baseline cannot restore an active out-of-control incident.");
             if (!MovingTablesReadyForJournalBaseline(Simulator))
@@ -728,6 +732,16 @@ namespace Orts.Simulation.Commanding
             if ((locomotive.StandaloneJournalDynamicBrakeAvailable && !locomotive.DynamicBrakeReadyForJournalBaseline)
                 || (locomotive.NotchedJournalDynamicBrakeController && !locomotive.NotchedDynamicBrakeReadyForJournalBaseline))
                 throw new InvalidOperationException("A journal baseline requires the standalone dynamic brake to be fully off.");
+        }
+
+        private void RequireRestorableCruiseAndCombinedDynamicBrake(MSTSLocomotive locomotive)
+        {
+            if (!IsOriginalExploreLocomotive(locomotive) || locomotive.Train.Cars.Count != 1)
+                return;
+            if (HasCruiseInputJournalEquipment(locomotive) && !locomotive.CruiseControl.CruiseInputJournalCutReady)
+                throw new InvalidOperationException("A journal baseline requires settled cruise controls.");
+            if (locomotive.CombinedDynamicBrakeJournalEquipment && !locomotive.CombinedDynamicBrakeJournalStateReady)
+                throw new InvalidOperationException("A journal baseline requires restorable combined dynamic-brake state.");
         }
 
         private void AdvancePeriodicJournalStep(double elapsedClockSeconds, double expectedClock, Action<double> nativeStep)

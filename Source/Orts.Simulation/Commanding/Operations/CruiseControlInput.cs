@@ -1,0 +1,38 @@
+using System;
+
+using FreeTrainSimulator.Common;
+
+using MemoryPack;
+
+using Orts.Simulation.Commanding.Journaling;
+
+namespace Orts.Simulation.Commanding.Operations
+{
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    internal sealed partial record CruiseControlInput : IJournalInput
+    {
+        /// <summary>Simulation clock at the native edge.</summary>
+        public required double ClockTime { get; init; }
+        /// <summary>Native action, not the value reached after holding the key.</summary>
+        public required CruiseControlAction Action { get; init; }
+        /// <summary>Regulator mode before the edge.</summary>
+        public required SpeedRegulatorMode RegulatorMode { get; init; }
+        /// <summary>Selector mode before the edge.</summary>
+        public required SpeedSelectorMode SelectorMode { get; init; }
+        /// <summary>Selected speed before the edge, in meters per second.</summary>
+        public required float SelectedSpeedMpS { get; init; }
+        /// <summary>Selected maximum force before the edge, in percent.</summary>
+        public required float SelectedForcePercent { get; init; }
+        /// <summary>Regulator mode resolved by the native configuration.</summary>
+        public required SpeedRegulatorMode ResultRegulatorMode { get; init; }
+        /// <summary>Selector mode resolved by the native configuration.</summary>
+        public required SpeedSelectorMode ResultSelectorMode { get; init; }
+
+        public bool PayloadValid() => double.IsFinite(ClockTime) && Enum.IsDefined(Action)
+            && RegulatorMode is SpeedRegulatorMode.Manual or SpeedRegulatorMode.Auto
+            && ResultRegulatorMode is SpeedRegulatorMode.Manual or SpeedRegulatorMode.Auto
+            && Enum.IsDefined(SelectorMode) && Enum.IsDefined(ResultSelectorMode)
+            && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0
+            && float.IsFinite(SelectedForcePercent) && SelectedForcePercent >= 0;
+    }
+}

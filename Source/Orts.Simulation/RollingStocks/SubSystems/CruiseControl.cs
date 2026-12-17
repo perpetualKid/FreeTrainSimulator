@@ -31,6 +31,7 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Formats.Msts.Parsers;
 using Orts.Scripting.Api;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
 namespace Orts.Simulation.RollingStocks.SubSystems
@@ -78,6 +79,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems
         private bool maxForceDecreasing;
 
         private bool cruiseControlActive;
+        // Retained cuts do not carry active cruise operation or momentary input ownership.
+        internal bool CruiseInputJournalCutReady => CabThrottleJournalStateSettled
+            && !EngineBrakePriority && SpeedSelectorMode != SpeedSelectorMode.Start;
+
+        internal bool CruiseInputJournalEquipment => !speedRegulatorOptions.Contains("engageforceonnonzerospeed")
+            && !UseThrottleAsSpeedSelector && !UseThrottleAsForceSelector && !forceResetRequiredAfterBraking;
+
         internal bool CabThrottleJournalStateSettled => !selectedSpeedIncreasing && !SelectedSpeedDecreasing
             && !maxForceIncreasing && !maxForceDecreasing && !restrictedRegionOdometer.Started
             && !cruiseControlActive && !UsingTrainBrake && TrainBrakePercent == 0 && !TrainBrakePriority
@@ -769,6 +777,15 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                 TrainLength = trainLengthMeters,
                 SelectedSpeedPresetPressed = SelectedSpeedPressed,
                 ForceControlInitialized = !firstIteration,
+                SelectedSpeedClock = totalTime,
+                SelectedSpeedLastStep = selectedSpeedLeverHoldTime,
+                SelectedForceStep = speedRegulatorMaxForcePercentUnits ? null : selectedMaxAccelerationStep,
+                AutomaticForcePercent = throttleOrDynBrakePercent,
+                AutomaticAccelerationDemandMpSS = accelerationDemandMpSS,
+                AutomaticForceBreakout = breakout,
+                AutomaticSlipReduction = skidSpeedDegratation,
+                LaunchReductionElapsedSeconds = timeFromEngineMoved,
+                LaunchPowerLimited = reducingForce,
             });
         }
 
@@ -777,20 +794,31 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             currentSelectedSpeedMpS = saveState.RestrictedRegionSelectedSpeed;
-            maxForceDecreasing = saveState.MaxForceDecreasing;
-            maxForceIncreasing = saveState.MaxForceIncreasing;
+            // A standalone snapshot has no physical key or mouse owner. Journal baselines require settled controls.
+            selectedSpeedIncreasing = SelectedSpeedDecreasing = maxForceDecreasing = maxForceIncreasing = false;
             restrictedRegionOdometer.RestoreRemainingValue(saveState.RestrictedRegionOdometerEnabled ? saveState.RestrictedRegionOdometerValue : null);
             SelectedMaxAccelerationPercent = saveState.MaxAcceleration;
+            if (!speedRegulatorMaxForcePercentUnits && saveState.SelectedForceStep.HasValue)
+                selectedMaxAccelerationStep = saveState.SelectedForceStep.Value;
             selectedNumberOfAxles = saveState.AxleNumber;
             SelectedSpeedMpS = saveState.SelectetdSpeed;
             DynamicBrakePriority = saveState.DynamicBrakePriority;
             SpeedRegulatorMode = saveState.SpeedRegulatorMode;
-            SpeedSelectorMode = saveState.SpeedSelectorMode;
+            SpeedSelectorMode = saveState.SpeedSelectorMode == SpeedSelectorMode.Start
+                ? LowerSelectorMode(SpeedSelectorMode.Start, SpeedSelectorMode.Parking) : saveState.SpeedSelectorMode;
             TrainBrakePercent = saveState.TrainBrakePercent;
             trainLengthMeters = saveState.TrainLength;
             UsingTrainBrake = saveState.TrainBrakeActive;
             SelectedSpeedPressed = saveState.SelectedSpeedPresetPressed;
             firstIteration = !saveState.ForceControlInitialized;
+            totalTime = saveState.SelectedSpeedClock;
+            selectedSpeedLeverHoldTime = saveState.SelectedSpeedLastStep;
+            throttleOrDynBrakePercent = saveState.AutomaticForcePercent;
+            accelerationDemandMpSS = saveState.AutomaticAccelerationDemandMpSS;
+            breakout = saveState.AutomaticForceBreakout;
+            skidSpeedDegratation = saveState.AutomaticSlipReduction;
+            timeFromEngineMoved = saveState.LaunchReductionElapsedSeconds;
+            reducingForce = saveState.LaunchPowerLimited;
 
             return ValueTask.CompletedTask;
         }
@@ -808,6 +836,112 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             }
         }
 
+        private bool ManualToAutoBlocked =>
+            (modeSwitchAllowedWithThrottleNotAtZero && (locomotive.ThrottlePercent != 0 ||
+            (locomotive.DynamicBrakePercent != -1 && locomotive.DynamicBrakePercent != 0))) ||
+            (disableManualSwitchToAutoWhenSetSpeedNotAtTop && SelectedSpeedMpS != locomotive.MaxSpeedMpS && locomotive.AbsSpeedMpS > Simulator.MaxStoppedMpS);
+
+        private bool AutoToManualBlocked => !modeSwitchAllowedWithThrottleNotAtZero &&
+            (SelectedMaxAccelerationPercent != 0 && !UseThrottleAsSpeedSelector || SelectedSpeedMpS > 0 && UseThrottleAsSpeedSelector);
+
+        internal bool TryResolveCruiseInput(CruiseControlAction action, out bool changes, out SpeedRegulatorMode regulator, out SpeedSelectorMode selector)
+        {
+            regulator = SpeedRegulatorMode;
+            selector = SpeedSelectorMode;
+            changes = false;
+            if (regulator is not (SpeedRegulatorMode.Manual or SpeedRegulatorMode.Auto) || EngineBrakePriority
+                || !Enum.IsDefined(selector))
+                return false;
+
+            switch (action)
+            {
+                case CruiseControlAction.IncreaseSpeedPressed:
+                case CruiseControlAction.IncreaseSpeedReleased:
+                case CruiseControlAction.DecreaseSpeedPressed:
+                case CruiseControlAction.DecreaseSpeedReleased:
+                    if (!HasProportionalSpeedSelector || ForceRegulatorAutoWhenNonZeroSpeedSelected
+                        || ForceRegulatorAutoWhenNonZeroSpeedSelectedAndThrottleAtZero)
+                        return false;
+                    changes = action switch
+                    {
+                        CruiseControlAction.IncreaseSpeedPressed => !selectedSpeedIncreasing,
+                        CruiseControlAction.IncreaseSpeedReleased => selectedSpeedIncreasing,
+                        CruiseControlAction.DecreaseSpeedPressed => !SelectedSpeedDecreasing,
+                        _ => SelectedSpeedDecreasing,
+                    };
+                    return true;
+                case CruiseControlAction.IncreaseForcePressed:
+                    if (ForceRegulatorAutoWhenNonZeroForceSelected)
+                        return false;
+                    changes = !maxForceIncreasing;
+                    return true;
+                case CruiseControlAction.IncreaseForceReleased:
+                    changes = maxForceIncreasing;
+                    return true;
+                case CruiseControlAction.DecreaseForcePressed:
+                    if (speedRegulatorMaxForcePercentUnits)
+                        return false;
+                    changes = !maxForceDecreasing;
+                    return true;
+                case CruiseControlAction.DecreaseForceReleased:
+                    changes = maxForceDecreasing;
+                    return true;
+                case CruiseControlAction.IncreaseRegulatorMode:
+                    if (regulator == SpeedRegulatorMode.Auto)
+                        return !speedRegulatorOptions.Contains("regulatortest");
+                    if (ManualToAutoBlocked)
+                        return true;
+                    if (!speedRegulatorOptions.Contains("regulatorauto"))
+                        return false; // Native code can still change selected speed while skipping Auto.
+                    regulator = SpeedRegulatorMode.Auto;
+                    break;
+                case CruiseControlAction.DecreaseRegulatorMode:
+                    if (regulator == SpeedRegulatorMode.Manual || AutoToManualBlocked)
+                        return true;
+                    regulator = SpeedRegulatorMode.Manual;
+                    break;
+                case CruiseControlAction.IncreaseSelectorModePressed:
+                    if (selector < SpeedSelectorMode.Neutral && speedRegulatorOptions.Contains("selectorneutral"))
+                        selector = SpeedSelectorMode.Neutral;
+                    else if (selector < SpeedSelectorMode.On && speedRegulatorOptions.Contains("selectoron"))
+                        selector = SpeedSelectorMode.On;
+                    else
+                        selector = SpeedSelectorMode.Start;
+                    break;
+                case CruiseControlAction.IncreaseSelectorModeReleased:
+                    if (selector != SpeedSelectorMode.Start)
+                        return true;
+                    selector = LowerSelectorMode(selector, SpeedSelectorMode.Parking);
+                    break;
+                case CruiseControlAction.DecreaseSelectorMode:
+                    selector = LowerSelectorMode(selector, selector);
+                    break;
+                default:
+                    return false;
+            }
+            changes = regulator != SpeedRegulatorMode || selector != SpeedSelectorMode;
+            return true;
+        }
+
+        private SpeedSelectorMode LowerSelectorMode(SpeedSelectorMode current, SpeedSelectorMode fallback)
+        {
+            if (current > SpeedSelectorMode.On && speedRegulatorOptions.Contains("selectoron"))
+                return SpeedSelectorMode.On;
+            if (current > SpeedSelectorMode.Neutral && speedRegulatorOptions.Contains("selectorneutral"))
+                return SpeedSelectorMode.Neutral;
+            if (current > SpeedSelectorMode.Parking && speedRegulatorOptions.Contains("selectorparking"))
+                return SpeedSelectorMode.Parking;
+            return fallback;
+        }
+
+        internal void InterruptCruiseInput(bool releaseSelector)
+        {
+            selectedSpeedIncreasing = SelectedSpeedDecreasing = false;
+            maxForceIncreasing = maxForceDecreasing = false;
+            if (releaseSelector && SpeedSelectorMode == SpeedSelectorMode.Start)
+                SpeedSelectorModeStopIncrease();
+        }
+
         public void SpeedRegulatorModeIncrease()
         {
             if (!locomotive.IsPlayerTrain)
@@ -817,10 +951,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
             if (SpeedRegulatorMode == SpeedRegulatorMode.Testing)
                 return;
-            if (SpeedRegulatorMode == SpeedRegulatorMode.Manual &&
-               ((modeSwitchAllowedWithThrottleNotAtZero && (locomotive.ThrottlePercent != 0 ||
-               (locomotive.DynamicBrakePercent != -1 && locomotive.DynamicBrakePercent != 0))) ||
-               (disableManualSwitchToAutoWhenSetSpeedNotAtTop && SelectedSpeedMpS != locomotive.MaxSpeedMpS && locomotive.AbsSpeedMpS > Simulator.MaxStoppedMpS)))
+            if (SpeedRegulatorMode == SpeedRegulatorMode.Manual && ManualToAutoBlocked)
                 return;
             bool test = false;
             while (!test)
@@ -863,9 +994,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
             if (SpeedRegulatorMode == SpeedRegulatorMode.Manual)
                 return;
-            if (SpeedRegulatorMode == SpeedRegulatorMode.Auto &&
-                !modeSwitchAllowedWithThrottleNotAtZero &&
-               (SelectedMaxAccelerationPercent != 0 && !UseThrottleAsSpeedSelector || SelectedSpeedMpS > 0 && UseThrottleAsSpeedSelector))
+            if (SpeedRegulatorMode == SpeedRegulatorMode.Auto && AutoToManualBlocked)
                 return;
             bool test = false;
             while (!test)
@@ -1119,6 +1248,24 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             simulator.Confirmer.ConfirmWithPerCent(CabControl.MaxAcceleration, SelectedMaxAccelerationPercent);
         }
 
+        internal float CabForceSelectorValue => speedRegulatorMaxForcePercentUnits ? selectedMaxAccelerationPercent : selectedMaxAccelerationStep;
+
+        internal bool CanResolveCruiseCabAdjustment(bool force) => SpeedRegulatorMode is SpeedRegulatorMode.Manual or SpeedRegulatorMode.Auto
+            && !(force ? ForceRegulatorAutoWhenNonZeroForceSelected : ForceRegulatorAutoWhenNonZeroSpeedSelectedAndThrottleAtZero);
+
+        internal float ResolveCabForceSelectorValue(float movement, float scale)
+        {
+            if (movement == 0 || movement < 0 && SelectedMaxAccelerationPercent == 0)
+                return CabForceSelectorValue;
+            if (speedRegulatorMaxForcePercentUnits)
+                return MathHelper.Clamp(selectedMaxAccelerationPercent + movement * scale, 0, 100);
+
+            float step = selectedMaxAccelerationStep;
+            if (movement is 1 or -1)
+                step += movement;
+            return MathHelper.Clamp(step + movement * scale, disableZeroForceStep ? 1 : 0, speedRegulatorMaxForceSteps);
+        }
+
         public void SpeedRegulatorMaxForceChangeByMouse(float movExtension, float maxValue)
         {
             if (movExtension != 0 && SelectedMaxAccelerationPercent == 0 && DisableCruiseControlOnThrottleAndZeroForce && ForceRegulatorAutoWhenNonZeroForceSelected &&
@@ -1140,8 +1287,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             {
                 if (movExtension != 0)
                 {
-                    selectedMaxAccelerationPercent += movExtension * maxValue;
-                    selectedMaxAccelerationPercent = MathHelper.Clamp(selectedMaxAccelerationPercent, 0, 100);
+                    selectedMaxAccelerationPercent = ResolveCabForceSelectorValue(movExtension, maxValue);
                     if (UseThrottleAsForceSelector && modeSwitchAllowedWithThrottleNotAtZero &&
                         (locomotive.CombinedControlType == CombinedControl.ThrottleDynamic && !locomotive.DynamicBrake))
                         locomotive.ThrottleController.SetPercent(selectedMaxAccelerationPercent);
@@ -1153,18 +1299,9 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             }
             else
             {
-                if (movExtension == 1)
-                {
-                    selectedMaxAccelerationStep += 1;
-                }
-                if (movExtension == -1)
-                {
-                    selectedMaxAccelerationStep -= 1;
-                }
                 if (movExtension != 0)
                 {
-                    selectedMaxAccelerationStep += movExtension * maxValue;
-                    selectedMaxAccelerationStep = MathHelper.Clamp(selectedMaxAccelerationStep, disableZeroForceStep ? 1 : 0, speedRegulatorMaxForceSteps);
+                    selectedMaxAccelerationStep = ResolveCabForceSelectorValue(movExtension, maxValue);
                     if (UseThrottleAsForceSelector && modeSwitchAllowedWithThrottleNotAtZero &&
                         (locomotive.CombinedControlType == CombinedControl.ThrottleDynamic && !locomotive.DynamicBrake))
                         locomotive.ThrottleController.SetPercent(selectedMaxAccelerationStep * 100 / speedRegulatorMaxForceSteps);
@@ -1309,6 +1446,22 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString($"Selected speed changed to {FormatStrings.FormatSpeedLimit(SelectedSpeedMpS, !speedIsMph)}"));
         }
 
+        internal float ResolveCabSelectedSpeed(float movement, bool metric, float scale)
+        {
+            if (movement == 0 || movement < 0 && SelectedSpeedMpS == 0)
+                return SelectedSpeedMpS;
+
+            double deltaSpeed = speedSelectorIsDiscrete
+                ? Speed.MeterPerSecond.ToMpS((float)Math.Round(movement * scale / speedRegulatorNominalSpeedStepKpHOrMpH) * speedRegulatorNominalSpeedStepKpHOrMpH, metric)
+                : Speed.MeterPerSecond.ToMpS((float)Math.Round(movement * scale), true);
+            float speed = deltaSpeed > 0 ? (float)Math.Max(SelectedSpeedMpS + deltaSpeed, MinimumSpeedForCCEffectMpS) : SelectedSpeedMpS + (float)deltaSpeed;
+            if (deltaSpeed <= 0 && MinimumSpeedForCCEffectMpS > 0 && speed < MinimumSpeedForCCEffectMpS)
+                speed = 0;
+            if (speed > locomotive.MaxSpeedMpS)
+                speed = locomotive.MaxSpeedMpS;
+            return speed < 0 ? 0 : speed;
+        }
+
         public void SpeedRegulatorSelectedSpeedChangeByMouse(float movExtension, bool metric, float maxValue)
         {
             if (movExtension != 0 && SelectedMaxAccelerationPercent == 0 && DisableCruiseControlOnThrottleAndZeroForce && ForceRegulatorAutoWhenNonZeroSpeedSelectedAndThrottleAtZero &&
@@ -1325,22 +1478,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                     else if (movExtension < 0)
                         return;
                 }
-                double deltaSpeed = speedSelectorIsDiscrete ?
-                     Speed.MeterPerSecond.ToMpS((float)Math.Round(movExtension * maxValue / speedRegulatorNominalSpeedStepKpHOrMpH) * speedRegulatorNominalSpeedStepKpHOrMpH, metric) :
-                     Speed.MeterPerSecond.ToMpS((float)Math.Round(movExtension * maxValue), true);
-                if (deltaSpeed > 0)
-                    SelectedSpeedMpS = (float)Math.Max(SelectedSpeedMpS + deltaSpeed, MinimumSpeedForCCEffectMpS);
-                else
-                {
-                    SelectedSpeedMpS += (float)deltaSpeed;
-                    if (MinimumSpeedForCCEffectMpS > 0 && SelectedSpeedMpS < MinimumSpeedForCCEffectMpS)
-                        SelectedSpeedMpS = 0;
-                }
-
-                if (SelectedSpeedMpS > locomotive.MaxSpeedMpS)
-                    SelectedSpeedMpS = locomotive.MaxSpeedMpS;
-                if (SelectedSpeedMpS < 0)
-                    SelectedSpeedMpS = 0;
+                SelectedSpeedMpS = ResolveCabSelectedSpeed(movExtension, metric, maxValue);
                 if (SpeedRegulatorMode == SpeedRegulatorMode.Auto && UseThrottleAsSpeedSelector && modeSwitchAllowedWithThrottleNotAtZero)
                     locomotive.ThrottleController.SetPercent(SelectedSpeedMpS / locomotive.MaxSpeedMpS * 100);
                 if (SelectedSpeedMpS == 0 && movExtension < 0)

@@ -1,5 +1,32 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    /// <summary>A native cruise keyboard edge or explicit mode request.</summary>
+    public enum CruiseControlAction
+    {
+        IncreaseSpeedPressed,
+        IncreaseSpeedReleased,
+        DecreaseSpeedPressed,
+        DecreaseSpeedReleased,
+        IncreaseForcePressed,
+        IncreaseForceReleased,
+        DecreaseForcePressed,
+        DecreaseForceReleased,
+        IncreaseRegulatorMode,
+        DecreaseRegulatorMode,
+        IncreaseSelectorModePressed,
+        IncreaseSelectorModeReleased,
+        DecreaseSelectorMode,
+    }
+
+    internal enum CombinedDynamicBrakeAction
+    {
+        None,
+        Throttle,
+        Arm,
+        Brake,
+        Disengage,
+    }
+
     public enum DirectCruiseAction
     {
         SetSpeed = 1,

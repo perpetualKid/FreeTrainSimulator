@@ -44,33 +44,20 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
 
         public void RegisterUserCommandHandling()
         {
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorMaxAccelerationDecrease,
-                Unsupported(UserCommand.ControlSpeedRegulatorMaxAccelerationDecrease, cruiseControl.SpeedRegulatorMaxForceStartDecrease),
-                Unsupported(UserCommand.ControlSpeedRegulatorMaxAccelerationDecrease, cruiseControl.SpeedRegulatorMaxForceStopDecrease));
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorMaxAccelerationIncrease,
-                Unsupported(UserCommand.ControlSpeedRegulatorMaxAccelerationIncrease, cruiseControl.SpeedRegulatorMaxForceStartIncrease),
-                Unsupported(UserCommand.ControlSpeedRegulatorMaxAccelerationIncrease, cruiseControl.SpeedRegulatorMaxForceStopIncrease));
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorModeDecrease, KeyEventType.KeyPressed,
-                Unsupported(UserCommand.ControlSpeedRegulatorModeDecrease, cruiseControl.SpeedRegulatorModeDecrease));
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorModeIncrease, KeyEventType.KeyPressed,
-                Unsupported(UserCommand.ControlSpeedRegulatorModeIncrease, cruiseControl.SpeedRegulatorModeIncrease));
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease,
-                Unsupported(UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, cruiseControl.SpeedRegulatorSelectedSpeedStartDecrease),
-                Unsupported(UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, cruiseControl.SpeedRegulatorSelectedSpeedStopDecrease));
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease,
-                Unsupported(UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, cruiseControl.SpeedRegulatorSelectedSpeedStartIncrease),
-                Unsupported(UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, cruiseControl.SpeedRegulatorSelectedSpeedStopIncrease));
+            BindCruiseHold(UserCommand.ControlSpeedRegulatorMaxAccelerationDecrease, CruiseControlAction.DecreaseForcePressed, CruiseControlAction.DecreaseForceReleased);
+            BindCruiseHold(UserCommand.ControlSpeedRegulatorMaxAccelerationIncrease, CruiseControlAction.IncreaseForcePressed, CruiseControlAction.IncreaseForceReleased);
+            BindCruisePress(UserCommand.ControlSpeedRegulatorModeDecrease, CruiseControlAction.DecreaseRegulatorMode);
+            BindCruisePress(UserCommand.ControlSpeedRegulatorModeIncrease, CruiseControlAction.IncreaseRegulatorMode);
+            BindCruiseHold(UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, CruiseControlAction.DecreaseSpeedPressed, CruiseControlAction.DecreaseSpeedReleased);
+            BindCruiseHold(UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, CruiseControlAction.IncreaseSpeedPressed, CruiseControlAction.IncreaseSpeedReleased);
             drivingKeys.Add(UserCommand.ControlNumberOfAxlesDecrease, KeyEventType.KeyPressed,
                 () => Direct(DirectCruiseAction.DecreaseAxles, null));
             drivingKeys.Add(UserCommand.ControlNumberOfAxlesIncrease, KeyEventType.KeyPressed,
                 () => Direct(DirectCruiseAction.IncreaseAxles, null));
             drivingKeys.Add(UserCommand.ControlRestrictedSpeedZoneActive, KeyEventType.KeyPressed,
                 Unsupported(UserCommand.ControlRestrictedSpeedZoneActive, cruiseControl.ActivateRestrictedSpeedZone));
-            drivingKeys.Add(UserCommand.ControlCruiseControlModeIncrease,
-                Unsupported(UserCommand.ControlCruiseControlModeIncrease, cruiseControl.SpeedSelectorModeStartIncrease),
-                Unsupported(UserCommand.ControlCruiseControlModeIncrease, cruiseControl.SpeedSelectorModeStopIncrease));
-            drivingKeys.Add(UserCommand.ControlCruiseControlModeDecrease, KeyEventType.KeyPressed,
-                Unsupported(UserCommand.ControlCruiseControlModeDecrease, cruiseControl.SpeedSelectorModeDecrease));
+            BindCruiseHold(UserCommand.ControlCruiseControlModeIncrease, CruiseControlAction.IncreaseSelectorModePressed, CruiseControlAction.IncreaseSelectorModeReleased);
+            BindCruisePress(UserCommand.ControlCruiseControlModeDecrease, CruiseControlAction.DecreaseSelectorMode);
             drivingKeys.Add(UserCommand.ControlTrainTypePaxCargo, KeyEventType.KeyReleased,
                 Unsupported(UserCommand.ControlTrainTypePaxCargo, locomotive.ChangeTrainTypePaxCargo));
             drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedToZero, KeyEventType.KeyReleased,
@@ -84,6 +71,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
 
         private Action Unsupported(UserCommand command, Action mutation) =>
             () => viewer.ApplyUnsupportedSimulationCommand(command.ToString(), mutation);
+
+        private void BindCruiseHold(UserCommand command, CruiseControlAction press, CruiseControlAction release) =>
+            drivingKeys.AddWithDeferredTakeover(command, (pressed, beforeApply) => viewer.Log.SetCruiseControlInput(locomotive, pressed ? press : release, beforeApply));
+
+        private void BindCruisePress(UserCommand command, CruiseControlAction action) =>
+            drivingKeys.AddWithDeferredTakeover(command, KeyEventType.KeyPressed, beforeApply => viewer.Log.SetCruiseControlInput(locomotive, action, beforeApply));
 
         private void Direct(DirectCruiseAction action, float? speed) =>
             viewer.Log.SetDirectCruiseInput(locomotive, action, speed, viewer.TakeOverReplayForLiveInput);
