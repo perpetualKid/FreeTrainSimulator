@@ -78,6 +78,14 @@ namespace Orts.Simulation.RollingStocks.SubSystems
         private bool maxForceDecreasing;
 
         private bool cruiseControlActive;
+        internal bool CabThrottleJournalStateSettled => !selectedSpeedIncreasing && !SelectedSpeedDecreasing
+            && !maxForceIncreasing && !maxForceDecreasing && !restrictedRegionOdometer.Started
+            && !cruiseControlActive && !UsingTrainBrake && TrainBrakePercent == 0 && !TrainBrakePriority
+            && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0
+            && (SpeedRegulatorMode == SpeedRegulatorMode.Manual || SpeedRegulatorMode == SpeedRegulatorMode.Auto
+                && SelectedMaxAccelerationPercent == 0 && SpeedSelectorMode != SpeedSelectorMode.Parking
+                && !speedRegulatorOptions.Contains("engageforceonnonzerospeed"));
+
         private float speedRegulatorMaxForceSteps;
         private float selectedMaxAccelerationStep;
         private float selectedMaxAccelerationPercent;
@@ -225,7 +233,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
         {
             this.locomotive = locomotive;
             simulator = Simulator.Instance;
-            restrictedRegionOdometer = new Odometer(locomotive);
+            restrictedRegionOdometer = new Odometer(() => locomotive.DistanceTravelled);
         }
 
         public CruiseControl(CruiseControl source, MSTSLocomotive locomotive)
@@ -234,7 +242,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
             simulator = Simulator.Instance;
             this.locomotive = locomotive;
-            restrictedRegionOdometer = new Odometer(locomotive);
+            restrictedRegionOdometer = new Odometer(() => locomotive.DistanceTravelled);
 
             speedIsMph = source.speedIsMph;
             speedRegulatorMaxForcePercentUnits = source.speedRegulatorMaxForcePercentUnits;
@@ -748,9 +756,9 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                 MaxForceDecreasing = maxForceDecreasing,
                 MaxForceIncreasing = maxForceIncreasing,
                 RestrictedRegionOdometerEnabled = restrictedRegionOdometer.Started,
-                RestrictedRegionOdometerValue = restrictedRegionOdometer.RemainingValue,
+                RestrictedRegionOdometerValue = restrictedRegionOdometer.Started ? restrictedRegionOdometer.RemainingValue : 0,
                 RestrictedRegionSelectedSpeed = currentSelectedSpeedMpS,
-                MaxAcceleration = selectedMaxAccelerationPercent,
+                MaxAcceleration = SelectedMaxAccelerationPercent,
                 AxleNumber = selectedNumberOfAxles,
                 DynamicBrakePriority = DynamicBrakePriority,
                 SpeedRegulatorMode = SpeedRegulatorMode,
@@ -768,10 +776,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             currentSelectedSpeedMpS = saveState.RestrictedRegionSelectedSpeed;
             maxForceDecreasing = saveState.MaxForceDecreasing;
             maxForceIncreasing = saveState.MaxForceIncreasing;
-            bool started = saveState.RestrictedRegionOdometerEnabled;
-            restrictedRegionOdometer.Setup(saveState.RestrictedRegionOdometerValue);
-            if (started)
-                restrictedRegionOdometer.Start();
+            restrictedRegionOdometer.RestoreRemainingValue(saveState.RestrictedRegionOdometerEnabled ? saveState.RestrictedRegionOdometerValue : null);
             SelectedMaxAccelerationPercent = saveState.MaxAcceleration;
             selectedNumberOfAxles = saveState.AxleNumber;
             SelectedSpeedMpS = saveState.SelectetdSpeed;

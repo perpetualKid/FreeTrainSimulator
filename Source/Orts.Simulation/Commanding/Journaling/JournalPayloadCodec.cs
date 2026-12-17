@@ -58,6 +58,7 @@ namespace Orts.Simulation.Commanding.Journaling
             ActivityAcknowledgementInput acknowledgement => (JournalInputKind.ActivityAcknowledgement, MemoryPackSerializer.Serialize(acknowledgement)),
             ExploreWeatherInput weather => (JournalInputKind.ExploreWeather, MemoryPackSerializer.Serialize(weather)),
             JournalWeatherLimitation weatherLimitation => (JournalInputKind.WeatherLimitation, MemoryPackSerializer.Serialize(weatherLimitation)),
+            CruiseCabThrottleInput throttle => (JournalInputKind.CruiseCabThrottle, MemoryPackSerializer.Serialize(throttle)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -111,6 +112,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 JournalInputKind.ActivityAcknowledgement => Decode<ActivityAcknowledgementInput>(payload),
                 JournalInputKind.ExploreWeather => Decode<ExploreWeatherInput>(payload),
                 JournalInputKind.WeatherLimitation => Decode<JournalWeatherLimitation>(payload),
+                JournalInputKind.CruiseCabThrottle => Decode<CruiseCabThrottleInput>(payload),
                 _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
             };
 

@@ -147,6 +147,8 @@ namespace Orts.Simulation.Commanding
             try
             {
                 MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(false, true);
+                if (locomotive.CruiseControl != null && (!locomotive.CruiseCabThrottleEquipmentAvailable || !locomotive.CruiseCabThrottleReadyForBaseline))
+                    return default;
                 RequireSnapshotReadyJournalCabControls(locomotive);
                 long start = Stopwatch.GetTimestamp();
                 JournalSegmentBaseline snapshot = CaptureJournalBaselineAsync(periodicCommandJournal.SessionId, periodicCommandJournal.BaselineId,

@@ -1364,6 +1364,9 @@ namespace Orts.Simulation.Commanding
                                 throw new InvalidDataException("Cab throttle playback requires an idle standalone diesel controller and built-in train control.");
                             cabThrottleTarget.ApplyThrottleValue(input.Value, false);
                             break;
+                        case CruiseCabThrottleInput input:
+                            ApplyJournalCruiseCabThrottle(input);
+                            break;
                         case JournalGearBoxValueInput input:
                             ApplyJournalGearBoxValue(input);
                             break;

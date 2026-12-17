@@ -178,7 +178,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, CancellationToken token)
             => CreateBrakeJournalExploreAsync(dynamicBrake, brakemanBrake, notchedDynamicBrake, false, token);
 
-        private async Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, bool addRearEngine, CancellationToken token)
+        private Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, bool addRearEngine, CancellationToken token)
+            => CreateBrakeJournalExploreAsync(dynamicBrake, brakemanBrake, notchedDynamicBrake, addRearEngine, string.Empty, string.Empty, token);
+
+        private async Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, bool addRearEngine,
+            string additionalEngineParameters, string additionalControllers, CancellationToken token)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string enginePath = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -209,7 +213,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         Notch ( 1 0 TrainBrakesControllerEmergencyStart )
                     ) )
                 )
-                """, StringComparison.Ordinal).Replace("EngineControllers (", dynamicBrake
+                """ + additionalEngineParameters, StringComparison.Ordinal).Replace("EngineControllers (", "EngineControllers ( " + additionalControllers, StringComparison.Ordinal).Replace("EngineControllers (", dynamicBrake
                     ? notchedDynamicBrake
                         ? "DynamicBrakesDelayTimeBeforeEngaging ( 0.25s ) EngineControllers ( Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 4 Notch ( 0 0 Dummy ) Notch ( 0.25 0 Dummy ) Notch ( 0.5 0 Dummy ) Notch ( 1 0 Dummy ) ) )"
                         : "DynamicBrakesDelayTimeBeforeEngaging ( 0.25s ) EngineControllers ( Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )"

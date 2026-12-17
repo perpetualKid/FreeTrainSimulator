@@ -4018,6 +4018,64 @@ namespace Orts.Simulation.RollingStocks
             simulator.Confirmer.ConfirmWithPerCent(CabControl.Throttle, ThrottleController.CurrentValue * 100);
         }
 
+        internal bool CabThrottleLockedByCruise => CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent != 0 && CruiseControl.HasIndependentThrottleDynamicBrakeLever;
+
+        private bool CabThrottlePreparesCruise => CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto && CruiseControl.SelectedMaxAccelerationPercent == 0
+            && (CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && CruiseControl.SelectedSpeedMpS == 0);
+
+        internal bool CabThrottlePreparationWouldChange => CabThrottlePreparesCruise && (ThrottleController.CurrentValue == 0
+            || CruiseControl.SkipThrottleDisplay || CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode && CruiseControl.SelectedSpeedMpS != 0);
+
+        internal void PrepareCruiseForCabThrottle()
+        {
+            if (!CabThrottlePreparesCruise)
+                return;
+
+            if (CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
+                CruiseControl.SetSpeed(0);
+            if (ThrottleController.CurrentValue == 0)
+            {
+                CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
+                CruiseControl.DynamicBrakePriority = false;
+            }
+            CruiseControl.SkipThrottleDisplay = false;
+        }
+
+        internal bool CruiseCabThrottleEquipmentAvailable => this is MSTSDieselLocomotive && CruiseControl != null && MultiPositionControllers.Count == 0 && ThrottleController != null && ThrottleController.MinimumValue == 0 
+            && ThrottleController.MaximumValue == 1 && TrainControlSystem.BuiltInVigilance && !TrainControlSystem.HasOverspeedMonitor && CombinedControlType is CombinedControl.None or CombinedControl.ThrottleAir or CombinedControl.ThrottleDynamic;
+
+        internal bool CruiseCabThrottleReadyForBaseline => CruiseControl.CabThrottleJournalStateSettled && ThrottleController.UpdateValue == 0 && float.IsFinite(ThrottleController.CurrentValue)
+            && ThrottleController.CurrentValue == ThrottleController.IntermediateValue;
+
+        internal bool TryResolveCruiseCabThrottle(float? value, bool combinedHandle, out float? throttleValue, out float? autoSelectedSpeedMpS)
+        {
+            throttleValue = value;
+            autoSelectedSpeedMpS = null;
+            if (!CruiseCabThrottleEquipmentAvailable || !CruiseControl.CabThrottleJournalStateSettled
+                || ThrottleController.UpdateValue != 0)
+                return false;
+
+            if (CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
+            {
+                if (!CabThrottlePreparesCruise || ThrottleController.CurrentValue != 0)
+                    return false;
+                autoSelectedSpeedMpS = CruiseControl.SelectedSpeedMpS;
+            }
+
+            if (!value.HasValue)
+                return autoSelectedSpeedMpS.HasValue;
+            if (!combinedHandle)
+                return true;
+
+            // Only admit the traction branch, not merely a pointer position on the traction side.
+            if (CombinedControlType == CombinedControl.None || !(CombinedControlSplitPosition is > 0 and < 1) || value.Value > CombinedControlSplitPosition || DynamicBrake || DynamicBrakePercent != -1
+                || TrainControlSystem.FullDynamicBrakingOrder || CombinedControlType == CombinedControl.ThrottleAir && TrainBrakeController.CurrentValue > 0)
+                return false;
+
+            throttleValue = 1 - value.Value / CombinedControlSplitPosition;
+            return true;
+        }
+
         public void SetThrottleValue(float value)
         {
             if (CruiseControl != null)
@@ -4260,9 +4318,17 @@ namespace Orts.Simulation.RollingStocks
         /// </summary>
         /// <param name="intermediateValue">Whather asking for intermediate (for mouse operation) or notched (for displaying) value.</param>
         /// <returns>Combined position into 0-1 range, where arrangement is [[1--throttle--0]split[0--dynamic|airbrake--1]]</returns>
-        public float GetCombinedHandleValue(bool intermediateValue)
+        public float GetCombinedHandleValue(bool intermediateValue) => GetCombinedHandleValue(intermediateValue, false);
+
+        public float GetCabThrottleInputPosition(bool combinedHandle) => combinedHandle
+            ? GetCombinedHandleValue(true, CabThrottlePreparesCruise) : ThrottleController.IntermediateValue;
+
+        private float GetCombinedHandleValue(bool intermediateValue, bool prepareCruise)
         {
-            if (CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
+            bool manual = CruiseControl == null || CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual
+                || prepareCruise && ThrottleController.CurrentValue == 0;
+            float selectedSpeed = prepareCruise && CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode ? 0 : CruiseControl?.SelectedSpeedMpS ?? 0;
+            if (!manual && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
             {
                 if (CruiseControl.SelectedMaxAccelerationPercent != 0 && CruiseControl.HasIndependentThrottleDynamicBrakeLever)
                     return CombinedControlSplitPosition;
@@ -4273,7 +4339,7 @@ namespace Orts.Simulation.RollingStocks
                 {
                     if (!CruiseControl.DynamicBrakePriority && CombinedControlType == CombinedControl.ThrottleDynamic
                         || !CruiseControl.TrainBrakePriority && CombinedControlType == CombinedControl.ThrottleAir)
-                        return CombinedControlSplitPosition * (1 - (CruiseControl.SelectedSpeedMpS / MaxSpeedMpS));
+                        return CombinedControlSplitPosition * (1 - (selectedSpeed / MaxSpeedMpS));
                 }
             }
 
@@ -4281,7 +4347,7 @@ namespace Orts.Simulation.RollingStocks
             {
                 if (CruiseControl != null)
                 {
-                    if (CruiseControl.SkipThrottleDisplay && !CruiseControl.DynamicBrakeCommandHasPriorityOverCruiseControl)
+                    if (!prepareCruise && CruiseControl.SkipThrottleDisplay && !CruiseControl.DynamicBrakeCommandHasPriorityOverCruiseControl)
                     {
                         return CombinedControlSplitPosition;
                     }
@@ -4297,12 +4363,10 @@ namespace Orts.Simulation.RollingStocks
             }
             else if (CombinedControlType == CombinedControl.ThrottleAir && TrainBrakeController.CurrentValue > 0)
                 return CombinedControlSplitPosition + (1 - CombinedControlSplitPosition) * (intermediateValue ? TrainBrakeController.IntermediateValue : TrainBrakeController.CurrentValue);
-            else if (CruiseControl == null)
-                return CombinedControlSplitPosition * (1 - (intermediateValue ? ThrottleController.IntermediateValue : ThrottleController.CurrentValue));
-            else if (CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual)
+            else if (manual)
                 return CombinedControlSplitPosition * (1 - (intermediateValue ? ThrottleController.IntermediateValue : ThrottleController.CurrentValue));
             else if (CruiseControl.UseThrottleAsSpeedSelector)
-                return CombinedControlSplitPosition * (1 - (CruiseControl.SelectedSpeedMpS / MaxSpeedMpS));
+                return CombinedControlSplitPosition * (1 - (selectedSpeed / MaxSpeedMpS));
             else if (CruiseControl.UseThrottleAsForceSelector && CruiseControl.UseThrottleInCombinedControl)
                 return CombinedControlSplitPosition * (1 - (CruiseControl.SelectedMaxAccelerationPercent / 100));
             else

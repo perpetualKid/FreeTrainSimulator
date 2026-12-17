@@ -162,6 +162,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                                 locomotive.DynamicBrakeIntervention > 0 ? 0 : PercentToIndex(dynBrakePercent);
                         }
                     }
+
                     else
                     {
                         index = PercentToIndex(dynBrakePercent);
@@ -413,6 +414,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 }
             }
 
+            void SetCabThrottle(bool combinedHandle)
+            {
+                float currentValue = locomotive.GetCabThrottleInputPosition(combinedHandle);
+                if (locomotive.CruiseControl == null)
+                {
+                    SetCabControlValue(currentValue, combinedHandle ? locomotive.SetCombinedHandleValue : locomotive.SetThrottleValue);
+                    return;
+                }
+
+                float value = UpdateCommandValue(currentValue, buttonEventType, delta);
+                viewer.Log.SetCruiseCabThrottle(locomotive, value, combinedHandle, viewer.TakeOverReplayForLiveInput);
+            }
+
             void SetTractionControl(TractionSwitchDevice device, bool currentValue, bool closingOrder, bool authorization)
             {
                 if (authorization)
@@ -468,26 +482,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
             {
                 case CabViewControlType.Regulator:
                 case CabViewControlType.Throttle:
-                    if (locomotive.CruiseControl?.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto
-                        && (locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed &&
-                        locomotive.CruiseControl.SelectedSpeedMpS == 0))
-                    {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(), () =>
-                        {
-                            if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
-                                locomotive.CruiseControl.SetSpeed(0);
-                            if (locomotive.ThrottleController.CurrentValue == 0)
-                            {
-                                locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
-                                locomotive.CruiseControl.DynamicBrakePriority = false;
-                            }
-                            locomotive.CruiseControl.SkipThrottleDisplay = false;
-                        });
-                    }
-                    if (locomotive.CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto
-                        && locomotive.CruiseControl.SelectedMaxAccelerationPercent != 0 && locomotive.CruiseControl.HasIndependentThrottleDynamicBrakeLever)
-                        break;
-                    SetCabControlValue(locomotive.ThrottleController.IntermediateValue, locomotive.SetThrottleValue);
+                    SetCabThrottle(false);
                     break;
                 case CabViewControlType.Engine_Brake:
                     SetCabControlValue(locomotive.EngineBrakeController.IntermediateValue, locomotive.SetEngineBrakeValue);
@@ -623,25 +618,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     BeginCabSimulationCommand().SetAlerterButton(UpdateCommandValue(locomotive.TrainControlSystem.AlerterButtonPressed ? 1 : 0, buttonEventType, delta) > 0);
                     break;
                 case CabViewControlType.Cp_Handle:
-                    if (locomotive.CruiseControl?.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto
-                         && (locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && locomotive.CruiseControl.SelectedSpeedMpS == 0))
-                    {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(), () =>
-                        {
-                            if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
-                                locomotive.CruiseControl.SetSpeed(0);
-                            if (locomotive.ThrottleController.CurrentValue == 0)
-                            {
-                                locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
-                                locomotive.CruiseControl.DynamicBrakePriority = false;
-                            }
-                            locomotive.CruiseControl.SkipThrottleDisplay = false;
-                        });
-                    }
-                    if (locomotive.CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto
-                        && locomotive.CruiseControl.SelectedMaxAccelerationPercent != 0 && locomotive.CruiseControl.HasIndependentThrottleDynamicBrakeLever)
-                        break;
-                    SetCabControlValue(locomotive.GetCombinedHandleValue(true), locomotive.SetCombinedHandleValue);
+                    SetCabThrottle(true);
                     break;
                 // Steam locomotives only:
                 case CabViewControlType.CutOff:

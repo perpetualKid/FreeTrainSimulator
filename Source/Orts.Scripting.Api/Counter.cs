@@ -55,6 +55,12 @@ namespace Orts.Scripting.Api
             CurrentValue = script.DistanceM;
         }
 
+        public Odometer(Func<double> distance)
+        {
+            ArgumentNullException.ThrowIfNull(distance);
+            CurrentValue = distance;
+        }
+
         public Odometer(dynamic car)//TODO 20210923 refactor use of dynamic
         {
             CurrentValue = () => (float)car.DistanceM;

@@ -63,5 +63,6 @@ namespace Orts.Simulation.Commanding.Journaling
         ActivityAcknowledgement = 44,
         ExploreWeather = 45,
         WeatherLimitation = 46,
+        CruiseCabThrottle = 47,
     }
 }

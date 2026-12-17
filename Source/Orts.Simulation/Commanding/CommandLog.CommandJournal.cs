@@ -212,6 +212,8 @@ namespace Orts.Simulation.Commanding
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true, true);
             RequireSnapshotReadyJournalCabControls(locomotive);
+            if (cruiseCabThrottleBaselineReady && locomotive.CruiseCabThrottleEquipmentAvailable && !locomotive.CruiseCabThrottleReadyForBaseline)
+                throw new InvalidOperationException("A journal handoff requires a settled cruise-equipped cab throttle.");
             if (journalDistributedPowerAvailable)
                 GetDistributedPowerBaselineRemote(locomotive, true);
             double clock = Simulator.ClockTime;
@@ -325,6 +327,7 @@ namespace Orts.Simulation.Commanding
                 commandJournalTargetsMatch = baseline == null ? targetsMatch : () => targetsMatch() && CameraAffectsAlerter == externalVigilance;
                 rebindCommandJournalController = baseline == null ? null : rebind;
                 SetJournalDieselCapabilities(baseline, Simulator.PlayerLocomotive);
+                cruiseCabThrottleBaselineReady = baseline != null && Simulator.PlayerLocomotive.CruiseCabThrottleEquipmentAvailable && Simulator.PlayerLocomotive.CruiseCabThrottleReadyForBaseline;
                 periodicCommandClock = clock;
                 periodicCommandJournal = journal;
                 commandJournalRecording = recording;
