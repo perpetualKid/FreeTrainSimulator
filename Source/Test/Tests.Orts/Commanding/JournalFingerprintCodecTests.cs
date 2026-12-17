@@ -19,6 +19,37 @@ namespace Tests.Orts.Commanding
     public class JournalFingerprintCodecTests
     {
         [TestMethod]
+        [DataRow(SpeedRegulatorMode.Manual, 1.0125f, true)]
+        [DataRow(SpeedRegulatorMode.Manual, float.NaN, false)]
+        [DataRow(SpeedRegulatorMode.Manual, float.PositiveInfinity, false)]
+        [DataRow(SpeedRegulatorMode.Auto, 0f, false)]
+        [DataRow(SpeedRegulatorMode.Auto, null, true)]
+        public void CabMultiPositionTagValidatesManualThrottle(SpeedRegulatorMode mode, float? throttle, bool accepted)
+        {
+            CabMultiPositionInput input = new CabMultiPositionInput
+            {
+                ClockTime = 42.5,
+                ControllerId = 0,
+                Step = 0,
+                Dragging = false,
+                DetentBefore = CruiseControllerPosition.ThrottleIncrease,
+                ArmedBefore = true,
+                RegulatorBefore = mode,
+                SelectorBefore = SpeedSelectorMode.On,
+                ImmediateIncreaseReturn = false,
+                ImmediateDecreaseReturn = false,
+                SelectsOnAtIncrease = mode == SpeedRegulatorMode.Auto,
+                ManualThrottleBefore = throttle,
+            };
+            (JournalInputKind kind, byte[] payload) = JournalPayloadCodec.EncodeInput(input);
+            Assert.AreEqual((byte)55, (byte)kind);
+            if (accepted)
+                Assert.AreEqual(input, JournalPayloadCodec.DecodeInput(kind, payload));
+            else
+                Assert.ThrowsExactly<InvalidDataException>(() => JournalPayloadCodec.DecodeInput(kind, payload));
+        }
+
+        [TestMethod]
         [DataRow(SteamHandleControl.Cutoff, SteamHandleAction.SetPercent, -75f, true)]
         [DataRow(SteamHandleControl.Damper, SteamHandleAction.Decrease, null, true)]
         [DataRow(SteamHandleControl.FireboxDoor, SteamHandleAction.Stop, null, true)]

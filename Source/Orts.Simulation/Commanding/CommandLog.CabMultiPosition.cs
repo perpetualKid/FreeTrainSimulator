@@ -45,7 +45,8 @@ namespace Orts.Simulation.Commanding
             if (ReplayOwnsInput)
                 return;
 
-            bool supported = CanJournalCabMultiPosition(locomotive, controller) && IsSelectedSpeedGesture(locomotive, controller, step);
+            bool supported = CanJournalCabMultiPosition(locomotive, controller) && step is -1 or 0 or 1
+                && locomotive.CruiseControl.SpeedRegulatorMode is SpeedRegulatorMode.Manual or SpeedRegulatorMode.Auto;
             CruiseControl cruise = locomotive.CruiseControl;
             CabMultiPositionInput input = supported && PeriodicCommandJournalAcceptingInputs ? new CabMultiPositionInput
             {
@@ -60,6 +61,7 @@ namespace Orts.Simulation.Commanding
                 ImmediateIncreaseReturn = controller.ImmediateIncreaseReturn,
                 ImmediateDecreaseReturn = controller.ImmediateDecreaseReturn,
                 SelectsOnAtIncrease = cruise.ForceRegulatorAutoWhenNonZeroSpeedSelected,
+                ManualThrottleBefore = ManualCabThrottleBefore(locomotive, controller, step),
             } : null;
             MarkManualHistoryIncomplete();
             CapturePeriodicCabInput(locomotive, supported, input?.PayloadValid() == true, input, nameof(ApplyCabMultiPosition));
@@ -74,11 +76,11 @@ namespace Orts.Simulation.Commanding
             && locomotive.MultiPositionControllers.Count == 1 && ReferenceEquals(locomotive.MultiPositionControllers[0], controller)
             && controller.SupportsCabMultiPositionJournal && !controller.MouseInputActive;
 
-        private static bool IsSelectedSpeedGesture(MSTSLocomotive locomotive, MultiPositionController controller, float step) => (step is -1 or 0 or 1)
-            && (locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto
-                || (step == 0 && controller.CabDetent == CruiseControllerPosition.Neutral)
-                || (step == 1 && locomotive.CruiseControl.ForceRegulatorAutoWhenNonZeroSpeedSelected)
-                || controller.CabMovementEnablesAuto(step));
+        private static float? ManualCabThrottleBefore(MSTSLocomotive locomotive, MultiPositionController controller, float step) =>
+            locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual
+                && (step != 0 || controller.CabDetent != CruiseControllerPosition.Neutral)
+                && !controller.CabMovementEnablesAuto(step) && !controller.CabMovementSelectsAutoOn(step)
+                ? locomotive.ThrottleController.CurrentValue : null;
 
         private void ApplyJournalCabMultiPosition(CabMultiPositionInput input)
         {
@@ -90,7 +92,7 @@ namespace Orts.Simulation.Commanding
                 || controller.ImmediateIncreaseReturn != input.ImmediateIncreaseReturn || controller.ImmediateDecreaseReturn != input.ImmediateDecreaseReturn
                 || cruise.ForceRegulatorAutoWhenNonZeroSpeedSelected != input.SelectsOnAtIncrease
                 || cruise.SpeedRegulatorMode != input.RegulatorBefore || cruise.SpeedSelectorMode != input.SelectorBefore
-                || !IsSelectedSpeedGesture(locomotive, controller, input.Step))
+                || input.ManualThrottleBefore != ManualCabThrottleBefore(locomotive, controller, input.Step))
                 throw new InvalidDataException(Simulator.Catalog.GetString("Journal multi-position input does not match the recorded cab controller state."));
 
             controller.ApplyCabMovement(input.Step, input.Dragging);

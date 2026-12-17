@@ -22,10 +22,13 @@ namespace Orts.Simulation.Commanding.Operations
         public required bool ImmediateIncreaseReturn { get; init; }
         public required bool ImmediateDecreaseReturn { get; init; }
         public required bool SelectsOnAtIncrease { get; init; }
+        public float? ManualThrottleBefore { get; init; }
 
         public bool PayloadValid() => double.IsFinite(ClockTime) && Step is -1 or 0 or 1
             && DetentBefore is CruiseControllerPosition.Neutral or CruiseControllerPosition.ThrottleIncrease or CruiseControllerPosition.ThrottleDecrease
             && RegulatorBefore is SpeedRegulatorMode.Manual or SpeedRegulatorMode.Auto && Enum.IsDefined(SelectorBefore)
+            // The native smooth controller can briefly overshoot its nominal range on an MPC update.
+            && (!ManualThrottleBefore.HasValue || (RegulatorBefore == SpeedRegulatorMode.Manual && float.IsFinite(ManualThrottleBefore.Value)))
             && !(Step == 0 && Dragging && ArmedBefore);
     }
 }

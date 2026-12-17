@@ -683,6 +683,9 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 && locomotive.DynamicBrakeController?.CurrentValue == 0 && cruise.SpeedRegulatorMode == SpeedRegulatorMode.Manual;
         }
 
+        internal bool CabMovementSelectsAutoOn(float step) => step == 1 && ControllerBinding == CruiseControllerBinding.SelectedSpeed
+            && locomotive.CruiseControl?.ForceRegulatorAutoWhenNonZeroSpeedSelected == true;
+
         internal void ApplyCabMovement(float step, bool dragging)
         {
             StateChanged = true;
@@ -691,7 +694,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 cruise.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
             if (step == 1)
             {
-                if (ControllerBinding == CruiseControllerBinding.SelectedSpeed && cruise?.ForceRegulatorAutoWhenNonZeroSpeedSelected == true)
+                if (CabMovementSelectsAutoOn(step))
                 {
                     cruise.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
                     cruise.SpeedSelectorMode = SpeedSelectorMode.On;

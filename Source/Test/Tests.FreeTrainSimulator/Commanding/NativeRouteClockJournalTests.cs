@@ -1,9 +1,12 @@
 using System;
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
@@ -45,6 +48,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 const string profile = "Clock Shift Explore";
                 Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Content"), TractionSwitchDevice.None,
                     false, false, 3, profile, string.Empty, string.Empty, exploreActivity).ConfigureAwait(false);
+                string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
+                if (!exploreActivity)
+                    await PersistVerifierExploreProfileAsync(live, dataRoot, token).ConfigureAwait(false);
                 ProfileSelectionsModel selections = StartupSelections(live) with { ActivityType = exploreActivity ? ActivityType.ExploreActivity : ActivityType.Explorer };
                 CreateRefillViewer(live, out Viewer viewer);
                 double start = live.ClockTime;
@@ -90,6 +96,16 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 await AssertRecoveryAsync(0.75, start + 0.25, 0.25).ConfigureAwait(false);
                 await AssertRecoveryAsync(0.5, backwardsClock + 0.25, 0.5).ConfigureAwait(false);
+                if (!exploreActivity)
+                {
+                    VerifierProcessResult result = await RunVerifierAsync(ResolveVerifierExecutable(), dataRoot, directory.FullName,
+                        folder, 0.125, backwardsClock + 0.625, 0.35, false, profile, token).ConfigureAwait(false);
+                    Assert.AreEqual(0, result.ExitCode, result.StandardOutput + result.StandardError);
+                    using (JsonDocument report = JsonDocument.Parse(result.StandardOutput))
+                    {
+                        Assert.AreEqual("passed", report.RootElement.GetProperty("outcome").GetString());
+                    }
+                }
 
                 string packPath = Path.Combine(directory.FullName, "Backward.savepack");
                 string importedRoot = directory.CreateSubdirectory("Imported").FullName;

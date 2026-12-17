@@ -377,6 +377,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await PublishCheckpointAsync(earlierPath, beforeSplit, earlierCheckpoint).ConfigureAwait(false);
                     Assert.IsEmpty(Directory.GetFiles(sessionRoot, "*.part"));
 
+                    live.Log.UpdateLiveExploreWeather(new ElapsedTime(0, 0), _ => live.Weather.FogVisibilityDistance = -5);
                     string[] parts = await CommitThroughSplitAsync(1).ConfigureAwait(false);
                     firstPart = Path.GetFileName(parts.Single());
 
@@ -411,6 +412,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await AssertPinnedState(local, true).ConfigureAwait(false);
                 Simulation previous = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(checkpointPath, directory.FullName, recoveryRoot, profileName, InitializeAsync, token).ConfigureAwait(false);
                 Assert.IsFalse(previous.PlayerLocomotive.Wiper, "Visible replay must start before the same-clock wiper input in the continuation.");
+                Assert.IsNull(previous.Log.JournalWeatherLimitationClock, "The limitation comes after the earlier marker, even at the same clock.");
                 await AssertPinnedState(previous, true).ConfigureAwait(false);
 
                 (Simulation held, bool heldIncomplete) = await CommandLog.RecoverCommandJournalAsync(pairs, RolloverRecoveryStep, InitializeAsync, token).ConfigureAwait(false);
@@ -523,6 +525,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(initialBrake, replay.PlayerLocomotive.EngineBrakeController.CurrentValue, 0.001f);
                     Assert.AreEqual(1f, replay.PlayerLocomotive.EngineBrakeController.UpdateValue);
                     Assert.AreEqual(wiper, replay.PlayerLocomotive.Wiper, "Same-clock inputs must not cross the exact marker.");
+                    Assert.AreEqual(wiper ? markerClock : (double?)null, replay.Log.JournalWeatherLimitationClock,
+                        "Only the destination includes the weather limitation and the later wiper input.");
                 }
             }
             finally

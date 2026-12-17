@@ -28,11 +28,13 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
-        [DataRow(false)]
-        [DataRow(true)]
-        public async Task CabMultiPositionJournalReplaysSpringReturnAsync(bool immediate)
+        [DataRow(false, true)]
+        [DataRow(true, true)]
+        [DataRow(false, false)]
+        [DataRow(true, false)]
+        public async Task CabMultiPositionJournalReplaysSpringReturnAsync(bool immediate, bool engagesAuto)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabMultiPositionJournalReplaysSpringReturnAsync), [immediate], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CabMultiPositionJournalReplaysSpringReturnAsync), [immediate, engagesAuto], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -47,7 +49,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     ORTSCruiseControl (
                         ControllerCruiseControlLogic ( SpeedOnly )
-                        ForceRegulatorAutoWhenNonZeroSpeedSelected ( 1 )
+                        ForceRegulatorAutoWhenNonZeroSpeedSelected ( {{(engagesAuto ? 1 : 0)}} )
                         NominalSpeedStep ( 9 )
                         Options ( "regulatormanual, regulatorauto, selectorparking, selectorneutral, selectoron, selectorstart" )
                     )
@@ -77,10 +79,17 @@ namespace Tests.FreeTrainSimulator.Commanding
                 cab.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(75, 0));
                 cab.HandleUserInput(GenericButtonEventType.Down, Point.Zero, Vector2.Zero);
                 Guid held = Mark();
-                Assert.AreEqual(SpeedRegulatorMode.Auto, live.PlayerLocomotive.CruiseControl.SpeedRegulatorMode);
-                Assert.AreEqual(SpeedSelectorMode.On, live.PlayerLocomotive.CruiseControl.SpeedSelectorMode);
+                SpeedRegulatorMode expectedMode = engagesAuto ? SpeedRegulatorMode.Auto : SpeedRegulatorMode.Manual;
+                Assert.AreEqual(expectedMode, live.PlayerLocomotive.CruiseControl.SpeedRegulatorMode);
+                Assert.AreEqual(engagesAuto ? SpeedSelectorMode.On : SpeedSelectorMode.Neutral, live.PlayerLocomotive.CruiseControl.SpeedSelectorMode);
                 Assert.IsTrue(controller.StateChanged);
                 Assert.AreEqual(CruiseControllerPosition.ThrottleIncrease, (await controller.Snapshot().ConfigureAwait(false)).CurrentPosition);
+
+                if (!engagesAuto)
+                    live.Update(0.125);
+                float throttleAtRelease = live.PlayerLocomotive.ThrottleController.CurrentValue;
+                if (!engagesAuto)
+                    Assert.IsGreaterThan(0f, throttleAtRelease);
 
                 cab.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
                 Guid released = Mark();
@@ -98,13 +107,23 @@ namespace Tests.FreeTrainSimulator.Commanding
                 live.Update(0.125);
                 Guid firstStep = Mark();
                 float speed = live.PlayerLocomotive.CruiseControl.SelectedSpeedMpS;
-                if (immediate)
-                    Assert.AreEqual(0f, speed);
+                float throttle = live.PlayerLocomotive.ThrottleController.CurrentValue;
+                float deliveredThrottle = live.PlayerLocomotive.ThrottlePercent;
+                if (engagesAuto)
+                {
+                    if (immediate)
+                        Assert.AreEqual(0f, speed);
+                    else
+                        Assert.IsGreaterThan(0f, speed);
+                }
+                else if (immediate)
+                    Assert.AreEqual(throttleAtRelease, throttle);
                 else
-                    Assert.IsGreaterThan(0f, speed);
+                    Assert.IsGreaterThan(throttleAtRelease, throttle);
                 live.Update(0.125);
                 live.Update(0.125);
                 Assert.AreEqual(CruiseControllerPosition.Neutral, controller.ControllerPosition);
+                float throttleBeforeDecrease = live.PlayerLocomotive.ThrottleController.CurrentValue;
                 cab.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(-90, 0));
                 Assert.AreEqual(CruiseControllerPosition.ThrottleDecrease, (await controller.Snapshot().ConfigureAwait(false)).CurrentPosition);
                 cab.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
@@ -112,10 +131,25 @@ namespace Tests.FreeTrainSimulator.Commanding
                 live.Update(0.125);
                 live.Update(0.125);
                 Guid settled = Mark();
+                float settledThrottle = live.PlayerLocomotive.ThrottleController.CurrentValue;
+                if (!engagesAuto)
+                    Assert.IsLessThan(throttleBeforeDecrease, settledThrottle);
                 (string JournalPath, string BaselinePath) refused = RetainedPair(directory.FullName, "refused");
                 await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording, refused.JournalPath, refused.BaselinePath, token)).ConfigureAwait(false);
                 Assert.IsTrue(recording.RecordingActive);
                 Assert.IsFalse(File.Exists(refused.BaselinePath));
+                Guid? overshootRelease = null;
+                float overshootThrottle = 0;
+                if (!engagesAuto)
+                {
+                    cab.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(75, 0));
+                    for (int step = 0; step < 60 && live.PlayerLocomotive.ThrottleController.CurrentValue < 1; step++)
+                        live.Update(0.125);
+                    overshootThrottle = live.PlayerLocomotive.ThrottleController.CurrentValue;
+                    Assert.IsGreaterThan(1f, overshootThrottle, "The native smooth throttle can overshoot on its final increment.");
+                    cab.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
+                    overshootRelease = Mark();
+                }
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 recording = null;
 
@@ -137,10 +171,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ControllerSaveState releasedState = await Controller(releasedReplay).Snapshot().ConfigureAwait(false);
                 Assert.IsFalse(releasedState.StateChanged);
                 Assert.AreEqual(!immediate, releasedState.CheckNeutral);
-                Assert.AreEqual(speed, (await Replay(firstStep, 1).ConfigureAwait(false)).PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+                Simulation firstStepReplay = await Replay(firstStep, 1).ConfigureAwait(false);
+                Assert.AreEqual(expectedMode, firstStepReplay.PlayerLocomotive.CruiseControl.SpeedRegulatorMode);
+                Assert.AreEqual(speed, firstStepReplay.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+                Assert.AreEqual(throttle, firstStepReplay.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.AreEqual(deliveredThrottle, firstStepReplay.PlayerLocomotive.ThrottlePercent);
                 Simulation settledReplay = await Replay(settled, 2).ConfigureAwait(false);
                 Assert.AreEqual(CruiseControllerPosition.Neutral, Controller(settledReplay).ControllerPosition);
                 Assert.AreEqual(live.PlayerLocomotive.CruiseControl.SelectedSpeedMpS, settledReplay.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+                Assert.AreEqual(settledThrottle, settledReplay.PlayerLocomotive.ThrottleController.CurrentValue);
                 await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => settledReplay.Log.BranchRecoveredCommandJournalAsync(refused.JournalPath, refused.BaselinePath, Guid.NewGuid(), token)).ConfigureAwait(false);
                 Assert.IsTrue(settledReplay.Log.ReplayOwnsInput);
                 Assert.IsFalse(File.Exists(refused.JournalPath));
@@ -150,6 +189,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandJournalRecovery.AdvanceToCutoffAsync(cutoff, token).ConfigureAwait(false);
                 Assert.AreEqual(actionClock, cutoff.ClockTime);
                 Assert.AreEqual(SpeedRegulatorMode.Manual, cutoff.PlayerLocomotive.CruiseControl.SpeedRegulatorMode);
+                Assert.AreEqual(CruiseControllerPosition.Neutral, Controller(cutoff).ControllerPosition);
+                Assert.IsFalse(Controller(cutoff).StateChanged);
 
                 Simulation changed = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], held, session, 2,
                     (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
@@ -157,6 +198,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(changed, token)).ConfigureAwait(false);
                 Assert.AreEqual(SpeedRegulatorMode.Manual, changed.PlayerLocomotive.CruiseControl.SpeedRegulatorMode);
                 Assert.IsFalse(Controller(changed).StateChanged);
+                if (overshootRelease.HasValue)
+                {
+                    Simulation overshootReplay = await Replay(overshootRelease.Value, 2).ConfigureAwait(false);
+                    Assert.AreEqual(overshootThrottle, overshootReplay.PlayerLocomotive.ThrottleController.CurrentValue);
+                    Assert.IsFalse(Controller(overshootReplay).StateChanged);
+
+                    Simulation wrongThrottle = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], held, session, 2,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    wrongThrottle.PlayerLocomotive.SetThrottlePercent(25);
+                    CruiseControllerPosition detentBefore = (await Controller(wrongThrottle).Snapshot().ConfigureAwait(false)).CurrentPosition;
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(wrongThrottle, token)).ConfigureAwait(false);
+                    Assert.AreEqual(detentBefore, (await Controller(wrongThrottle).Snapshot().ConfigureAwait(false)).CurrentPosition);
+                    Assert.IsFalse(Controller(wrongThrottle).StateChanged);
+                }
 
                 File.Delete(root.JournalPath);
                 File.Delete(successor.JournalPath);
@@ -168,6 +223,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(!immediate, (await Controller(resumed).Snapshot().ConfigureAwait(false)).CheckNeutral);
                 resumed.Update(0.125);
                 Assert.AreEqual(speed, resumed.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+                Assert.AreEqual(throttle, resumed.PlayerLocomotive.ThrottleController.CurrentValue);
 
                 Guid Mark()
                 {

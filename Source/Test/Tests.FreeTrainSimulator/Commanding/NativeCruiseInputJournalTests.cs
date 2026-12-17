@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -121,9 +122,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task CruiseHeldForceAndExplicitModesReplayExactEdgesAsync()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task CruiseHeldForceAndExplicitModesReplayExactEdgesAsync(bool percentUnits)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CruiseHeldForceAndExplicitModesReplayExactEdgesAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CruiseHeldForceAndExplicitModesReplayExactEdgesAsync), [percentUnits], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -133,7 +136,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             CommandJournalRecording recording = null;
             try
             {
-                Simulation live = await CreateBrakeJournalExploreAsync(false, false, false, false, CruiseInputFixture, string.Empty, token).ConfigureAwait(false);
+                string equipment = percentUnits ? CruiseInputFixture.Replace("MaxForceSteps", "MaxForcePercentUnits ( 1 ) MaxForceSteps", StringComparison.Ordinal) : CruiseInputFixture;
+                Simulation live = await CreateBrakeJournalExploreAsync(false, false, false, false, equipment, string.Empty, token).ConfigureAwait(false);
                 MSTSLocomotive locomotive = live.PlayerLocomotive;
                 CruiseControl cruise = locomotive.CruiseControl;
                 cruise.SpeedRegulatorModeIncrease();
@@ -169,8 +173,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Guid forceHeld = Mark();
                 Apply(CruiseControlAction.IncreaseForceReleased);
                 Apply(CruiseControlAction.DecreaseForcePressed);
+                Apply(CruiseControlAction.DecreaseForceReleased);
+                Guid tapped = Mark();
+                Assert.AreEqual(increasedForce, cruise.SelectedMaxAccelerationPercent);
+                Apply(CruiseControlAction.DecreaseForcePressed);
                 live.Update(0.125);
-                Assert.IsLessThan(increasedForce, cruise.SelectedMaxAccelerationPercent);
+                Guid? repeated = null;
+                if (percentUnits)
+                {
+                    Assert.AreEqual(100f, cruise.SelectedMaxAccelerationPercent, "Preserve the native legacy percentage calculation.");
+                    Apply(CruiseControlAction.DecreaseForcePressed); // In percentage mode, a second press re-seeds the accumulator.
+                    repeated = Mark();
+                }
+                else
+                {
+                    Assert.IsLessThan(increasedForce, cruise.SelectedMaxAccelerationPercent);
+                }
                 Apply(CruiseControlAction.DecreaseForceReleased);
                 Guid forceReduced = Mark();
                 float settledForce = cruise.SelectedMaxAccelerationPercent;
@@ -200,14 +218,33 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation forceReplay = await Replay(forceHeld).ConfigureAwait(false);
                 Assert.AreEqual(increasedForce, forceReplay.PlayerLocomotive.CruiseControl.SelectedMaxAccelerationPercent);
                 await cruise.Restore(await forceReplay.PlayerLocomotive.CruiseControl.Snapshot().ConfigureAwait(false)).ConfigureAwait(false);
-                live.Update(0.125);
+                cruise.Update(0.125);
                 Assert.AreEqual(increasedForce, cruise.SelectedMaxAccelerationPercent, "An unowned force hold must not advance after restore.");
                 forceReplay.Log.TakeOverReplay();
+                Assert.IsFalse((await forceReplay.PlayerLocomotive.CruiseControl.Snapshot().ConfigureAwait(false)).MaxForceIncreasing,
+                    "Takeover must release the replay-owned force hold.");
                 for (int step = 0; step < 8; step++)
                     forceReplay.Update(0.125);
                 Assert.AreEqual(increasedForce, forceReplay.PlayerLocomotive.CruiseControl.SelectedMaxAccelerationPercent);
                 Simulation reducedReplay = await Replay(forceReduced).ConfigureAwait(false);
-                Assert.IsLessThan(increasedForce, reducedReplay.PlayerLocomotive.CruiseControl.SelectedMaxAccelerationPercent);
+                CruiseControl tappedCruise = (await Replay(tapped).ConfigureAwait(false)).PlayerLocomotive.CruiseControl;
+                Assert.AreEqual(increasedForce, tappedCruise.SelectedMaxAccelerationPercent);
+                Assert.IsFalse((await tappedCruise.Snapshot().ConfigureAwait(false)).MaxForceDecreasing);
+                if (repeated.HasValue)
+                {
+                    FieldInfo accumulator = typeof(CruiseControl).GetField("speedRegulatorIntermediateValue", BindingFlags.Instance | BindingFlags.NonPublic);
+                    Assert.AreEqual((double)increasedForce, (double)accumulator.GetValue(tappedCruise), "Replay must apply the tap's press before release.");
+                    Simulation repeatedReplay = await Replay(repeated.Value).ConfigureAwait(false);
+                    CruiseControl repeatedCruise = repeatedReplay.PlayerLocomotive.CruiseControl;
+                    Assert.AreEqual(100d, (double)accumulator.GetValue(repeatedCruise), "Replay must retain the repeated press that re-seeds the accumulator.");
+                    Assert.IsTrue((await repeatedCruise.Snapshot().ConfigureAwait(false)).MaxForceDecreasing);
+                    repeatedReplay.Log.SetCruiseControlInput(repeatedReplay.PlayerLocomotive, CruiseControlAction.DecreaseForceReleased,
+                        () => Assert.Fail("A live release must not claim the replay-owned decrement."));
+                    Assert.IsTrue((await repeatedCruise.Snapshot().ConfigureAwait(false)).MaxForceDecreasing);
+                    repeatedReplay.Log.TakeOverReplay();
+                    Assert.IsFalse((await repeatedCruise.Snapshot().ConfigureAwait(false)).MaxForceDecreasing);
+                }
+                Assert.AreEqual(settledForce, reducedReplay.PlayerLocomotive.CruiseControl.SelectedMaxAccelerationPercent);
                 Assert.AreEqual(SpeedRegulatorMode.Manual, reducedReplay.PlayerLocomotive.CruiseControl.SpeedRegulatorMode);
                 Assert.AreEqual(SpeedSelectorMode.Neutral, reducedReplay.PlayerLocomotive.CruiseControl.SpeedSelectorMode);
                 Simulation retained = await ReplayFrom(afterHandoff, 2).ConfigureAwait(false);

@@ -883,9 +883,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                     changes = maxForceIncreasing;
                     return true;
                 case CruiseControlAction.DecreaseForcePressed:
-                    if (speedRegulatorMaxForcePercentUnits)
-                        return false;
-                    changes = !maxForceDecreasing;
+                    // The legacy percentage path re-seeds the shared accumulator on every press.
+                    changes = speedRegulatorMaxForcePercentUnits || !maxForceDecreasing;
                     return true;
                 case CruiseControlAction.DecreaseForceReleased:
                     changes = maxForceDecreasing;
