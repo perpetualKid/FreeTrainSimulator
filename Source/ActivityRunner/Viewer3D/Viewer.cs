@@ -94,7 +94,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private CommandJournalSession commandJournalSession;
         private bool commandJournalStartFailed;
         private bool recoverySegmentRequested;
-        internal bool CanRequestRecoverySegment => Simulator.ActivityType == ActivityType.Explorer && commandJournalSession?.CanStartSuccessor == true;
+        internal bool CanRequestRecoverySegment => Simulator.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity && commandJournalSession?.CanStartSuccessor == true;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
 
         private bool pauseWindow;
@@ -1404,7 +1404,7 @@ namespace Orts.ActivityRunner.Viewer3D
                 !Log.ReplayCutoff ? Catalog.GetString("Checkpoint replay paused. Use the train brake keys or a supported throttle key to take control.")
                 : Simulator.ActivityRun?.PendingEvent == true
                     ? Catalog.GetString("Recovery paused at an Activity message. Use Resume in that message to take control without starting a new recording.")
-                : Simulator.ActivityRun == null && UserSettings.RecoveryRecording
+                : Simulator.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity && UserSettings.RecoveryRecording
                     ? Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording.")
                     : Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control without recording."));
         }

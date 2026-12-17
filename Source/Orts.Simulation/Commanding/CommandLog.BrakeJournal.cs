@@ -29,13 +29,13 @@ namespace Orts.Simulation.Commanding
         private EndOfTrainDevice periodicEndOfTrainDevice;
         private int periodicEndOfTrainCarCount;
 
-        private (Action ConfirmBaseline, Func<bool> TargetsMatch, Action<MSTSLocomotive> Rebind) PrepareCommandJournalCapture(bool recoverable, bool authoredActivity)
+        private (Action ConfirmBaseline, Func<bool> TargetsMatch, Action<MSTSLocomotive> Rebind) PrepareCommandJournalCapture(bool recoverable, bool activityRunExpected)
         {
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true);
             if (recoverable)
                 RequireSnapshotReadyJournalCabControls(locomotive);
-            if (Simulator.TimetableMode || (Simulator.ActivityRun != null) != authoredActivity || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
-                throw new InvalidOperationException("Periodic brake journaling requires the original player locomotive in single-player explore mode.");
+            if (Simulator.TimetableMode || (Simulator.ActivityRun != null) != activityRunExpected || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
+                throw new InvalidOperationException("Periodic brake journaling requires the original player locomotive in an admitted single-player driving mode.");
             ScriptedBrakeController controller = locomotive.TrainBrakeController;
             MSTSNotchController throttleController = locomotive.ThrottleController;
             ScriptedBrakeController engineBrakeController = locomotive.EngineBrakeController;
@@ -229,7 +229,8 @@ namespace Orts.Simulation.Commanding
             cancellationToken.ThrowIfCancellationRequested();
             
             bool authoredActivity = baseline.ProfileSelections.ActivityType == ActivityType.Activity;
-            if (simulator == null || simulator.PlayerLocomotive != null || MultiPlayerManager.IsMultiPlayer() || simulator.TimetableMode || (simulator.ActivityRun != null) != authoredActivity)
+            bool activityRunExpected = baseline.ProfileSelections.ActivityType is ActivityType.Activity or ActivityType.ExploreActivity;
+            if (simulator == null || simulator.PlayerLocomotive != null || MultiPlayerManager.IsMultiPlayer() || simulator.TimetableMode || (simulator.ActivityRun != null) != activityRunExpected)
                 throw new InvalidOperationException("Startup recovery requires a fresh single-player simulator in the recorded mode.");
 
             if (!(authoredActivity ? JournalSegmentBaseline.MatchesActivitySelections(simulator, baseline.ProfileSelections) && baseline.AuthoredActivityDigest.AsSpan().SequenceEqual(simulator.AuthoredActivityDigest.AsSpan())
@@ -238,10 +239,9 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("The initialized route, path, or authored Activity definition does not match the startup baseline.");
             if (baseline.ExternalVigilance.HasValue && baseline.ExternalVigilance.Value != simulator.Log.CameraAffectsAlerter)
                 throw new InvalidDataException("The replay profile's external-vigilance setting does not match the recording.");
-            if (authoredActivity && (simulator.UserSettings.ActivityRandomizationLevel != 0 || simulator.UserSettings.WeatherRandomizationLevel != 0))
-                throw new InvalidDataException("The replay profile must disable Activity and weather randomization for authored Activity recovery.");
-            if (authoredActivity && simulator.ActivityRun.TempSpeedPostItems?.Count > 0)
-                throw new InvalidDataException("Authored Activity recovery does not support temporary speed posts.");
+            if (activityRunExpected && (simulator.UserSettings.ActivityRandomizationLevel != 0 || simulator.UserSettings.WeatherRandomizationLevel != 0
+                || simulator.ActivityRun.WeatherChangesPresent || simulator.ActivityRun.TempSpeedPostItems?.Count > 0))
+                throw new InvalidDataException("The replay profile must disable nondeterministic Activity and weather state for journal recovery.");
 
             simulator.BeforeRestore(baseline.PathName, baseline.InitialLocation);
             await simulator.Restore(snapshot, baseline.GameTime, baseline.OccupationDirections,

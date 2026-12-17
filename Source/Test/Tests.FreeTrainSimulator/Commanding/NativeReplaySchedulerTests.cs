@@ -804,8 +804,10 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private Task<Simulation> CreateExploreAsync() => CreateExploreAsync(false);
 
-        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake) =>
-            CreateExploreAsync(fitEngineBrake, false, false, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
+        private Task<Simulation> CreateExploreActivityAsync() =>
+            CreateExploreAsync(false, false, false, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"), TractionSwitchDevice.None, false, false, 3, null, string.Empty, string.Empty, true);
+
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake) => CreateExploreAsync(fitEngineBrake, false, false, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
 
         private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot) =>
             CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, TractionSwitchDevice.None);
@@ -828,7 +830,11 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName, string wagonDefinition) =>
             CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, fitPlayerPowerControls, fitVigilance, auxiliaryPowerDelaySeconds, profileName, wagonDefinition, string.Empty);
 
-        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName, string wagonDefinition, string engineDefinition)
+        private Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName, string wagonDefinition, string engineDefinition) =>
+            CreateExploreAsync(fitEngineBrake, manualMasterKey, fitVacuumExhauster, contentBaseRoot, tractionDevice, fitPlayerPowerControls, fitVigilance,
+                auxiliaryPowerDelaySeconds, profileName, wagonDefinition, engineDefinition, false);
+
+        private async Task<Simulation> CreateExploreAsync(bool fitEngineBrake, bool manualMasterKey, bool fitVacuumExhauster, string contentBaseRoot, TractionSwitchDevice tractionDevice, bool fitPlayerPowerControls, bool fitVigilance, int auxiliaryPowerDelaySeconds, string profileName, string wagonDefinition, string engineDefinition, bool exploreActivity)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, contentBaseRoot);
             string engineFile = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -888,7 +894,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 """, StringComparison.Ordinal), TestContext.CancellationToken).ConfigureAwait(false);
             Simulation simulator = await fixture.CreateSimulator(fixture.Track, false, profileName, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel path = await fixture.GenerateSelectedPath(4, TestContext.CancellationToken).ConfigureAwait(false);
-            simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
+            if (exploreActivity)
+                simulator.SetExploreThroughActivity(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
+            else
+                simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
             simulator.Start(TestContext.CancellationToken);
             simulator.GamePaused = false;
             return simulator;

@@ -149,8 +149,9 @@ namespace Orts.ActivityRunner.Processes
                 if (launchRequest is not ActivityLaunchRequest.Gameplay gameplay)
                     throw new InvalidOperationException("Unsupported activity launch request.");
                 profileSelections = await ResolveSelectionsFromCommandLine(gameplay.Arguments).ConfigureAwait(false);
+                bool journalOnlyExploreMode = profileSelections?.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity;
                 if (gameplay.JournalOnlyExplore && (profileSelections == null || profileSelections.GamePlayAction != GamePlayAction.SingleplayerNewGame
-                    || profileSelections.ActivityType != ActivityType.Explorer || !Game.UserSettings.RecoveryRecording))
+                    || !journalOnlyExploreMode || !Game.UserSettings.RecoveryRecording))
                 {
                     string message = CatalogManager.Catalog.GetString("The journal-only pilot requires a new single-player Explore run with recovery recording enabled.");
                     Trace.TraceWarning(message);
@@ -417,8 +418,9 @@ namespace Orts.ActivityRunner.Processes
             }
 
             InitializeViewer();
+            bool exploreMode = profileSelections.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity;
             if (Game.UserSettings.RecoveryRecording && profileSelections.GamePlayAction == GamePlayAction.SingleplayerNewGame
-                && (profileSelections.ActivityType == ActivityType.Explorer || activityRecovery) && !MultiPlayerManager.IsMultiPlayer())
+                && (exploreMode || activityRecovery) && !MultiPlayerManager.IsMultiPlayer())
                 await StartCommandJournalAsync(profileSelections, journalOnlyExplore).ConfigureAwait(false);
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
@@ -494,7 +496,8 @@ namespace Orts.ActivityRunner.Processes
                 legacyHistoryUnavailable = true;
             }
 
-            bool standaloneExplore = saveState.ProfileSelections.ActivityType == ActivityType.Explorer && !MultiPlayerManager.IsMultiPlayer();
+            bool standaloneExplore = saveState.ProfileSelections.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity
+                && !MultiPlayerManager.IsMultiPlayer();
             if (standaloneExplore)
                 simulator.Log.NoteStandaloneExploreResume(saveState.ProfileSelections.StartTime.ToTimeSpan().TotalSeconds);
             else
@@ -854,7 +857,7 @@ namespace Orts.ActivityRunner.Processes
             simulator.ShortJournalRollover = shortJournalRollover;
             if (interimJournalCheckpoints && launchRequest is ActivityLaunchRequest.Gameplay
                 && profileSelections.GamePlayAction == GamePlayAction.SingleplayerNewGame
-                && profileSelections.ActivityType == ActivityType.Explorer && userSettings.RecoveryRecording)
+                && profileSelections.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity && userSettings.RecoveryRecording)
                 simulator.InterimCheckpointIntervalSeconds = 300;
             loadingScreen ??= new LoadingScreenPrimitive(Game);
 

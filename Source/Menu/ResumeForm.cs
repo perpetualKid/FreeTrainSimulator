@@ -253,7 +253,8 @@ namespace FreeTrainSimulator.Menu
             }
 
             GridSaves_SelectionChanged(null, null);
-            if (!multiplayer && profileSelectionsModel.ActivityType == ActivityType.Explorer)
+            bool exploreMode = profileSelectionsModel.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity;
+            if (!multiplayer && exploreMode)
                 await LoadLocalCheckpointReplayAsync(token).ConfigureAwait(true);
             // Show warning after the list has been updated as this is more useful.
 

@@ -113,7 +113,8 @@ namespace Orts.Simulation.Commanding
             IEnumerable<string> previousSaveLinks, bool export, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
-            if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
+            if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections == null
+                || !JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType))
                 throw new InvalidDataException("A checkpoint replay requires a single-player Explore save.");
 
             string sessionFolder = Path.Combine(recoveryRoot, sessionId.ToString("N"));
@@ -217,7 +218,8 @@ namespace Orts.Simulation.Commanding
             (Guid sessionId, Guid startMarker, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
             if (expectedSessionId.HasValue && expectedSessionId.Value != sessionId)
                 throw new InvalidDataException("The starting and destination saves do not belong to the same journal session.");
-            if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections?.ActivityType != ActivityType.Explorer)
+            if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections == null
+                || !JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType))
                 throw new InvalidDataException("A pinned replay start requires a single-player Explore save.");
 
             ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, 0, checkpointId, sessionId, 1, startMarker, null, false, false, cancellationToken).ConfigureAwait(false);
@@ -581,7 +583,8 @@ namespace Orts.Simulation.Commanding
                     {
                         (Guid sessionId, Guid markerId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(path, cancellationToken).ConfigureAwait(false);
                         if (sessionId == expectedSessionId && markerId == marker.CheckpointId && !snapshot.MultiplayerGame && snapshot.ViewerSaveState != null
-                            && snapshot.ProfileSelections?.ActivityType == ActivityType.Explorer && snapshot.SimulatorSaveState?.ClockTime == marker.ClockTime)
+                            && snapshot.ProfileSelections != null && JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType)
+                            && snapshot.SimulatorSaveState?.ClockTime == marker.ClockTime)
                             return;
                         Trace.TraceWarning($"Previous save '{path}' does not match its committed Explore marker.");
                     }

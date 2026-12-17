@@ -201,8 +201,9 @@ namespace Orts.Simulation.Commanding
         {
             cancellationToken.ThrowIfCancellationRequested();
             ArgumentNullException.ThrowIfNull(current);
-            if (!ReferenceEquals(current, commandJournalRecording) || !current.RecordingActive || commandJournalSelections?.ActivityType != ActivityType.Explorer)
-                throw new InvalidOperationException("Only the active recoverable recording can be handed off.");
+            if (!ReferenceEquals(current, commandJournalRecording) || !current.RecordingActive || commandJournalSelections == null
+                || !JournalSegmentBaseline.IsExploreMode(commandJournalSelections.ActivityType))
+                throw new InvalidOperationException("Only the active recoverable Explore recording can be handed off.");
             PeriodicCommandJournal previous = periodicCommandJournal;
 
             if (!previous.CanAddRetainedPair)
@@ -241,8 +242,8 @@ namespace Orts.Simulation.Commanding
         public async Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, Guid sessionId, bool? insideCab, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!JournalTakeoverReady || recoveryBranchSelections?.ActivityType != ActivityType.Explorer)
-                throw new InvalidOperationException("Branch recording requires journal playback at its endpoint.");
+            if (!JournalTakeoverReady || recoveryBranchSelections == null || !JournalSegmentBaseline.IsExploreMode(recoveryBranchSelections.ActivityType))
+                throw new InvalidOperationException("Branch recording requires Explore journal playback at its endpoint.");
 
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             ProfileSelectionsModel selections = recoveryBranchSelections;
@@ -270,7 +271,8 @@ namespace Orts.Simulation.Commanding
         {
             cancellationToken.ThrowIfCancellationRequested();
             bool authoredActivity = profileSelections?.ActivityType == ActivityType.Activity;
-            (Action confirmBaseline, Func<bool> targetsMatch, Action<MSTSLocomotive> rebind) = PrepareCommandJournalCapture(baselinePath != null, authoredActivity);
+            bool activityRunExpected = profileSelections?.ActivityType is ActivityType.Activity or ActivityType.ExploreActivity;
+            (Action confirmBaseline, Func<bool> targetsMatch, Action<MSTSLocomotive> rebind) = PrepareCommandJournalCapture(baselinePath != null, activityRunExpected);
             double clock = Simulator.ClockTime;
             double gameTime = Simulator.GameTime;
             bool externalVigilance = CameraAffectsAlerter;
@@ -372,12 +374,15 @@ namespace Orts.Simulation.Commanding
                 if (externalVigilance && !Simulator.PlayerLocomotive.TrainControlSystem.BuiltInVigilance)
                     throw new InvalidOperationException("External vigilance recording requires the built-in monitor.");
                 bool authoredActivity = profileSelections.ActivityType == ActivityType.Activity;
-                if (authoredActivity ? !JournalSegmentBaseline.MatchesActivitySelections(Simulator, profileSelections)
-                    || Simulator.AuthoredActivityDigest.IsDefaultOrEmpty || Simulator.GameTime != 0 || Simulator.ActivityRun.PendingEvent
-                    || Simulator.UserSettings.ActivityRandomizationLevel != 0 || Simulator.UserSettings.WeatherRandomizationLevel != 0
-                    || Simulator.ActivityRun.WeatherChangesPresent || Simulator.ActivityRun.TempSpeedPostItems?.Count > 0
-                    || Simulator.ActivityFile.Activity.Traffic != null || Simulator.ActivityRun.Tasks.Count != 0
-                    : !JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections))
+                bool activityRunExpected = profileSelections.ActivityType is ActivityType.Activity or ActivityType.ExploreActivity;
+                bool launchStateMatches = authoredActivity
+                    ? JournalSegmentBaseline.MatchesActivitySelections(Simulator, profileSelections)
+                        && !Simulator.AuthoredActivityDigest.IsDefaultOrEmpty && Simulator.GameTime == 0 && !Simulator.ActivityRun.PendingEvent
+                        && Simulator.ActivityFile.Activity.Traffic == null && Simulator.ActivityRun.Tasks.Count == 0
+                    : JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections);
+                if (!launchStateMatches || activityRunExpected && (Simulator.UserSettings.ActivityRandomizationLevel != 0
+                    || Simulator.UserSettings.WeatherRandomizationLevel != 0 || Simulator.ActivityRun.WeatherChangesPresent
+                    || Simulator.ActivityRun.TempSpeedPostItems?.Count > 0))
                     throw new InvalidOperationException("Launch state is outside the supported startup journal scope.");
                 ScriptedBrakeController engineBrake = Simulator.PlayerLocomotive.EngineBrakeController;
                 TrainBrakeMotionState engineBrakeMotion = engineBrake?.BuiltInEngineBrake == true ? engineBrake.CaptureJournalEngineBrakeMotion() : null;
@@ -435,8 +440,9 @@ namespace Orts.Simulation.Commanding
         {
             if (!PeriodicCommandJournalAcceptingInputs)
                 return;
+            bool activityRunExpected = commandJournalSelections?.ActivityType is ActivityType.Activity or ActivityType.ExploreActivity;
             if (MultiPlayerManager.IsMultiPlayer() || Simulator.TimetableMode
-                || (Simulator.ActivityRun != null) != (commandJournalSelections?.ActivityType == ActivityType.Activity))
+                || (Simulator.ActivityRun != null) != activityRunExpected)
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedSimulationState);
             else if (!commandJournalTargetsMatch())
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.TargetChanged);
@@ -472,7 +478,8 @@ namespace Orts.Simulation.Commanding
 
         private bool CanCaptureJournalSaveMarker()
         {
-            if (!PeriodicCommandJournalAcceptingInputs || commandJournalSelections?.ActivityType != ActivityType.Explorer || ReplayOwnsInput || periodicNativeClock.HasValue)
+            if (!PeriodicCommandJournalAcceptingInputs || commandJournalSelections == null
+                || !JournalSegmentBaseline.IsExploreMode(commandJournalSelections.ActivityType) || ReplayOwnsInput || periodicNativeClock.HasValue)
                 return false;
             ObservePeriodicJournalInputBoundary();
             return PeriodicCommandJournalAcceptingInputs;
@@ -483,10 +490,10 @@ namespace Orts.Simulation.Commanding
             && ReferenceEquals(locomotive, Simulator.OriginalPlayerTrain?.LeadLocomotive)
             && !Simulator.TimetableMode && !MultiPlayerManager.IsMultiPlayer();
 
-        private bool IsOriginalExploreLocomotive(MSTSLocomotive locomotive) => Simulator.ActivityRun == null && IsOriginalSinglePlayerLocomotive(locomotive);
+        private bool IsOriginalExploreLocomotive(MSTSLocomotive locomotive) => JournalSegmentBaseline.IsExploreMode(Simulator.ActivityType) && IsOriginalSinglePlayerLocomotive(locomotive);
 
         private bool IsOriginalDrivingJournalLocomotive(MSTSLocomotive locomotive) => IsOriginalSinglePlayerLocomotive(locomotive)
-            && (Simulator.ActivityRun == null || (Simulator.ActivityType == ActivityType.Activity
+            && (JournalSegmentBaseline.IsExploreMode(Simulator.ActivityType) || (Simulator.ActivityType == ActivityType.Activity
                 && (PeriodicCommandJournalAcceptingInputs || journalPlayback != null || executingReplay)));
 
         internal bool SupportsRecordedThrottle(MSTSLocomotive locomotive) => IsOriginalDrivingJournalLocomotive(locomotive) && locomotive.StandaloneJournalThrottleAvailable;

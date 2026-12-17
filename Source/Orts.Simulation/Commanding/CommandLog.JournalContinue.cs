@@ -26,9 +26,9 @@ namespace Orts.Simulation.Commanding
             ArgumentNullException.ThrowIfNull(captureViewer, nameof(captureViewer));
 
             PeriodicCommandJournal journal = periodicCommandJournal;
-            if (!ReferenceEquals(current, commandJournalRecording) || !current.RecordingActive || commandJournalSelections?.ActivityType != ActivityType.Explorer
-                || periodicNativeClock.HasValue || ReplayOwnsInput || !Guid.TryParseExact(Path.GetFileName(folder), "N", out Guid sessionId)
-                || journal.SessionId != sessionId)
+            if (!ReferenceEquals(current, commandJournalRecording) || !current.RecordingActive || commandJournalSelections == null
+                || !JournalSegmentBaseline.IsExploreMode(commandJournalSelections.ActivityType) || periodicNativeClock.HasValue || ReplayOwnsInput
+                || !Guid.TryParseExact(Path.GetFileName(folder), "N", out Guid sessionId) || journal.SessionId != sessionId)
                 throw new InvalidOperationException("Only the active local Explore journal can publish a clean close.");
 
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true, true);

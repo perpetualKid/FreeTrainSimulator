@@ -62,7 +62,8 @@ namespace Orts.Simulation.Commanding.Journaling
             if (sessionId == Guid.Empty || baselineId == Guid.Empty || !double.IsFinite(clockTime))
                 throw new ArgumentException("Startup baseline requires session and baseline identities and a finite clock.");
             ProfileSelections = DetachSelections(profileSelections);
-            if (snapshot == null || snapshot.ClockTime != clockTime || (snapshot.Activity != null) != (ProfileSelections.ActivityType == ActivityType.Activity)
+            bool activitySnapshot = ProfileSelections.ActivityType is ActivityType.Activity or ActivityType.ExploreActivity;
+            if (snapshot == null || snapshot.ClockTime != clockTime || (snapshot.Activity != null) != activitySnapshot
                 || !string.IsNullOrEmpty(snapshot.TimetableFile))
                 throw new ArgumentException("Startup baseline requires a snapshot matching the launch mode.", nameof(snapshot));
             if (gameTime.HasValue && (!double.IsFinite(gameTime.Value) || gameTime.Value < 0))
@@ -94,13 +95,13 @@ namespace Orts.Simulation.Commanding.Journaling
                     Weather = selections.Weather,
                     GamePlayAction = GamePlayAction.SingleplayerNewGame,
                 };
-            return selections.ActivityType != ActivityType.Explorer || string.IsNullOrWhiteSpace(selections.FolderName)
+            return !IsExploreMode(selections.ActivityType) || string.IsNullOrWhiteSpace(selections.FolderName)
                 || string.IsNullOrWhiteSpace(selections.RouteId) || string.IsNullOrWhiteSpace(selections.PathId)
                 || string.IsNullOrWhiteSpace(selections.WagonSetId) || !Enum.IsDefined(selections.Season) || !Enum.IsDefined(selections.Weather)
                 ? throw new ArgumentException("Startup baseline requires complete Explore launch selections.", nameof(selections))
                 : new ProfileSelectionsModel
             {
-                ActivityType = ActivityType.Explorer,
+                ActivityType = selections.ActivityType,
                 FolderName = selections.FolderName,
                 RouteId = selections.RouteId,
                 PathId = selections.PathId,
@@ -113,8 +114,10 @@ namespace Orts.Simulation.Commanding.Journaling
             };
         }
 
+        internal static bool IsExploreMode(ActivityType mode) => mode is ActivityType.Explorer or ActivityType.ExploreActivity;
+
         internal static bool MatchesExploreSelections(Simulator simulator, ProfileSelectionsModel selections) =>
-            simulator.ActivityType == ActivityType.Explorer
+            simulator.ActivityType == selections.ActivityType && IsExploreMode(simulator.ActivityType)
             && string.Equals(simulator.RouteModel.Parent?.Name, selections.FolderName, StringComparison.OrdinalIgnoreCase)
             && string.Equals(simulator.RouteModel.Id, selections.RouteId, StringComparison.OrdinalIgnoreCase)
             && string.Equals(simulator.PlayerPath?.Id, selections.PathId, StringComparison.OrdinalIgnoreCase);

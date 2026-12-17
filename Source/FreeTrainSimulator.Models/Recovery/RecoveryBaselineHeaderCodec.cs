@@ -162,7 +162,8 @@ namespace FreeTrainSimulator.Models.Recovery
                 throw new InvalidDataException("Invalid recovery baseline metadata payload.", error);
             }
 
-            if (header.Mode is not (ActivityType.Explorer or ActivityType.Activity) || !Guid.TryParseExact(folderName, "N", out Guid sessionId) || sessionId == Guid.Empty || header.SessionId != sessionId)
+            if (header.Mode is not (ActivityType.Explorer or ActivityType.ExploreActivity or ActivityType.Activity)
+                || !Guid.TryParseExact(folderName, "N", out Guid sessionId) || sessionId == Guid.Empty || header.SessionId != sessionId)
                 throw new InvalidDataException("Invalid recovery summary mode or session identity.");
 
             RecoverySummary summary = header.Summary;

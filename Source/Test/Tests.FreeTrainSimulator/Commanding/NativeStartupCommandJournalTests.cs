@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -128,6 +129,88 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 File.Delete(journalPath);
                 File.Delete(baselinePath);
+            }
+        }
+
+        [TestMethod]
+        public async Task ExploreActivityCommandJournalReplaysMarkerAndStartsRecoveryBranchAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreActivityCommandJournalReplaysMarkerAndStartsRecoveryBranchAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-explore-activity-journal-");
+            CommandJournalRecording branch = null;
+            try
+            {
+                Simulation live = await CreateExploreActivityAsync().ConfigureAwait(false);
+                ProfileSelectionsModel selections = StartupSelections(live) with { ActivityType = ActivityType.ExploreActivity };
+                string journalPath = Path.Combine(directory.FullName, "0001.journal");
+                string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
+                Guid sessionId = Guid.NewGuid();
+                Guid marker = Guid.NewGuid();
+                live.UserSettings.ActivityRandomizationLevel = 1;
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
+                    sessionId, Guid.NewGuid(), selections, token)).ConfigureAwait(false);
+                live.UserSettings.ActivityRandomizationLevel = 0;
+                live.UserSettings.WeatherRandomizationLevel = 1;
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
+                    sessionId, Guid.NewGuid(), selections, token)).ConfigureAwait(false);
+                live.UserSettings.WeatherRandomizationLevel = 0;
+                CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
+                    sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                try
+                {
+                    live.PlayerLocomotive.SetTrainBrakeValue(0.35f);
+                    live.Update(0.25);
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                    Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
+                finally
+                {
+                    await recording.StopAsync().ConfigureAwait(false);
+                }
+
+                using (FileStream baselineStream = File.OpenRead(baselinePath))
+                {
+                    RecoverySummary summary = await RecoveryBaselineHeaderCodec.ReadSummaryAsync(baselineStream, baselineStream.Length, sessionId, token).ConfigureAwait(false);
+                    Assert.AreEqual(ActivityType.ExploreActivity, summary.Mode);
+                    Assert.AreEqual(live.PlayerPath.Name, summary.PathName);
+                }
+
+                live.UserSettings.ActivityRandomizationLevel = 1;
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker,
+                    InitializeExploreActivityAsync, token)).ConfigureAwait(false);
+                live.UserSettings.ActivityRandomizationLevel = 0;
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker,
+                    InitializeExploreActivityAsync, token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
+                Assert.AreEqual(ActivityType.ExploreActivity, replay.ActivityType);
+                Assert.IsNotNull(replay.ActivityRun);
+                Assert.AreEqual(live.ClockTime, replay.ClockTime);
+                Assert.AreEqual(live.PlayerLocomotive.TrainBrakeController.CurrentValue, replay.PlayerLocomotive.TrainBrakeController.CurrentValue);
+
+                string branchJournalPath = Path.Combine(directory.FullName, "branch.journal");
+                branch = await replay.Log.BranchRecoveredCommandJournalAsync(branchJournalPath, Path.ChangeExtension(branchJournalPath, ".baseline"),
+                    Guid.NewGuid(), false, token).ConfigureAwait(false);
+                Assert.IsTrue(branch.RecordingActive);
+                Assert.IsTrue((await branch.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                async Task<Simulation> InitializeExploreActivityAsync(ProfileSelectionsModel persisted, CancellationToken cancellationToken)
+                {
+                    Assert.AreEqual(ActivityType.ExploreActivity, persisted.ActivityType);
+                    Simulation fresh = await Simulation.CreateAsync(live.UserSettings, live.RouteModel, cancellationToken).ConfigureAwait(false);
+                    fresh.SetExploreThroughActivity(live.PlayerPath, fresh.RouteFolder.ContentFolder.ConsistFile(persisted.WagonSetId),
+                        persisted.StartTime.ToTimeSpan(), persisted.Season, persisted.Weather);
+                    fresh.GamePaused = false;
+                    return fresh;
+                }
+            }
+            finally
+            {
+                if (branch != null)
+                    await branch.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
             }
         }
 

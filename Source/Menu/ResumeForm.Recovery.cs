@@ -413,8 +413,13 @@ namespace FreeTrainSimulator.Menu
         {
             item.Text = summary?.ContentFolderName ?? catalog.GetString("Unknown content folder");
             item.SubItems[1].Text = summary?.RouteName ?? catalog.GetString("Unknown route");
-            item.SubItems[2].Text = summary == null ? string.Empty
-                : summary.Mode == ActivityType.Activity ? catalog.GetString("Activity") : catalog.GetString("Explore");
+            item.SubItems[2].Text = summary?.Mode switch
+            {
+                ActivityType.Activity => catalog.GetString("Activity"),
+                ActivityType.ExploreActivity => catalog.GetString("Explore in Activity Mode"),
+                ActivityType.Explorer => catalog.GetString("Explore"),
+                _ => string.Empty,
+            };
             item.SubItems[3].Text = summary?.PathName ?? string.Empty;
             item.SubItems[4].Text = summary?.ConsistName ?? string.Empty;
             item.SubItems[5].Text = candidate.LastWriteUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
@@ -436,6 +441,10 @@ namespace FreeTrainSimulator.Menu
                 recoveryDetails.Text = catalog.GetString("Session details unavailable. Folder: {0}", Path.GetFileName(candidate.FolderPath));
             else if (summary.Mode == ActivityType.Activity)
                 recoveryDetails.Text = catalog.GetString("Recording profile: {0}. Activity start: {1:t} · {2} · {3}. Session: {4}",
+                    summary.ProfileName ?? catalog.GetString("Unknown"), summary.StartTime,
+                    summary.Season.GetLocalizedDescription(), summary.Weather.GetLocalizedDescription(), Path.GetFileName(candidate.FolderPath));
+            else if (summary.Mode == ActivityType.ExploreActivity)
+                recoveryDetails.Text = catalog.GetString("Recording profile: {0}. Explore in Activity Mode start: {1:t} · {2} · {3}. Session: {4}",
                     summary.ProfileName ?? catalog.GetString("Unknown"), summary.StartTime,
                     summary.Season.GetLocalizedDescription(), summary.Weather.GetLocalizedDescription(), Path.GetFileName(candidate.FolderPath));
             else
