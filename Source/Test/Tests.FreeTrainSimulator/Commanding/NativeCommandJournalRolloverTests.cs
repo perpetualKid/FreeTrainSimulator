@@ -727,7 +727,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string importedSave = Path.Combine(importedRoot, Path.GetFileName(checkpointPath));
                 string absentRecovery = Path.Combine(importedRoot, "Recovery");
                 int portableEntries;
-                await using (ZipArchive archive = await ZipFile.OpenReadAsync(Path.ChangeExtension(importedSave, FileNameExtensions.JournalReplayFile), token).ConfigureAwait(false))
+                ZipArchive archive = await ZipFile.OpenReadAsync(Path.ChangeExtension(importedSave, FileNameExtensions.JournalReplayFile), token).ConfigureAwait(false);
+                await using (archive.ConfigureAwait(false))
                 {
                     portableEntries = archive.Entries.Count;
                     Assert.AreEqual(2 + rolloverCount, portableEntries, "Portable export must include every physical continuation file up to the marker.");
@@ -839,7 +840,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 // to exactly the sixteen-pair ceiling that RecoveryCatalog.MaxRetainedPairs enforces.
                 for (int segment = 2; segment <= RecoveryCatalog.MaxRetainedPairs; segment++)
                 {
-                    (string JournalPath, string BaselinePath) next = RetainedPair(sessionRoot, segment.ToString("D4"));
+                    (string JournalPath, string BaselinePath) next = RetainedPair(sessionRoot, segment.ToString("D4", System.Globalization.CultureInfo.InvariantCulture));
                     recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, next.JournalPath, next.BaselinePath, token).ConfigureAwait(false);
                 }
 

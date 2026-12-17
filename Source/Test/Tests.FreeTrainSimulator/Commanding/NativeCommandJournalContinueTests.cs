@@ -110,7 +110,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] changedBytes = await File.ReadAllBytesAsync(changedJournal, token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(journal, changedBytes, token).ConfigureAwait(false);
                 InvalidDataException mismatch = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ContinueAsync()).ConfigureAwait(false);
-                StringAssert.Contains(mismatch.Message, "history does not match");
+                Assert.Contains("history does not match", mismatch.Message);
 
                 await File.WriteAllBytesAsync(journal, [.. originalJournal, 1], token).ConfigureAwait(false);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ContinueAsync()).ConfigureAwait(false);
