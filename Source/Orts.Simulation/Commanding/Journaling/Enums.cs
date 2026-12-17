@@ -64,5 +64,7 @@ namespace Orts.Simulation.Commanding.Journaling
         ExploreWeather = 45,
         WeatherLimitation = 46,
         CruiseCabThrottle = 47,
+        DirectCruise = 48,
+        CombinedAirBrake = 49,
     }
 }

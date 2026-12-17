@@ -130,6 +130,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
         private float SetSpeedKpHOrMpH => (float)(speedIsMph ? Speed.MeterPerSecond.ToMpH(SetSpeedMpS) : Speed.MeterPerSecond.ToKpH(SetSpeedMpS));
 
         private int selectedNumberOfAxles;
+        internal int SelectedNumberOfAxles => selectedNumberOfAxles;
         public float SpeedRegulatorNominalSpeedStepMpS { get; set; }
         private float speedRegulatorNominalSpeedStepKpHOrMpH;
         private float maxAccelerationMpSS = 1;
@@ -766,6 +767,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems
                 TrainBrakePercent = TrainBrakePercent,
                 TrainBrakeActive = UsingTrainBrake,
                 TrainLength = trainLengthMeters,
+                SelectedSpeedPresetPressed = SelectedSpeedPressed,
+                ForceControlInitialized = !firstIteration,
             });
         }
 
@@ -786,6 +789,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             TrainBrakePercent = saveState.TrainBrakePercent;
             trainLengthMeters = saveState.TrainLength;
             UsingTrainBrake = saveState.TrainBrakeActive;
+            SelectedSpeedPressed = saveState.SelectedSpeedPresetPressed;
+            firstIteration = !saveState.ForceControlInitialized;
 
             return ValueTask.CompletedTask;
         }
@@ -1404,18 +1409,23 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             if (SpeedRegulatorMode == SpeedRegulatorMode.Manual)
                 return;
             locomotive.SignalEvent(TrainEvent.CruiseControlAlert1);
-            double requiredSpeedMpS = speedIsMph ? Speed.MeterPerSecond.FromMpH(speed) : Speed.MeterPerSecond.FromKpH(speed);
-            if (MinimumSpeedForCCEffectMpS == 0)
-                SelectedSpeedMpS = (float)requiredSpeedMpS;
-            else if (requiredSpeedMpS > SelectedSpeedMpS)
-                SelectedSpeedMpS = (float)Math.Max(requiredSpeedMpS, MinimumSpeedForCCEffectMpS);
-            else if (requiredSpeedMpS < MinimumSpeedForCCEffectMpS)
-                SelectedSpeedMpS = 0;
-            else
-                SelectedSpeedMpS = (float)requiredSpeedMpS;
-            if (SelectedSpeedMpS > locomotive.MaxSpeedMpS)
-                SelectedSpeedMpS = locomotive.MaxSpeedMpS;
+            SelectedSpeedMpS = ResolveSelectedSpeedMpS(speed);
             simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString($"Selected speed set to {speed} {(speedIsMph ? FormatStrings.mph : FormatStrings.kmph)}"));
+        }
+
+        internal bool SpeedSelectionEnablesAuto => SpeedRegulatorMode == SpeedRegulatorMode.Manual
+            && (ForceRegulatorAutoWhenNonZeroSpeedSelected || ForceRegulatorAutoWhenNonZeroSpeedSelectedAndThrottleAtZero);
+
+        internal float ResolveSelectedSpeedMpS(float speed)
+        {
+            if (SpeedRegulatorMode == SpeedRegulatorMode.Manual && !SpeedSelectionEnablesAuto)
+                return SelectedSpeedMpS;
+
+            double requiredSpeedMpS = speedIsMph ? Speed.MeterPerSecond.FromMpH(speed) : Speed.MeterPerSecond.FromKpH(speed);
+            float selectedSpeed = MinimumSpeedForCCEffectMpS == 0 ? (float)requiredSpeedMpS
+                : requiredSpeedMpS > SelectedSpeedMpS ? (float)Math.Max(requiredSpeedMpS, MinimumSpeedForCCEffectMpS)
+                : requiredSpeedMpS < MinimumSpeedForCCEffectMpS ? 0 : (float)requiredSpeedMpS;
+            return selectedSpeed > locomotive.MaxSpeedMpS ? locomotive.MaxSpeedMpS : selectedSpeed;
         }
 
         public virtual void CalculateRequiredForce(double elapsedClockSeconds, float absWheelSpeedMpS)

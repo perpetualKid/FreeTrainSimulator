@@ -19,6 +19,7 @@ using System;
 
 using FreeTrainSimulator.Common.Input;
 
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
 using Orts.Simulation.RollingStocks.SubSystems;
 
@@ -60,9 +61,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
                 Unsupported(UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, cruiseControl.SpeedRegulatorSelectedSpeedStartIncrease),
                 Unsupported(UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, cruiseControl.SpeedRegulatorSelectedSpeedStopIncrease));
             drivingKeys.Add(UserCommand.ControlNumberOfAxlesDecrease, KeyEventType.KeyPressed,
-                Unsupported(UserCommand.ControlNumberOfAxlesDecrease, cruiseControl.NumberOfAxlesDecrease));
+                () => Direct(DirectCruiseAction.DecreaseAxles, null));
             drivingKeys.Add(UserCommand.ControlNumberOfAxlesIncrease, KeyEventType.KeyPressed,
-                Unsupported(UserCommand.ControlNumberOfAxlesIncrease, cruiseControl.NumerOfAxlesIncrease));
+                () => Direct(DirectCruiseAction.IncreaseAxles, null));
             drivingKeys.Add(UserCommand.ControlRestrictedSpeedZoneActive, KeyEventType.KeyPressed,
                 Unsupported(UserCommand.ControlRestrictedSpeedZoneActive, cruiseControl.ActivateRestrictedSpeedZone));
             drivingKeys.Add(UserCommand.ControlCruiseControlModeIncrease,
@@ -73,7 +74,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
             drivingKeys.Add(UserCommand.ControlTrainTypePaxCargo, KeyEventType.KeyReleased,
                 Unsupported(UserCommand.ControlTrainTypePaxCargo, locomotive.ChangeTrainTypePaxCargo));
             drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedToZero, KeyEventType.KeyReleased,
-                Unsupported(UserCommand.ControlSpeedRegulatorSelectedSpeedToZero, ControlSpeedRegulatorSelectedSpeedToZero));
+                () => Direct(DirectCruiseAction.SetSpeed, 0));
         }
 
         public void UnregisterUserCommandHandling()
@@ -84,6 +85,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
         private Action Unsupported(UserCommand command, Action mutation) =>
             () => viewer.ApplyUnsupportedSimulationCommand(command.ToString(), mutation);
 
-        private void ControlSpeedRegulatorSelectedSpeedToZero() => cruiseControl.SetSpeed(0);
+        private void Direct(DirectCruiseAction action, float? speed) =>
+            viewer.Log.SetDirectCruiseInput(locomotive, action, speed, viewer.TakeOverReplayForLiveInput);
     }
 }

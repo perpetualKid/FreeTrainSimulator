@@ -46,6 +46,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
         private readonly Rectangle SourceRectangle;
         private Rectangle DestinationRectangle;
         private readonly float CVCFlashTimeOn = 0.75f;
+        private bool ownsCruiseSpeedPreset;
         private readonly float CVCFlashTimeTotal = 1.5f;
         private float CumulativeTime;
         private bool ButtonState;
@@ -417,14 +418,21 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
             void SetCabThrottle(bool combinedHandle)
             {
                 float currentValue = locomotive.GetCabThrottleInputPosition(combinedHandle);
+                if (combinedHandle)
+                {
+                    float combinedValue = UpdateCommandValue(currentValue, buttonEventType, delta);
+                    viewer.Log.SetCabCombinedAirBrake(locomotive, combinedValue, viewer.TakeOverReplayForLiveInput);
+                    return;
+                }
+
                 if (locomotive.CruiseControl == null)
                 {
-                    SetCabControlValue(currentValue, combinedHandle ? locomotive.SetCombinedHandleValue : locomotive.SetThrottleValue);
+                    SetCabControlValue(currentValue, locomotive.SetThrottleValue);
                     return;
                 }
 
                 float value = UpdateCommandValue(currentValue, buttonEventType, delta);
-                viewer.Log.SetCruiseCabThrottle(locomotive, value, combinedHandle, viewer.TakeOverReplayForLiveInput);
+                viewer.Log.SetCruiseCabThrottle(locomotive, value, false, viewer.TakeOverReplayForLiveInput);
             }
 
             void SetTractionControl(TractionSwitchDevice device, bool currentValue, bool closingOrder, bool authorization)
@@ -822,18 +830,12 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     if (locomotive.CruiseControl == null)
                         break;
                     float p = UpdateCommandValue(0, buttonEventType, delta);
-                    if (p == 1)
+                    if (p == 1 && float.IsFinite(control.Parameter1))
+                        ownsCruiseSpeedPreset |= viewer.Log.SetDirectCruiseInput(locomotive, DirectCruiseAction.PressSpeedPreset, control.Parameter1, viewer.TakeOverReplayForLiveInput);
+                    else if (ownsCruiseSpeedPreset && (p == 0 || buttonEventType == GenericButtonEventType.Released))
                     {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(), () =>
-                        {
-                            locomotive.CruiseControl.SetSpeed(control.Parameter1);
-                            locomotive.CruiseControl.SelectedSpeedPressed = true;
-                        });
-                    }
-                    else if (p == 0 && locomotive.CruiseControl.SelectedSpeedPressed)
-                    {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            () => locomotive.CruiseControl.SelectedSpeedPressed = false);
+                        ownsCruiseSpeedPreset = false;
+                        viewer.Log.SetDirectCruiseInput(locomotive, DirectCruiseAction.ReleaseSpeedPreset, null, viewer.TakeOverReplayForLiveInput);
                     }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Regulator_Mode:
@@ -898,17 +900,11 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     break;
                 case CabViewControlType.Orts_Number_Of_Axes_Increase:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
-                    {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            locomotive.CruiseControl.NumerOfAxlesIncrease);
-                    }
+                        viewer.Log.SetDirectCruiseInput(locomotive, DirectCruiseAction.IncreaseAxles, null, viewer.TakeOverReplayForLiveInput);
                     break;
                 case CabViewControlType.Orts_Number_Of_Axes_Decrease:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
-                    {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            locomotive.CruiseControl.NumberOfAxlesDecrease);
-                    }
+                        viewer.Log.SetDirectCruiseInput(locomotive, DirectCruiseAction.DecreaseAxles, null, viewer.TakeOverReplayForLiveInput);
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Selector:
                     p = UpdateCommandValue(0, buttonEventType, delta);

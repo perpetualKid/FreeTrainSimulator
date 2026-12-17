@@ -629,6 +629,8 @@ namespace Orts.Simulation.Commanding
                 {
                     MSTSLocomotive locomotive = simulator.PlayerLocomotive;
                     log.journalPlayback = new JournalPlaybackState(locomotive, new Queue<JournalBatch>());
+                    if (locomotive.CruiseControl?.SelectedSpeedPressed == true)
+                        log.replaySpeedPreset = locomotive.CruiseControl;
                     log.SetJournalDieselCapabilities(baseline, locomotive);
                     if (prefix.LeadIn != null)
                     {

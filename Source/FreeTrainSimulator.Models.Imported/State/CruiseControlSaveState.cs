@@ -22,6 +22,8 @@ namespace FreeTrainSimulator.Models.Imported.State
         public float TrainBrakePercent { get; set; }
         public int TrainLength { get; set; }
         public bool TrainBrakeActive { get; set; }
+        public bool SelectedSpeedPresetPressed { get; set; }
+        public bool ForceControlInitialized { get; set; }
 
 
 

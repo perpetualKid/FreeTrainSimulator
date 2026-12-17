@@ -335,6 +335,8 @@ namespace Orts.ActivityRunner.Processes
                     try
                     {
                         await Viewer.Restore(continuedViewer).ConfigureAwait(false);
+                        if (simulator.PlayerLocomotive?.CruiseControl != null)
+                            simulator.PlayerLocomotive.CruiseControl.SelectedSpeedPressed = false;
                     }
                     catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)
                     {
@@ -484,6 +486,8 @@ namespace Orts.ActivityRunner.Processes
             }
             await Viewer.Restore(saveState.ViewerSaveState).ConfigureAwait(false);
 
+            if (simulator.PlayerLocomotive?.CruiseControl != null)
+                simulator.PlayerLocomotive.CruiseControl.SelectedSpeedPressed = false;
             bool legacyHistoryUnavailable = false;
             try
             {

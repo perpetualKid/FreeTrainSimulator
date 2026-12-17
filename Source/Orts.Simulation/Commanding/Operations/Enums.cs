@@ -1,5 +1,14 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum DirectCruiseAction
+    {
+        SetSpeed = 1,
+        PressSpeedPreset = 2,
+        ReleaseSpeedPreset = 3,
+        IncreaseAxles = 4,
+        DecreaseAxles = 5,
+    }
+
     internal enum JournalBrakeInputKind
     {
         StartIncrease = 1,

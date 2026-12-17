@@ -4267,6 +4267,46 @@ namespace Orts.Simulation.RollingStocks
         #endregion
 
         #region CombinedHandle
+        internal bool TryResolveCombinedAirBrake(float value, out bool trainBrake, out float controlValue)
+        {
+            trainBrake = false;
+            controlValue = 0;
+            ScriptedBrakeController trainBrakeController = TrainBrakeController;
+            if (CombinedControlType != CombinedControl.ThrottleAir || !(CombinedControlSplitPosition is > 0 and < 1)
+                || this is not (MSTSDieselLocomotive or MSTSElectricLocomotive)
+                || BrakeSystem?.GetType() != typeof(AirSinglePipe) || BrakeSystemConvertedForSimplifiedControls
+                || MultiPositionControllers.Count != 0 || !TrainControlSystem.BuiltInVigilance || TrainControlSystem.HasOverspeedMonitor
+                || ThrottleController == null || ThrottleController.MinimumValue != 0 || ThrottleController.MaximumValue != 1
+                || ThrottleController.UpdateValue != 0 || !(ThrottleController.CurrentValue is >= 0 and <= 1)
+                || !(ThrottleController.IntermediateValue is >= 0 and <= 1)
+                || trainBrakeController == null || !trainBrakeController.TrainBrakeCaptureSupported || trainBrakeController.TrainBrakeInteractionActive
+                || trainBrakeController.MinimumValue != 0 || trainBrakeController.MaximumValue != 1
+                || !(trainBrakeController.CurrentValue is >= 0 and <= 1) || !(trainBrakeController.IntermediateValue is >= 0 and <= 1)
+                || DynamicBrake || DynamicBrakePercent != -1 || TrainControlSystem.FullDynamicBrakingOrder)
+                return false;
+
+            if (CruiseControl == null)
+            {
+                // Ordinary snapshots restore the throttle intermediate value to the current value.
+                if (ThrottleController.CurrentValue != ThrottleController.IntermediateValue || ThrottleController.Notches.Any(notch => !notch.Smooth))
+                    return false;
+            }
+            else if (!CruiseCabThrottleEquipmentAvailable || CruiseControl.SpeedRegulatorMode != SpeedRegulatorMode.Manual
+                || !CruiseControl.CabThrottleJournalStateSettled || CruiseControl.TrainBrakeCommandHasPriorityOverCruiseControl)
+            {
+                // Cruise train-brake priority is not part of the simulator snapshot.
+                return false;
+            }
+
+            trainBrake = trainBrakeController.CurrentValue > 0 || ThrottleController.CurrentValue == 0 && value > CombinedControlSplitPosition;
+            controlValue = trainBrake ? CombinedBrakeValue(value) : CombinedThrottleValue(value);
+            return true;
+        }
+
+        private float CombinedBrakeValue(float value) => (MathHelper.Clamp(value, CombinedControlSplitPosition, 1) - CombinedControlSplitPosition) / (1 - CombinedControlSplitPosition);
+
+        private float CombinedThrottleValue(float value) => 1 - MathHelper.Clamp(value, 0, CombinedControlSplitPosition) / CombinedControlSplitPosition;
+
         /// <summary>
         /// Determines which sub-control of combined handle is to be set when receiving a combined value.
         /// Combined value is in 0-1 range, where arrangement is [[1--throttle--0]split[0--dynamic|airbrake--1]].
@@ -4288,7 +4328,7 @@ namespace Orts.Simulation.RollingStocks
             }
             else if (CombinedControlType == CombinedControl.ThrottleAir && TrainBrakeController.CurrentValue > 0)
             {
-                SetTrainBrakeValue((MathHelper.Clamp(value, CombinedControlSplitPosition, 1) - CombinedControlSplitPosition) / (1 - CombinedControlSplitPosition));
+                SetTrainBrakeValue(CombinedBrakeValue(value));
             }
             else
             {
@@ -4303,11 +4343,11 @@ namespace Orts.Simulation.RollingStocks
                         CruiseControl.DynamicBrakePriority = true;
                 }
                 else if (CombinedControlType == CombinedControl.ThrottleAir && canBrake && value > CombinedControlSplitPosition)
-                    SetTrainBrakeValue((MathHelper.Clamp(value, CombinedControlSplitPosition, 1) - CombinedControlSplitPosition) / (1 - CombinedControlSplitPosition));
+                    SetTrainBrakeValue(CombinedBrakeValue(value));
                 else if (DynamicBrakePercent < 0 || TrainControlSystem.FullDynamicBrakingOrder ||
                     (CruiseControl != null && !CruiseControl.DynamicBrakePriority && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto))
                 {
-                    SetThrottleValue(1 - MathHelper.Clamp(value, 0, CombinedControlSplitPosition) / CombinedControlSplitPosition);
+                    SetThrottleValue(CombinedThrottleValue(value));
                 }
             }
         }
