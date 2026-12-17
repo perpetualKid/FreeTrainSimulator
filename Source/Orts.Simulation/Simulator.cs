@@ -143,6 +143,12 @@ namespace Orts.Simulation
         // after Simulator.Update() is complete, the simulator state matches this time
 
         public ProfileUserSettingsModel UserSettings { get; }
+        private bool? advancedAdhesionOverride;
+        public bool AdvancedAdhesionEnabled
+        {
+            get => advancedAdhesionOverride ?? UserSettings.AdvancedAdhesion;
+            internal set => advancedAdhesionOverride = value;
+        }
 
         public bool MetricUnits { get; }
         public FolderStructure.ContentFolder.RouteFolder RouteFolder { get; }
@@ -511,6 +517,7 @@ namespace Orts.Simulation
             {
                 ClockTime = ClockTime,
                 PlayerIsInCab = PlayerIsInCab,
+                AdvancedAdhesionEnabled = AdvancedAdhesionEnabled,
                 Season = Season,
                 Weather = WeatherType,
                 WeatherFile = UserWeatherFile,
@@ -546,6 +553,7 @@ namespace Orts.Simulation
             if (retainedGameTime.HasValue)
                 GameTime = retainedGameTime.Value;
             PlayerIsInCab = saveState.PlayerIsInCab.GetValueOrDefault();
+            advancedAdhesionOverride = saveState.AdvancedAdhesionEnabled ?? advancedAdhesionOverride;
             Season = saveState.Season;
             WeatherType = saveState.Weather;
             UserWeatherFile = saveState.WeatherFile;
@@ -2081,7 +2089,7 @@ namespace Orts.Simulation
         }
 
         // Override User settings with activity creator settings if present in INCLUDE file
-        private static void OverrideUserSettings(ProfileUserSettingsModel userSettings, ORActivity activitySettings)
+        private void OverrideUserSettings(ProfileUserSettingsModel userSettings, ORActivity activitySettings)
         {
             if (activitySettings.IsActivityOverride)
             {
@@ -2106,8 +2114,8 @@ namespace Orts.Simulation
                 userSettings.UseLocationPassingPaths = activitySettings.Options.UseLocationPassingPaths == 1;
                 Trace.Write($"\n{"Location Based Passing Paths",-40}={userSettings.UseLocationPassingPaths,6}");
 
-                userSettings.AdvancedAdhesion = activitySettings.Options.UseAdvancedAdhesion == 1;
-                Trace.Write($"\n{"Use Advanced Adhesion",-40}={userSettings.AdvancedAdhesion,6}");
+                AdvancedAdhesionEnabled = activitySettings.Options.UseAdvancedAdhesion == 1;
+                Trace.Write($"\n{"Use Advanced Adhesion",-40}={AdvancedAdhesionEnabled,6}");
 
                 userSettings.CouplersBreak = activitySettings.Options.BreakCouplers == 1;
                 Trace.Write($"\n{"Break Couplers",-40}={userSettings.CouplersBreak,6}");

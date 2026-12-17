@@ -9,6 +9,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double? WeatherLimitationClock { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? AdhesionLimitationClock { get; init; }
 
         public MarkerResult(VerificationOutcome outcome, MarkerActual actual, string message, ReplayDiagnostics diagnostics)
             : base(VerificationSchemas.MarkerV1, VerificationCommand.InspectMarker, outcome, actual, null, message)

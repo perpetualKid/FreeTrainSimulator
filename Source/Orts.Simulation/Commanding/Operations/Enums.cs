@@ -1,5 +1,11 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum AdhesionAction
+    {
+        ResetWheelSlip = 1,
+        ToggleAdvancedAdhesion = 2,
+    }
+
     public enum CruiseAuxiliaryAction
     {
         RestrictedSpeedZone = 1,

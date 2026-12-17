@@ -114,6 +114,7 @@ namespace Orts.Simulation.RollingStocks
         #endregion
 
         private protected static readonly Simulator simulator = Simulator.Instance;
+        private protected readonly Simulator adhesionSimulator = Simulator.Instance;
         #region source files
         public string WagFilePath { get; }
         public string RealWagFilePath { get; internal set; } //we are substituting missing remote cars in MP, so need to remember this
@@ -588,7 +589,7 @@ namespace Orts.Simulation.RollingStocks
             {
                 AccelerationMpSS = (SpeedMpS - prevSpeedMpS) / (float)elapsedClockSeconds;
 
-                if (simulator.UserSettings.AdvancedAdhesion && !simulator.UserSettings.SimplifiedControls)
+                if (adhesionSimulator.AdvancedAdhesionEnabled && !adhesionSimulator.UserSettings.SimplifiedControls)
                     AccelerationMpSS = (float)accelerationFilter.Filter(AccelerationMpSS, elapsedClockSeconds);
 
                 prevSpeedMpS = SpeedMpS;
@@ -665,7 +666,7 @@ namespace Orts.Simulation.RollingStocks
         {
 
             // Only apply slide, and advanced brake friction, if advanced adhesion is selected, simplecontrolphysics is not set, and it is a Player train
-            if (simulator.UserSettings.AdvancedAdhesion && !simulator.UserSettings.SimplifiedControls && IsPlayerTrain)
+            if (adhesionSimulator.AdvancedAdhesionEnabled && !adhesionSimulator.UserSettings.SimplifiedControls && IsPlayerTrain)
             {
 
                 // Get user defined brake shoe coefficient if defined in WAG file

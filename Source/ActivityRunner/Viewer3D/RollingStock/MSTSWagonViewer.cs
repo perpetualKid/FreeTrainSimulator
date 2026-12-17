@@ -756,7 +756,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             float AnimationWheelRadiusM = MSTSWagon.WheelRadiusM; // Radius of non driven wheels
             float AnimationDriveWheelRadiusM = MSTSWagon.DriverWheelRadiusM; // Radius of driven wheels
 
-            if (MSTSWagon is MSTSLocomotive mstsLocomotive && Viewer.UserSettings.AdvancedAdhesion && !Viewer.UserSettings.SimplifiedControls)
+            if (MSTSWagon is MSTSLocomotive mstsLocomotive && Viewer.Simulator.AdvancedAdhesionEnabled && !Viewer.UserSettings.SimplifiedControls)
             {
                 //TODO: next code line has been modified to flip trainset physics in order to get viewing direction coincident with loco direction when using rear cab.
                 // To achieve the same result with other means, without flipping trainset physics, the line should be changed as follows:

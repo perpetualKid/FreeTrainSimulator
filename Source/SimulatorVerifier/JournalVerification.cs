@@ -44,6 +44,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
         {
             MarkerResult.ReplayDiagnostics diagnostics = null;
             double? weatherLimitationClock = null;
+            double? adhesionLimitationClock = null;
             try
             {
                 Guid? expectedSession = null;
@@ -114,6 +115,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 }
                 await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
                 weatherLimitationClock = simulator.Log.JournalWeatherLimitationClock;
+                adhesionLimitationClock = simulator.Log.JournalAdhesionLimitationClock;
 
                 double clock = simulator.ClockTime;
                 if (savedClock.HasValue && savedClock.Value != clock)
@@ -138,9 +140,10 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
             int WriteResult(VerificationOutcome outcome, MarkerActual actual, string message)
             {
-                MarkerResult result = new MarkerResult(outcome, actual, message + WeatherLimitationMessage(weatherLimitationClock), diagnostics)
+                MarkerResult result = new MarkerResult(outcome, actual, message + WeatherLimitationMessage(weatherLimitationClock) + AdhesionLimitationMessage(adhesionLimitationClock), diagnostics)
                 {
                     WeatherLimitationClock = weatherLimitationClock,
+                    AdhesionLimitationClock = adhesionLimitationClock,
                 };
                 VerificationResultWriter.Write(result, json);
                 return result.ExitCode;
@@ -150,6 +153,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
         private static async Task<int> RecoverAndReportAsync(VerificationCommand command, string pathText, double margin, JournalExpected expected, string profileName, bool json, CancellationToken cancellationToken)
         {
             double? weatherLimitationClock = null;
+            double? adhesionLimitationClock = null;
             try
             {
                 ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: false);
@@ -157,6 +161,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 (Simulator simulator, bool tornTail) = await CommandLog.RecoverCommandJournalAsync(pairs, margin, (selections, token) => InitializeExploreAsync(selections, profileName, token), cancellationToken).ConfigureAwait(false);
                 await CommandJournalRecovery.AdvanceToCutoffAsync(simulator, cancellationToken).ConfigureAwait(false);
                 weatherLimitationClock = simulator.Log.JournalWeatherLimitationClock;
+                adhesionLimitationClock = simulator.Log.JournalAdhesionLimitationClock;
 
                 double clock = simulator.ClockTime;
                 float brake = simulator.PlayerLocomotive.TrainBrakeController.CurrentValue;
@@ -174,14 +179,17 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     mismatchedFields.Add(JournalMismatchField.Brake);
                 if (tornTail != expected.TornTail)
                     mismatchedFields.Add(JournalMismatchField.TornTail);
+                bool measurementsMatched = mismatchedFields.Count == 0;
                 if (weatherLimitationClock.HasValue)
                     mismatchedFields.Add(JournalMismatchField.WeatherFidelity);
+                if (adhesionLimitationClock.HasValue)
+                    mismatchedFields.Add(JournalMismatchField.AdhesionFidelity);
 
                 ImmutableArray<JournalMismatchField> mismatches = mismatchedFields.ToImmutable();
                 bool passed = mismatches.IsEmpty;
                 string message = passed
                     ? FormattableString.Invariant($"Journal matched: cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}.")
-                    : mismatches.Length == 1 && mismatches[0] == JournalMismatchField.WeatherFidelity
+                    : measurementsMatched
                         ? "The requested measurements matched, but reconstruction had a known fidelity limitation."
                         : FormattableString.Invariant($"Journal mismatch: expected cutoff_clock={expected.CutoffClock:R}, brake={expected.Brake:R}, torn_tail={expected.TornTail} but recovered cutoff_clock={clock:R}, brake={brake:R}, torn_tail={tornTail}.");
                 return WriteResult(passed ? VerificationOutcome.Passed : VerificationOutcome.Mismatch, actual, mismatches, message);
@@ -194,9 +202,10 @@ namespace FreeTrainSimulator.SimulatorVerifier
             int WriteResult(VerificationOutcome outcome, JournalActual actual, ImmutableArray<JournalMismatchField>? mismatchedFields, string message)
             {
                 JournalDiagnostics diagnostics = new JournalDiagnostics(margin, mismatchedFields);
-                JournalResult verificationResult = new JournalResult(command, outcome, actual, expected, message + WeatherLimitationMessage(weatherLimitationClock), diagnostics)
+                JournalResult verificationResult = new JournalResult(command, outcome, actual, expected, message + WeatherLimitationMessage(weatherLimitationClock) + AdhesionLimitationMessage(adhesionLimitationClock), diagnostics)
                 {
                     WeatherLimitationClock = weatherLimitationClock,
+                    AdhesionLimitationClock = adhesionLimitationClock,
                 };
                 VerificationResultWriter.Write(verificationResult, json);
                 return verificationResult.ExitCode;
@@ -205,6 +214,9 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
         private static string WeatherLimitationMessage(double? clock) => clock.HasValue
             ? FormattableString.Invariant($" Weather was not fully reconstructed from simulation clock {clock.Value:R}; train motion may differ.") : string.Empty;
+
+        private static string AdhesionLimitationMessage(double? clock) => clock.HasValue
+            ? FormattableString.Invariant($" Advanced adhesion was enabled at simulation clock {clock.Value:R}; wheel slip and train motion may differ.") : string.Empty;
 
         private static ImmutableArray<(string JournalPath, string BaselinePath)> ResolveJournalPairs(string pathText, bool exactMarker)
         {

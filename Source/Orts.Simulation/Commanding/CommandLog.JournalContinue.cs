@@ -33,6 +33,7 @@ namespace Orts.Simulation.Commanding
 
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true, true);
             RequireSnapshotReadyJournalCabControls(locomotive);
+            RequireAdhesionJournalCutReady();
             double clock = Simulator.ClockTime;
             CommandJournalDrainResult drain = await current.StopAsync().ConfigureAwait(false);
             if (!drain.CompletedCleanly)

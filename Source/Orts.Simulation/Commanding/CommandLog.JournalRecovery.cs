@@ -36,7 +36,7 @@ namespace Orts.Simulation.Commanding
             public JournalPlaybackWindow LeadIn { get; init; }
             public required bool RecordsSteps { get; init; }
             public required bool IncompleteTail { get; init; }
-            public bool HistoryRequiresWeatherReplay { get; init; }
+            public bool HistoryRequiresFullReplay { get; init; }
             public required ImmutableArray<JournalFileExtent> PortableFiles { get; init; }
             public ReadOnlyMemory<byte> TerminalFrame { get; init; }
             public long JournalFrameBytes { get; init; }
@@ -322,7 +322,7 @@ namespace Orts.Simulation.Commanding
             long lastSequence = 0;
             double horizon = 0;
             bool incompleteTail = false;
-            bool historyRequiresWeatherReplay = false;
+            bool historyRequiresFullReplay = false;
             JournalSegmentBaseline origin = null;
             double? elapsedGameTime = null;
 
@@ -338,7 +338,7 @@ namespace Orts.Simulation.Commanding
                 // The selected baseline may only be known at the tip. Retain the file, not its decoded snapshot.
                 baselineLocks.Add(File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read));
                 JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
-                historyRequiresWeatherReplay |= baseline.Snapshot.Weather != WeatherType.Clear;
+                historyRequiresFullReplay |= baseline.Snapshot.Weather != WeatherType.Clear || baseline.Snapshot.AdvancedAdhesionEnabled == true;
                 if (historyHash != null)
                     historyHash.AppendData(await SHA256.HashDataAsync(baselineLocks[^1], cancellationToken).ConfigureAwait(false));
                 double? segmentGameTime = baseline.GameTime;
@@ -392,8 +392,9 @@ namespace Orts.Simulation.Commanding
                             switch (input)
                             {
                                 case JournalWeatherLimitation:
+                                case AdhesionInput:
                                 case ExploreWeatherInput weather when weather.Weather.Type != WeatherType.Clear:
-                                    historyRequiresWeatherReplay = true;
+                                    historyRequiresFullReplay = true;
                                     break;
                                 case EndOfTrainControlInput or EndOfTrainMountInput:
                                     endOfTrainClock = Math.Min(endOfTrainClock, input.ClockTime);
@@ -580,7 +581,7 @@ namespace Orts.Simulation.Commanding
                 LeadIn = leadIn,
                 RecordsSteps = recordsSteps,
                 IncompleteTail = incompleteTail,
-                HistoryRequiresWeatherReplay = historyRequiresWeatherReplay,
+                HistoryRequiresFullReplay = historyRequiresFullReplay,
                 PortableFiles = portableFiles.ToImmutable(),
                 TerminalFrame = terminalFrame,
                 JournalFrameBytes = journalFrameBytes,

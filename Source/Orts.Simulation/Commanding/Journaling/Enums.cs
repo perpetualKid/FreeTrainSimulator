@@ -70,5 +70,6 @@ namespace Orts.Simulation.Commanding.Journaling
         CruiseControl = 51,
         CruiseCabAdjustment = 52,
         CruiseAuxiliary = 53,
+        Adhesion = 54,
     }
 }

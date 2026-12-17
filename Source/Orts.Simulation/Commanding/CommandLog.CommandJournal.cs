@@ -212,6 +212,7 @@ namespace Orts.Simulation.Commanding
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true, true);
             RequireSnapshotReadyJournalCabControls(locomotive);
+            RequireAdhesionJournalCutReady();
             if (cruiseCabThrottleBaselineReady && locomotive.CruiseCabThrottleEquipmentAvailable && !locomotive.CruiseCabThrottleReadyForBaseline)
                 throw new InvalidOperationException("A journal handoff requires a settled cruise-equipped cab throttle.");
             if (journalDistributedPowerAvailable)
@@ -247,6 +248,7 @@ namespace Orts.Simulation.Commanding
             if (!JournalTakeoverReady || recoveryBranchSelections == null || !JournalSegmentBaseline.IsExploreMode(recoveryBranchSelections.ActivityType))
                 throw new InvalidOperationException("Branch recording requires Explore journal playback at its endpoint.");
 
+            RequireAdhesionJournalCutReady();
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             ProfileSelectionsModel selections = recoveryBranchSelections;
             TakeOverReplay();

@@ -274,13 +274,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         // therefore can't use anonymous lambda
 #pragma warning disable IDE0022 // Use block body for methods
         private void ShowCabCommand() => locomotive.ShowCab = !locomotive.ShowCab;
-        private void DebugResetWheelSlipCommand() => Viewer.ApplyUnsupportedSimulationCommand(UserCommand.DebugResetWheelSlip.ToString(),
-            () => locomotive.Train.SignalEvent(TrainEvent.ResetWheelSlip));
-        private void DebugToggleAdvancedAdhesionCommand() => Viewer.ApplyUnsupportedSimulationCommand(UserCommand.DebugToggleAdvancedAdhesion.ToString(), () =>
-        {
-            locomotive.Train.SignalEvent(TrainEvent.ResetWheelSlip);
-            Viewer.UserSettings.AdvancedAdhesion = !Viewer.UserSettings.AdvancedAdhesion;
-        });
+        private void DebugResetWheelSlipCommand() => Viewer.Log.ApplyAdhesionInput(locomotive, AdhesionAction.ResetWheelSlip, Viewer.TakeOverReplayForLiveInput);
+        private void DebugToggleAdvancedAdhesionCommand() => Viewer.Log.ApplyAdhesionInput(locomotive, AdhesionAction.ToggleAdvancedAdhesion, Viewer.TakeOverReplayForLiveInput);
         private void InitializeBrakes() => Viewer.Log.RequestBrakeInitialization();
         private void HandbrakeNoneCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ReleaseHandbrakes);
         private void HandbrakeFullCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ApplyHandbrakes);

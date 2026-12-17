@@ -5,11 +5,14 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
+using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
@@ -1088,35 +1091,160 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public async Task UnsupportedViewerMutationsStopJournalWithoutBlockingSnapshotAsync(bool exploreActivity)
+        public async Task AdhesionViewerKeysReplayAndResumeWithoutChangingProfileAsync(bool exploreActivity)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(UnsupportedViewerMutationsStopJournalWithoutBlockingSnapshotAsync), [exploreActivity], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AdhesionViewerKeysReplayAndResumeWithoutChangingProfileAsync), [exploreActivity], TestContext).ConfigureAwait(false))
                 return;
 
-            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-unsupported-viewer-input-");
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-adhesion-viewer-input-");
             CommandJournalRecording recording = null;
             try
             {
-                Simulation simulator = exploreActivity ? await CreateExploreActivityAsync().ConfigureAwait(false) : await CreateExploreAsync().ConfigureAwait(false);
+                string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
+                string profileName = "AdhesionVerifier" + Guid.NewGuid().ToString("N");
+                Simulation simulator = exploreActivity ? await CreateExploreActivityAsync().ConfigureAwait(false)
+                    : await CreateExploreAsync(false, false, false, Path.Combine(dataRoot, "NativeContent"), TractionSwitchDevice.None, false, false, 3, profileName).ConfigureAwait(false);
+                simulator.UserSettings.AdvancedAdhesion = false;
+                simulator.UserSettings.SimplifiedControls = false;
+                if (!exploreActivity)
+                    await PersistVerifierExploreProfileAsync(simulator, dataRoot, token).ConfigureAwait(false);
                 ProfileSelectionsModel selections = StartupSelections(simulator) with
                 {
                     ActivityType = exploreActivity ? ActivityType.ExploreActivity : ActivityType.Explorer,
                 };
                 MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
                 locomotiveViewer.RegisterUserCommandHandling();
-                string journalPath = Path.Combine(directory.FullName, "0001.journal");
-                recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath,
-                    Path.ChangeExtension(journalPath, ".baseline"), Guid.NewGuid(), Guid.NewGuid(), selections, TestContext.CancellationToken).ConfigureAwait(false);
-                bool advancedAdhesion = simulator.UserSettings.AdvancedAdhesion;
+                (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+                (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+                (string JournalPath, string BaselinePath) refused = RetainedPair(directory.FullName, "refused");
+                Guid session = Guid.NewGuid();
+                recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    session, Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                MSTSLocomotive locomotive = simulator.PlayerLocomotive;
+                simulator.Update(0.125);
+                double actionClock = simulator.ClockTime;
+                recording = await simulator.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                locomotive.SetThrottleValue(0.5f);
+                Guid beforeReset = Mark();
+                TriggerKey(viewer, UserCommand.DebugResetWheelSlip, KeyEventType.KeyPressed);
+                Assert.AreEqual(0f, locomotive.ThrottleController.CurrentValue);
+                Assert.AreEqual(simulator.GameTime, locomotive.LocomotiveAxle.ResetTime);
+                Guid afterReset = Mark();
 
+                locomotive.SetThrottleValue(0.25f);
                 TriggerKey(viewer, UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed);
+                Assert.IsTrue(simulator.AdvancedAdhesionEnabled);
+                Assert.IsFalse(simulator.UserSettings.AdvancedAdhesion);
+                Assert.AreEqual(0f, locomotive.ThrottleController.CurrentValue);
+                Guid afterToggle = Mark();
+                simulator.Update(0.125);
+                Assert.IsTrue(locomotive.AdvancedAdhesionModel);
+                Guid afterUpdate = Mark();
 
-                Assert.AreNotEqual(advancedAdhesion, simulator.UserSettings.AdvancedAdhesion);
-                Assert.IsTrue(recording.RecordingFailed);
-                Assert.IsFalse(simulator.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
-                SimulatorSaveState snapshot = await simulator.Snapshot().ConfigureAwait(false);
-                Assert.IsNotNull(snapshot);
-                Assert.AreEqual(simulator.ClockTime, snapshot.ClockTime);
+                string savePath = Path.Combine(directory.FullName, "adhesion" + FileNameExtensions.SaveFile);
+                await GameSaveFile.PublishNewAsync(savePath, new GameSaveState
+                {
+                    Path = simulator.PathName,
+                    InitialLocation = simulator.InitialLocation,
+                    ProfileSelections = selections,
+                    ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = simulator.Trains.IndexOf(locomotive.Train), PlayerLocomotiveIndex = 0 },
+                    SimulatorSaveState = await simulator.Snapshot().ConfigureAwait(false),
+                }, token).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => simulator.Log.HandoffCommandJournalRecordingAsync(recording, refused.JournalPath, refused.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                TriggerKey(viewer, UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed);
+                simulator.Update(0.125);
+                Assert.IsFalse(locomotive.AdvancedAdhesionModel);
+                Guid backToSimple = Mark();
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                Simulation before = await Replay(beforeReset, 1).ConfigureAwait(false);
+                Assert.AreEqual(0.5f, before.PlayerLocomotive.ThrottleController.CurrentValue);
+                Simulation reset = await Replay(afterReset, 1).ConfigureAwait(false);
+                Assert.AreEqual(before.ClockTime, reset.ClockTime);
+                Assert.AreEqual(0f, reset.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.AreEqual(reset.GameTime, reset.PlayerLocomotive.LocomotiveAxle.ResetTime);
+                Assert.IsFalse(reset.AdvancedAdhesionEnabled);
+                Assert.IsNull(reset.Log.JournalAdhesionLimitationClock);
+                Simulation toggle = await Replay(afterToggle, 1).ConfigureAwait(false);
+                Assert.AreEqual(reset.ClockTime, toggle.ClockTime);
+                Assert.IsTrue(toggle.AdvancedAdhesionEnabled);
+                Assert.AreEqual(0f, toggle.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.AreEqual(actionClock, toggle.Log.JournalAdhesionLimitationClock);
+                Simulation updated = await Replay(afterUpdate, 1).ConfigureAwait(false);
+                Assert.IsTrue(updated.PlayerLocomotive.AdvancedAdhesionModel);
+                foreach (int start in new[] { 1, 2 })
+                {
+                    Simulation simple = await Replay(backToSimple, start).ConfigureAwait(false);
+                    Assert.IsFalse(simple.AdvancedAdhesionEnabled);
+                    Assert.IsFalse(simple.PlayerLocomotive.AdvancedAdhesionModel);
+                    Assert.AreEqual(actionClock, simple.Log.JournalAdhesionLimitationClock);
+                }
+
+                Simulation equalCut = await Recover(0.25).ConfigureAwait(false);
+                Assert.AreEqual(actionClock, equalCut.ClockTime);
+                Assert.IsFalse(equalCut.AdvancedAdhesionEnabled);
+                Assert.IsNull(equalCut.Log.JournalAdhesionLimitationClock);
+                Simulation laterCut = await Recover(0.125).ConfigureAwait(false);
+                Assert.AreEqual(actionClock + 0.125, laterCut.ClockTime);
+                Assert.IsTrue(laterCut.AdvancedAdhesionEnabled);
+                Assert.AreEqual(actionClock, laterCut.Log.JournalAdhesionLimitationClock);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => laterCut.Log.BranchRecoveredCommandJournalAsync(refused.JournalPath, refused.BaselinePath, Guid.NewGuid(), token)).ConfigureAwait(false);
+                Assert.IsFalse(File.Exists(refused.BaselinePath));
+                laterCut.Log.TakeOverReplay();
+                Assert.IsFalse(laterCut.Log.ReplayOwnsInput);
+
+                if (!exploreActivity)
+                {
+                    VerifierProcessResult strict = await RunVerifierAsync(ResolveVerifierExecutable(), dataRoot, directory.FullName, directory.FullName,
+                        0.125, actionClock + 0.125, 0, false, profileName, token).ConfigureAwait(false);
+                    AssertVerifierResult(strict, 1, actionClock + 0.125, 0, false, 0.125, ["adhesionFidelity"]);
+                    using (JsonDocument result = JsonDocument.Parse(strict.StandardOutput))
+                        Assert.AreEqual(actionClock, result.RootElement.GetProperty("adhesionLimitationClock").GetDouble());
+                }
+
+                File.Delete(root.JournalPath);
+                File.Delete(successor.JournalPath);
+                GameSaveState saved = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
+                Simulation resumed = await Initialize(saved.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(saved.Path, saved.InitialLocation);
+                await resumed.Restore(saved.SimulatorSaveState).ConfigureAwait(false);
+                Assert.IsTrue(resumed.AdvancedAdhesionEnabled);
+                Assert.IsFalse(resumed.UserSettings.AdvancedAdhesion);
+
+                Guid Mark()
+                {
+                    Guid marker = Guid.NewGuid();
+                    Assert.IsTrue(simulator.Log.CaptureJournalSaveMarker(marker));
+                    return marker;
+                }
+
+                async Task<Simulation> Recover(double margin)
+                {
+                    (Simulation recovered, bool incompleteTail) = await CommandLog.RecoverCommandJournalAsync([root, successor], margin, Initialize, token).ConfigureAwait(false);
+                    Assert.IsFalse(incompleteTail);
+                    await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
+                    return recovered;
+                }
+
+                async Task<Simulation> Replay(Guid marker, int start)
+                {
+                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, session, start, Initialize, token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
+                    return replay;
+                }
+
+                async Task<Simulation> Initialize(ProfileSelectionsModel persisted, CancellationToken cancellationToken)
+                {
+                    if (!exploreActivity)
+                        return await InitializeRetainedRecoveryAsync(simulator, persisted, cancellationToken).ConfigureAwait(false);
+                    Simulation fresh = await Simulation.CreateAsync(simulator.UserSettings, simulator.RouteModel, cancellationToken).ConfigureAwait(false);
+                    fresh.SetExploreThroughActivity(simulator.PlayerPath, fresh.RouteFolder.ContentFolder.ConsistFile(persisted.WagonSetId),
+                        persisted.StartTime.ToTimeSpan(), persisted.Season, persisted.Weather);
+                    fresh.GamePaused = false;
+                    return fresh;
+                }
             }
             finally
             {

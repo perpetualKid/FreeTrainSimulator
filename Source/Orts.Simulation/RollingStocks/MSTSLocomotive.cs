@@ -1489,7 +1489,7 @@ namespace Orts.Simulation.RollingStocks
             LocomotiveAxle = new Axle();
             await LocomotiveAxle.Restore(locomotiveSaveState.AxleSaveState).ConfigureAwait(false);
             MoveParamsToAxle();
-            LocomotiveAxle.Reset(simulator.GameTime, axleSpeedMpS);
+            LocomotiveAxle.Reset(adhesionSimulator.GameTime, axleSpeedMpS);
             if (null != CruiseControl)
                 await CruiseControl.Restore(locomotiveSaveState.CruiseControlSaveState).ConfigureAwait(false);
         }
@@ -2163,7 +2163,7 @@ namespace Orts.Simulation.RollingStocks
                     }
 
                     // SimpleControlPhysics and if locomotive is a control car advanced adhesion will be "disabled".
-                    if (simulator.UserSettings.AdvancedAdhesion && !simulator.UserSettings.SimplifiedControls && EngineType != EngineType.Control)
+                        if (adhesionSimulator.AdvancedAdhesionEnabled && !adhesionSimulator.UserSettings.SimplifiedControls && EngineType != EngineType.Control)
                     {
                         AdvancedAdhesion(elapsedClockSeconds); // Use advanced adhesion model
                         AdvancedAdhesionModel = true;  // Set flag to advise advanced adhesion model is in use
@@ -2485,7 +2485,7 @@ namespace Orts.Simulation.RollingStocks
 
         public void ConfirmWheelslip(double elapsedClockSeconds)
         {
-            if (elapsedClockSeconds > 0 && simulator.GameTime - LocomotiveAxle.ResetTime > 5)
+            if (elapsedClockSeconds > 0 && adhesionSimulator.GameTime - LocomotiveAxle.ResetTime > 5)
             {
                 if (AdvancedAdhesionModel)
                 {
@@ -5760,7 +5760,7 @@ namespace Orts.Simulation.RollingStocks
                     { if (FastVacuumExhausterFitted) VacuumExhausterPressed = false; if (this.IsLeadLocomotive() && this == simulator.PlayerLocomotive && simulator.Confirmer != null) simulator.Confirmer.Confirm(CabControl.VacuumExhauster, CabSetting.Off); break; }
 
                 case TrainEvent.ResetWheelSlip:
-                    { LocomotiveAxle.Reset(simulator.GameTime, SpeedMpS); ThrottleController.SetValue(0.0f); break; }
+                    { LocomotiveAxle.Reset(adhesionSimulator.GameTime, SpeedMpS); ThrottleController.SetValue(0.0f); break; }
                 case TrainEvent.TrainBrakePressureDecrease:
                 case TrainEvent.TrainBrakePressureIncrease:
                     {

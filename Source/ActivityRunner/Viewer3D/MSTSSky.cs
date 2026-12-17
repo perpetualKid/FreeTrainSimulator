@@ -122,18 +122,14 @@ namespace Orts.ActivityRunner.Viewer3D
             {
                 // Overcast ranges from 0 (completely clear) to 1 (completely overcast).
                 viewer.UserCommandController.AddEvent(UserCommand.DebugOvercastIncrease, KeyEventType.KeyDown, (GameTime gameTime) =>
-                    viewer.ApplyUnsupportedSimulationCommand(UserCommand.DebugOvercastIncrease.ToString(),
-                        () => mstsskyovercastFactor = (float)MathHelperD.Clamp(mstsskyovercastFactor + gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1)));
+                    mstsskyovercastFactor = (float)MathHelperD.Clamp(mstsskyovercastFactor + gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1));
                 viewer.UserCommandController.AddEvent(UserCommand.DebugOvercastDecrease, KeyEventType.KeyDown, (GameTime gameTime) =>
-                    viewer.ApplyUnsupportedSimulationCommand(UserCommand.DebugOvercastDecrease.ToString(),
-                        () => mstsskyovercastFactor = (float)MathHelperD.Clamp(mstsskyovercastFactor - gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1)));
+                    mstsskyovercastFactor = (float)MathHelperD.Clamp(mstsskyovercastFactor - gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1));
                 // Fog ranges from 10m (can't see anything) to 100km (clear arctic conditions).
                 viewer.UserCommandController.AddEvent(UserCommand.DebugFogIncrease, KeyEventType.KeyDown, (GameTime gameTime) =>
-                    viewer.ApplyUnsupportedSimulationCommand(UserCommand.DebugFogIncrease.ToString(),
-                        () => mstsskyfogDistance = (float)MathHelperD.Clamp(mstsskyfogDistance - gameTime.ElapsedGameTime.TotalSeconds * mstsskyfogDistance, 10, 100000)));
+                    mstsskyfogDistance = (float)MathHelperD.Clamp(mstsskyfogDistance - gameTime.ElapsedGameTime.TotalSeconds * mstsskyfogDistance, 10, 100000));
                 viewer.UserCommandController.AddEvent(UserCommand.DebugFogDecrease, KeyEventType.KeyDown, (GameTime gameTime) =>
-                    viewer.ApplyUnsupportedSimulationCommand(UserCommand.DebugFogDecrease.ToString(),
-                        () => mstsskyfogDistance = (float)MathHelperD.Clamp(mstsskyfogDistance + gameTime.ElapsedGameTime.TotalSeconds * mstsskyfogDistance, 10, 100000)));
+                    mstsskyfogDistance = (float)MathHelperD.Clamp(mstsskyfogDistance + gameTime.ElapsedGameTime.TotalSeconds * mstsskyfogDistance, 10, 100000));
             }
             // Server needs to notify clients of weather changes.
             if (MultiPlayerManager.IsServer())

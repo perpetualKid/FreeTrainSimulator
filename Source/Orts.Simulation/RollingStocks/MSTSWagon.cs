@@ -3593,7 +3593,7 @@ namespace Orts.Simulation.RollingStocks
 
         public override float GetCouplerZeroLengthM()
         {
-            if (IsPlayerTrain && simulator.UserSettings.AdvancedAdhesion && !simulator.UserSettings.SimplifiedControls && avancedCoupler)
+            if (IsPlayerTrain && adhesionSimulator.AdvancedAdhesionEnabled && !adhesionSimulator.UserSettings.SimplifiedControls && avancedCoupler)
             {
                 // Ensure zerolength doesn't go higher then 0.5
                 return Math.Min(Coupler?.R0X ?? base.GetCouplerZeroLengthM(), 0.5f);

@@ -5213,7 +5213,7 @@ namespace Orts.Simulation.RollingStocks
             // Typically tangential force will be greater at starting then when the locomotive is at speed, as interia and reduce steam pressure will decrease the value. 
             // By default this model uses information based upon a "NYC 4-4-2 locomotive", for smaller locomotives this data is changed in the OR initialisation phase.
 
-            if (simulator.UserSettings.AdvancedAdhesion && !simulator.UserSettings.SimplifiedControls && IsPlayerTrain && this.Train.TrainType != TrainType.AiPlayerHosting && SteamEngineType != SteamEngineType.Geared)
+            if (adhesionSimulator.AdvancedAdhesionEnabled && !adhesionSimulator.UserSettings.SimplifiedControls && IsPlayerTrain && this.Train.TrainType != TrainType.AiPlayerHosting && SteamEngineType != SteamEngineType.Geared)
             // only set advanced wheel slip when advanced adhesion, and simplecontrols/physics is not set and is in the the player train, AI locomotive will not work to this model. 
             // Don't use slip model when train is in auto pilot
             {
@@ -7781,7 +7781,7 @@ namespace Orts.Simulation.RollingStocks
             carInfo["Motive Force Gear Ratio"] = $"{MotiveForceGearRatio:N2}";
             carInfo["Speed Factor Max"] = $"{MaxSpeedFactor:F3}";
 
-            if (simulator.UserSettings.AdvancedAdhesion && !simulator.UserSettings.SimplifiedControls && SteamEngineType != SteamEngineType.Geared)
+            if (adhesionSimulator.AdvancedAdhesionEnabled && !adhesionSimulator.UserSettings.SimplifiedControls && SteamEngineType != SteamEngineType.Geared)
             // Only display slip monitor if advanced adhesion is set and simplecontrols/physics not set
             {
                 carInfo[".Slip Monitor"] = null;

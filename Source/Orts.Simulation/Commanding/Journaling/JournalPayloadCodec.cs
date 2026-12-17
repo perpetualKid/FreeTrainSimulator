@@ -65,6 +65,7 @@ namespace Orts.Simulation.Commanding.Journaling
             CruiseControlInput cruise => (JournalInputKind.CruiseControl, MemoryPackSerializer.Serialize(cruise)),
             CruiseCabAdjustmentInput cruise => (JournalInputKind.CruiseCabAdjustment, MemoryPackSerializer.Serialize(cruise)),
             CruiseAuxiliaryInput cruise => (JournalInputKind.CruiseAuxiliary, MemoryPackSerializer.Serialize(cruise)),
+            AdhesionInput adhesion => (JournalInputKind.Adhesion, MemoryPackSerializer.Serialize(adhesion)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -125,6 +126,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 JournalInputKind.CruiseControl => Decode<CruiseControlInput>(payload),
                 JournalInputKind.CruiseCabAdjustment => Decode<CruiseCabAdjustmentInput>(payload),
                 JournalInputKind.CruiseAuxiliary => Decode<CruiseAuxiliaryInput>(payload),
+                JournalInputKind.Adhesion => Decode<AdhesionInput>(payload),
                 _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
             };
 

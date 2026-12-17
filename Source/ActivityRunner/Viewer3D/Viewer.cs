@@ -97,6 +97,7 @@ namespace Orts.ActivityRunner.Viewer3D
         internal bool CanRequestRecoverySegment => Simulator.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity && commandJournalSession?.CanStartSuccessor == true;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
         private bool journalWeatherWarningShown;
+        private bool journalAdhesionWarningShown;
 
         private bool pauseWindow;
 
@@ -1122,7 +1123,7 @@ namespace Orts.ActivityRunner.Viewer3D
             if (advanceSimulation && (!holdPausedSimulation || !Simulator.GamePaused))
             {
                 ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
-                WarnAboutJournalWeatherLimitation();
+                WarnAboutJournalFidelityLimitations();
                 if (updateResult.Status == ReplayPlaybackState.Complete && Log.JournalTakeoverReady && !AwaitingCommandJournalTakeover)
                     PrepareCommandJournalTakeover();
                 elapsedTime = new ElapsedTime(updateResult.ConsumedClockSeconds, elapsedRealTime);
@@ -1362,20 +1363,27 @@ namespace Orts.ActivityRunner.Viewer3D
                 UpdateLiveCabOccupancy(Camera);
         }
 
-        private void WarnAboutJournalWeatherLimitation()
+        private void WarnAboutJournalFidelityLimitations()
         {
-            if (journalWeatherWarningShown || !Log.JournalWeatherLimitationClock.HasValue)
-                return;
-            journalWeatherWarningShown = true;
-            Simulator.Confirmer.Message(ConfirmLevel.Warning,
-                Catalog.GetString("Some weather effects could not be replayed. Train motion may differ from the original drive."));
+            if (!journalWeatherWarningShown && Log.JournalWeatherLimitationClock.HasValue)
+            {
+                journalWeatherWarningShown = true;
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("Some weather effects could not be replayed. Train motion may differ from the original drive."));
+            }
+            if (!journalAdhesionWarningShown && Log.JournalAdhesionLimitationClock.HasValue)
+            {
+                journalAdhesionWarningShown = true;
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("The adhesion control was replayed, but wheel slip and train motion may differ from the original drive."));
+            }
         }
 
         internal void PrepareCommandJournalTakeover()
         {
             if (!Log.JournalTakeoverReady)
                 throw new InvalidOperationException("Command journal playback has not reached its endpoint.");
-            WarnAboutJournalWeatherLimitation();
+            WarnAboutJournalFidelityLimitations();
             AwaitingCommandJournalTakeover = true;
             Simulator.GamePaused = true;
             Log.PauseState = ReplayPauseState.During;

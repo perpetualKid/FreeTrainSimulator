@@ -62,8 +62,8 @@ namespace Orts.Simulation.Commanding
         private static async Task<(Simulator Simulator, InterimReplayStart Anchor)> TryStageInterimAsync(ValidatedJournalPrefix prefix, List<InterimReplayStart> candidates, bool exact, 
             Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
-            // Until the anchor also preserves the adhesion random stream, do not skip wet-weather history or hide an earlier limitation.
-            if (prefix.HistoryRequiresWeatherReplay)
+            // Interim anchors do not preserve the full adhesion state or prior fidelity limitations.
+            if (prefix.HistoryRequiresFullReplay)
                 return (null, null);
             for (int index = candidates.Count - 1; index >= 0; index--)
             {
@@ -129,7 +129,8 @@ namespace Orts.Simulation.Commanding
             error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException or MemoryPackSerializationException;
 
         private bool InterimSimulationSupported() => !Simulator.SignalEnvironment.UsesScriptedSignals
-            && Simulator.WeatherType == WeatherType.Clear && !Simulator.UserSettings.AdvancedAdhesion
+            && Simulator.WeatherType == WeatherType.Clear && !Simulator.AdvancedAdhesionEnabled
+            && !adhesionInputApplied
             && Simulator.UserSettings.ActivityRandomizationLevel == 0
             && Simulator.Trains.Count == 1 && Simulator.Trains[0] == Simulator.PlayerLocomotive?.Train
             && Simulator.PlayerLocomotive is MSTSDieselLocomotive

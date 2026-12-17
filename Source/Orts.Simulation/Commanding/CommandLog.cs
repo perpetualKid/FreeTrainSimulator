@@ -1391,6 +1391,9 @@ namespace Orts.Simulation.Commanding
                         case CruiseAuxiliaryInput input:
                             ApplyJournalCruiseAuxiliary(input);
                             break;
+                        case AdhesionInput input:
+                            ApplyJournalAdhesion(input);
+                            break;
                         case JournalGearBoxValueInput input:
                             ApplyJournalGearBoxValue(input);
                             break;
