@@ -27,6 +27,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         public TestContext TestContext { get; set; }
 
         private static readonly bool[] expected = new[] { false, true, false };
+        private static readonly string[] expectedArray = new[] { "checkpoint.save", "checkpoint.txt" };
 
         [TestMethod]
         public async Task BothPublishersWriteOnlyTheMemoryPackSnapshotAsync()
@@ -145,9 +146,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await File.WriteAllBytesAsync(save, [1], token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(link, [2], token).ConfigureAwait(false);
                 string pack = Path.Combine(directory.FullName, "test.savepack");
-                using (ZipArchive archive = ZipFile.Open(pack, ZipArchiveMode.Create))
+                ZipArchive archive = await ZipFile.OpenAsync(pack, ZipArchiveMode.Create, TestContext.CancellationToken).ConfigureAwait(false);
+                await using (archive.ConfigureAwait(false))
                 {
-                    using (Stream entry = archive.CreateEntry(caseName == "no-snapshot" ? "checkpoint.txt" : "checkpoint.save").Open())
+                    Stream entry = await archive.CreateEntry(caseName == "no-snapshot" ? "checkpoint.txt" : "checkpoint.save").OpenAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await using (entry.ConfigureAwait(false))
                     { 
                         entry.WriteByte(3);
                     }
@@ -208,10 +211,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string save = Path.Combine(destination, "checkpoint.save");
                 await File.WriteAllBytesAsync(save, [42], token).ConfigureAwait(false);
                 string pack = Path.Combine(directory.FullName, "test.savepack");
-                using (ZipArchive archive = ZipFile.Open(pack, ZipArchiveMode.Create))
+                ZipArchive archive = await ZipFile.OpenAsync(pack, ZipArchiveMode.Create, TestContext.CancellationToken).ConfigureAwait(false);
+                await using (archive.ConfigureAwait(false))
                 {
-                    using (Stream entry = archive.CreateEntry("checkpoint.save").Open())
-                        entry.Write([1, 2, 3]);
+                    Stream entry = await archive.CreateEntry("checkpoint.save").OpenAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await using (entry.ConfigureAwait(false))
+                    {
+                        await entry.WriteAsync(new byte[] { 1, 2, 3 }, token).ConfigureAwait(false);
+                    }
                 }
 
                 byte[] zip = await File.ReadAllBytesAsync(pack, token).ConfigureAwait(false);
@@ -223,7 +230,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await File.WriteAllBytesAsync(pack, zip, token).ConfigureAwait(false);
 
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SavePackFile.ImportAsync(pack, destination, token)).ConfigureAwait(false);
-                Assert.AreSequenceEqual(new byte[] { 42 }, await File.ReadAllBytesAsync(save, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual("*"u8.ToArray(), await File.ReadAllBytesAsync(save, token).ConfigureAwait(false));
                 Assert.HasCount(1, Directory.GetFiles(destination));
             }
             finally
@@ -240,10 +247,14 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 CancellationToken token = TestContext.CancellationToken;
                 string pack = Path.Combine(directory.FullName, "zip64.savepack");
-                using (ZipArchive archive = ZipFile.Open(pack, ZipArchiveMode.Create))
+                ZipArchive archive = await ZipFile.OpenAsync(pack, ZipArchiveMode.Create, token).ConfigureAwait(false);
+                await using (archive.ConfigureAwait(false))
                 {
-                    using (Stream entry = archive.CreateEntry("checkpoint.save").Open())
-                        entry.Write([1, 2, 3]);
+                    Stream entry = await archive.CreateEntry("checkpoint.save").OpenAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await using (entry.ConfigureAwait(false))
+                    {
+                        await entry.WriteAsync(new byte[] { 1, 2, 3 }, token).ConfigureAwait(false);
+                    }
                 }
 
                 byte[] zip = await File.ReadAllBytesAsync(pack, token).ConfigureAwait(false);
@@ -287,9 +298,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await File.WriteAllBytesAsync(Path.ChangeExtension(save, ".config"), [3], token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(Path.Combine(directory.FullName, "checkpoint.other.txt"), [4], token).ConfigureAwait(false);
                 await SavePackFile.ExportAsync(pack, save, token).ConfigureAwait(false);
-                using (ZipArchive archive = ZipFile.Open(pack, ZipArchiveMode.Update))
+                ZipArchive archive = await ZipFile.OpenAsync(pack, ZipArchiveMode.Update, token).ConfigureAwait(false);
+                    await using (archive.ConfigureAwait(false))
                 {
-                    Assert.AreSequenceEqual(new[] { "checkpoint.save", "checkpoint.txt" }, archive.Entries.Select(entry => entry.FullName));
+                    Assert.AreSequenceEqual(expectedArray, archive.Entries.Select(entry => entry.FullName));
                     archive.CreateEntry("checkpoint.config");
                     archive.CreateEntry("unrelated.txt");
                     archive.CreateEntry("orphan.replay");
@@ -299,7 +311,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 string destination = directory.CreateSubdirectory("import").FullName;
                 await SavePackFile.ImportAsync(pack, destination, token).ConfigureAwait(false);
-                Assert.AreSequenceEqual(new[] { "checkpoint.save", "checkpoint.txt" }, Directory.GetFiles(destination).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+                Assert.AreSequenceEqual(expectedArray, Directory.GetFiles(destination).Select(Path.GetFileName).Order(StringComparer.Ordinal));
             }
             finally
             {
