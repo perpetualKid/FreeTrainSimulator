@@ -69,5 +69,6 @@ namespace Orts.Simulation.Commanding.Journaling
         CombinedDynamicBrake = 50,
         CruiseControl = 51,
         CruiseCabAdjustment = 52,
+        CruiseAuxiliary = 53,
     }
 }

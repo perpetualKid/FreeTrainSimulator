@@ -21,7 +21,6 @@ using FreeTrainSimulator.Common.Input;
 
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
-using Orts.Simulation.RollingStocks.SubSystems;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
 {
@@ -29,7 +28,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
     {
         private readonly Viewer viewer;
         private readonly MSTSLocomotive locomotive;
-        private readonly CruiseControl cruiseControl;
         private readonly LiveDrivingKeyBindings drivingKeys;
 
         public CruiseControlViewer(Viewer viewer, MSTSLocomotive locomotive)
@@ -39,7 +37,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
             this.viewer = viewer;
             drivingKeys = new LiveDrivingKeyBindings(viewer);
             this.locomotive = locomotive;
-            this.cruiseControl = locomotive.CruiseControl;
         }
 
         public void RegisterUserCommandHandling()
@@ -54,12 +51,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
                 () => Direct(DirectCruiseAction.DecreaseAxles, null));
             drivingKeys.Add(UserCommand.ControlNumberOfAxlesIncrease, KeyEventType.KeyPressed,
                 () => Direct(DirectCruiseAction.IncreaseAxles, null));
-            drivingKeys.Add(UserCommand.ControlRestrictedSpeedZoneActive, KeyEventType.KeyPressed,
-                Unsupported(UserCommand.ControlRestrictedSpeedZoneActive, cruiseControl.ActivateRestrictedSpeedZone));
+            BindAuxiliaryCruise(UserCommand.ControlRestrictedSpeedZoneActive, KeyEventType.KeyPressed, CruiseAuxiliaryAction.RestrictedSpeedZone);
             BindCruiseHold(UserCommand.ControlCruiseControlModeIncrease, CruiseControlAction.IncreaseSelectorModePressed, CruiseControlAction.IncreaseSelectorModeReleased);
             BindCruisePress(UserCommand.ControlCruiseControlModeDecrease, CruiseControlAction.DecreaseSelectorMode);
-            drivingKeys.Add(UserCommand.ControlTrainTypePaxCargo, KeyEventType.KeyReleased,
-                Unsupported(UserCommand.ControlTrainTypePaxCargo, locomotive.ChangeTrainTypePaxCargo));
+            BindAuxiliaryCruise(UserCommand.ControlTrainTypePaxCargo, KeyEventType.KeyReleased, CruiseAuxiliaryAction.ToggleTrainType);
             drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedToZero, KeyEventType.KeyReleased,
                 () => Direct(DirectCruiseAction.SetSpeed, 0));
         }
@@ -69,8 +64,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
             drivingKeys.RemoveAll();
         }
 
-        private Action Unsupported(UserCommand command, Action mutation) =>
-            () => viewer.ApplyUnsupportedSimulationCommand(command.ToString(), mutation);
+        private void BindAuxiliaryCruise(UserCommand command, KeyEventType edge, CruiseAuxiliaryAction action) =>
+            drivingKeys.AddWithDeferredTakeover(command, edge, beforeApply => viewer.Log.ApplyCruiseAuxiliaryInput(locomotive, action, false, 0, beforeApply));
 
         private void BindCruiseHold(UserCommand command, CruiseControlAction press, CruiseControlAction release) =>
             drivingKeys.AddWithDeferredTakeover(command, (pressed, beforeApply) => viewer.Log.SetCruiseControlInput(locomotive, pressed ? press : release, beforeApply));

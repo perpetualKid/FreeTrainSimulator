@@ -760,6 +760,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayPowerButtons();
             InterruptReplayCabButtons();
             ReleaseReplaySpeedPreset();
+            ReleaseReplayAuxiliaryCruiseButtons();
             InterruptReplayCruiseControl();
             InterruptReplayAlerter();
             InterruptReplayTcsButtons();
@@ -818,6 +819,7 @@ namespace Orts.Simulation.Commanding
             InterruptReplayPowerButtons();
             InterruptReplayCabButtons();
             ReleaseReplaySpeedPreset();
+            ReleaseReplayAuxiliaryCruiseButtons();
             InterruptReplayCruiseControl();
             InterruptReplayAlerter();
             InterruptReplayTcsButtons();
@@ -1385,6 +1387,9 @@ namespace Orts.Simulation.Commanding
                             break;
                         case CruiseCabAdjustmentInput input:
                             ApplyJournalCruiseCabAdjustment(input);
+                            break;
+                        case CruiseAuxiliaryInput input:
+                            ApplyJournalCruiseAuxiliary(input);
                             break;
                         case JournalGearBoxValueInput input:
                             ApplyJournalGearBoxValue(input);

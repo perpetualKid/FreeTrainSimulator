@@ -47,6 +47,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
         private Rectangle DestinationRectangle;
         private readonly float CVCFlashTimeOn = 0.75f;
         private bool ownsCruiseSpeedPreset;
+        private bool ownsAuxiliaryCruiseButton;
         private readonly float CVCFlashTimeTotal = 1.5f;
         private float CumulativeTime;
         private bool ButtonState;
@@ -892,8 +893,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                 case CabViewControlType.Orts_Restricted_Speed_Zone_Active:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
                     {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            locomotive.CruiseControl.ActivateRestrictedSpeedZone);
+                        viewer.Log.ApplyCruiseAuxiliaryInput(locomotive, CruiseAuxiliaryAction.RestrictedSpeedZone, false, 0, viewer.TakeOverReplayForLiveInput);
                     }
                     break;
                 case CabViewControlType.Orts_Number_Of_Axes_Increase:
@@ -958,15 +958,19 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         break;
                     }
                 case CabViewControlType.Orts_CC_Speed_0:
-                    {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            () => locomotive.CruiseControl.SetSpeed(0, UpdateCommandValue(0, buttonEventType, delta) == 1, true));
-                        break;
-                    }
                 case CabViewControlType.Orts_CC_Speed_Delta:
                     {
-                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
-                            () => locomotive.CruiseControl.SetSpeed(control.Parameter1, UpdateCommandValue(0, buttonEventType, delta) == 1, false));
+                        bool zero = control.ControlType.CabViewControlType == CabViewControlType.Orts_CC_Speed_0;
+                        float speedDelta = zero ? 0 : control.Parameter1;
+                        if (buttonEventType == GenericButtonEventType.Pressed)
+                            ownsAuxiliaryCruiseButton = true;
+                        if (ownsAuxiliaryCruiseButton && float.IsFinite(speedDelta))
+                        {
+                            viewer.Log.ApplyCruiseAuxiliaryInput(locomotive, zero ? CruiseAuxiliaryAction.ZeroSpeed : CruiseAuxiliaryAction.DeltaSpeed,
+                                UpdateCommandValue(0, buttonEventType, delta) == 1, speedDelta, viewer.TakeOverReplayForLiveInput);
+                        }
+                        if (buttonEventType == GenericButtonEventType.Released)
+                            ownsAuxiliaryCruiseButton = false;
                         break;
                     }
                 case CabViewControlType.Orts_DistributedPower_MoveToFront:

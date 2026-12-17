@@ -63,5 +63,6 @@ namespace FreeTrainSimulator.Models.Imported.State
         public double CombinedDynamicBrakeControllerStartTime { get; set; }
         public float CombinedLocalDynamicBrakePercent { get; set; }
         public float CombinedDynamicBrakeForce { get; set; }
+        public TrainCategory SelectedTrainType { get; set; }
     }
 }

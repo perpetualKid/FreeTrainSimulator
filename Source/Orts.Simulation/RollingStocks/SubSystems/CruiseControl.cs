@@ -80,18 +80,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
         private bool cruiseControlActive;
         // Retained cuts do not carry active cruise operation or momentary input ownership.
-        internal bool CruiseInputJournalCutReady => CabThrottleJournalStateSettled
-            && !EngineBrakePriority && SpeedSelectorMode != SpeedSelectorMode.Start;
+        internal bool CruiseInputJournalCutReady => CabThrottleJournalStateSettled && CruiseCabSpeedButtonsReleased && !EngineBrakePriority && SpeedSelectorMode != SpeedSelectorMode.Start;
 
-        internal bool CruiseInputJournalEquipment => !speedRegulatorOptions.Contains("engageforceonnonzerospeed")
-            && !UseThrottleAsSpeedSelector && !UseThrottleAsForceSelector && !forceResetRequiredAfterBraking;
+        internal bool CruiseInputJournalEquipment => !speedRegulatorOptions.Contains("engageforceonnonzerospeed") && !UseThrottleAsSpeedSelector && !UseThrottleAsForceSelector && !forceResetRequiredAfterBraking;
 
-        internal bool CabThrottleJournalStateSettled => !selectedSpeedIncreasing && !SelectedSpeedDecreasing
-            && !maxForceIncreasing && !maxForceDecreasing && !restrictedRegionOdometer.Started
-            && !cruiseControlActive && !UsingTrainBrake && TrainBrakePercent == 0 && !TrainBrakePriority
-            && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0
-            && (SpeedRegulatorMode == SpeedRegulatorMode.Manual || SpeedRegulatorMode == SpeedRegulatorMode.Auto
-                && SelectedMaxAccelerationPercent == 0 && SpeedSelectorMode != SpeedSelectorMode.Parking
+        internal bool CabThrottleJournalStateSettled => !selectedSpeedIncreasing && !SelectedSpeedDecreasing && !maxForceIncreasing && !maxForceDecreasing && !restrictedRegionOdometer.Started
+            && !cruiseControlActive && !UsingTrainBrake && TrainBrakePercent == 0 && !TrainBrakePriority && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0
+            && (SpeedRegulatorMode == SpeedRegulatorMode.Manual || SpeedRegulatorMode == SpeedRegulatorMode.Auto && SelectedMaxAccelerationPercent == 0 && SpeedSelectorMode != SpeedSelectorMode.Parking
                 && !speedRegulatorOptions.Contains("engageforceonnonzerospeed"));
 
         private float speedRegulatorMaxForceSteps;
@@ -136,6 +131,14 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
         private float SetSpeedMpS => restrictedRegionOdometer.Started ? currentSelectedSpeedMpS : SelectedSpeedMpS;
         private float SetSpeedKpHOrMpH => (float)(speedIsMph ? Speed.MeterPerSecond.ToMpH(SetSpeedMpS) : Speed.MeterPerSecond.ToKpH(SetSpeedMpS));
+        internal float EffectiveCruiseSpeedMpS => SetSpeedMpS;
+        internal bool RestrictedSpeedZoneActive => restrictedRegionOdometer.Started;
+        internal int RestrictedSpeedZoneLength => trainLengthMeters;
+        internal bool CruiseCabSpeedButtonPressed(bool absolute) => absolute ? speed0Pressed : speedDeltaPressed;
+        internal bool CruiseCabSpeedButtonsReleased => !speed0Pressed && !speedDeltaPressed;
+        internal float ResolveCruiseCabButtonSpeed(float speed, bool absolute) => ResolveSelectedSpeedMpS(CruiseCabButtonRequest(speed, absolute));
+
+        private float CruiseCabButtonRequest(float speed, bool absolute) => absolute ? speed : SetSpeedKpHOrMpH + speed;
 
         private int selectedNumberOfAxles;
         internal int SelectedNumberOfAxles => selectedNumberOfAxles;
@@ -796,6 +799,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             currentSelectedSpeedMpS = saveState.RestrictedRegionSelectedSpeed;
             // A standalone snapshot has no physical key or mouse owner. Journal baselines require settled controls.
             selectedSpeedIncreasing = SelectedSpeedDecreasing = maxForceDecreasing = maxForceIncreasing = false;
+            ReleaseCruiseCabSpeedButtons();
             restrictedRegionOdometer.RestoreRemainingValue(saveState.RestrictedRegionOdometerEnabled ? saveState.RestrictedRegionOdometerValue : null);
             SelectedMaxAccelerationPercent = saveState.MaxAcceleration;
             if (!speedRegulatorMaxForcePercentUnits && saveState.SelectedForceStep.HasValue)
@@ -1530,15 +1534,14 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
         public void SetSpeed(float speed, bool pressed, bool absolute)
         {
-            if (absolute)
-                SetSpeed(speed);
-            else
-                SetSpeed(SetSpeedKpHOrMpH + speed);
+            SetSpeed(CruiseCabButtonRequest(speed, absolute));
             if (speed == 0 && absolute)
                 speed0Pressed = pressed;
             else
                 speedDeltaPressed = pressed;
         }
+
+        internal void ReleaseCruiseCabSpeedButtons() => speed0Pressed = speedDeltaPressed = false;
 
         public void SetSpeed(float speed)
         {

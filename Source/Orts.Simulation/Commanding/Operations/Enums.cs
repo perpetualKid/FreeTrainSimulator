@@ -1,5 +1,13 @@
 namespace Orts.Simulation.Commanding.Operations
 {
+    public enum CruiseAuxiliaryAction
+    {
+        RestrictedSpeedZone = 1,
+        ToggleTrainType,
+        ZeroSpeed,
+        DeltaSpeed,
+    }
+
     /// <summary>A native cruise keyboard edge or explicit mode request.</summary>
     public enum CruiseControlAction
     {
