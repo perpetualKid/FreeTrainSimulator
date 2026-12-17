@@ -61,5 +61,7 @@ namespace Orts.Simulation.Commanding.Journaling
         NotchedDynamicBrakeKey = 42,
         SteamCabHandle = 43,
         ActivityAcknowledgement = 44,
+        ExploreWeather = 45,
+        WeatherLimitation = 46,
     }
 }

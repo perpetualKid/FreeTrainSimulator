@@ -14,6 +14,8 @@ using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
 
+using Orts.Simulation.Commanding.Operations;
+
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable]
@@ -54,6 +56,8 @@ namespace Orts.Simulation.Commanding.Journaling
         public float? LeadDieselFuelFraction { get; init; }
         public JournalDieselCompanionState DieselCompanion { get; init; }
         public ImmutableArray<byte> AuthoredActivityDigest { get; init; }
+        /// <summary>Effective startup weather for plain Explore; absent in earlier journals and other modes.</summary>
+        public ExploreWeatherState? ExploreWeather { get; init; }
 
         public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy,
             ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, double? gameTime)
@@ -153,6 +157,9 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal void ValidateCheckpointState()
         {
+            if (ExploreWeather.HasValue && (ProfileSelections.ActivityType != ActivityType.Explorer || !string.IsNullOrEmpty(Snapshot.WeatherFile) || !ExploreWeather.Value.Valid()
+                || ExploreWeather.Value.Type != Snapshot.Weather))
+                throw new InvalidDataException("Invalid Explore weather baseline.");
             if (ProfileSelections.ActivityType == ActivityType.Activity && (AuthoredActivityDigest.IsDefault || AuthoredActivityDigest.Length != SHA256.HashSizeInBytes))
                 throw new InvalidDataException("Missing authored Activity definition digest.");
             ValidateOccupationDirections();

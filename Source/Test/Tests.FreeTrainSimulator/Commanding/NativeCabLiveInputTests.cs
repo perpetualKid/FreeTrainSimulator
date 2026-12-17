@@ -1086,6 +1086,89 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task UnsupportedViewerMutationsStopJournalWithoutBlockingSnapshotAsync(bool exploreActivity)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(UnsupportedViewerMutationsStopJournalWithoutBlockingSnapshotAsync), [exploreActivity], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-unsupported-viewer-input-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation simulator = exploreActivity ? await CreateExploreActivityAsync().ConfigureAwait(false) : await CreateExploreAsync().ConfigureAwait(false);
+                ProfileSelectionsModel selections = StartupSelections(simulator) with
+                {
+                    ActivityType = exploreActivity ? ActivityType.ExploreActivity : ActivityType.Explorer,
+                };
+                MSTSLocomotiveViewer locomotiveViewer = CreateRefillViewer(simulator, out Viewer viewer);
+                locomotiveViewer.RegisterUserCommandHandling();
+                string journalPath = Path.Combine(directory.FullName, "0001.journal");
+                recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath,
+                    Path.ChangeExtension(journalPath, ".baseline"), Guid.NewGuid(), Guid.NewGuid(), selections, TestContext.CancellationToken).ConfigureAwait(false);
+                bool advancedAdhesion = simulator.UserSettings.AdvancedAdhesion;
+
+                TriggerKey(viewer, UserCommand.DebugToggleAdvancedAdhesion, KeyEventType.KeyPressed);
+
+                Assert.AreNotEqual(advancedAdhesion, simulator.UserSettings.AdvancedAdhesion);
+                Assert.IsTrue(recording.RecordingFailed);
+                Assert.IsFalse(simulator.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                SimulatorSaveState snapshot = await simulator.Snapshot().ConfigureAwait(false);
+                Assert.IsNotNull(snapshot);
+                Assert.AreEqual(simulator.ClockTime, snapshot.ClockTime);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task SharedUnsupportedViewerPathStopsJournalBeforeWeatherOrCruiseMutationAsync(bool exploreActivity)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SharedUnsupportedViewerPathStopsJournalBeforeWeatherOrCruiseMutationAsync), [exploreActivity], TestContext).ConfigureAwait(false))
+                return;
+
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-unsupported-viewer-helper-");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation simulator = exploreActivity ? await CreateExploreActivityAsync().ConfigureAwait(false) : await CreateExploreAsync().ConfigureAwait(false);
+                ProfileSelectionsModel selections = StartupSelections(simulator) with
+                {
+                    ActivityType = exploreActivity ? ActivityType.ExploreActivity : ActivityType.Explorer,
+                };
+                CreateRefillViewer(simulator, out Viewer viewer);
+                string journalPath = Path.Combine(directory.FullName, "0001.journal");
+                recording = await simulator.Log.StartRecoverableCommandJournalRecordingAsync(journalPath,
+                    Path.ChangeExtension(journalPath, ".baseline"), Guid.NewGuid(), Guid.NewGuid(), selections, TestContext.CancellationToken).ConfigureAwait(false);
+                bool mutationApplied = false;
+
+                viewer.ApplyUnsupportedSimulationCommand(exploreActivity ? "DebugWeatherChange" : "ControlCruiseControlModeIncrease", () =>
+                {
+                    Assert.IsTrue(recording.RecordingFailed, "The journal must fail before the unsupported mutation is applied.");
+                    mutationApplied = true;
+                });
+
+                Assert.IsTrue(mutationApplied);
+                Assert.IsTrue(recording.RecordingFailed);
+                Assert.IsFalse(simulator.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.IsNotNull(await simulator.Snapshot().ConfigureAwait(false));
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public async Task MirrorsAndCabRadioStayLiveWithoutChangingReplayOrJournalAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(MirrorsAndCabRadioStayLiveWithoutChangingReplayOrJournalAsync), [], TestContext).ConfigureAwait(false))

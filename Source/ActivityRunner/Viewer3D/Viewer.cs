@@ -96,6 +96,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private bool recoverySegmentRequested;
         internal bool CanRequestRecoverySegment => Simulator.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity && commandJournalSession?.CanStartSuccessor == true;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
+        private bool journalWeatherWarningShown;
 
         private bool pauseWindow;
 
@@ -1121,6 +1122,7 @@ namespace Orts.ActivityRunner.Viewer3D
             if (advanceSimulation && (!holdPausedSimulation || !Simulator.GamePaused))
             {
                 ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
+                WarnAboutJournalWeatherLimitation();
                 if (updateResult.Status == ReplayPlaybackState.Complete && Log.JournalTakeoverReady && !AwaitingCommandJournalTakeover)
                     PrepareCommandJournalTakeover();
                 elapsedTime = new ElapsedTime(updateResult.ConsumedClockSeconds, elapsedRealTime);
@@ -1360,10 +1362,20 @@ namespace Orts.ActivityRunner.Viewer3D
                 UpdateLiveCabOccupancy(Camera);
         }
 
+        private void WarnAboutJournalWeatherLimitation()
+        {
+            if (journalWeatherWarningShown || !Log.JournalWeatherLimitationClock.HasValue)
+                return;
+            journalWeatherWarningShown = true;
+            Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                Catalog.GetString("Some weather effects could not be replayed. Train motion may differ from the original drive."));
+        }
+
         internal void PrepareCommandJournalTakeover()
         {
             if (!Log.JournalTakeoverReady)
                 throw new InvalidOperationException("Command journal playback has not reached its endpoint.");
+            WarnAboutJournalWeatherLimitation();
             AwaitingCommandJournalTakeover = true;
             Simulator.GamePaused = true;
             Log.PauseState = ReplayPauseState.During;
@@ -1527,6 +1539,15 @@ namespace Orts.ActivityRunner.Viewer3D
                 TakeOverReplay();
         }
 
+        internal void ApplyUnsupportedSimulationCommand(string command, Action mutation)
+        {
+            ArgumentNullException.ThrowIfNull(command);
+            ArgumentNullException.ThrowIfNull(mutation);
+            TakeOverReplayForLiveInput();
+            Log.MarkReplayHistoryUnavailable(command);
+            mutation();
+        }
+
         private void RegisterTrainRequestBindings()
         {
             UserCommandController.AddEvent(UserCommand.GameSwitchAhead, KeyEventType.KeyPressed, () => ToggleRelativeJunctionFromKey(Direction.Forward));
@@ -1543,8 +1564,8 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             if (seconds != 0)
             {
-                TakeOverReplayForLiveInput();
-                Simulator.ClockTime += seconds;
+                string command = seconds > 0 ? UserCommand.DebugClockForwards.ToString() : UserCommand.DebugClockBackwards.ToString();
+                ApplyUnsupportedSimulationCommand(command, () => Simulator.ClockTime += seconds);
             }
         }
 

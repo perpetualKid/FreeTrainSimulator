@@ -48,6 +48,38 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
             return digest;
         }
 
+        /// <summary>Publishes the standalone save, then returns the independent timeline publication task. The inner task reports whether a marker was linked.</summary>
+        public static async Task<Task<bool>> PublishNewWithTimelineAsync(string path, GameSaveState snapshot, Guid sessionId, Guid checkpointId,
+            Task<bool> markerDurability, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(markerDurability);
+            byte[] digest = null;
+            if (!markerDurability.IsCompletedSuccessfully || markerDurability.Result)
+                digest = await PublishNewWithDigestAsync(path, snapshot, cancellationToken).ConfigureAwait(false);
+            else
+                await PublishNewAsync(path, snapshot, cancellationToken).ConfigureAwait(false);
+
+            return PublishTimelineAfterCommitAsync();
+
+            async Task<bool> PublishTimelineAfterCommitAsync()
+            {
+                try
+                {
+                    if (digest != null && await markerDurability.ConfigureAwait(false))
+                    {
+                        await PublishMarkerTimelineLinkAsync(path, sessionId, checkpointId, digest, cancellationToken).ConfigureAwait(false);
+                        return true;
+                    }
+                    await PublishTimelineLinkAsync(path, sessionId, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Trace.TraceWarning($"Game saved without timeline metadata for '{path}': {error}");
+                }
+                return false;
+            }
+        }
+
         /// <summary>Reads a native save in the current format.</summary>
         public static async Task<GameSaveState> ReadAsync(string path, CancellationToken cancellationToken)
         {

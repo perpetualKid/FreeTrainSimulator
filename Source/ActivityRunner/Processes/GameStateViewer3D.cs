@@ -18,6 +18,7 @@
 // This file is the responsibility of the 3D & Environment Team. 
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -45,6 +46,7 @@ namespace Orts.ActivityRunner.Processes
     {
         internal readonly Viewer Viewer;
         private readonly Lock saveRequestLock = new Lock();
+        private readonly List<Task> pendingTimelinePublications = [];
         private TaskCompletionSource<Task> pendingSave;
         private bool saveRequestsClosed;
         private Task activeSave = Task.CompletedTask;
@@ -203,6 +205,8 @@ namespace Orts.ActivityRunner.Processes
                 try
                 {
                     saveToFinish.GetAwaiter().GetResult();
+                    // GameHost has already drained the journal before removing this state.
+                    Task.WhenAll(pendingTimelinePublications).GetAwaiter().GetResult();
                 }
                 finally
                 {
@@ -289,11 +293,12 @@ namespace Orts.ActivityRunner.Processes
             }
 
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-            byte[] saveDigest = null;
+            Task<bool> timelinePublication = Task.FromResult(false);
             try
             {
-                if (recoverySessionId.HasValue && (!markerDurability.IsCompletedSuccessfully || await markerDurability.ConfigureAwait(false)))
-                    saveDigest = await GameSaveFile.PublishNewWithDigestAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
+                if (recoverySessionId.HasValue)
+                    timelinePublication = await GameSaveFile.PublishNewWithTimelineAsync(savePath, saveState, recoverySessionId.Value, checkpointId,
+                        markerDurability, CancellationToken.None).ConfigureAwait(false);
                 else
                     await GameSaveFile.PublishNewAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
             }
@@ -302,25 +307,6 @@ namespace Orts.ActivityRunner.Processes
                 Trace.TraceWarning($"Game save failed for {fileStem}: {error}");
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Could not save the game."));
                 return;
-            }
-
-            bool markerLinked = false;
-            if (recoverySessionId.HasValue)
-            {
-                try
-                {
-                    if (saveDigest == null || !await markerDurability.ConfigureAwait(false))
-                        await GameSaveFile.PublishTimelineLinkAsync(savePath, recoverySessionId.Value, CancellationToken.None).ConfigureAwait(false);
-                    else
-                    {
-                        await GameSaveFile.PublishMarkerTimelineLinkAsync(savePath, recoverySessionId.Value, checkpointId, saveDigest, CancellationToken.None).ConfigureAwait(false);
-                        markerLinked = true;
-                    }
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                {
-                    Trace.TraceWarning($"Game saved without timeline metadata for {fileStem}: {error}");
-                }
             }
 
             try
@@ -334,10 +320,8 @@ namespace Orts.ActivityRunner.Processes
             }
             if (replayError != null)
                 Trace.TraceWarning($"Replay not saved for {fileStem}: {replayError}");
-            if ((journalOnlyReplay || replayError != null) && !markerLinked)
-            {
-                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game saved, but replay is unavailable for this save."));
-            }
+            pendingTimelinePublications.RemoveAll(static task => task.IsCompletedSuccessfully);
+            pendingTimelinePublications.Add(ReportReplayAvailabilityAsync());
 
             // Copy the logfile to the save folder
             string logName = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.TextReport);
@@ -357,6 +341,13 @@ namespace Orts.ActivityRunner.Processes
                 {
                     Trace.TraceWarning($"Could not copy the log for save {fileStem}: {error}");
                 }
+            }
+
+            async Task ReportReplayAvailabilityAsync()
+            {
+                bool markerLinked = await timelinePublication.ConfigureAwait(false);
+                if ((journalOnlyReplay || replayError != null) && !markerLinked)
+                    simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game saved, but replay is unavailable for this save."));
             }
         }
 

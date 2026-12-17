@@ -246,6 +246,11 @@ namespace Orts.Simulation.Commanding
             simulator.BeforeRestore(baseline.PathName, baseline.InitialLocation);
             await simulator.Restore(snapshot, baseline.GameTime, baseline.OccupationDirections,
                 baseline.SignalCheckpoint).ConfigureAwait(false);
+            if (baseline.ExploreWeather.HasValue)
+            {
+                baseline.ExploreWeather.Value.Apply(simulator);
+                simulator.Log.journalWeatherBaselineRestored = true;
+            }
             cancellationToken.ThrowIfCancellationRequested();
             MSTSLocomotive locomotive = simulator.OriginalPlayerTrain?.LeadLocomotive;
             ScriptedBrakeController controller = locomotive?.TrainBrakeController;

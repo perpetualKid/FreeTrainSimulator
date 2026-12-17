@@ -52,6 +52,7 @@ namespace Tests.Orts.Commanding
             string path = Path.GetFullPath($"periodic-marker-{Guid.NewGuid():N}.bin");
             CancellationToken token = TestContext.CancellationToken;
             Guid checkpoint = Guid.NewGuid();
+            Guid nextCheckpoint = Guid.NewGuid();
             try
             {
                 using (ControlledFileStream stream = new ControlledFileStream(path))
@@ -64,6 +65,8 @@ namespace Tests.Orts.Commanding
                         Task<bool> marker = journal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(100, checkpoint));
                         await PulseUntilAsync(journal, 100, () => stream.Attempts.Count == 1).ConfigureAwait(false);
                         Assert.IsFalse(marker.IsCompleted, "A submitted but blocked batch is not durable.");
+                        Task<bool> nextMarker = journal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(100, nextCheckpoint));
+                        Assert.IsFalse(nextMarker.IsCompleted, "A second marker should be accepted while the first write is blocked.");
                         if (invalidate)
                             journal.Invalidate(CommandJournalStopReason.UnsupportedCommand);
                         Task<CommandJournalStopResult> stopping = shutdown ? journal.StopAsync(100) : null;
@@ -71,8 +74,9 @@ namespace Tests.Orts.Commanding
                         if (stopping != null)
                             await stopping.WaitAsync(token).ConfigureAwait(false);
                         else
-                            await PulseUntilAsync(journal, 100, () => marker.IsCompleted).ConfigureAwait(false);
+                            await PulseUntilAsync(journal, 100, () => marker.IsCompleted && nextMarker.IsCompleted).ConfigureAwait(false);
                         Assert.IsTrue(await marker.WaitAsync(token).ConfigureAwait(false));
+                        Assert.AreEqual(!invalidate, await nextMarker.WaitAsync(token).ConfigureAwait(false));
                     }
                     finally
                     {
@@ -84,7 +88,8 @@ namespace Tests.Orts.Commanding
                 List<JournalBatch> batches = new List<JournalBatch>();
                 JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
                 Assert.IsFalse(scan.IncompleteTail);
-                Assert.AreEqual(checkpoint, batches.SelectMany(batch => batch.Inputs).OfType<JournalSaveMarker>().Single().CheckpointId);
+                Assert.AreSequenceEqual(invalidate ? [checkpoint] : new[] { checkpoint, nextCheckpoint },
+                    batches.SelectMany(batch => batch.Inputs).OfType<JournalSaveMarker>().Select(marker => marker.CheckpointId).ToArray());
             }
             finally
             {

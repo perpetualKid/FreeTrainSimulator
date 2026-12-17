@@ -53,6 +53,9 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
         private protected Collection<SoundSourceBase> rainSound;
         private protected Collection<SoundSourceBase> snowSound;
         private List<SoundSourceBase> weatherSounds = new List<SoundSourceBase>();
+        private readonly Action<ElapsedTime> updateLiveWeather;
+        private WeatherType soundWeatherType;
+        private float soundPrecipitationIntensity;
 
         private bool weatherChangeOn;
         private DynamicWeather dynamicWeather;
@@ -61,6 +64,7 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
         private float[,] desertZones = { { 30, 45, -120, -105 } }; // minlat, maxlat, minlong, maxlong
 
         // Variables used for wind calculations
+        private readonly Random exploreWindRandom;
         private Vector2D windSpeedInternalMpS;
         private Vector2D[] windSpeedMpS = new Vector2D[2];
         private protected double time;
@@ -79,6 +83,9 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
             this.viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
 
             weather = this.viewer.Simulator.Weather;
+            updateLiveWeather = UpdateLiveWeather;
+            if (viewer.Simulator.ActivityType == ActivityType.Explorer && !MultiPlayerManager.IsMultiPlayer())
+                exploreWindRandom = new Random();
 
             ImmutableArray<string> pathArray = ImmutableArray.Create(Path.Combine(Simulator.Instance.RouteFolder.SoundFolder),
                 Path.Combine(Simulator.Instance.RouteFolder.ContentFolder.SoundFolder));
@@ -100,8 +107,13 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
             weatherSounds.AddRange(rainSound);
             weatherSounds.AddRange(snowSound);
 
-            SetInitialWeatherParameters();
-            UpdateWeatherParameters();
+            if (viewer.Log.JournalWeatherPlaybackActive)
+                RefreshRecordedWeatherSound();
+            else
+            {
+                SetInitialWeatherParameters();
+                UpdateWeatherParameters();
+            }
 
             // add here randomized weather
             if (this.viewer.UserSettings.WeatherRandomizationLevel > 0 && this.viewer.Simulator.ActivityRun != null && !this.viewer.Simulator.ActivityRun.WeatherChangesPresent)
@@ -127,115 +139,125 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
             {
                 viewer.UserCommandController.AddEvent(UserCommand.DebugWeatherChange, KeyEventType.KeyPressed, () =>
                 {
-                    this.viewer.Simulator.WeatherType = this.viewer.Simulator.WeatherType.Next();
-                    // block dynamic weather change after a manual weather change operation
-                    weatherChangeOn = false;
-                    dynamicWeather?.ResetWeatherTargets();
-                    UpdateWeatherParameters();
+                    ApplyWeatherControl(UserCommand.DebugWeatherChange, () =>
+                    {
+                        this.viewer.Simulator.WeatherType = this.viewer.Simulator.WeatherType.Next();
+                        // block dynamic weather change after a manual weather change operation
+                        weatherChangeOn = false;
+                        dynamicWeather?.ResetWeatherTargets();
+                        UpdateWeatherParameters();
 
-                    // If we're a multiplayer server, send out the new weather to all clients.
-                    if (MultiPlayerManager.IsServer())
-                        MultiPlayerManager.Broadcast(new WeatherMessage(Simulator.Instance.Weather));
-
+                        // If we're a multiplayer server, send out the new weather to all clients.
+                        if (MultiPlayerManager.IsServer())
+                            MultiPlayerManager.Broadcast(new WeatherMessage(Simulator.Instance.Weather));
+                    });
                 });
 
                 // Overcast ranges from 0 (completely clear) to 1 (completely overcast).
                 viewer.UserCommandController.AddEvent(UserCommand.DebugOvercastIncrease, KeyEventType.KeyDown, (gameTime) =>
-                {
-                    weather.OvercastFactor = (float)MathHelperD.Clamp(weather.OvercastFactor + gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1);
-                    weatherChangeOn = false;
-                    dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.Overcast);
-                });
+                    ApplyWeatherControl(UserCommand.DebugOvercastIncrease, () =>
+                    {
+                        weather.OvercastFactor = (float)MathHelperD.Clamp(weather.OvercastFactor + gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1);
+                        weatherChangeOn = false;
+                        dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.Overcast);
+                    }));
                 viewer.UserCommandController.AddEvent(UserCommand.DebugOvercastDecrease, KeyEventType.KeyDown, (gameTime) =>
-                {
-                    weather.OvercastFactor = (float)MathHelperD.Clamp(weather.OvercastFactor - gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1);
-                    weatherChangeOn = false;
-                    dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.Overcast);
-                });
+                    ApplyWeatherControl(UserCommand.DebugOvercastDecrease, () =>
+                    {
+                        weather.OvercastFactor = (float)MathHelperD.Clamp(weather.OvercastFactor - gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1);
+                        weatherChangeOn = false;
+                        dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.Overcast);
+                    }));
 
                 // Pricipitation ranges from 0 to max PrecipitationViewer.MaxIntensityPPSPM2 if 32bit.
                 // 16bit uses PrecipitationViewer.MaxIntensityPPSPM2_16
                 // 0xFFFF represents 65535 which is the max for 16bit devices.
                 viewer.UserCommandController.AddEvent(UserCommand.DebugPrecipitationIncrease, KeyEventType.KeyDown, () =>
-                {
-                    if (this.viewer.Simulator.WeatherType == WeatherType.Clear)
+                    ApplyWeatherControl(UserCommand.DebugPrecipitationIncrease, () =>
                     {
-                        this.viewer.SoundProcess.RemoveSoundSources(this);
-                        if (weather.PrecipitationLiquidity > DynamicWeather.RainSnowLiquidityThreshold)
-                        {
-                            this.viewer.Simulator.WeatherType = WeatherType.Rain;
-                            this.viewer.SoundProcess.AddSoundSources(this, rainSound);
-                        }
-                        else
-                        {
-                            this.viewer.Simulator.WeatherType = WeatherType.Snow;
-                            this.viewer.SoundProcess.AddSoundSources(this, snowSound);
-                        }
-                    }
-                    weather.PrecipitationIntensity = MathHelper.Clamp(weather.PrecipitationIntensity * 1.05f, PrecipitationViewer.MinIntensityPPSPM2 + 0.0000001f, PrecipitationViewer.MaxIntensityPPSPM2);
-                    weatherChangeOn = false;
-                    dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.PrecipitationIntensity);
-                    UpdateVolume();
-                });
-                viewer.UserCommandController.AddEvent(UserCommand.DebugPrecipitationDecrease, KeyEventType.KeyDown, () =>
-                {
-                    weather.PrecipitationIntensity = MathHelper.Clamp(weather.PrecipitationIntensity / 1.05f, PrecipitationViewer.MinIntensityPPSPM2, PrecipitationViewer.MaxIntensityPPSPM2);
-                    if (weather.PrecipitationIntensity < PrecipitationViewer.MinIntensityPPSPM2 + 0.00001f)
-                    {
-                        weather.PrecipitationIntensity = 0;
-                        if (this.viewer.Simulator.WeatherType != WeatherType.Clear)
+                        if (this.viewer.Simulator.WeatherType == WeatherType.Clear)
                         {
                             this.viewer.SoundProcess.RemoveSoundSources(this);
-                            this.viewer.Simulator.WeatherType = WeatherType.Clear;
-                            this.viewer.SoundProcess.AddSoundSources(this, clearSound);
+                            if (weather.PrecipitationLiquidity > DynamicWeather.RainSnowLiquidityThreshold)
+                            {
+                                this.viewer.Simulator.WeatherType = WeatherType.Rain;
+                                this.viewer.SoundProcess.AddSoundSources(this, rainSound);
+                            }
+                            else
+                            {
+                                this.viewer.Simulator.WeatherType = WeatherType.Snow;
+                                this.viewer.SoundProcess.AddSoundSources(this, snowSound);
+                            }
                         }
-                    }
-                    weatherChangeOn = false;
-                    dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.PrecipitationIntensity);
-                    UpdateVolume();
-                });
+                        weather.PrecipitationIntensity = MathHelper.Clamp(weather.PrecipitationIntensity * 1.05f, PrecipitationViewer.MinIntensityPPSPM2 + 0.0000001f, PrecipitationViewer.MaxIntensityPPSPM2);
+                        weatherChangeOn = false;
+                        dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.PrecipitationIntensity);
+                        UpdateVolume();
+                    }));
+                viewer.UserCommandController.AddEvent(UserCommand.DebugPrecipitationDecrease, KeyEventType.KeyDown, () =>
+                    ApplyWeatherControl(UserCommand.DebugPrecipitationDecrease, () =>
+                    {
+                        weather.PrecipitationIntensity = MathHelper.Clamp(weather.PrecipitationIntensity / 1.05f, PrecipitationViewer.MinIntensityPPSPM2, PrecipitationViewer.MaxIntensityPPSPM2);
+                        if (weather.PrecipitationIntensity < PrecipitationViewer.MinIntensityPPSPM2 + 0.00001f)
+                        {
+                            weather.PrecipitationIntensity = 0;
+                            if (this.viewer.Simulator.WeatherType != WeatherType.Clear)
+                            {
+                                this.viewer.SoundProcess.RemoveSoundSources(this);
+                                this.viewer.Simulator.WeatherType = WeatherType.Clear;
+                                this.viewer.SoundProcess.AddSoundSources(this, clearSound);
+                            }
+                        }
+                        weatherChangeOn = false;
+                        dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.PrecipitationIntensity);
+                        UpdateVolume();
+                    }));
                 // Change in precipitation liquidity, passing from rain to snow and vice-versa
                 viewer.UserCommandController.AddEvent(UserCommand.DebugPrecipitationLiquidityIncrease, KeyEventType.KeyDown, () =>
-                {
-                    weather.PrecipitationLiquidity = MathHelper.Clamp(weather.PrecipitationLiquidity + 0.01f, 0, 1);
-                    weatherChangeOn = false;
-                    dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.PrecipicationLiquidity);
-                    if (weather.PrecipitationLiquidity > DynamicWeather.RainSnowLiquidityThreshold && this.viewer.Simulator.WeatherType != WeatherType.Rain && weather.PrecipitationIntensity > 0)
+                    ApplyWeatherControl(UserCommand.DebugPrecipitationLiquidityIncrease, () =>
                     {
-                        this.viewer.Simulator.WeatherType = WeatherType.Rain;
-                        this.viewer.SoundProcess.RemoveSoundSources(this);
-                        this.viewer.SoundProcess.AddSoundSources(this, rainSound);
+                        weather.PrecipitationLiquidity = MathHelper.Clamp(weather.PrecipitationLiquidity + 0.01f, 0, 1);
+                        weatherChangeOn = false;
+                        dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.PrecipicationLiquidity);
+                        if (weather.PrecipitationLiquidity > DynamicWeather.RainSnowLiquidityThreshold && this.viewer.Simulator.WeatherType != WeatherType.Rain && weather.PrecipitationIntensity > 0)
+                        {
+                            this.viewer.Simulator.WeatherType = WeatherType.Rain;
+                            this.viewer.SoundProcess.RemoveSoundSources(this);
+                            this.viewer.SoundProcess.AddSoundSources(this, rainSound);
 
-                    }
-                    UpdateVolume();
-                });
+                        }
+                        UpdateVolume();
+                    }));
                 viewer.UserCommandController.AddEvent(UserCommand.DebugPrecipitationLiquidityDecrease, KeyEventType.KeyDown, () =>
-                {
-                    weather.PrecipitationLiquidity = MathHelper.Clamp(weather.PrecipitationLiquidity - 0.01f, 0, 1);
-                    weatherChangeOn = false;
-                    dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.PrecipicationLiquidity);
-                    if (weather.PrecipitationLiquidity <= DynamicWeather.RainSnowLiquidityThreshold && this.viewer.Simulator.WeatherType != WeatherType.Snow
-                        && weather.PrecipitationIntensity > 0)
+                    ApplyWeatherControl(UserCommand.DebugPrecipitationLiquidityDecrease, () =>
                     {
-                        this.viewer.Simulator.WeatherType = WeatherType.Snow;
-                        this.viewer.SoundProcess.RemoveSoundSources(this);
-                        this.viewer.SoundProcess.AddSoundSources(this, snowSound);
-                    }
-                    UpdateVolume();
-                });
+                        weather.PrecipitationLiquidity = MathHelper.Clamp(weather.PrecipitationLiquidity - 0.01f, 0, 1);
+                        weatherChangeOn = false;
+                        dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.PrecipicationLiquidity);
+                        if (weather.PrecipitationLiquidity <= DynamicWeather.RainSnowLiquidityThreshold && this.viewer.Simulator.WeatherType != WeatherType.Snow
+                            && weather.PrecipitationIntensity > 0)
+                        {
+                            this.viewer.Simulator.WeatherType = WeatherType.Snow;
+                            this.viewer.SoundProcess.RemoveSoundSources(this);
+                            this.viewer.SoundProcess.AddSoundSources(this, snowSound);
+                        }
+                        UpdateVolume();
+                    }));
                 //    // Fog ranges from 10m (can't see anything) to 100km (clear arctic conditions).
                 viewer.UserCommandController.AddEvent(UserCommand.DebugFogIncrease, KeyEventType.KeyDown, (gameTime) =>
-                {
-                    weather.FogVisibilityDistance = (float)MathHelperD.Clamp(weather.FogVisibilityDistance - gameTime.ElapsedGameTime.TotalSeconds * weather.FogVisibilityDistance, 10, 100000);
-                    weatherChangeOn = false;
-                    dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.Fog);
-                });
+                    ApplyWeatherControl(UserCommand.DebugFogIncrease, () =>
+                    {
+                        weather.FogVisibilityDistance = (float)MathHelperD.Clamp(weather.FogVisibilityDistance - gameTime.ElapsedGameTime.TotalSeconds * weather.FogVisibilityDistance, 10, 100000);
+                        weatherChangeOn = false;
+                        dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.Fog);
+                    }));
                 viewer.UserCommandController.AddEvent(UserCommand.DebugFogDecrease, KeyEventType.KeyDown, (gameTime) =>
-                {
-                    weather.FogVisibilityDistance = (float)MathHelperD.Clamp(weather.FogVisibilityDistance + gameTime.ElapsedGameTime.TotalSeconds * weather.FogVisibilityDistance, 10, 100000);
-                    dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.Fog);
-                    weatherChangeOn = false;
-                });
+                    ApplyWeatherControl(UserCommand.DebugFogDecrease, () =>
+                    {
+                        weather.FogVisibilityDistance = (float)MathHelperD.Clamp(weather.FogVisibilityDistance + gameTime.ElapsedGameTime.TotalSeconds * weather.FogVisibilityDistance, 10, 100000);
+                        dynamicWeather?.ResetWeatherTarget(DynamicWeather.WeatherTarget.Fog);
+                        weatherChangeOn = false;
+                    }));
             }
 
             if (!MultiPlayerManager.IsMultiPlayer())
@@ -257,6 +279,12 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
                 viewer.UserCommandController.AddEvent(UserCommand.DebugFogIncrease, KeyEventType.KeyReleased, SendMultiPlayerWeatherChangeNotification);
                 viewer.UserCommandController.AddEvent(UserCommand.DebugFogDecrease, KeyEventType.KeyReleased, SendMultiPlayerWeatherChangeNotification);
             }
+        }
+
+        private void ApplyWeatherControl(UserCommand command, Action acceptWeather)
+        {
+            viewer.TakeOverReplayForLiveInput();
+            viewer.Log.ApplyExploreWeatherChange(command.ToString(), acceptWeather);
         }
 
         private void SendMultiPlayerWeatherChangeNotification()
@@ -344,8 +372,8 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
                 for (var i = 0; i < windSpeedMpS.Length; i++)
                 {
 
-                    windSpeedMpS[i] += new Vector2D((StaticRandom.NextDouble() * 2 - 1) * windChangeMpSS[i] * windUpdateTimer,
-                        (StaticRandom.NextDouble() * 2 - 1) * windChangeMpSS[i] * windUpdateTimer);
+                    windSpeedMpS[i] += new Vector2D((NextWindRandom() * 2 - 1) * windChangeMpSS[i] * windUpdateTimer,
+                        (NextWindRandom() * 2 - 1) * windChangeMpSS[i] * windUpdateTimer);
                     var windMagnitude = windSpeedMpS[i].Length() / (i == 0 ? weather.WindSpeed.Length() * 0.4f : windSpeedMaxMpS);
 
                     if (windMagnitude > 1)
@@ -372,11 +400,11 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
 
                 // Test to ensure wind direction stays within the direction bandwidth set, if out of bounds set new random direction
                 if (calculatedWindDirection > BaseWindDirectionRad + WindDirectionVariationRad)
-                    calculatedWindDirection = BaseWindDirectionRad + WindDirectionVariationRad * (float)StaticRandom.NextDouble();
+                    calculatedWindDirection = BaseWindDirectionRad + WindDirectionVariationRad * (float)NextWindRandom();
 
 
                 if (calculatedWindDirection < BaseWindDirectionRad - WindDirectionVariationRad)
-                    calculatedWindDirection = BaseWindDirectionRad - WindDirectionVariationRad * (float)StaticRandom.NextDouble();
+                    calculatedWindDirection = BaseWindDirectionRad - WindDirectionVariationRad * (float)NextWindRandom();
 
                 weather.WindDirection = calculatedWindDirection;
 
@@ -451,7 +479,30 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
                 }
         }
 
+        // Skipping live gust production in Explore replay must not skip draws from the physics RNG.
+        private double NextWindRandom() => exploreWindRandom?.NextDouble() ?? StaticRandom.NextDouble();
+
         public virtual void Update(in ElapsedTime elapsedTime)
+        {
+            if (viewer.Log.JournalWeatherPlaybackActive)
+            {
+                if (soundWeatherType != viewer.Simulator.WeatherType || soundPrecipitationIntensity != weather.PrecipitationIntensity)
+                    RefreshRecordedWeatherSound();
+                return;
+            }
+
+            viewer.Log.UpdateLiveExploreWeather(elapsedTime, updateLiveWeather);
+        }
+
+        private void RefreshRecordedWeatherSound()
+        {
+            UpdateSoundSources();
+            UpdateVolume();
+            soundWeatherType = viewer.Simulator.WeatherType;
+            soundPrecipitationIntensity = weather.PrecipitationIntensity;
+        }
+
+        private void UpdateLiveWeather(ElapsedTime elapsedTime)
         {
             time += (float)elapsedTime.ClockSeconds;
             EnvironmentalCondition updatedWeatherCondition;

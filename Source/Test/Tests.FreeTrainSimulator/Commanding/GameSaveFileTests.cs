@@ -54,6 +54,53 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task StandaloneSavePublishesBeforeMarkerAcknowledgementAsync(bool durable)
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-marker-pending-");
+            TaskCompletionSource<bool> acknowledgement = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task<Task<bool>> publication = null;
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string path = Path.Combine(directory.FullName, "checkpoint" + FileNameExtensions.SaveFile);
+                string timelinePath = Path.ChangeExtension(path, FileNameExtensions.TimelineFile);
+                Guid sessionId = Guid.NewGuid();
+                Guid checkpointId = Guid.NewGuid();
+                GameSaveState snapshot = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 42 } };
+
+                publication = GameSaveFile.PublishNewWithTimelineAsync(path, snapshot, sessionId, checkpointId, acknowledgement.Task, token);
+                Task<bool> timeline = await publication.WaitAsync(TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
+                await AssertReadableCheckpointAsync(path, token).ConfigureAwait(false);
+                Assert.IsFalse(timeline.IsCompleted);
+                Assert.IsFalse(File.Exists(timelinePath));
+
+                acknowledgement.SetResult(durable);
+                Assert.AreEqual(durable, await timeline.ConfigureAwait(false));
+                Assert.AreEqual((sessionId, durable ? checkpointId : Guid.Empty), await GameSaveFile.ReadTimelineMarkerAsync(timelinePath, token).ConfigureAwait(false));
+                if (durable)
+                {
+                    (_, _, GameSaveState boundSave) = await GameSaveFile.ReadMarkerCheckpointAsync(path, token).ConfigureAwait(false);
+                    Assert.AreEqual(42d, boundSave.SimulatorSaveState.ClockTime);
+                }
+            }
+            finally
+            {
+                acknowledgement.TrySetResult(false);
+                try
+                {
+                    if (publication != null)
+                        await publication.Unwrap().ConfigureAwait(false);
+                }
+                finally
+                {
+                    directory.Delete(recursive: true);
+                }
+            }
+        }
+
+        [TestMethod]
         public async Task SaveWithoutEndMarkerIsRejectedAsync()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-empty-save-");

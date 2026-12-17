@@ -472,16 +472,17 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         && (locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed &&
                         locomotive.CruiseControl.SelectedSpeedMpS == 0))
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        viewer.Log.MarkReplayHistoryUnavailable();
-                        if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
-                            locomotive.CruiseControl.SetSpeed(0);
-                        if (locomotive.ThrottleController.CurrentValue == 0)
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(), () =>
                         {
-                            locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
-                            locomotive.CruiseControl.DynamicBrakePriority = false;
-                        }
-                        locomotive.CruiseControl.SkipThrottleDisplay = false;
+                            if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
+                                locomotive.CruiseControl.SetSpeed(0);
+                            if (locomotive.ThrottleController.CurrentValue == 0)
+                            {
+                                locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
+                                locomotive.CruiseControl.DynamicBrakePriority = false;
+                            }
+                            locomotive.CruiseControl.SkipThrottleDisplay = false;
+                        });
                     }
                     if (locomotive.CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto
                         && locomotive.CruiseControl.SelectedMaxAccelerationPercent != 0 && locomotive.CruiseControl.HasIndependentThrottleDynamicBrakeLever)
@@ -625,16 +626,17 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     if (locomotive.CruiseControl?.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto
                          && (locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce || locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed && locomotive.CruiseControl.SelectedSpeedMpS == 0))
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        viewer.Log.MarkReplayHistoryUnavailable();
-                        if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
-                            locomotive.CruiseControl.SetSpeed(0);
-                        if (locomotive.ThrottleController.CurrentValue == 0)
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(), () =>
                         {
-                            locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
-                            locomotive.CruiseControl.DynamicBrakePriority = false;
-                        }
-                        locomotive.CruiseControl.SkipThrottleDisplay = false;
+                            if (locomotive.CruiseControl.ZeroSelectedSpeedWhenPassingToThrottleMode)
+                                locomotive.CruiseControl.SetSpeed(0);
+                            if (locomotive.ThrottleController.CurrentValue == 0)
+                            {
+                                locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Manual;
+                                locomotive.CruiseControl.DynamicBrakePriority = false;
+                            }
+                            locomotive.CruiseControl.SkipThrottleDisplay = false;
+                        });
                     }
                     if (locomotive.CruiseControl?.SpeedRegulatorMode == SpeedRegulatorMode.Auto
                         && locomotive.CruiseControl.SelectedMaxAccelerationPercent != 0 && locomotive.CruiseControl.HasIndependentThrottleDynamicBrakeLever)
@@ -845,14 +847,16 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     float p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p == 1)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.SetSpeed(control.Parameter1);
-                        locomotive.CruiseControl.SelectedSpeedPressed = true;
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(), () =>
+                        {
+                            locomotive.CruiseControl.SetSpeed(control.Parameter1);
+                            locomotive.CruiseControl.SelectedSpeedPressed = true;
+                        });
                     }
                     else if (p == 0 && locomotive.CruiseControl.SelectedSpeedPressed)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.SelectedSpeedPressed = false;
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            () => locomotive.CruiseControl.SelectedSpeedPressed = false);
                     }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Regulator_Mode:
@@ -863,13 +867,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                         {
                             if (locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual)
                             {
-                                viewer.TakeOverReplayForLiveInput();
-                                locomotive.CruiseControl.SpeedRegulatorModeIncrease();
+                                viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                                    locomotive.CruiseControl.SpeedRegulatorModeIncrease);
                             }
                             else if (locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                             {
-                                viewer.TakeOverReplayForLiveInput();
-                                locomotive.CruiseControl.SpeedRegulatorModeDecrease();
+                                viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                                    locomotive.CruiseControl.SpeedRegulatorModeDecrease);
                             }
                         }
                     }
@@ -877,13 +881,13 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     {
                         if (p == 1)
                         {
-                            viewer.TakeOverReplayForLiveInput();
-                            locomotive.CruiseControl.SpeedRegulatorModeIncrease();
+                            viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                                locomotive.CruiseControl.SpeedRegulatorModeIncrease);
                         }
                         else if (p == -1)
                         {
-                            viewer.TakeOverReplayForLiveInput();
-                            locomotive.CruiseControl.SpeedRegulatorModeDecrease();
+                            viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                                locomotive.CruiseControl.SpeedRegulatorModeDecrease);
                         }
                     }
                     break;
@@ -891,58 +895,58 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                     p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p == 1)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.SpeedSelectorModeStartIncrease();
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            locomotive.CruiseControl.SpeedSelectorModeStartIncrease);
                     }
                     else if (locomotive.CruiseControl.SpeedSelectorMode == SpeedSelectorMode.Start)
                     {
                         if (buttonEventType == GenericButtonEventType.Released)
                         {
-                            viewer.TakeOverReplayForLiveInput();
-                            locomotive.CruiseControl.SpeedSelectorModeStopIncrease();
+                            viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                                locomotive.CruiseControl.SpeedSelectorModeStopIncrease);
                         }
                     }
                     else if (p == -1)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.SpeedSelectorModeDecrease();
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            locomotive.CruiseControl.SpeedSelectorModeDecrease);
                     }
                     break;
                 case CabViewControlType.Orts_Restricted_Speed_Zone_Active:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.ActivateRestrictedSpeedZone();
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            locomotive.CruiseControl.ActivateRestrictedSpeedZone);
                     }
                     break;
                 case CabViewControlType.Orts_Number_Of_Axes_Increase:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.NumerOfAxlesIncrease();
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            locomotive.CruiseControl.NumerOfAxlesIncrease);
                     }
                     break;
                 case CabViewControlType.Orts_Number_Of_Axes_Decrease:
                     if (UpdateCommandValue(0, buttonEventType, delta) == 1)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.NumberOfAxlesDecrease();
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            locomotive.CruiseControl.NumberOfAxlesDecrease);
                     }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Selector:
                     p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p != 0)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.SpeedRegulatorSelectedSpeedChangeByMouse(p, control.ControlUnit == CabViewControlUnit.Km_Per_Hour, (float)control.ScaleRangeMax);
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            () => locomotive.CruiseControl.SpeedRegulatorSelectedSpeedChangeByMouse(p, control.ControlUnit == CabViewControlUnit.Km_Per_Hour, (float)control.ScaleRangeMax));
                     }
                     break;
                 case CabViewControlType.Orts_Selected_Speed_Maximum_Acceleration:
                     p = UpdateCommandValue(0, buttonEventType, delta);
                     if (p != 0)
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.SpeedRegulatorMaxForceChangeByMouse(p, (float)control.ScaleRangeMax);
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            () => locomotive.CruiseControl.SpeedRegulatorMaxForceChangeByMouse(p, (float)control.ScaleRangeMax));
                     }
                     break;
                 case CabViewControlType.Orts_Multi_Position_Controller:
@@ -954,43 +958,45 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
                                 p = UpdateCommandValue(0, buttonEventType, delta);
                                 if (mpc.StateChanged && p == 0 && buttonEventType == GenericButtonEventType.Down)
                                     continue;
-                                viewer.TakeOverReplayForLiveInput();
-                                if (!mpc.StateChanged)
-                                    mpc.StateChanged = true;
-                                if (p != 0 && locomotive.CruiseControl.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce &&
-                                    locomotive.CruiseControl.ForceRegulatorAutoWhenNonZeroSpeedSelectedAndThrottleAtZero && locomotive.ThrottleController.CurrentValue == 0 &&
-                                    locomotive.DynamicBrakeController.CurrentValue == 0 && locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual)
-                                    locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
-                                if (p == 1)
+                                viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(), () =>
                                 {
-                                    if (mpc.ControllerBinding == CruiseControllerBinding.SelectedSpeed && locomotive.CruiseControl.ForceRegulatorAutoWhenNonZeroSpeedSelected)
-                                    {
+                                    if (!mpc.StateChanged)
+                                        mpc.StateChanged = true;
+                                    if (p != 0 && locomotive.CruiseControl.SelectedMaxAccelerationPercent == 0 && locomotive.CruiseControl.DisableCruiseControlOnThrottleAndZeroForce &&
+                                        locomotive.CruiseControl.ForceRegulatorAutoWhenNonZeroSpeedSelectedAndThrottleAtZero && locomotive.ThrottleController.CurrentValue == 0 &&
+                                        locomotive.DynamicBrakeController.CurrentValue == 0 && locomotive.CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Manual)
                                         locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
-                                        locomotive.CruiseControl.SpeedSelectorMode = SpeedSelectorMode.On;
+                                    if (p == 1)
+                                    {
+                                        if (mpc.ControllerBinding == CruiseControllerBinding.SelectedSpeed && locomotive.CruiseControl.ForceRegulatorAutoWhenNonZeroSpeedSelected)
+                                        {
+                                            locomotive.CruiseControl.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
+                                            locomotive.CruiseControl.SpeedSelectorMode = SpeedSelectorMode.On;
+                                        }
+                                        mpc.DoMovement(Movement.Forward);
                                     }
-                                    mpc.DoMovement(Movement.Forward);
-                                }
-                                if (p == -1)
-                                    mpc.DoMovement(Movement.Backward);
-                                if (p == 0 && buttonEventType != GenericButtonEventType.Down)
-                                {
-                                    mpc.DoMovement(Movement.Neutral);
-                                    mpc.StateChanged = false;
-                                }
+                                    if (p == -1)
+                                        mpc.DoMovement(Movement.Backward);
+                                    if (p == 0 && buttonEventType != GenericButtonEventType.Down)
+                                    {
+                                        mpc.DoMovement(Movement.Neutral);
+                                        mpc.StateChanged = false;
+                                    }
+                                });
                             }
                         }
                         break;
                     }
                 case CabViewControlType.Orts_CC_Speed_0:
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.SetSpeed(0, UpdateCommandValue(0, buttonEventType, delta) == 1, true);
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            () => locomotive.CruiseControl.SetSpeed(0, UpdateCommandValue(0, buttonEventType, delta) == 1, true));
                         break;
                     }
                 case CabViewControlType.Orts_CC_Speed_Delta:
                     {
-                        viewer.TakeOverReplayForLiveInput();
-                        locomotive.CruiseControl.SetSpeed(control.Parameter1, UpdateCommandValue(0, buttonEventType, delta) == 1, false);
+                        viewer.ApplyUnsupportedSimulationCommand(control.ControlType.CabViewControlType.ToString(),
+                            () => locomotive.CruiseControl.SetSpeed(control.Parameter1, UpdateCommandValue(0, buttonEventType, delta) == 1, false));
                         break;
                     }
                 case CabViewControlType.Orts_DistributedPower_MoveToFront:

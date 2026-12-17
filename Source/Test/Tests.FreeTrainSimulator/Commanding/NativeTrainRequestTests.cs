@@ -392,10 +392,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] current = await File.ReadAllBytesAsync(pair.BaselinePath, TestContext.CancellationToken).ConfigureAwait(false);
                 int occupationOffset = headerLength + current.AsSpan(headerLength).LastIndexOf(MemoryPackSerializer.Serialize(occupationShape));
                 Assert.IsGreaterThan(headerLength, occupationOffset);
-                Assert.AreEqual((byte)19, current[headerLength]);
+                Assert.AreEqual((byte)20, current[headerLength]);
+                int weatherBytes = ExploreWeatherBaselineMemberSize();
+                byte[] preWeather = current.AsSpan(0, current.Length - weatherBytes).ToArray();
+                preWeather[headerLength] = 19;
+                string preWeatherPath = await WriteBaselineAsync("pre-weather", preWeather).ConfigureAwait(false);
+                await AssertOccupationAsync(preWeatherPath, Direction.Forward).ConfigureAwait(false);
+
                 int trailingStateBytes = 2 * MemoryPackSerializer.Serialize<float?>(0f).Length
                     + MemoryPackSerializer.Serialize<TractionCutOffRelayState?>(null).Length + MemoryPackSerializer.Serialize<double?>(null).Length + 1
-                    + MemoryPackSerializer.Serialize(default(ImmutableArray<byte>)).Length;
+                    + MemoryPackSerializer.Serialize(default(ImmutableArray<byte>)).Length + weatherBytes;
                 byte[] previous = current.AsSpan(0, current.Length - trailingStateBytes).ToArray();
                 previous[headerLength] = 13;
                 await AssertOccupationAsync(await WriteBaselineAsync("previous", previous).ConfigureAwait(false), Direction.Forward).ConfigureAwait(false);
@@ -455,6 +461,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await recording.StopAsync().ConfigureAwait(false);
                 directory.Delete(true);
             }
+        }
+
+        private static int ExploreWeatherBaselineMemberSize()
+        {
+            Type baselineType = typeof(CommandLog).Assembly.GetType("Orts.Simulation.Commanding.Journaling.JournalSegmentBaseline", throwOnError: true);
+            Type memberType = baselineType.GetProperty("ExploreWeather").PropertyType;
+            object value = Activator.CreateInstance(Nullable.GetUnderlyingType(memberType));
+            return MemoryPackSerializer.Serialize(memberType, value).Length;
         }
 
         private async Task<Simulation> StartSignalExploreAsync(SyntheticPathFixture fixture, bool allowClear, Direction direction)

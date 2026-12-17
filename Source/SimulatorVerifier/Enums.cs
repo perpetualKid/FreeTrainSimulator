@@ -41,5 +41,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
         Brake,
         [JsonStringEnumMemberName("tornTail")]
         TornTail,
+        [JsonStringEnumMemberName("weatherFidelity")]
+        WeatherFidelity,
     }
 }

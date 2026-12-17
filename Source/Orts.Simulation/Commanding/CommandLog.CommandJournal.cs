@@ -276,6 +276,7 @@ namespace Orts.Simulation.Commanding
             double clock = Simulator.ClockTime;
             double gameTime = Simulator.GameTime;
             bool externalVigilance = CameraAffectsAlerter;
+            ExploreWeatherState? exploreWeather = ExploreWeatherSupported ? ExploreWeatherState.Capture(Simulator) : null;
             JournalSegmentBaseline baseline = null;
             MSTSDieselLocomotive distributedPowerRemote = null;
             if (baselinePath != null)
@@ -357,6 +358,8 @@ namespace Orts.Simulation.Commanding
                 cancellationToken.ThrowIfCancellationRequested();
                 if (clock != Simulator.ClockTime || gameTime != Simulator.GameTime || CameraAffectsAlerter != externalVigilance)
                     throw new InvalidOperationException("The simulation moved while the command journal baseline was being initialized.");
+                if (exploreWeather.HasValue && exploreWeather.Value != ExploreWeatherState.Capture(Simulator))
+                    throw new InvalidOperationException("The weather changed while the command journal baseline was being initialized.");
                 confirmBaseline();
                 if (distributedPowerRemote != null && !ReferenceEquals(distributedPowerRemote, GetDistributedPowerBaselineRemote(Simulator.PlayerLocomotive, true)))
                     throw new InvalidOperationException("The distributed-power target changed while the journal baseline was being initialized.");
@@ -391,12 +394,16 @@ namespace Orts.Simulation.Commanding
                 MSTSDieselLocomotive transferCompanion = !successor || journalLeadTransferAvailable ? FindJournalTransferCompanion(diesel) : null;
                 MSTSDieselLocomotive distributedPowerRemote = !successor || journalDistributedPowerAvailable ? GetDistributedPowerBaselineRemote(diesel, successor) : null;
                 SimulatorSaveState snapshot = interim ? await Simulator.CaptureSnapshotAsync().ConfigureAwait(false) : await Simulator.Snapshot().ConfigureAwait(false);
+                ExploreWeatherState? exploreWeather = ExploreWeatherSupported ? ExploreWeatherState.Capture(Simulator) : null;
+                if (exploreWeather.HasValue && !exploreWeather.Value.Valid())
+                    throw new InvalidOperationException("A journal baseline requires valid Explore weather.");
                 MSTSDieselLocomotive companion = transferCompanion ?? distributedPowerRemote;
                 ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(diesel) : GetJournalTransferRelay(diesel);
                 (TractionCutOffRelayState? previousState, double? closingTimeRemaining) = relay?.CaptureJournalTiming() ?? default;
                 JournalSegmentBaseline baseline = new JournalSegmentBaseline(sessionId, baselineId, clock, Simulator.RouteModel.Hierarchy(), profileSelections, snapshot, gameTime)
                 {
                     AuthoredActivityDigest = authoredActivity ? Simulator.AuthoredActivityDigest : default,
+                    ExploreWeather = exploreWeather,
                     PathName = Simulator.PathName,
                     InitialLocation = Simulator.InitialLocation,
                     EngineBrakeMotion = engineBrakeMotion,
@@ -473,8 +480,16 @@ namespace Orts.Simulation.Commanding
         }
 
         /// <summary>Captures a marker at the current simulation boundary and acknowledges it only after the journal batch is durable.</summary>
-        public Task<bool> CaptureDurableJournalSaveMarkerAsync(Guid checkpointId) => CanCaptureJournalSaveMarker()
-            ? periodicCommandJournal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(Simulator.ClockTime, checkpointId)) : Task.FromResult(false);
+        public Task<bool> CaptureDurableJournalSaveMarkerAsync(Guid checkpointId)
+        {
+            if (!CanCaptureJournalSaveMarker())
+                return Task.FromResult(false);
+
+            Task<bool> durability = periodicCommandJournal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(Simulator.ClockTime, checkpointId));
+            if (periodicCommandJournal.InterimEnabled && Simulator.InterimCheckpointIntervalSeconds > 0 && !durability.IsCompleted)
+                periodicCommandJournal.CommitAtBoundaryWithInterim(Simulator.ClockTime, CaptureInterimCheckpoint, true);
+            return durability;
+        }
 
         private bool CanCaptureJournalSaveMarker()
         {
@@ -751,7 +766,7 @@ namespace Orts.Simulation.Commanding
                 periodicCommandClock = expectedClock;
             periodicCommandJournal?.CommitAtBoundaryWithInterim(periodicCommandClock,
                 periodicCommandJournal.InterimEnabled && Simulator.InterimCheckpointIntervalSeconds > 0 && Simulator.GameTime >= nextInterimCheckpoint
-                    ? CaptureInterimCheckpoint : null);
+                    ? CaptureInterimCheckpoint : null, false);
         }
     }
 }

@@ -39,6 +39,89 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         [TestMethod]
         [Timeout(120000, CooperativeCancellation = true)]
+        [DataRow(false, false)]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        public async Task RecoverUsesEligibleF2InterimAnchorBeforeExclusiveCutoffAsync(bool weatherLimited, bool wetSuffix)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoverUsesEligibleF2InterimAnchorBeforeExclusiveCutoffAsync), [weatherLimited, wetSuffix], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-f2-recover-anchor-");
+            try
+            {
+                Simulation live = await CreateExploreAsync(true, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                live.UserSettings.AdvancedAdhesion = false;
+                live.InterimCheckpointIntervalSeconds = 600;
+                const double step = 0.125;
+                (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "0001");
+                CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                double anchorClock;
+                double? limitationClock = null;
+                try
+                {
+                    if (weatherLimited)
+                    {
+                        limitationClock = live.ClockTime;
+                        live.Log.UpdateLiveExploreWeather(new ElapsedTime(0, 0), _ => live.Weather.FogVisibilityDistance = -5);
+                        live.Log.UpdateLiveExploreWeather(new ElapsedTime(0, 0), _ => live.Weather.FogVisibilityDistance = 20000);
+                    }
+                    live.Update(step);
+                    live.Log.SetWiperState(true);
+                    anchorClock = live.ClockTime;
+                    await CommitRolloverTestMarkerAsync(live, token).ConfigureAwait(false);
+                    if (wetSuffix)
+                        live.Log.UpdateLiveExploreWeather(new ElapsedTime(0, 0), _ => live.WeatherType = WeatherType.Rain);
+                    live.Update(step);
+                    live.PlayerLocomotive.SetTrainBrakeValue(0.65f);
+                    live.Update(step);
+                    live.Update(step);
+                }
+                finally
+                {
+                    Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
+
+                string interimPath = pair.JournalPath + ".interim0";
+                Assert.IsTrue(File.Exists(interimPath), "F2 forced a checkpoint before the 600-second periodic interval.");
+                (Simulation anchored, bool incompleteTail) = await RecoverAsync(step).ConfigureAwait(false);
+                Assert.IsFalse(incompleteTail);
+                Assert.AreEqual(!weatherLimited && !wetSuffix, anchored.Log.Status == ReplayPlaybackState.Cutoff, "Only a clear reconstruction without a prior limitation may use the anchor.");
+                await CommandJournalRecovery.AdvanceToCutoffAsync(anchored, token).ConfigureAwait(false);
+                Assert.AreEqual(anchorClock + 2 * step, anchored.ClockTime);
+                Assert.AreEqual(limitationClock, anchored.Log.JournalWeatherLimitationClock);
+                Assert.AreEqual(wetSuffix ? WeatherType.Rain : WeatherType.Clear, anchored.WeatherType);
+                Assert.IsTrue(anchored.PlayerLocomotive.Wiper);
+                Assert.AreEqual(0.65f, anchored.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+
+                (Simulation atAnchorClock, _) = await RecoverAsync(3 * step).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(atAnchorClock, token).ConfigureAwait(false);
+                Assert.AreEqual(anchorClock, atAnchorClock.ClockTime);
+                Assert.IsFalse(atAnchorClock.PlayerLocomotive.Wiper, "The same-clock F2 anchor includes an input at the exclusive cutoff.");
+
+                byte[] damagedAnchor = await File.ReadAllBytesAsync(interimPath, token).ConfigureAwait(false);
+                damagedAnchor[^1] ^= 1;
+                await File.WriteAllBytesAsync(interimPath, damagedAnchor, token).ConfigureAwait(false);
+                (Simulation fallback, _) = await RecoverAsync(step).ConfigureAwait(false);
+                Assert.AreNotEqual(ReplayPlaybackState.Cutoff, fallback.Log.Status);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(fallback, token).ConfigureAwait(false);
+                Assert.AreEqual(anchored.ClockTime, fallback.ClockTime);
+                Assert.AreEqual(limitationClock, fallback.Log.JournalWeatherLimitationClock);
+                Assert.IsTrue(fallback.PlayerLocomotive.Wiper);
+                Assert.AreEqual(0.65f, fallback.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+
+                Task<(Simulation Simulator, bool IncompleteTail)> RecoverAsync(double margin) => CommandLog.RecoverCommandJournalAsync([pair], margin,
+                    (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token);
+            }
+            finally
+            {
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
+        [Timeout(120000, CooperativeCancellation = true)]
         public async Task ExploreInterimCheckpointReplaysAndFallsBackAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreInterimCheckpointReplaysAndFallsBackAsync), [], TestContext).ConfigureAwait(false))
@@ -221,7 +304,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             const BindingFlags instanceCodec = BindingFlags.Instance | BindingFlags.NonPublic;
             Type checkpointType = typeof(CommandLog).Assembly.GetType("Orts.Simulation.Commanding.Journaling.JournalInterimCheckpoint", true);
             string path = (string)checkpointType.GetMethod("SlotPath", staticCodec).Invoke(null, [journalPath, slot]);
-            Task read = (Task)checkpointType.GetMethod("ReadAsync", staticCodec).Invoke(null, [path, token]);
+            Task<(long Batch, ImmutableArray<byte> PrefixDigest)> readHeader = (Task<(long, ImmutableArray<byte>)>)checkpointType.GetMethod("ReadHeaderAsync", staticCodec).Invoke(null, [path, token]);
+            (long batch, ImmutableArray<byte> prefixDigest) = await readHeader.ConfigureAwait(false);
+            Task read = (Task)checkpointType.GetMethod("ReadBoundAsync", staticCodec).Invoke(null, [path, batch, prefixDigest, token]);
             await read.ConfigureAwait(false);
             object checkpoint = read.GetType().GetProperty("Result").GetValue(read);
             object baseline = checkpointType.GetMethod("ReadBaseline", instanceCodec).Invoke(checkpoint, null);

@@ -56,6 +56,8 @@ namespace Orts.Simulation.Commanding.Journaling
             NotchedDynamicBrakeKeyInput notchedBrake => (JournalInputKind.NotchedDynamicBrakeKey, MemoryPackSerializer.Serialize(notchedBrake)),
             JournalSteamCabHandleInput steamHandle => (JournalInputKind.SteamCabHandle, MemoryPackSerializer.Serialize(steamHandle)),
             ActivityAcknowledgementInput acknowledgement => (JournalInputKind.ActivityAcknowledgement, MemoryPackSerializer.Serialize(acknowledgement)),
+            ExploreWeatherInput weather => (JournalInputKind.ExploreWeather, MemoryPackSerializer.Serialize(weather)),
+            JournalWeatherLimitation weatherLimitation => (JournalInputKind.WeatherLimitation, MemoryPackSerializer.Serialize(weatherLimitation)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -107,6 +109,8 @@ namespace Orts.Simulation.Commanding.Journaling
                 JournalInputKind.NotchedDynamicBrakeKey => Decode<NotchedDynamicBrakeKeyInput>(payload),
                 JournalInputKind.SteamCabHandle => Decode<JournalSteamCabHandleInput>(payload),
                 JournalInputKind.ActivityAcknowledgement => Decode<ActivityAcknowledgementInput>(payload),
+                JournalInputKind.ExploreWeather => Decode<ExploreWeatherInput>(payload),
+                JournalInputKind.WeatherLimitation => Decode<JournalWeatherLimitation>(payload),
                 _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
             };
 

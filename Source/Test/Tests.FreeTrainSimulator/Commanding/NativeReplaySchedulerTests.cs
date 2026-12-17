@@ -761,6 +761,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         {
             viewer = (Viewer)RuntimeHelpers.GetUninitializedObject(typeof(Viewer));
             typeof(Viewer).GetProperty(nameof(Viewer.Simulator)).SetValue(viewer, simulator);
+            typeof(Viewer).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, simulator.UserSettings);
             typeof(Viewer).GetField("<UserCommandController>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(viewer, new UserCommandController<UserCommand>());
             typeof(Viewer).GetProperty(nameof(Viewer.Catalog)).SetValue(null, CatalogManager.Catalog);
             typeof(TrainCarViewer).GetField("Viewer", BindingFlags.Static | BindingFlags.NonPublic).SetValue(null, viewer);

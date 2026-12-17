@@ -1449,6 +1449,12 @@ namespace Orts.Simulation.Commanding
                         case JournalPlaybackBoundary:
                             _ = journalPlayback.ResolveController(Simulator);
                             break;
+                        case ExploreWeatherInput weather:
+                            ApplyRecordedExploreWeather(weather);
+                            break;
+                        case JournalWeatherLimitation limitation:
+                            ApplyRecordedWeatherLimitation(limitation);
+                            break;
                         case VigilanceButtonInput vigilanceButton:
                             ApplyJournalVigilanceButton(vigilanceButton);
                             break;
@@ -1692,7 +1698,8 @@ namespace Orts.Simulation.Commanding
         /// <summary>Prevents publishing an origin replay after resuming without history or accepting an unrecorded input.</summary>
         public void MarkReplayHistoryUnavailable() => MarkReplayHistoryUnavailable(null);
 
-        private void MarkReplayHistoryUnavailable(string command)
+        /// <summary>Marks an explicitly unsupported live command as unavailable to replay and journal history.</summary>
+        public void MarkReplayHistoryUnavailable(string command)
         {
             MarkManualHistoryIncomplete();
             brakeJournalRecording?.Invalidate("An input bypassed supported replay capture.");

@@ -36,6 +36,7 @@ namespace Orts.Simulation.Commanding
             public JournalPlaybackWindow LeadIn { get; init; }
             public required bool RecordsSteps { get; init; }
             public required bool IncompleteTail { get; init; }
+            public bool HistoryRequiresWeatherReplay { get; init; }
             public required ImmutableArray<JournalFileExtent> PortableFiles { get; init; }
             public ReadOnlyMemory<byte> TerminalFrame { get; init; }
             public long JournalFrameBytes { get; init; }
@@ -242,8 +243,11 @@ namespace Orts.Simulation.Commanding
             Guid? expectedSessionId, int startSegment, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(initializeSimulator);
-            ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, null, null, false, false, cancellationToken).ConfigureAwait(false);
-            Simulator simulator = await StageValidatedJournalAsync(prefix, checkpointId.HasValue, initializeSimulator, cancellationToken).ConfigureAwait(false);
+            List<InterimReplayStart> recoveryStarts = checkpointId.HasValue ? null : [];
+            using ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(retainedPairs, recoveryMarginSeconds, checkpointId, expectedSessionId,
+                startSegment, null, null, false, false, false, recoveryStarts, cancellationToken).ConfigureAwait(false);
+            Simulator simulator = recoveryStarts == null ? null : (await TryStageInterimAsync(prefix, recoveryStarts, false, initializeSimulator, cancellationToken).ConfigureAwait(false)).Simulator;
+            simulator ??= await StageValidatedJournalAsync(prefix, checkpointId.HasValue, initializeSimulator, cancellationToken).ConfigureAwait(false);
             return (simulator, prefix.IncompleteTail);
         }
 
@@ -318,6 +322,7 @@ namespace Orts.Simulation.Commanding
             long lastSequence = 0;
             double horizon = 0;
             bool incompleteTail = false;
+            bool historyRequiresWeatherReplay = false;
             JournalSegmentBaseline origin = null;
             double? elapsedGameTime = null;
 
@@ -333,6 +338,7 @@ namespace Orts.Simulation.Commanding
                 // The selected baseline may only be known at the tip. Retain the file, not its decoded snapshot.
                 baselineLocks.Add(File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read));
                 JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+                historyRequiresWeatherReplay |= baseline.Snapshot.Weather != WeatherType.Clear;
                 if (historyHash != null)
                     historyHash.AppendData(await SHA256.HashDataAsync(baselineLocks[^1], cancellationToken).ConfigureAwait(false));
                 double? segmentGameTime = baseline.GameTime;
@@ -385,6 +391,10 @@ namespace Orts.Simulation.Commanding
                         {
                             switch (input)
                             {
+                                case JournalWeatherLimitation:
+                                case ExploreWeatherInput weather when weather.Weather.Type != WeatherType.Clear:
+                                    historyRequiresWeatherReplay = true;
+                                    break;
                                 case EndOfTrainControlInput or EndOfTrainMountInput:
                                     endOfTrainClock = Math.Min(endOfTrainClock, input.ClockTime);
                                     break;
@@ -570,6 +580,7 @@ namespace Orts.Simulation.Commanding
                 LeadIn = leadIn,
                 RecordsSteps = recordsSteps,
                 IncompleteTail = incompleteTail,
+                HistoryRequiresWeatherReplay = historyRequiresWeatherReplay,
                 PortableFiles = portableFiles.ToImmutable(),
                 TerminalFrame = terminalFrame,
                 JournalFrameBytes = journalFrameBytes,
@@ -634,10 +645,13 @@ namespace Orts.Simulation.Commanding
                     else
                     {
                         interimReader = log.journalWindowReader;
-                        await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
+                        if (exact)
+                            await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
+                        else
+                            await CommandJournalRecovery.AdvanceToCutoffAsync(simulator, cancellationToken).ConfigureAwait(false);
                     }
 
-                    if (simulator.ClockTime == prefix.Playback.EndClock && (!prefix.RecordsSteps || !exact))
+                    if (interimBaseline == null && simulator.ClockTime == prefix.Playback.EndClock && (!prefix.RecordsSteps || !exact))
                         simulator.Update(0);
 
                     log.recoveryBranchSelections = JournalSegmentBaseline.DetachSelections(baseline.ProfileSelections);

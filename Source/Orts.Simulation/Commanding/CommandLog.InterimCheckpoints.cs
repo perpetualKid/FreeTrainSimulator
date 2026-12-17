@@ -53,42 +53,53 @@ namespace Orts.Simulation.Commanding
             using (ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(pairs, 0, checkpointId, expectedSessionId, 1, null, null, false, false,false, candidates, cancellationToken).ConfigureAwait(false))
             {
                 long spoolBytes = prefix.Spool.Position;
-                for (int index = candidates.Count - 1; index >= 0; index--)
-                {
-                    InterimReplayStart anchor = candidates[index];
-                    JournalSegmentBaseline baseline;
-                    Simulator restored;
-                    try
-                    {
-                        JournalInterimCheckpoint checkpoint = await JournalInterimCheckpoint.ReadAsync(anchor.FilePath, cancellationToken).ConfigureAwait(false);
-                        baseline = checkpoint.ReadBaseline();
-                        if (checkpoint.Batch != anchor.Batch || !anchor.Digest.AsSpan().SequenceEqual(checkpoint.PrefixDigest.AsSpan())
-                            || baseline.SessionId != anchor.Session || baseline.BaselineId != anchor.SegmentBaseline || baseline.ClockTime != anchor.Clock
-                            || !anchor.GameTime.HasValue || baseline.GameTime != anchor.GameTime || baseline.ExternalVigilance != anchor.ExternalVigilance
-                            || (anchor.SignalCheckpointRequired && baseline.SignalCheckpoint == null)
-                            || !string.Equals(baseline.RouteHierarchy, anchor.Route, StringComparison.OrdinalIgnoreCase)
-                            || !string.Equals(baseline.ProfileSelections.PathId, anchor.PathId, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidDataException("Interim snapshot does not match its validated journal boundary.");
-
-                        restored = await RestoreJournalSegmentBaselineAsync(baseline, baseline.Snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
-                        if (!restored.Log.InterimSimulationSupported())
-                            throw new InvalidDataException("Interim replay does not support the restored simulation configuration.");
-
-                        Simulator simulator = await StageValidatedJournalAsync(prefix, true, initializeSimulator, baseline.Snapshot, baseline, anchor.Offset,
-                            restored, cancellationToken).ConfigureAwait(false);
-                        return (simulator, anchor.Segment, anchor.Batch, prefix.JournalFrameBytes, spoolBytes);
-                    }
-                    catch (Exception error) when (IsInterimCheckpointError(error))
-                    {
-                        Trace.TraceWarning($"Skipping interim checkpoint '{anchor.FilePath}': {error.Message}");
-                        continue;
-                    }
-
-                }
-
-                Simulator origin = await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
-                return (origin, null, null, prefix.JournalFrameBytes, spoolBytes);
+                (Simulator simulator, InterimReplayStart anchor) = await TryStageInterimAsync(prefix, candidates, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                simulator ??= await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                return (simulator, anchor?.Segment, anchor?.Batch, prefix.JournalFrameBytes, spoolBytes);
             }
+        }
+
+        private static async Task<(Simulator Simulator, InterimReplayStart Anchor)> TryStageInterimAsync(ValidatedJournalPrefix prefix, List<InterimReplayStart> candidates, bool exact, 
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        {
+            // Until the anchor also preserves the adhesion random stream, do not skip wet-weather history or hide an earlier limitation.
+            if (prefix.HistoryRequiresWeatherReplay)
+                return (null, null);
+            for (int index = candidates.Count - 1; index >= 0; index--)
+            {
+                InterimReplayStart anchor = candidates[index];
+                // At the exclusive cutoff a snapshot can already contain inputs that must not be applied.
+                if (!exact && (anchor.Clock >= prefix.Playback.EndClock || anchor.Offset <= prefix.Playback.Start.Offset))
+                    continue;
+
+                try
+                {
+                    JournalInterimCheckpoint checkpoint = await JournalInterimCheckpoint.ReadBoundAsync(anchor.FilePath, anchor.Batch, anchor.Digest, cancellationToken).ConfigureAwait(false);
+                    JournalSegmentBaseline baseline = checkpoint.ReadBaseline();
+                    if (checkpoint.Batch != anchor.Batch || !anchor.Digest.AsSpan().SequenceEqual(checkpoint.PrefixDigest.AsSpan())
+                        || baseline.SessionId != anchor.Session || baseline.BaselineId != anchor.SegmentBaseline || baseline.ClockTime != anchor.Clock
+                        || !anchor.GameTime.HasValue || baseline.GameTime != anchor.GameTime || baseline.ExternalVigilance != anchor.ExternalVigilance
+                        || (anchor.SignalCheckpointRequired && baseline.SignalCheckpoint == null)
+                        || !string.Equals(baseline.RouteHierarchy, anchor.Route, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(baseline.ProfileSelections.PathId, anchor.PathId, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Interim snapshot does not match its validated journal boundary.");
+
+                    Simulator restored = await RestoreJournalSegmentBaselineAsync(baseline, baseline.Snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                    if (!restored.Log.InterimSimulationSupported())
+                        throw new InvalidDataException("Interim replay does not support the restored simulation configuration.");
+
+                    Simulator simulator = await StageValidatedJournalAsync(prefix, exact, initializeSimulator, baseline.Snapshot, baseline, anchor.Offset,
+                        restored, cancellationToken).ConfigureAwait(false);
+                    if (!exact)
+                        Trace.TraceInformation(FormattableString.Invariant($"Recovery used interim journal checkpoint from segment {anchor.Segment}, batch {anchor.Batch}, at simulation clock {anchor.Clock:R}."));
+                    return (simulator, anchor);
+                }
+                catch (Exception error) when (IsInterimCheckpointError(error))
+                {
+                    Trace.TraceWarning($"Skipping interim checkpoint '{anchor.FilePath}': {error.Message}");
+                }
+            }
+            return (null, null);
         }
 
         private static async Task<List<InterimReplayStart>> ReadInterimAnchorsAsync(string journalPath, int segment, CancellationToken token)
@@ -99,10 +110,8 @@ namespace Orts.Simulation.Commanding
                 string path = JournalInterimCheckpoint.SlotPath(journalPath, slot);
                 try
                 {
-                    JournalInterimCheckpoint checkpoint = await JournalInterimCheckpoint.ReadAsync(path, token).ConfigureAwait(false);
-                    if (checkpoint.Batch <= 0 || checkpoint.PrefixDigest.IsDefault || checkpoint.PrefixDigest.Length != SHA256.HashSizeInBytes)
-                        throw new InvalidDataException("Invalid interim checkpoint anchor.");
-                    anchors.Add(new InterimReplayStart { FilePath = path, Segment = segment, Batch = checkpoint.Batch, Digest = checkpoint.PrefixDigest });
+                    (long batch, ImmutableArray<byte> digest) = await JournalInterimCheckpoint.ReadHeaderAsync(path, token).ConfigureAwait(false);
+                    anchors.Add(new InterimReplayStart { FilePath = path, Segment = segment, Batch = batch, Digest = digest });
                 }
                 catch (FileNotFoundException)
                 {
