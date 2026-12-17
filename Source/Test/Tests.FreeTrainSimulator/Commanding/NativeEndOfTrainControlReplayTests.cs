@@ -113,7 +113,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] originalClock = MemoryPackSerializer.Serialize<double?>(handoffGameTime);
                 const int emptySignalCheckpointBytes = 1; // Null MemoryPack object header on this signal-free route.
                 int dieselStateBytes = 2 * MemoryPackSerializer.Serialize<float?>(0f).Length + MemoryPackSerializer.Serialize<TractionCutOffRelayState?>(null).Length + MemoryPackSerializer.Serialize<double?>(null).Length + 1;
-                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes;
+                int authoredActivityDigestBytes = MemoryPackSerializer.Serialize(default(ImmutableArray<byte>)).Length;
+                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes - authoredActivityDigestBytes;
                 Assert.IsTrue(inconsistentBaseline.AsSpan(clockOffset, originalClock.Length).SequenceEqual(originalClock));
                 MemoryPackSerializer.Serialize<double?>(handoffGameTime + 1).CopyTo(inconsistentBaseline, clockOffset);
                 int headerLength = RecoveryBaselineHeaderCodec.EncodeWithoutSummary().Length;
@@ -130,8 +131,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     rootHeaderLength = checked((int)baseline.Position);
                 }
                 byte[] currentRoot = await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false);
-                Assert.AreEqual((byte)18, currentRoot[rootHeaderLength]);
-                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes];
+                Assert.AreEqual((byte)19, currentRoot[rootHeaderLength]);
+                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes - authoredActivityDigestBytes];
                 int legacyDigestOffset = legacyRoot.Length - SHA256.HashSizeInBytes;
                 currentRoot.AsSpan(0, legacyDigestOffset).CopyTo(legacyRoot);
                 legacyRoot[rootHeaderLength] = 10;

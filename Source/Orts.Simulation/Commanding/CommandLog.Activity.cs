@@ -40,9 +40,11 @@ namespace Orts.Simulation.Commanding
             return true;
         }
 
+        private bool CanReplayJournalActivityAcknowledgement(ActivityAcknowledgementRequest request) => Simulator.ActivityType == ActivityType.Activity && Simulator.ActivityRun?.MatchesPendingAcknowledgement(request) == true;
+
         private void ApplyJournalActivityAcknowledgement(ActivityAcknowledgementInput input)
         {
-            if (Simulator.ActivityType != ActivityType.Activity || Simulator.ActivityRun?.AcknowledgeReplayEvent(input.Request) != true)
+            if (!CanReplayJournalActivityAcknowledgement(input.Request) || Simulator.ActivityRun?.AcknowledgeReplayEvent(input.Request) != true)
                 throw new InvalidDataException("Journal acknowledgement does not match the pending authored event occurrence.");
         }
 

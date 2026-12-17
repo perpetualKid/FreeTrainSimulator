@@ -1117,11 +1117,22 @@ namespace Orts.Simulation.Commanding
                 if (replayCommands.Count == 0 || (recordedJournalPlayback != null && !recordedJournalPlayback.InputDue))
                     return true;
                 IReplayEntry command = replayCommands[0];
-                ReplayEntry<ActivityAcknowledgementRequest> acknowledgement = command as ReplayEntry<ActivityAcknowledgementRequest>;
-                bool nativeResume = CanReplayAcknowledgeActivity(acknowledgement?.Payload);
+                ActivityAcknowledgementRequest acknowledgement = command switch
+                {
+                    ReplayEntry<ActivityAcknowledgementRequest> replay => replay.Payload,
+                    ActivityAcknowledgementInput journal => journal.Request,
+                    _ => null,
+                };
+                bool nativeResume = command switch
+                {
+                    ReplayEntry<ActivityAcknowledgementRequest> => CanReplayAcknowledgeActivity(acknowledgement),
+                    ActivityAcknowledgementInput => CanReplayJournalActivityAcknowledgement(acknowledgement),
+                    _ => false,
+                };
+                bool recordedJournalInput = recordedJournalPlayback != null && command is IJournalInput;
                 bool skippedCamera = CameraReplaySuspended && command is ReplayEntry<CameraReplayRequest> presentation
                     && presentation.Payload?.Action is CameraReplayAction action && action is not (CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab);
-                if (Simulator.GamePaused && !nativeResume && !skippedCamera)
+                if (Simulator.GamePaused && !nativeResume && !recordedJournalInput && !skippedCamera)
                 {
                     Status = ReplayPlaybackState.Blocked;
                     return false;
@@ -1145,7 +1156,7 @@ namespace Orts.Simulation.Commanding
                     workBudgetPending = true;
                     return false;
                 }
-                double pauseDuration = nativeResume ? acknowledgement.Payload.PauseDurationSeconds.GetValueOrDefault() : 0;
+                double pauseDuration = nativeResume ? acknowledgement.PauseDurationSeconds.GetValueOrDefault() : 0;
                 if (waitMode == ReplayWaitMode.RealTime && pauseDuration > 0)
                 {
                     if (!double.IsFinite(pauseDuration))
@@ -1290,6 +1301,9 @@ namespace Orts.Simulation.Commanding
                             break;
                         case ReplayEntry<ActivityAcknowledgementRequest> activity:
                             ApplyReplayActivityAcknowledgement(activity.Payload);
+                            break;
+                        case ActivityAcknowledgementInput activity:
+                            ApplyJournalActivityAcknowledgement(activity);
                             break;
                         case ReplayEntry<CabChangeRequest> cabChange:
                             ApplyReplayCabChange(cabChange.Payload);
