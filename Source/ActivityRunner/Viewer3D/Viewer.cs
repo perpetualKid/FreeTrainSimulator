@@ -279,8 +279,11 @@ namespace Orts.ActivityRunner.Viewer3D
             Simulator.CameraPresentationRequested += ApplyCameraPresentation;
             if (Log.ReplayActive)
             {
-                double duration = Log.ReplayEndsAt - Simulator.ClockTime;
-                Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, $"Replay started: ending at {FormatStrings.FormatApproximateTime(Log.ReplayEndsAt)} after {FormatStrings.FormatTime(duration)}", 3.0);
+                string duration = FormatStrings.FormatTime(Log.ReplayRemainingSeconds);
+                string message = Log.ReplayEndRouteClockKnown
+                    ? Catalog.GetString("Replay started: ending at {0} after {1}", FormatStrings.FormatApproximateTime(Log.ReplayEndsAt), duration)
+                    : Catalog.GetString("Replay started: {0} remaining", duration);
+                Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, message, 3.0);
             }
 
             static bool IsTracksidePlacement(IReplayEntry entry) => entry is ReplayEntry<CameraReplayRequest> camera
@@ -1547,15 +1550,6 @@ namespace Orts.ActivityRunner.Viewer3D
                 TakeOverReplay();
         }
 
-        internal void ApplyUnsupportedSimulationCommand(string command, Action mutation)
-        {
-            ArgumentNullException.ThrowIfNull(command);
-            ArgumentNullException.ThrowIfNull(mutation);
-            TakeOverReplayForLiveInput();
-            Log.MarkReplayHistoryUnavailable(command);
-            mutation();
-        }
-
         private void RegisterTrainRequestBindings()
         {
             UserCommandController.AddEvent(UserCommand.GameSwitchAhead, KeyEventType.KeyPressed, () => ToggleRelativeJunctionFromKey(Direction.Forward));
@@ -1568,14 +1562,7 @@ namespace Orts.ActivityRunner.Viewer3D
             UserCommandController.AddEvent(UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed, () => Log.RequestOutOfControlReset(TakeOverReplayForLiveInput));
         }
 
-        internal void ShiftClockForLiveInput(double seconds)
-        {
-            if (seconds != 0)
-            {
-                string command = seconds > 0 ? UserCommand.DebugClockForwards.ToString() : UserCommand.DebugClockBackwards.ToString();
-                ApplyUnsupportedSimulationCommand(command, () => Simulator.ClockTime += seconds);
-            }
-        }
+        internal void ShiftClockForLiveInput(double seconds) => Log.ShiftRouteClock(seconds, TakeOverReplayForLiveInput);
 
         public void Pause(bool pause)
         {

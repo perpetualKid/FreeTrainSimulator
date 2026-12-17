@@ -39,7 +39,7 @@ namespace Orts.Simulation.Commanding
             if (!drain.CompletedCleanly)
                 throw new IOException("The journal did not drain cleanly on Quit.");
 
-            (JournalPredecessor boundary, _) = journal.GetDrainedBoundary(clock);
+            (JournalPredecessor boundary, _) = journal.GetDrainedBoundary(PeriodicCommitClock);
             int segmentCount = RecoveryCatalog.DiscoverSessionPairs(folder).Length;
             (JournalSegmentBaseline baseline, _) = await CaptureJournalBaselineAsync(sessionId, boundary.BaselineId, commandJournalSelections, true, false).ConfigureAwait(false);
             ViewerSaveState viewer = await captureViewer().ConfigureAwait(false);

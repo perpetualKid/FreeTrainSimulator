@@ -50,7 +50,9 @@ namespace Orts.Simulation.Commanding
             boundary.Add(new JournalPlaybackBoundary(window.EndClock));
             BeginReplay(boundary, !exact, 0);
             if (recordsSteps)
-                recordedJournalPlayback = new RecordedJournalPlayback([], [], Simulator.ClockTime);
+                recordedJournalPlayback = new RecordedJournalPlayback([], [], Simulator.ClockTime, window.StartJournalTime, window.EndJournalTime);
+            if (!exact && window.EndJournalTime.HasValue)
+                cutoffClock = window.EndJournalTime.Value;
             journalWindowReader = new JournalWindowReader(spool, window, recordsSteps, exact);
             if (journalWindowReader.PendingRead != null)
                 await journalWindowReader.PendingRead.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -120,7 +122,7 @@ namespace Orts.Simulation.Commanding
                     for (int index = position.Input; index < lastInput; index++)
                     {
                         IJournalInput input = batch.Inputs[index];
-                        if (input is JournalSaveMarker || (!exact && input.ClockTime >= window.EndClock))
+                        if (input is JournalSaveMarker || (!exact && !window.EndJournalTime.HasValue && input.ClockTime >= window.EndClock))
                             continue;
                         entries.Add(input);
                         if (recordsSteps)

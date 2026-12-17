@@ -67,6 +67,7 @@ namespace Orts.Simulation.Commanding.Journaling
             CruiseAuxiliaryInput cruise => (JournalInputKind.CruiseAuxiliary, MemoryPackSerializer.Serialize(cruise)),
             AdhesionInput adhesion => (JournalInputKind.Adhesion, MemoryPackSerializer.Serialize(adhesion)),
             CabMultiPositionInput multiPosition => (JournalInputKind.CabMultiPosition, MemoryPackSerializer.Serialize(multiPosition)),
+            RouteClockShiftInput clockShift => (JournalInputKind.RouteClockShift, MemoryPackSerializer.Serialize(clockShift)),
             _ => throw new InvalidDataException("Unsupported journal input type."),
         };
 
@@ -129,6 +130,7 @@ namespace Orts.Simulation.Commanding.Journaling
                 JournalInputKind.CruiseAuxiliary => Decode<CruiseAuxiliaryInput>(payload),
                 JournalInputKind.Adhesion => Decode<AdhesionInput>(payload),
                 JournalInputKind.CabMultiPosition => Decode<CabMultiPositionInput>(payload),
+                JournalInputKind.RouteClockShift => Decode<RouteClockShiftInput>(payload),
                 _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
             };
 
@@ -152,6 +154,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     JournalInputKind.DieselRefill => "Invalid journal diesel refill request.",
                     JournalInputKind.DistributedPower => "Invalid journal distributed-power request.",
                     JournalInputKind.OutOfControlReset => "Invalid journal out-of-control reset request.",
+                    JournalInputKind.RouteClockShift => "Invalid journal route clock shift.",
                     _ => InvalidPayloadMessage,
                 });
 

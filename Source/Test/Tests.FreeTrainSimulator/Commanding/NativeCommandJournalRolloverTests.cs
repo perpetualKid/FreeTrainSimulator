@@ -39,12 +39,13 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         [TestMethod]
         [Timeout(120000, CooperativeCancellation = true)]
-        [DataRow(false, false)]
-        [DataRow(true, false)]
-        [DataRow(false, true)]
-        public async Task RecoverUsesEligibleF2InterimAnchorBeforeExclusiveCutoffAsync(bool weatherLimited, bool wetSuffix)
+        [DataRow(false, false, 0d)]
+        [DataRow(true, false, 0d)]
+        [DataRow(false, true, 0d)]
+        [DataRow(false, false, 21600d)]
+        public async Task RecoverUsesEligibleF2InterimAnchorBeforeExclusiveCutoffAsync(bool weatherLimited, bool wetSuffix, double routeShift)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoverUsesEligibleF2InterimAnchorBeforeExclusiveCutoffAsync), [weatherLimited, wetSuffix], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoverUsesEligibleF2InterimAnchorBeforeExclusiveCutoffAsync), [weatherLimited, wetSuffix, routeShift], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -61,6 +62,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 double? limitationClock = null;
                 try
                 {
+                    live.Log.ShiftRouteClock(routeShift, () => { });
                     if (weatherLimited)
                     {
                         limitationClock = live.ClockTime;
@@ -169,7 +171,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (Simulation replay, int? segment, long? batch, long frames, long spool) = await ReplayAsync().ConfigureAwait(false);
                 Assert.AreEqual(1, segment);
                 Assert.AreEqual(2L, batch);
-                Assert.AreEqual(frames + 4 * sizeof(double), spool);
+                Assert.AreEqual(frames + 4 * 2 * sizeof(double), spool);
                 await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 double markerClock = origin.ClockTime;
                 Assert.AreEqual(markerClock, replay.ClockTime);
@@ -663,7 +665,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         RecoveryCatalog.DiscoverSessionPrefixPairs(sessionRoot, 2), destination, sessionId,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
                     Assert.IsTrue(frameBytes > 0 && frameBytes < suffixFileBytes);
-                    Assert.AreEqual(frameBytes + (2 * RolloverBatchesPerFile + 1) * sizeof(double), spoolBytes);
+                Assert.AreEqual(frameBytes + (2 * RolloverBatchesPerFile + 1) * 2 * sizeof(double), spoolBytes);
                     await CommandJournalRecovery.AdvanceToMarkerAsync(fast, token).ConfigureAwait(false);
                     Assert.AreEqual(markerClock, fast.ClockTime);
                     Assert.IsTrue(fast.PlayerLocomotive.Wiper);

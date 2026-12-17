@@ -150,8 +150,13 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalPredecessor predecessor, RetainedJournalUsage priorUsage, TimeProvider timeProvider, CancellationToken cancellationToken)
             => await StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage, false, false, timeProvider, cancellationToken).ConfigureAwait(false);
 
-        internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
+        internal static Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
             JournalPredecessor predecessor, RetainedJournalUsage priorUsage, bool recordsSteps, bool shortRollover, TimeProvider timeProvider, CancellationToken cancellationToken)
+            => StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage, recordsSteps, shortRollover, timeProvider, null, cancellationToken);
+
+        internal static async Task<PeriodicCommandJournal> StartAsync(FileStream stream, Guid sessionId, Guid baselineId, double clock,
+            JournalPredecessor predecessor, RetainedJournalUsage priorUsage, bool recordsSteps, bool shortRollover, TimeProvider timeProvider,
+            double? journalTime, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(timeProvider);
             ArgumentNullException.ThrowIfNull(priorUsage);
@@ -159,8 +164,8 @@ namespace Orts.Simulation.Commanding.Journaling
                 throw new InvalidOperationException("The retained command journal segment limit has been reached.");
             bool rolloverEnabled = recordsSteps && OperatingSystem.IsWindows();
             JournalFile writer = await JournalFile.CreateAsync(stream, sessionId, baselineId, clock, predecessor, recordsSteps,
-                rolloverEnabled ? batchesPerJournalFile : int.MaxValue, rolloverEnabled && shortRollover ? timeProvider : null, cancellationToken).ConfigureAwait(false);
-            return new PeriodicCommandJournal(stream, writer, timeProvider, clock, priorUsage);
+                rolloverEnabled ? batchesPerJournalFile : int.MaxValue, rolloverEnabled && shortRollover ? timeProvider : null, journalTime, cancellationToken).ConfigureAwait(false);
+            return new PeriodicCommandJournal(stream, writer, timeProvider, journalTime ?? clock, priorUsage);
         }
 
         private PeriodicCommandJournal(FileStream stream, JournalFile writer, TimeProvider timeProvider, double clock, RetainedJournalUsage priorUsage)

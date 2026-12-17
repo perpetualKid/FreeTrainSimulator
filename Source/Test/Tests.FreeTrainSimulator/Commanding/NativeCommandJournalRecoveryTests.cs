@@ -464,8 +464,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 byte[] damagedPrefix = await File.ReadAllBytesAsync(pair.JournalPath, token).ConfigureAwait(false);
                 const int framePrefixSize = 2 * sizeof(int);
-                int rootOffset = JournalHeaderOffset(damagedPrefix);
-                int firstBatchOffset = rootOffset + framePrefixSize + ~BinaryPrimitives.ReadInt32LittleEndian(damagedPrefix.AsSpan(rootOffset)) + SHA256.HashSizeInBytes;
+                int firstBatchOffset = FirstExploreJournalBatchOffset(damagedPrefix);
                 int firstBatchPayloadSize = BinaryPrimitives.ReadInt32LittleEndian(damagedPrefix.AsSpan(firstBatchOffset));
                 damagedPrefix[firstBatchOffset + framePrefixSize + firstBatchPayloadSize] ^= 1;
                 await File.WriteAllBytesAsync(pair.JournalPath, damagedPrefix, token).ConfigureAwait(false);
@@ -1738,7 +1737,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await AssertInvalidAsync([root, tip]).ConfigureAwait(false);
                 await AssertInvalidAsync([root, (middle.JournalPath, tip.BaselinePath), tip]).ConfigureAwait(false);
 
-                byte[] original = await File.ReadAllBytesAsync(root.JournalPath, token).ConfigureAwait(false);
+                int firstBatchOffset = FirstExploreJournalBatchOffset(await File.ReadAllBytesAsync(root.JournalPath, token).ConfigureAwait(false));
                 using (FileStream stream = File.Open(root.JournalPath, FileMode.Append))
                 {
                     stream.WriteByte(1);
@@ -1746,14 +1745,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await AssertInvalidAsync([root, middle, tip]).ConfigureAwait(false);
 
                 // Keep the root header and clock valid, but remove the committed batch referenced by the middle segment.
-                int rootOffset = JournalHeaderOffset(original);
-                int headerLength = BinaryPrimitives.ReadInt32LittleEndian(original.AsSpan(rootOffset));
-                if (headerLength < 0)
-                    headerLength = ~headerLength;
-                const int frameOverhead = 2 * sizeof(int) + System.Security.Cryptography.SHA256.HashSizeInBytes;
                 using (FileStream stream = File.Open(root.JournalPath, FileMode.Open, FileAccess.Write))
                 {
-                    stream.SetLength(rootOffset + headerLength + frameOverhead);
+                    stream.SetLength(firstBatchOffset);
                 }
                 await AssertInvalidAsync([root, middle]).ConfigureAwait(false);
             }
@@ -1769,9 +1763,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task RetainedCommandJournalReadsLegacyInputsAndRejectsUnknownTagsAsync()
+        public async Task RetainedCommandJournalRejectsUnknownTagsAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalReadsLegacyInputsAndRejectsUnknownTagsAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RetainedCommandJournalRejectsUnknownTagsAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -1781,7 +1775,6 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 Simulation live = await CreateExploreAsync().ConfigureAwait(false);
-                double start = live.ClockTime;
                 live.PlayerLocomotive.SetTrainBrakeValue(0.2f);
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
                     Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
@@ -1790,13 +1783,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
 
                 byte[] tagged = await File.ReadAllBytesAsync(pair.JournalPath, token).ConfigureAwait(false);
-                // Strip the rollover discriminator to exercise an actual pre-rollover artifact.
-                tagged = tagged[JournalHeaderOffset(tagged)..];
                 const int prefixBytes = 2 * sizeof(int);
                 const int batchHeaderBytes = 2 * sizeof(long) + sizeof(double) + sizeof(int);
-                int storedHeaderLength = BinaryPrimitives.ReadInt32LittleEndian(tagged);
-                Assert.IsLessThan(0, storedHeaderLength);
-                int batch = prefixBytes + ~storedHeaderLength + SHA256.HashSizeInBytes;
+                int batch = FirstExploreJournalBatchOffset(tagged);
                 int payload = batch + prefixBytes;
                 int stepBlock = payload + batchHeaderBytes;
                 int stepCount = BinaryPrimitives.ReadInt32LittleEndian(tagged.AsSpan(stepBlock));
@@ -1807,22 +1796,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 int taggedLength = -BinaryPrimitives.ReadInt32LittleEndian(tagged.AsSpan(inputLength));
                 Assert.IsGreaterThan(1, taggedLength);
                 Assert.AreEqual((byte)1, tagged[tag]);
-
-                // Recreate the old framing: positive length and the same concrete MemoryPack payload, without a tag.
-                byte[] legacy = new byte[tagged.Length - stepBlockLength - 1];
-                tagged.AsSpan(0, stepBlock).CopyTo(legacy);
-                tagged.AsSpan(tag + 1).CopyTo(legacy.AsSpan(stepBlock + sizeof(int)));
-                BinaryPrimitives.WriteInt32LittleEndian(legacy, ~storedHeaderLength);
-                BinaryPrimitives.WriteInt32LittleEndian(legacy.AsSpan(sizeof(int)), storedHeaderLength);
-                _ = SHA256.HashData(legacy.AsSpan(prefixBytes, ~storedHeaderLength), legacy.AsSpan(batch - SHA256.HashSizeInBytes, SHA256.HashSizeInBytes));
-                BinaryPrimitives.WriteInt32LittleEndian(legacy.AsSpan(stepBlock), taggedLength - 1);
-                SealBatch(legacy, batchLength - stepBlockLength - 1);
-                await File.WriteAllBytesAsync(pair.JournalPath, legacy, token).ConfigureAwait(false);
-                (Simulation recovered, bool tornTail) = await CommandLog.RecoverCommandJournalAsync([pair], 0, (selections, cancellationToken) => InitializeRetainedRecoveryAsync(live, selections, cancellationToken), token).ConfigureAwait(false);
-                await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
-                Assert.IsFalse(tornTail);
-                Assert.AreEqual(start + 0.25, recovered.ClockTime);
-                Assert.AreEqual(0.35f, recovered.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
 
                 tagged[tag] = byte.MaxValue;
                 SealBatch(tagged, batchLength);
@@ -1847,7 +1820,14 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
         }
 
-        private static int JournalHeaderOffset(ReadOnlySpan<byte> root) => root.StartsWith("FTSJROT1"u8) ? "FTSJROT1"u8.Length : 0;
+        private static int FirstExploreJournalBatchOffset(ReadOnlySpan<byte> root)
+        {
+            ReadOnlySpan<byte> rolloverSignature = "FTSJROT1"u8;
+            int prefixOffset = root.StartsWith(rolloverSignature) ? rolloverSignature.Length : 0;
+            int taggedLength = ~BinaryPrimitives.ReadInt32LittleEndian(root[prefixOffset..]);
+            const int splitClockDiscriminator = 4096;
+            return prefixOffset + 2 * sizeof(int) + taggedLength - splitClockDiscriminator + SHA256.HashSizeInBytes;
+        }
 
         private static string ResolveVerifierExecutable()
         {

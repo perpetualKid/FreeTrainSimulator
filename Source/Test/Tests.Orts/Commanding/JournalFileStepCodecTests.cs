@@ -67,6 +67,97 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
+        public async Task SplitClockTimelineAndMarkerSurviveRolloverAsync()
+        {
+            DirectoryInfo folder = Directory.CreateTempSubdirectory("fts-split-clock-");
+            string path = Path.Combine(folder.FullName, "session.journal");
+            CancellationToken token = TestContext.CancellationToken;
+            Guid checkpoint = Guid.NewGuid();
+            try
+            {
+                using (FileStream stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous))
+                {
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, null, true, 1, null, 10, token).ConfigureAwait(false);
+                    await writer.AppendAsync(11, [new RouteClockShiftInput(101) { AfterClock = 20 }, new JournalThrottlePercentInput(20, 30)], [1], [1, 1], token).ConfigureAwait(false);
+                    await writer.AppendAsync(14, [new JournalSaveMarker(22, checkpoint), new RouteClockShiftInput(22) { AfterClock = 200 }], [2, 1], [1, 1], token).ConfigureAwait(false);
+                }
+
+                ReadOnlyMemory<byte> markerFrame = default;
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanUntilAsync(path, (batch, previousClock, recordsSteps, _) =>
+                {
+                    Assert.IsTrue(batch.SplitTimeline);
+                    Assert.AreEqual(batch.Number == 1 ? 10d : 11d, previousClock);
+                    if (batch.Number == 2)
+                        markerFrame = JournalFile.EncodeMarkerBatch(batch, 0, previousClock, batch.StartRouteClock, recordsSteps);
+                    batches.Add(batch);
+                    return ValueTask.FromResult(true);
+                }, int.MaxValue, token).ConfigureAwait(false);
+
+                Assert.HasCount(2, scan.Files);
+                Assert.HasCount(2, batches);
+                Assert.AreEqual(100d, scan.Header.ClockTime);
+                Assert.AreEqual<double?>(10d, scan.Header.JournalTime);
+                Assert.AreEqual(11d, scan.LastBatchStartClock);
+                Assert.AreEqual(20d, scan.LastBatchStartRouteClock);
+                Assert.AreEqual(100d, batches[0].StartRouteClock);
+                Assert.AreEqual(20d, batches[0].EndRouteClock);
+                Assert.AreEqual(201d, batches[1].EndRouteClock);
+                Assert.AreEqual(14d, batches[1].ClockTime);
+
+                using (FileStream spool = new FileStream(Path.Combine(folder.FullName, "marker.spool"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous))
+                {
+                    await spool.WriteAsync(markerFrame, token).ConfigureAwait(false);
+                    spool.Position = 0;
+                    JournalBatch markerBatch = await JournalFile.ReadPlaybackBatchAsync(spool, new byte[JournalFile.PlaybackFrameBufferSize],
+                        scan.LastBatchStartClock, scan.LastBatchStartRouteClock, scan.RecordsSteps, token).ConfigureAwait(false);
+                    Assert.HasCount(1, markerBatch.Steps);
+                    Assert.HasCount(1, markerBatch.Inputs);
+                    Assert.AreEqual(checkpoint, ((JournalSaveMarker)markerBatch.Inputs[0]).CheckpointId);
+                    Assert.AreEqual(13d, markerBatch.ClockTime);
+                    Assert.AreEqual(22d, markerBatch.EndRouteClock);
+                }
+            }
+            finally
+            {
+                folder.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task RejectsClockShiftsOutsideSplitModeAndWrongSplitInputClocksAsync()
+        {
+            string path = Path.GetTempFileName();
+            CancellationToken token = TestContext.CancellationToken;
+            try
+            {
+                RouteClockShiftInput shift = new RouteClockShiftInput(100) { AfterClock = 200 };
+                using (FileStream stream = OpenWriter(path))
+                {
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, null, true, token).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(100, [shift], [], [0], token)).ConfigureAwait(false);
+                    stream.SetLength(0);
+                    stream.Position = 0;
+
+                    writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, null, true, int.MaxValue, null, 10, token).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(10, [shift, new JournalThrottlePercentInput(100, 30)], [], [0, 0], token)).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(11, [shift], [], [0], token)).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => writer.AppendAsync(10, [new RouteClockShiftInput(100) { AfterClock = double.NaN }], [], [0], token)).ConfigureAwait(false);
+                    await writer.AppendAsync(10, [shift, new JournalThrottlePercentInput(200, 30)], [], [0, 0], token).ConfigureAwait(false);
+                }
+
+                List<JournalBatch> batches = new List<JournalBatch>();
+                await JournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
+                Assert.HasCount(1, batches);
+                Assert.AreEqual(200d, batches[0].EndRouteClock);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
         public async Task UnpublishedContinuationLeavesPreviousCommitReadableAsync()
         {
             DirectoryInfo folder = Directory.CreateTempSubdirectory("fts-rollover-publish-");
@@ -285,8 +376,12 @@ namespace Tests.Orts.Commanding
                 List<JournalBatch> batches = new List<JournalBatch>();
                 JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, cancellationToken).ConfigureAwait(false);
                 Assert.IsFalse(scan.RecordsSteps);
+                Assert.IsNull(scan.Header.JournalTime);
                 Assert.HasCount(1, batches);
                 JournalBatch batch = batches[0];
+                Assert.IsFalse(batch.SplitTimeline);
+                Assert.AreEqual(100d, batch.StartRouteClock);
+                Assert.AreEqual(batch.ClockTime, batch.EndRouteClock);
                 Assert.AreEqual(100.25, batch.Inputs[0].ClockTime);
                 Assert.IsEmpty(batch.Steps);
                 Assert.IsEmpty(batch.InputStepPositions);

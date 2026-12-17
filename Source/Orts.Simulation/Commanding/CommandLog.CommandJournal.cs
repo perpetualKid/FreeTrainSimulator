@@ -29,6 +29,8 @@ namespace Orts.Simulation.Commanding
         private Func<bool> commandJournalTargetsMatch;
         private Action<MSTSLocomotive> rebindCommandJournalController;
         private double periodicCommandClock;
+        private double? periodicJournalTime;
+        private double PeriodicCommitClock => periodicJournalTime ?? periodicCommandClock;
         private double? periodicNativeClock;
 
         private CommandJournalStopReason? CommandJournalFailure => periodicCommandJournal?.Failure;
@@ -224,7 +226,7 @@ namespace Orts.Simulation.Commanding
                 throw new IOException($"The previous journal did not drain cleanly; unacknowledged inputs: {drain.UnacknowledgedInputCount}.");
 
             cancellationToken.ThrowIfCancellationRequested();
-            (JournalPredecessor predecessor, RetainedJournalUsage usage) = previous.GetDrainedBoundary(clock);
+            (JournalPredecessor predecessor, RetainedJournalUsage usage) = previous.GetDrainedBoundary(PeriodicCommitClock);
 
             return Simulator.ClockTime != clock
                 ? throw new InvalidOperationException("The simulation moved while the previous journal was being drained.")
@@ -280,6 +282,8 @@ namespace Orts.Simulation.Commanding
             (Action confirmBaseline, Func<bool> targetsMatch, Action<MSTSLocomotive> rebind) = PrepareCommandJournalCapture(baselinePath != null, activityRunExpected);
             double clock = Simulator.ClockTime;
             double gameTime = Simulator.GameTime;
+            double? journalTime = baselinePath != null && profileSelections != null && JournalSegmentBaseline.IsExploreMode(profileSelections.ActivityType)
+                ? (predecessor == null ? clock : periodicJournalTime) : null;
             bool externalVigilance = CameraAffectsAlerter;
             ExploreWeatherState? exploreWeather = ExploreWeatherSupported ? ExploreWeatherState.Capture(Simulator) : null;
             JournalSegmentBaseline baseline = null;
@@ -313,7 +317,7 @@ namespace Orts.Simulation.Commanding
                     ConfirmStartupBoundary();
                 }
                 PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage,
-                    baseline != null, Simulator.ShortJournalRollover, TimeProvider.System, cancellationToken).ConfigureAwait(false);
+                    baseline != null, Simulator.ShortJournalRollover, TimeProvider.System, journalTime, cancellationToken).ConfigureAwait(false);
                 if (baseline != null && !authoredActivity && predecessor == null && Simulator.InterimCheckpointIntervalSeconds > 0)
                 {
                     try
@@ -332,6 +336,7 @@ namespace Orts.Simulation.Commanding
                 SetJournalDieselCapabilities(baseline, Simulator.PlayerLocomotive);
                 cruiseCabThrottleBaselineReady = baseline != null && Simulator.PlayerLocomotive.CruiseCabThrottleEquipmentAvailable && Simulator.PlayerLocomotive.CruiseCabThrottleReadyForBaseline;
                 periodicCommandClock = clock;
+                periodicJournalTime = journalTime;
                 periodicCommandJournal = journal;
                 commandJournalRecording = recording;
                 commandJournalSelections = profileSelections;
@@ -448,7 +453,7 @@ namespace Orts.Simulation.Commanding
         private Task<CommandJournalStopResult> StopCommandJournalRecordingAsync(PeriodicCommandJournal journal)
         {
             ObservePeriodicCommandBoundary(periodicCommandClock);
-            return journal.StopAsync(periodicCommandClock);
+            return journal.StopAsync(PeriodicCommitClock);
         }
 
         private void ObservePeriodicCommandBoundary(double expectedClock)
@@ -495,7 +500,7 @@ namespace Orts.Simulation.Commanding
 
             Task<bool> durability = periodicCommandJournal.RecordSaveMarkerUntilDurable(new JournalSaveMarker(Simulator.ClockTime, checkpointId));
             if (periodicCommandJournal.InterimEnabled && Simulator.InterimCheckpointIntervalSeconds > 0 && !durability.IsCompleted)
-                periodicCommandJournal.CommitAtBoundaryWithInterim(Simulator.ClockTime, CaptureInterimCheckpoint, true);
+                periodicCommandJournal.CommitAtBoundaryWithInterim(PeriodicCommitClock, CaptureInterimCheckpoint, true);
             return durability;
         }
 
@@ -768,7 +773,11 @@ namespace Orts.Simulation.Commanding
                 if (!double.IsFinite(expectedGameTime) || Simulator.GameTime != expectedGameTime)
                     InvalidatePeriodicCommandJournal(CommandJournalStopReason.ClockDiscontinuity);
                 if (PeriodicCommandJournalAcceptingInputs)
+                {
+                    if (periodicJournalTime.HasValue)
+                        periodicJournalTime += elapsedClockSeconds;
                     periodicCommandJournal.RecordStep(elapsedClockSeconds);
+                }
             }
             catch
             {
@@ -786,7 +795,7 @@ namespace Orts.Simulation.Commanding
             ObservePeriodicCommandBoundary(expectedClock);
             if (periodicCommandJournal != null && !CommandJournalFailure.HasValue)
                 periodicCommandClock = expectedClock;
-            periodicCommandJournal?.CommitAtBoundaryWithInterim(periodicCommandClock,
+            periodicCommandJournal?.CommitAtBoundaryWithInterim(PeriodicCommitClock,
                 periodicCommandJournal.InterimEnabled && Simulator.InterimCheckpointIntervalSeconds > 0 && Simulator.GameTime >= nextInterimCheckpoint
                     ? CaptureInterimCheckpoint : null, false);
         }

@@ -1080,7 +1080,7 @@ namespace Orts.Simulation.Commanding
 
         private ReplayUpdateResult Result(double initialGameTime)
         {
-            double pending = recordedJournalPlayback == null ? pendingClockSeconds : Math.Max(0, recordedJournalPlayback.RequestedClock - Simulator.ClockTime);
+            double pending = recordedJournalPlayback == null ? pendingClockSeconds : Math.Max(0, recordedJournalPlayback.RequestedClock - ReplayPosition);
             return new ReplayUpdateResult(Simulator.GameTime - initialGameTime, pending, Status, workBudgetPending);
         }
 
@@ -1114,8 +1114,10 @@ namespace Orts.Simulation.Commanding
                 RefreshStatus();
                 if (failed || clockDiscontinuity || manuallySuspended || ReplayCutoff)
                     return false;
-                if (cutoffEnabled && Simulator.ClockTime >= cutoffClock)
+                if (cutoffEnabled && ReplayPosition >= cutoffClock)
                 {
+                    if (recordedJournalPlayback?.UsesJournalTime == true)
+                        ReplayEndsAt = Simulator.ClockTime;
                     ReplayCutoff = true;
                     PauseState = ReplayPauseState.Due;
                     Status = ReplayPlaybackState.Cutoff;
@@ -1146,14 +1148,21 @@ namespace Orts.Simulation.Commanding
                     return false;
                 }
                 double margin = Simulator.GamePaused && nativeResume ? 0.5 : 0;
-                if (command.ClockTime > Simulator.ClockTime + margin)
+                bool splitJournal = recordedJournalPlayback?.UsesJournalTime == true;
+                if (splitJournal && command.ClockTime != Simulator.ClockTime)
+                {
+                    failed = true;
+                    Status = ReplayPlaybackState.Failed;
+                    throw new InvalidDataException("The route clock does not match its recorded journal boundary.");
+                }
+                if (!splitJournal && command.ClockTime > Simulator.ClockTime + margin)
                 {
                     if (Simulator.GamePaused)
                         Status = ReplayPlaybackState.Blocked;
                     return !Simulator.GamePaused;
                 }
                 // The native acknowledgment tolerance never admits a command on or beyond the exclusive cutoff.
-                if (cutoffEnabled && command.ClockTime >= cutoffClock)
+                if (cutoffEnabled && !splitJournal && command.ClockTime >= cutoffClock)
                 {
                     if (Simulator.GamePaused)
                         Status = ReplayPlaybackState.Blocked;
@@ -1487,6 +1496,9 @@ namespace Orts.Simulation.Commanding
                         case ExploreWeatherInput weather:
                             ApplyRecordedExploreWeather(weather);
                             break;
+                        case RouteClockShiftInput clockShift:
+                            ApplyJournalRouteClockShift(clockShift);
+                            break;
                         case JournalWeatherLimitation limitation:
                             ApplyRecordedWeatherLimitation(limitation);
                             break;
@@ -1612,7 +1624,7 @@ namespace Orts.Simulation.Commanding
                 if (journalWindowReader != null)
                     JournalPlaybackProgress++;
                 Status = ReplayPlaybackState.Running;
-                if (Simulator.ClockTime != beforeClock)
+                if (Simulator.ClockTime != beforeClock && command is not RouteClockShiftInput)
                 {
                     clockDiscontinuity = true;
                     Status = ReplayPlaybackState.Blocked;

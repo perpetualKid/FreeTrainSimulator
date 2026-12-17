@@ -32,7 +32,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     cancellationToken.ThrowIfCancellationRequested();
                     bool draining = simulator.Log.PendingReplayWork;
                     double step = draining ? 0 : simulator.Log.HasRecordedJournalCadence
-                        ? Math.BitIncrement(Math.Max(0, simulator.Log.ReplayEndsAt - simulator.ClockTime)) : StepSeconds;
+                        ? Math.BitIncrement(simulator.Log.ReplayRemainingSeconds) : StepSeconds;
                     long progress = simulator.Log.JournalPlaybackProgress;
                     ReplayUpdateResult result = simulator.Update(step, ReplayWaitMode.Accelerated);
 

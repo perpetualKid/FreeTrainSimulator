@@ -22,9 +22,11 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
-        public async Task ExactContinueRestoresTerminalStateAndRejectsMissingOrChangedEvidenceAsync()
+        [DataRow(0d)]
+        [DataRow(43200d)]
+        public async Task ExactContinueRestoresTerminalStateAndRejectsMissingOrChangedEvidenceAsync(double shift)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExactContinueRestoresTerminalStateAndRejectsMissingOrChangedEvidenceAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExactContinueRestoresTerminalStateAndRejectsMissingOrChangedEvidenceAsync), [shift], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -49,6 +51,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 live.Update(0);
                 live.PlayerLocomotive.SetTrainBrakeValue(0.6f);
                 live.GameSpeed = 1.5f;
+                live.Log.ShiftRouteClock(shift, () => { });
 
                 await live.Log.PublishCleanJournalCloseAsync(recording, folder, () => ValueTask.FromResult(new ViewerSaveState { SelectedCameraIndex = 2 })).ConfigureAwait(false);
                 Assert.IsFalse(recording.RecordingActive);
@@ -69,6 +72,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 byte[] originalJournal = await File.ReadAllBytesAsync(journal, token).ConfigureAwait(false);
                 (Simulation continued, ViewerSaveState viewer) = await ContinueAsync().ConfigureAwait(false);
                 Assert.IsTrue(continued.GamePaused);
+                Assert.IsFalse(continued.Log.ReplayActive);
                 Assert.AreEqual(2, viewer.SelectedCameraIndex);
                 Assert.AreEqual(live.ClockTime, continued.ClockTime);
                 Assert.AreEqual(live.GameTime, continued.GameTime);
@@ -106,6 +110,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 changed.PlayerLocomotive.SetTrainBrakeValue(0.35f);
                 changed.Update(0);
                 changed.PlayerLocomotive.SetTrainBrakeValue(0.8f);
+                changed.Log.ShiftRouteClock(shift, () => { });
                 Assert.IsTrue((await changedRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 byte[] changedBytes = await File.ReadAllBytesAsync(changedJournal, token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(journal, changedBytes, token).ConfigureAwait(false);

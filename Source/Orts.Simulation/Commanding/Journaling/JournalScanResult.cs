@@ -19,6 +19,9 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Gets whether the journal records simulation step durations and input positions.</summary>
         public required bool RecordsSteps { get; init; }
         public required long LastBatchOffset { get; init; }
+        /// <summary>Gets the scheduler clock (or the route clock in legacy mode) at the start of the last batch.</summary>
         public required double LastBatchStartClock { get; init; }
+        /// <summary>Gets the native route clock at the start of the last batch.</summary>
+        public required double LastBatchStartRouteClock { get; init; }
     }
 }

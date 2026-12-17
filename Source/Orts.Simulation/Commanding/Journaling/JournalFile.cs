@@ -38,9 +38,11 @@ namespace Orts.Simulation.Commanding.Journaling
         private long nextBatch = 1;
         private long nextSequence = 1;
         private double committedClock;
+        private double committedRouteClock;
         private ReadOnlyMemory<byte> pendingFrame;
         private int pendingCount;
         private double pendingClock;
+        private double pendingRouteClock;
         private int writing;
 
         internal bool HasPendingBatch => !pendingFrame.IsEmpty;
@@ -60,7 +62,8 @@ namespace Orts.Simulation.Commanding.Journaling
             this.batchesPerFile = batchesPerFile;
             this.developmentRolloverClock = developmentRolloverClock;
             partStarted = developmentRolloverClock?.GetTimestamp() ?? 0;
-            committedClock = header.ClockTime;
+            committedClock = header.JournalTime ?? header.ClockTime;
+            committedRouteClock = header.ClockTime;
             acknowledgedOffset = stream.Position;
         }
 
@@ -79,16 +82,22 @@ namespace Orts.Simulation.Commanding.Journaling
             JournalPredecessor predecessor, bool recordsSteps, int batchesPerFile, CancellationToken cancellationToken)
             => CreateAsync(stream, sessionId, baselineId, baselineClock, predecessor, recordsSteps, batchesPerFile, null, cancellationToken);
 
-        internal static async Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
+        internal static Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
             JournalPredecessor predecessor, bool recordsSteps, int batchesPerFile, TimeProvider developmentRolloverClock, CancellationToken cancellationToken)
+            => CreateAsync(stream, sessionId, baselineId, baselineClock, predecessor, recordsSteps, batchesPerFile, developmentRolloverClock, null, cancellationToken);
+
+        internal static async Task<JournalFile> CreateAsync(FileStream stream, Guid sessionId, Guid baselineId, double baselineClock,
+            JournalPredecessor predecessor, bool recordsSteps, int batchesPerFile, TimeProvider developmentRolloverClock, double? journalTime, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(stream);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchesPerFile);
             cancellationToken.ThrowIfCancellationRequested();
             if (!stream.CanWrite || !stream.CanSeek || !stream.IsAsync || stream.Position != 0 || stream.Length != 0)
                 throw new ArgumentException("Journal creation requires an empty, exclusive asynchronous file.", nameof(stream));
+            if (journalTime.HasValue && !recordsSteps)
+                throw new ArgumentException("A split-clock journal requires step recording.", nameof(recordsSteps));
 
-            JournalHeader header = new JournalHeader(VersionInfo.Version, sessionId, baselineId, baselineClock, predecessor);
+            JournalHeader header = new JournalHeader(VersionInfo.Version, sessionId, baselineId, baselineClock, predecessor, journalTime);
             byte[] encodedHeader = MemoryPackSerializer.Serialize(header);
             
             if (encodedHeader.Length > MaxHeaderBytes)
@@ -96,7 +105,7 @@ namespace Orts.Simulation.Commanding.Journaling
             
             byte[] frame = new byte[FrameOverhead + encodedHeader.Length];
             encodedHeader.CopyTo(frame.AsSpan(FramePrefixBytes));
-            SealFrame(frame, recordsSteps);
+            SealFrame(frame, recordsSteps, journalTime.HasValue);
             if (batchesPerFile != int.MaxValue)
                 await stream.WriteAsync(ContinuationSignature, cancellationToken).ConfigureAwait(false);
             await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
@@ -104,6 +113,7 @@ namespace Orts.Simulation.Commanding.Journaling
             return new JournalFile(stream, header, recordsSteps, batchesPerFile, developmentRolloverClock);
         }
 
+        /// <summary>Returns the predecessor at the committed scheduler clock, or the shared clock in legacy mode.</summary>
         internal JournalPredecessor GetDrainedBoundary(double clock)
         {
             return HasPendingBatch || clock != committedClock
@@ -136,7 +146,8 @@ namespace Orts.Simulation.Commanding.Journaling
                 int count = inputs.Count;
                 if (count > MaxInputsPerBatch || nextBatch == long.MaxValue || nextSequence > long.MaxValue - count)
                     throw new InvalidDataException("Journal batch exceeds the supported input count or sequence range.");
-                pendingFrame = EncodeBatch(nextBatch, nextSequence, committedClock, clockTime, RecordsSteps, inputs, steps, inputStepPositions);
+                pendingFrame = EncodeBatch(nextBatch, nextSequence, committedClock, Header.JournalTime.HasValue ? committedRouteClock : null,
+                    clockTime, RecordsSteps, inputs, steps, inputStepPositions, out pendingRouteClock);
                 pendingCount = count;
                 pendingClock = clockTime;
                 rotatePendingBatch = nextBatch - firstBatchInPart >= batchesPerFile || DevelopmentRolloverDue(0);
@@ -186,6 +197,7 @@ namespace Orts.Simulation.Commanding.Journaling
             }
             lastCommitChecksum = pendingFrame.Span[^SHA256.HashSizeInBytes..].ToArray();
             committedClock = pendingClock;
+            committedRouteClock = pendingRouteClock;
             nextSequence += pendingCount;
             nextBatch++;
             pendingFrame = default;
@@ -215,24 +227,35 @@ namespace Orts.Simulation.Commanding.Journaling
             acknowledgedOffset = destination.Position;
         }
 
-        internal static ReadOnlyMemory<byte> EncodeMarkerBatch(JournalBatch batch, int markerIndex, double previousClock, bool recordsSteps)
+        internal static ReadOnlyMemory<byte> EncodeMarkerBatch(JournalBatch batch, int markerIndex, double previousClock, bool recordsSteps) => EncodeMarkerBatch(batch, markerIndex, previousClock, null, recordsSteps);
+
+        internal static ReadOnlyMemory<byte> EncodeMarkerBatch(JournalBatch batch, int markerIndex, double previousClock, double? previousRouteClock, bool recordsSteps)
         {
+            if (batch.SplitTimeline != previousRouteClock.HasValue || (previousRouteClock.HasValue && previousRouteClock.Value != batch.StartRouteClock))
+                throw new InvalidDataException("The marker batch does not match its clock boundary.");
+
             int count = markerIndex + 1;
             ImmutableArray<double> steps = recordsSteps ? batch.Steps[..batch.InputStepPositions[markerIndex]] : [];
-            return EncodeBatch(batch.Number, batch.FirstSequence, previousClock, batch.Inputs[markerIndex].ClockTime, recordsSteps,
-                batch.Inputs[..count], steps, recordsSteps ? batch.InputStepPositions[..count] : []);
+            double clockTime = previousRouteClock.HasValue ? batch.JournalTimeAtStep(previousClock, steps.Length) : batch.Inputs[markerIndex].ClockTime;
+            return EncodeBatch(batch.Number, batch.FirstSequence, previousClock, previousRouteClock, clockTime, recordsSteps,
+                batch.Inputs[..count], steps, recordsSteps ? batch.InputStepPositions[..count] : [], out _);
         }
 
-        private static ReadOnlyMemory<byte> EncodeBatch(long number, long sequence, double previousClock, double clockTime, bool recordsSteps,
-            IReadOnlyList<IJournalInput> inputs, IReadOnlyList<double> steps, IReadOnlyList<int> inputStepPositions)
+        private static ReadOnlyMemory<byte> EncodeBatch(long number, long sequence, double previousClock, double? previousRouteClock, double clockTime,
+            bool recordsSteps, IReadOnlyList<IJournalInput> inputs, IReadOnlyList<double> steps, IReadOnlyList<int> inputStepPositions, out double endRouteClock)
         {
             int count = inputs.Count;
             ValidateHorizon(clockTime, previousClock);
             int stepBytes = 0;
+            endRouteClock = clockTime;
             if (recordsSteps)
             {
-                ValidateStepTimeline(previousClock, clockTime, inputs, steps, inputStepPositions);
+                endRouteClock = ValidateStepTimeline(previousClock, previousRouteClock, clockTime, inputs, steps, inputStepPositions);
                 stepBytes = sizeof(int) + steps.Count * sizeof(double) + count * sizeof(int);
+            }
+            else if (previousRouteClock.HasValue)
+            {
+                throw new InvalidDataException("A split-clock journal requires step recording.");
             }
             byte[] frame = new byte[FrameOverhead + BatchHeaderBytes + stepBytes + count * (sizeof(int) + MaxInputBytes)];
             Span<byte> payload = frame.AsSpan(FramePrefixBytes);
@@ -298,8 +321,7 @@ namespace Orts.Simulation.Commanding.Journaling
             return ScanUntilAsync(filePath, (batch, _, _, _) => ValueTask.FromResult(visitBatch(batch)), int.MaxValue, cancellationToken);
         }
 
-        internal static async Task<JournalScanResult> ScanUntilAsync(string filePath,
-            Func<JournalBatch, double, bool, ReadOnlyMemory<byte>, ValueTask<bool>> visitBatch, int maxFileExtents, CancellationToken cancellationToken)
+        internal static async Task<JournalScanResult> ScanUntilAsync(string filePath, Func<JournalBatch, double, bool, ReadOnlyMemory<byte>, ValueTask<bool>> visitBatch, int maxFileExtents, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(visitBatch);
             cancellationToken.ThrowIfCancellationRequested();
@@ -312,8 +334,11 @@ namespace Orts.Simulation.Commanding.Journaling
                     throw new InvalidDataException("Journal session header is incomplete.");
 
                 bool recordsSteps = storedHeaderLength < 0;
-                int headerLength = recordsSteps ? ~storedHeaderLength : storedHeaderLength;
+                bool splitTimeline = storedHeaderLength < ~MaxHeaderBytes;
+                int headerLength = HeaderPayloadLength(storedHeaderLength);
                 JournalHeader header = JournalPayloadCodec.Decode<JournalHeader>(frame.AsSpan(FramePrefixBytes, headerLength));
+                if (splitTimeline != header.JournalTime.HasValue)
+                    throw new InvalidDataException("Journal header framing does not match its clock mode.");
                 if (!NuGetVersion.TryParse(header.Version, out NuGetVersion minimumVersion))
                     throw new InvalidDataException("Journal header does not contain a valid application version.");
                 if (VersionInfo.CurrentVersion.CompareTo(minimumVersion) < 0)
@@ -321,10 +346,12 @@ namespace Orts.Simulation.Commanding.Journaling
 
                 long validLength = source.Position;
                 long lastBatchOffset = validLength;
-                double lastBatchStartClock = header.ClockTime;
+                double lastBatchStartClock = header.JournalTime ?? header.ClockTime;
+                double lastBatchStartRouteClock = header.ClockTime;
                 long number = 1;
                 long firstSequence = 1;
-                double clock = header.ClockTime;
+                double clock = lastBatchStartClock;
+                double routeClock = header.ClockTime;
                 string lastPart = filePath;
                 long part = 0;
                 string previousChecksum = null;
@@ -372,6 +399,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     RecordsSteps = recordsSteps,
                     LastBatchOffset = lastBatchOffset,
                     LastBatchStartClock = lastBatchStartClock,
+                    LastBatchStartRouteClock = lastBatchStartRouteClock,
                 };
 
                 void ValidateContinuation(int length)
@@ -392,13 +420,15 @@ namespace Orts.Simulation.Commanding.Journaling
                             recordsSteps ? MaxStepBatchBytes : MaxBatchBytes, false, cancellationToken).ConfigureAwait(false);
                         if (length == 0)
                             return (false, true);
-                        JournalBatch batch = DecodeBatch(frame.AsSpan(FramePrefixBytes, length), number, firstSequence, clock, recordsSteps);
+                        JournalBatch batch = DecodeBatch(frame.AsSpan(FramePrefixBytes, length), number, firstSequence, clock, splitTimeline ? routeClock : null, recordsSteps);
                         lastBatchOffset = validLength;
                         lastBatchStartClock = clock;
+                        lastBatchStartRouteClock = routeClock;
                         validLength = current.Position;
                         number++;
                         firstSequence += batch.Inputs.Length;
                         clock = batch.ClockTime;
+                        routeClock = batch.EndRouteClock;
                         if (!await visitBatch(batch, lastBatchStartClock, recordsSteps, frame.AsMemory(0, length + FrameOverhead)).ConfigureAwait(false))
                             return (true, false);
                         previousChecksum = Convert.ToHexString(frame.AsSpan(FramePrefixBytes + length, SHA256.HashSizeInBytes));
@@ -410,8 +440,10 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal static int PlaybackFrameBufferSize => MaxStepBatchBytes + FrameOverhead;
 
-        internal static async ValueTask<JournalBatch> ReadPlaybackBatchAsync(FileStream source, byte[] frame, double previousClock,
-            bool recordsSteps, CancellationToken cancellationToken)
+        internal static ValueTask<JournalBatch> ReadPlaybackBatchAsync(FileStream source, byte[] frame, double previousClock, bool recordsSteps, CancellationToken cancellationToken)
+            => ReadPlaybackBatchAsync(source, frame, previousClock, null, recordsSteps, cancellationToken);
+
+        internal static async ValueTask<JournalBatch> ReadPlaybackBatchAsync(FileStream source, byte[] frame, double previousClock, double? previousRouteClock, bool recordsSteps, CancellationToken cancellationToken)
         {
             int length = await ReadFrameAsync(source, frame, recordsSteps ? BatchHeaderBytes + sizeof(int) : BatchHeaderBytes,
                 recordsSteps ? MaxStepBatchBytes : MaxBatchBytes, false, cancellationToken).ConfigureAwait(false);
@@ -419,18 +451,19 @@ namespace Orts.Simulation.Commanding.Journaling
                 throw new InvalidDataException("The validated playback spool contains an incomplete frame.");
             ReadOnlySpan<byte> payload = frame.AsSpan(FramePrefixBytes, length);
             return DecodeBatch(payload, BinaryPrimitives.ReadInt64LittleEndian(payload), BinaryPrimitives.ReadInt64LittleEndian(payload[sizeof(long)..]),
-                previousClock, recordsSteps);
+                previousClock, previousRouteClock, recordsSteps);
         }
 
-        private static JournalBatch DecodeBatch(ReadOnlySpan<byte> payload, long number, long firstSequence, double previousClock, bool recordsSteps)
+        private static JournalBatch DecodeBatch(ReadOnlySpan<byte> payload, long number, long firstSequence, double previousClock, double? previousRouteClock, bool recordsSteps)
         {
-            if (payload.Length < BatchHeaderBytes || number == long.MaxValue
-                || BinaryPrimitives.ReadInt64LittleEndian(payload) != number
-                || BinaryPrimitives.ReadInt64LittleEndian(payload[sizeof(long)..]) != firstSequence)
+            if (payload.Length < BatchHeaderBytes || number == long.MaxValue || BinaryPrimitives.ReadInt64LittleEndian(payload) != number || BinaryPrimitives.ReadInt64LittleEndian(payload[sizeof(long)..]) != firstSequence)
                 throw new InvalidDataException("Invalid journal batch identity or input sequence.");
+            if (previousRouteClock.HasValue && !recordsSteps)
+                throw new InvalidDataException("A split-clock journal requires step recording.");
 
             double clock = BinaryPrimitives.ReadDoubleLittleEndian(payload[(2 * sizeof(long))..]);
             ValidateHorizon(clock, previousClock);
+            double startRouteClock = previousRouteClock ?? previousClock;
             int count = BinaryPrimitives.ReadInt32LittleEndian(payload[(BatchHeaderBytes - sizeof(int))..]);
             payload = payload[BatchHeaderBytes..];
 
@@ -487,25 +520,31 @@ namespace Orts.Simulation.Commanding.Journaling
 
             if (!payload.IsEmpty)
                 throw new InvalidDataException("Unexpected bytes after the final journal input.");
-            if (recordsSteps)
-                ValidateStepTimeline(previousClock, clock, inputs, steps, inputStepPositions);
+            double endRouteClock = recordsSteps ? ValidateStepTimeline(previousClock, previousRouteClock, clock, inputs, steps, inputStepPositions) : clock;
             // These arrays are owned by the decoder and are no longer mutated after validation.
             return new JournalBatch
             {
                 Number = number,
                 FirstSequence = firstSequence,
                 ClockTime = clock,
+                StartRouteClock = startRouteClock,
+                EndRouteClock = endRouteClock,
+                SplitTimeline = previousRouteClock.HasValue,
                 Inputs = ImmutableCollectionsMarshal.AsImmutableArray(inputs),
                 Steps = ImmutableCollectionsMarshal.AsImmutableArray(steps),
                 InputStepPositions = ImmutableCollectionsMarshal.AsImmutableArray(inputStepPositions),
             };
         }
 
-        private static void ValidateStepTimeline(double clock, double horizon, IReadOnlyList<IJournalInput> inputs,
+        private static double ValidateStepTimeline(double clock, double? previousRouteClock, double horizon, IReadOnlyList<IJournalInput> inputs,
             IReadOnlyList<double> steps, IReadOnlyList<int> inputStepPositions)
         {
             if (steps.Count > MaxStepsPerBatch || inputStepPositions.Count != inputs.Count)
                 throw new InvalidDataException("Journal batch has too many steps or a mismatched input position count.");
+
+            double routeClock = previousRouteClock ?? clock;
+            if (!double.IsFinite(routeClock))
+                throw new InvalidDataException("Journal start route clock must be finite.");
 
             int inputIndex = 0;
             for (int position = 0; position <= steps.Count; position++)
@@ -513,8 +552,14 @@ namespace Orts.Simulation.Commanding.Journaling
                 while (inputIndex < inputs.Count && inputStepPositions[inputIndex] == position)
                 {
                     IJournalInput input = inputs[inputIndex++];
-                    if (input == null || input.ClockTime != clock)
-                        throw new InvalidDataException("Journal input clock must match the clock at its step position.");
+                    if (input == null || input.ClockTime != routeClock)
+                        throw new InvalidDataException("Journal input clock must match the route clock at its step position.");
+                    if (input is RouteClockShiftInput shift)
+                    {
+                        if (!previousRouteClock.HasValue || !shift.PayloadValid())
+                            throw new InvalidDataException("Invalid journal route clock shift.");
+                        routeClock = shift.AfterClock;
+                    }
                 }
                 if (position == steps.Count)
                     break;
@@ -523,39 +568,47 @@ namespace Orts.Simulation.Commanding.Journaling
                 if (!double.IsFinite(duration) || duration < 0)
                     throw new InvalidDataException("Journal step durations must be finite and nonnegative.");
                 clock += duration;
-                if (!double.IsFinite(clock))
-                    throw new InvalidDataException("Accumulated journal step clock must be finite.");
+                routeClock += duration;
+                if (!double.IsFinite(clock) || !double.IsFinite(routeClock))
+                    throw new InvalidDataException("Accumulated journal step clocks must be finite.");
             }
 
             if (inputIndex != inputs.Count)
                 throw new InvalidDataException("Journal input step positions must be ordered and within the batch.");
             if (clock != horizon)
                 throw new InvalidDataException("Journal step durations must reach the exact commit clock.");
+            return routeClock;
         }
 
         private static void ValidateHorizon(double clock, double previousClock)
         {
-            if (!double.IsFinite(clock) || clock < previousClock)
+            if (!double.IsFinite(clock) || !double.IsFinite(previousClock) || clock < previousClock)
                 throw new InvalidDataException("Journal commit clocks must be finite and nondecreasing.");
         }
 
         private static void ValidateInputClock(IJournalInput input, double previousClock, double horizon)
         {
-            if (input == null || !double.IsFinite(input.ClockTime) || input.ClockTime < previousClock || input.ClockTime > horizon)
+            if (input == null || input is RouteClockShiftInput || !double.IsFinite(input.ClockTime) || input.ClockTime < previousClock || input.ClockTime > horizon)
                 throw new InvalidDataException("Journal input is missing or outside its ordered commit boundary.");
         }
 
         private static void SealFrame(Span<byte> frame, bool recordsStepsHeader)
+            => SealFrame(frame, recordsStepsHeader, false);
+
+        private static void SealFrame(Span<byte> frame, bool recordsStepsHeader, bool splitTimelineHeader)
         {
             int length = frame.Length - FrameOverhead;
-            // A negative header length rejects this mode in older readers, even before the first batch.
-            int storedLength = recordsStepsHeader ? ~length : length;
+            // Split headers reserve a second negative-length range, beyond the original step-header size limit.
+            int storedLength = splitTimelineHeader ? ~(MaxHeaderBytes + length) : recordsStepsHeader ? ~length : length;
             BinaryPrimitives.WriteInt32LittleEndian(frame, storedLength);
             BinaryPrimitives.WriteInt32LittleEndian(frame[sizeof(int)..], ~storedLength);
             // Bind the discriminator to the checksum without changing legacy frames.
             int checksumStart = recordsStepsHeader ? 0 : FramePrefixBytes;
             _ = SHA256.HashData(frame[checksumStart..^SHA256.HashSizeInBytes], frame[^SHA256.HashSizeInBytes..]);
         }
+
+        private static int HeaderPayloadLength(int storedLength)
+            => storedLength < ~MaxHeaderBytes ? ~storedLength - MaxHeaderBytes : storedLength < 0 ? ~storedLength : storedLength;
 
         private static async ValueTask<int> ReadFrameAsync(FileStream source, byte[] frame, int minLength, int maxLength,
             bool headerFrame, CancellationToken cancellationToken)
@@ -567,7 +620,7 @@ namespace Orts.Simulation.Commanding.Journaling
             await source.ReadExactlyAsync(frame.AsMemory(0, FramePrefixBytes), cancellationToken).ConfigureAwait(false);
             int storedLength = BinaryPrimitives.ReadInt32LittleEndian(frame);
             bool recordsStepsHeader = headerFrame && storedLength < 0;
-            int length = recordsStepsHeader ? ~storedLength : storedLength;
+            int length = headerFrame ? HeaderPayloadLength(storedLength) : storedLength;
             
             if (length < minLength || length > maxLength || BinaryPrimitives.ReadInt32LittleEndian(frame.AsSpan(sizeof(int))) != ~storedLength)
                 throw new InvalidDataException("Invalid journal frame length.");

@@ -69,7 +69,9 @@ namespace Orts.Simulation.Commanding
             {
                 InterimReplayStart anchor = candidates[index];
                 // At the exclusive cutoff a snapshot can already contain inputs that must not be applied.
-                if (!exact && (anchor.Clock >= prefix.Playback.EndClock || anchor.Offset <= prefix.Playback.Start.Offset))
+                double anchorTime = prefix.InterimJournalTimes?[anchor.Offset] ?? anchor.Clock;
+                double endTime = prefix.Playback.EndJournalTime ?? prefix.Playback.EndClock;
+                if (!exact && (anchorTime >= endTime || anchor.Offset <= prefix.Playback.Start.Offset))
                     continue;
 
                 try

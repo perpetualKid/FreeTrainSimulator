@@ -369,7 +369,7 @@ namespace Orts.Simulation.Commanding
             entries.Add(new JournalPlaybackBoundary(batch.ClockTime));
             BeginReplay(entries, false, 0);
             if (batch.Steps.Length != 0)
-                recordedJournalPlayback = new RecordedJournalPlayback(batch.Steps, [.. batch.InputStepPositions, batch.Steps.Length], Simulator.ClockTime);
+                recordedJournalPlayback = new RecordedJournalPlayback(batch.Steps, [.. batch.InputStepPositions, batch.Steps.Length], Simulator.ClockTime, null, null);
             return true;
         }
 
