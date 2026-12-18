@@ -679,8 +679,7 @@ namespace Orts.Simulation.Commanding
         private void RequireSnapshotReadyJournalCabControls(MSTSLocomotive locomotive)
         {
             RequireCabMultiPositionCutReady(locomotive);
-            if (IsOriginalExploreLocomotive(locomotive) && locomotive.Train.Cars.Count == 1 && HasCruiseInputJournalEquipment(locomotive)
-                && !locomotive.CruiseControl.CruiseInputJournalCutReady)
+            if (IsOriginalExploreLocomotive(locomotive) && locomotive.Train.Cars.Count == 1 && !CruiseJournalCutReady(locomotive))
                 throw new InvalidOperationException("A journal baseline requires settled cruise controls with no active hold or automatic force.");
             if (locomotive.Train.ControlMode == TrainControlMode.OutOfControl)
                 throw new InvalidOperationException("A journal baseline cannot restore an active out-of-control incident.");
@@ -748,11 +747,15 @@ namespace Orts.Simulation.Commanding
         {
             if (!IsOriginalExploreLocomotive(locomotive) || locomotive.Train.Cars.Count != 1)
                 return;
-            if (HasCruiseInputJournalEquipment(locomotive) && !locomotive.CruiseControl.CruiseInputJournalCutReady)
+            if (!CruiseJournalCutReady(locomotive))
                 throw new InvalidOperationException("A journal baseline requires settled cruise controls.");
             if (locomotive.CombinedDynamicBrakeJournalEquipment && !locomotive.CombinedDynamicBrakeJournalStateReady)
                 throw new InvalidOperationException("A journal baseline requires restorable combined dynamic-brake state.");
         }
+
+        private static bool CruiseJournalCutReady(MSTSLocomotive locomotive) =>
+            !(HasCruiseInputJournalEquipment(locomotive) || locomotive.CabThrottleForceJournalEquipment)
+            || locomotive.CruiseControl.CruiseInputJournalCutReady;
 
         private void AdvancePeriodicJournalStep(double elapsedClockSeconds, double expectedClock, Action<double> nativeStep)
         {

@@ -4096,6 +4096,41 @@ namespace Orts.Simulation.RollingStocks
             return true;
         }
 
+        internal bool TryResolveCabThrottleSpeedSelection(float value, out float selectedSpeedMpS)
+        {
+            selectedSpeedMpS = 0;
+            if (value is not (>= 0 and <= 1) || !CruiseCabThrottleEquipmentAvailable || CombinedControlType != CombinedControl.None
+                || !CruiseCabThrottleReadyForBaseline || !CruiseControl.CruiseInputJournalCutReady
+                || CruiseControl.SpeedRegulatorMode != SpeedRegulatorMode.Auto || CabThrottleLockedByCruise || CabThrottlePreparesCruise
+                || !CruiseControl.UseThrottleAsSpeedSelector || CruiseControl.UseThrottleAsForceSelector || CruiseControl.UseThrottleInCombinedControl
+                || value == GetCabThrottleInputPosition(false) || CruiseControl.DynamicBrakePriority || !float.IsFinite(MaxSpeedMpS) || MaxSpeedMpS <= 0)
+                return false;
+
+            selectedSpeedMpS = CruiseControl.ResolveSelectedSpeedMpS(CabThrottleSpeedRequest(value));
+            return float.IsFinite(selectedSpeedMpS) && selectedSpeedMpS >= 0;
+        }
+
+        private float CabThrottleSpeedRequest(float value) => (float)Math.Round((Speed.MeterPerSecond.ToKpH(MaxSpeedMpS) / 100) * value * 100, 0);
+
+        internal void ApplyCabThrottleSpeedSelection(float value) => CruiseControl.SetSpeed(CabThrottleSpeedRequest(value));
+
+        internal bool CabThrottleForceJournalEquipment => CruiseCabThrottleEquipmentAvailable && CombinedControlType == CombinedControl.None
+            && CruiseControl.CabThrottleForceJournalEquipment && (ThrottleController.Notches.Count == 0
+                || ThrottleController.Notches.Count == 1 && ThrottleController.Notches[0].Smooth && ThrottleController.Notches[0].Value == 0);
+
+        internal bool CanReplayCabThrottleForceSelection(float value) => value is >= 0 and <= 1 && CabThrottleForceJournalEquipment
+            && CruiseControl.CabThrottleForceJournalReady && !CabThrottleLockedByCruise && !CabThrottlePreparesCruise
+            && AbsSpeedMpS == 0 && AbsWheelSpeedMpS == 0 && ThrottleController.UpdateValue == 0
+            && ThrottleController.CurrentValue is >= 0 and <= 1 && ThrottleController.CurrentValue == ThrottleController.IntermediateValue
+            && value != GetCabThrottleInputPosition(false);
+
+        internal void ApplyCabThrottleForceSelection(float value)
+        {
+            CruiseControl.SetMaxForcePercent((float)Math.Round(value * 100, 0));
+            if (!CruiseControl.UseThrottleInCombinedControl)
+                ThrottleController.SetValue(value);
+        }
+
         public void SetThrottleValue(float value)
         {
             if (CruiseControl != null)
@@ -4103,15 +4138,13 @@ namespace Orts.Simulation.RollingStocks
                 if (CruiseControl.UseThrottleAsForceSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                 {
                     simulator.Log?.MarkReplayHistoryUnavailable();
-                    CruiseControl.SetMaxForcePercent((float)Math.Round(value * 100, 0));
-                    if (!CruiseControl.UseThrottleInCombinedControl)
-                        ThrottleController.SetValue(value);
+                    ApplyCabThrottleForceSelection(value);
                     return;
                 }
                 if (CruiseControl.UseThrottleAsSpeedSelector && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
                 {
                     simulator.Log?.MarkReplayHistoryUnavailable();
-                    CruiseControl.SetSpeed((float)Math.Round((Speed.MeterPerSecond.ToKpH(MaxSpeedMpS) / 100) * value * 100, 0));
+                    ApplyCabThrottleSpeedSelection(value);
                     return;
                 }
             }

@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 
@@ -21,6 +22,215 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task CruiseCabThrottleReplaysAutoForceSelectionAsync(bool movesThrottle)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CruiseCabThrottleReplaysAutoForceSelectionAsync), [movesThrottle], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-cruise-force-throttle-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "root");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "successor");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateBrakeJournalExploreAsync(false, false, false, false, $$"""
+
+                    ORTSCruiseControl (
+                        MaxForcePercentUnits ( 1 )
+                        StartInAutoMode ( 1 )
+                        UseThrottleAsForceSelector ( 1 )
+                        UseThrottleAsSpeedSelector ( 1 )
+                        ThrottleNeutralPosition ( 1 )
+                        UseThrottleInCombinedControl ( {{(movesThrottle ? 0 : 1)}} )
+                    )
+                    """, string.Empty, token).ConfigureAwait(false);
+                Guid session = Guid.NewGuid();
+                live.PlayerLocomotive.CruiseControl.SpeedRegulatorMaxForceStartIncrease();
+                AssertState(live, 0, 0, 0);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(StartRecordingAsync).ConfigureAwait(false);
+                Assert.IsFalse(File.Exists(root.BaselinePath));
+                live.PlayerLocomotive.CruiseControl.SpeedRegulatorMaxForceStopIncrease();
+                recording = await StartRecordingAsync().ConfigureAwait(false);
+                Select(0.255f);
+                float handle = movesThrottle ? 0.255f : 0;
+                AssertState(live, 26, handle, 0);
+                Guid immediate = Mark();
+                live.Update(0.125);
+                float mu = movesThrottle ? 25.5f : 0;
+                AssertState(live, 26, handle, mu);
+                Guid updated = Mark();
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.HandoffCommandJournalRecordingAsync(recording,
+                    successor.JournalPath, successor.BaselinePath, token)).ConfigureAwait(false);
+                Assert.IsTrue(recording.RecordingActive);
+                if (!movesThrottle)
+                    live.Log.SetCruiseCabThrottle(live.PlayerLocomotive, 0, false, () => Assert.Fail("A matching handle position must remain a no-op."));
+                // The uncoupled cab must request a nonzero position that native rounding converts to zero force.
+                Select(movesThrottle ? 0 : 0.004f);
+                live.Update(0.125);
+                AssertState(live, 0, 0, 0);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                Select(0.4f);
+                Guid final = Mark();
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                AssertState(await ReplayAsync(immediate, 1).ConfigureAwait(false), 26, handle, 0);
+                AssertState(await ReplayAsync(updated, 1).ConfigureAwait(false), 26, handle, mu);
+                foreach (int segment in new[] { 1, 2 })
+                    AssertState(await ReplayAsync(final, segment).ConfigureAwait(false), 40, movesThrottle ? 0.4f : 0, 0);
+
+                Simulation wrong = await StageAsync(immediate, 1).ConfigureAwait(false);
+                wrong.PlayerLocomotive.CruiseControl.UseThrottleInCombinedControl = movesThrottle;
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(wrong, token)).ConfigureAwait(false);
+                AssertState(wrong, 0, 0, 0);
+
+                Task<CommandJournalRecording> StartRecordingAsync() => live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    session, Guid.NewGuid(), StartupSelections(live), token);
+
+                void Select(float value) => live.Log.SetCruiseCabThrottle(live.PlayerLocomotive, value, false, () => { });
+
+                Guid Mark()
+                {
+                    Guid checkpoint = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(checkpoint));
+                    return checkpoint;
+                }
+
+                Task<Simulation> StageAsync(Guid marker, int segment) => CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, session, segment,
+                    (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token);
+
+                async Task<Simulation> ReplayAsync(Guid marker, int segment)
+                {
+                    Simulation simulator = await StageAsync(marker, segment).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, token).ConfigureAwait(false);
+                    return simulator;
+                }
+
+                static void AssertState(Simulation simulator, float force, float handle, float mu)
+                {
+                    MSTSLocomotive cab = simulator.PlayerLocomotive;
+                    Assert.AreEqual(SpeedRegulatorMode.Auto, cab.CruiseControl.SpeedRegulatorMode);
+                    Assert.AreEqual(0f, cab.CruiseControl.SelectedSpeedMpS);
+                    Assert.AreEqual(force, cab.CruiseControl.SelectedMaxAccelerationPercent);
+                    Assert.AreEqual(handle, cab.ThrottleController.CurrentValue);
+                    Assert.AreEqual(mu, cab.Train.MUThrottlePercent, 0.0001f);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task CruiseCabThrottleReplaysAutoSpeedSelectionAsync(bool mph)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CruiseCabThrottleReplaysAutoSpeedSelectionAsync), [mph], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-cruise-speed-throttle-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "root");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "successor");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateBrakeJournalExploreAsync(false, false, false, false, $$"""
+
+                    ORTSCruiseControl (
+                        MaxForcePercentUnits ( 1 )
+                        StartInAutoMode ( 1 )
+                        UseThrottleAsSpeedSelector ( 1 )
+                        SpeedIsMph ( {{(mph ? 1 : 0)}} )
+                    )
+                    """, string.Empty, token).ConfigureAwait(false);
+                MSTSLocomotive cab = live.PlayerLocomotive;
+                Assert.AreEqual(SpeedRegulatorMode.Auto, cab.CruiseControl.SpeedRegulatorMode);
+                Assert.AreEqual(0f, cab.CruiseControl.SelectedMaxAccelerationPercent);
+                Guid session = Guid.NewGuid();
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    session, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Guid before = Mark();
+                live.Log.SetCruiseCabThrottle(cab, 0.25f, false, () => { });
+                float units = (float)Math.Round(Speed.MeterPerSecond.ToKpH(cab.MaxSpeedMpS) * 0.25f);
+                float expected = (float)(mph ? Speed.MeterPerSecond.FromMpH(units) : Speed.MeterPerSecond.FromKpH(units));
+                Assert.AreEqual(expected, cab.CruiseControl.SelectedSpeedMpS);
+                Guid selected = Mark();
+                live.Update(0.125);
+                Assert.AreEqual(0f, cab.ThrottleController.CurrentValue);
+                Assert.AreEqual(0f, cab.Train.MUThrottlePercent);
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                live.Log.SetCruiseCabThrottle(cab, 0, false, () => Assert.Fail("Matching the native throttle position must not request takeover."));
+                Assert.AreEqual(expected, cab.CruiseControl.SelectedSpeedMpS);
+                live.Log.SetCruiseCabThrottle(cab, 0.5f, false, () => { });
+                float nextUnits = (float)Math.Round(Speed.MeterPerSecond.ToKpH(cab.MaxSpeedMpS) * 0.5f);
+                float nextExpected = (float)(mph ? Speed.MeterPerSecond.FromMpH(nextUnits) : Speed.MeterPerSecond.FromKpH(nextUnits));
+                live.Update(0.125);
+                Assert.AreEqual(nextExpected, cab.CruiseControl.SelectedSpeedMpS);
+                Guid changed = Mark();
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                Simulation origin = await ReplayAsync(before, 1).ConfigureAwait(false);
+                Assert.AreEqual(0f, origin.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+                Simulation replay = await ReplayAsync(selected, 1).ConfigureAwait(false);
+                Assert.AreEqual(origin.ClockTime, replay.ClockTime);
+                Assert.AreEqual(SpeedRegulatorMode.Auto, replay.PlayerLocomotive.CruiseControl.SpeedRegulatorMode);
+                Assert.AreEqual(expected, replay.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+                Assert.AreEqual(0f, replay.PlayerLocomotive.ThrottleController.CurrentValue);
+                foreach (int segment in new[] { 1, 2 })
+                {
+                    Simulation updated = await ReplayAsync(changed, segment).ConfigureAwait(false);
+                    Assert.AreEqual(nextExpected, updated.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+                    Assert.AreEqual(0f, updated.PlayerLocomotive.ThrottleController.CurrentValue);
+                    Assert.AreEqual(0f, updated.PlayerLocomotive.Train.MUThrottlePercent);
+                }
+
+                Simulation wrong = await StageAsync(selected, 1).ConfigureAwait(false);
+                wrong.PlayerLocomotive.CruiseControl.SelectedSpeedMpS = 1;
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(wrong, token)).ConfigureAwait(false);
+                Assert.AreEqual(1f, wrong.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+
+                Simulation matchingHandle = await StageAsync(selected, 1).ConfigureAwait(false);
+                matchingHandle.PlayerLocomotive.ThrottleController.SetValue(0.25f);
+                Assert.AreEqual(0.25f, matchingHandle.PlayerLocomotive.GetCabThrottleInputPosition(false));
+                Assert.AreEqual(0.25f, matchingHandle.PlayerLocomotive.ThrottleController.CurrentValue);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(matchingHandle, token)).ConfigureAwait(false);
+                Assert.AreEqual(0f, matchingHandle.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);
+
+                Guid Mark()
+                {
+                    Guid checkpoint = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(checkpoint));
+                    return checkpoint;
+                }
+
+                Task<Simulation> StageAsync(Guid marker, int segment) => CommandLog.ReplayCommandJournalToMarkerAsync([root, successor], marker, session, segment,
+                    (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token);
+
+                async Task<Simulation> ReplayAsync(Guid marker, int segment)
+                {
+                    Simulation simulator = await StageAsync(marker, segment).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, token).ConfigureAwait(false);
+                    return simulator;
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
         [TestMethod]
         [DataRow(false, false)]
         [DataRow(true, false)]

@@ -84,10 +84,18 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
         internal bool CruiseInputJournalEquipment => !speedRegulatorOptions.Contains("engageforceonnonzerospeed") && !UseThrottleAsSpeedSelector && !UseThrottleAsForceSelector && !forceResetRequiredAfterBraking;
 
-        internal bool CabThrottleJournalStateSettled => !selectedSpeedIncreasing && !SelectedSpeedDecreasing && !maxForceIncreasing && !maxForceDecreasing && !restrictedRegionOdometer.Started
-            && !cruiseControlActive && !UsingTrainBrake && TrainBrakePercent == 0 && !TrainBrakePriority && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0
+        private bool CabThrottleCruiseIdle => !selectedSpeedIncreasing && !SelectedSpeedDecreasing && !maxForceIncreasing && !maxForceDecreasing && !restrictedRegionOdometer.Started
+            && !cruiseControlActive && !UsingTrainBrake && TrainBrakePercent == 0 && !TrainBrakePriority && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0;
+
+        internal bool CabThrottleJournalStateSettled => CabThrottleCruiseIdle
             && (SpeedRegulatorMode == SpeedRegulatorMode.Manual || SpeedRegulatorMode == SpeedRegulatorMode.Auto && SelectedMaxAccelerationPercent == 0 && SpeedSelectorMode != SpeedSelectorMode.Parking
                 && !speedRegulatorOptions.Contains("engageforceonnonzerospeed"));
+
+        internal bool CabThrottleForceJournalEquipment => UseThrottleAsForceSelector && speedRegulatorMaxForcePercentUnits && throttleNeutralPosition && !forceResetRequiredAfterBraking;
+
+        internal bool CabThrottleForceJournalReady => CabThrottleForceJournalEquipment && CabThrottleCruiseIdle && CruiseCabSpeedButtonsReleased
+            && SpeedRegulatorMode == SpeedRegulatorMode.Auto && SpeedSelectorMode == SpeedSelectorMode.Neutral && SelectedSpeedMpS == 0
+            && SelectedMaxAccelerationPercent is >= 0 and <= 100 && !EngineBrakePriority && !DynamicBrakePriority;
 
         private float speedRegulatorMaxForceSteps;
         private float selectedMaxAccelerationStep;
