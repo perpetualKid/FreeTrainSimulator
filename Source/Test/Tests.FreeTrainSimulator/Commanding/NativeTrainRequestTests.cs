@@ -570,17 +570,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(File.Exists(rejected.JournalPath));
                 Assert.IsFalse(File.Exists(rejected.BaselinePath));
 
-                if (useLegacyResetKey)
-                {
-                    TriggerKey(CreateTrainRequestViewer(live), UserCommand.GameSwitchManualMode, KeyEventType.KeyPressed);
-                    Assert.AreEqual(TrainControlMode.Explorer, train.ControlMode);
-                    Assert.IsFalse(live.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking);
-                    Assert.IsTrue(recording.RecordingFailed);
-                    Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
-                    return;
-                }
-
-                TriggerKey(CreateTrainRequestViewer(live), UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed);
+                TriggerKey(CreateTrainRequestViewer(live), useLegacyResetKey ? UserCommand.GameSwitchManualMode : UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed);
                 Assert.AreEqual(TrainControlMode.Explorer, train.ControlMode);
                 Assert.IsFalse(live.PlayerLocomotive.TrainControlSystem.SimulatorEmergencyBraking);
                 Assert.IsFalse(recording.RecordingFailed);
@@ -601,6 +591,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(reset, ObserveResetBoundary(await ReplayAsync(resetMarker, segment).ConfigureAwait(false)), $"Reset from segment {segment}");
                     Assert.AreEqual(stepped, ObserveResetBoundary(await ReplayAsync(steppedMarker, segment).ConfigureAwait(false)), $"Step from segment {segment}");
                 }
+
+                Simulation scriptReset = await ReplayAsync(marker, 2).ConfigureAwait(false);
+                Assert.IsTrue(scriptReset.Log.ReplayOwnsInput);
+                scriptReset.OriginalPlayerTrain.RequestToggleManualMode();
+                Assert.AreEqual(TrainControlMode.Explorer, scriptReset.OriginalPlayerTrain.ControlMode);
+                Assert.IsTrue(scriptReset.Log.ReplayOwnsInput, "A native reset must not take over player input.");
 
                 Simulation incident = await ReplayAsync(marker, 2).ConfigureAwait(false);
                 incident.Log.TakeOverReplay();
@@ -635,6 +631,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation stagedReset = await StageAsync(resetMarker, 2).ConfigureAwait(false);
                 ReplayEntryBuffer commands = (ReplayEntryBuffer)typeof(CommandLog).GetField("replayCommands", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(stagedReset.Log);
                 IReplayEntry intactReset = commands.Single(item => item.GetType().Name == "OutOfControlResetInput");
+                OutOfControlResetRequest decodedReset = (OutOfControlResetRequest)intactReset.GetType().GetProperty("Request").GetValue(intactReset);
+                Assert.AreEqual(useLegacyResetKey, decodedReset.LegacyExploreKey);
                 Simulation changedAuthority = await ReplayAsync(marker, 2).ConfigureAwait(false);
                 Train changedTrain = changedAuthority.OriginalPlayerTrain;
                 typeof(Train).GetProperty(nameof(Train.AllowedMaxSpeedMpS)).SetValue(changedTrain, changedTrain.AllowedMaxSpeedMpS + 100f);

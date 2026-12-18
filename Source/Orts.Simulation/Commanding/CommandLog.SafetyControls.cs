@@ -42,7 +42,7 @@ namespace Orts.Simulation.Commanding
             if (CameraAffectsAlerter)
                 RecordCameraActivity();
             bool valid = double.IsFinite(Simulator.ClockTime);
-            CapturePeriodicCabInput(target, IsOriginalExploreLocomotive(target) && CanJournalVigilance(target, commandJournalSelections != null), valid,
+            CapturePeriodicCabInput(target, IsOriginalDrivingJournalLocomotive(target) && CanJournalVigilance(target, commandJournalSelections != null), valid,
                 valid && PeriodicCommandJournalAcceptingInputs ? new VigilanceResetInput(Simulator.ClockTime) : null, nameof(ResetLiveCabVigilance));
             target.AlerterReset();
         }
@@ -56,7 +56,7 @@ namespace Orts.Simulation.Commanding
                 TakeOverReplay();
 
             bool valid = double.IsFinite(Simulator.ClockTime);
-            CapturePeriodicCabInput(target, IsOriginalExploreLocomotive(target) && CanJournalVigilance(target, commandJournalSelections != null), valid,
+            CapturePeriodicCabInput(target, IsOriginalDrivingJournalLocomotive(target) && CanJournalVigilance(target, commandJournalSelections != null), valid,
                 valid && PeriodicCommandJournalAcceptingInputs ? new VigilanceButtonInput(Simulator.ClockTime) { Button = button, Pressed = pressed } : null,
                 $"{button} ({(pressed ? "press" : "release")})");
         }

@@ -29,6 +29,7 @@ using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
+using Orts.Simulation.RollingStocks;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -501,14 +502,32 @@ namespace Tests.FreeTrainSimulator.Commanding
                 MidpointDirection initialDirection = live.PlayerLocomotive.Direction;
                 Task<bool> popupLink;
                 float brakeAtPopupSave;
+                HeadLightState headlightAtPopupSave;
+                DoorState doorAtPopupSave;
                 try
                 {
+                    live.Log.SetWiperState(true);
+                    live.Log.ChangeHeadlight(HeadlightAction.Increase);
+                    live.Log.ToggleCabLight();
+                    live.Log.SetManualBell(true);
+                    live.Log.SetSander(true);
+                    live.Log.ToggleTrainDoors(DoorSide.Left);
+                    live.Log.SetKeyboardPlayerPower(PlayerPowerAction.ToggleDieselEngine, static () => { });
+                    live.Log.SetCabButton(CabButton.Horn, true, CabButtonSource.DrivingCommand, static () => { });
+                    live.Log.SetAlerterButton(true);
                     live.PlayerLocomotive.HandleReverserKey(initialDirection != MidpointDirection.Forward, () => { });
                     Assert.AreNotEqual(initialDirection, live.PlayerLocomotive.Direction);
                     live.Update(1);
                     live.Update(0);
                     brakeAtPopupSave = live.PlayerLocomotive.TrainBrakeController.CurrentValue;
+                    headlightAtPopupSave = live.PlayerLocomotive.Headlight;
+                    doorAtPopupSave = live.PlayerLocomotive.Doors[DoorSide.Left].State;
+                    Assert.AreNotEqual(HeadLightState.HeadlightOff, headlightAtPopupSave);
+                    Assert.AreNotEqual(DoorState.Closed, doorAtPopupSave);
+                    Assert.AreNotEqual(DieselEngineState.Running, ((MSTSDieselLocomotive)live.PlayerLocomotive).DieselEngines.State);
                     popupLink = await PublishSaveAsync(live, popupSavePath, sessionId).ConfigureAwait(false);
+                    live.Log.SetCabButton(CabButton.Horn, false, CabButtonSource.DrivingCommand, static () => { });
+                    live.Log.SetAlerterButton(false);
                     live.PlayerLocomotive.SetTrainBrakeValue(0.7f);
                     Assert.IsTrue(live.Log.AcknowledgeActivity(live.ActivityRun.EventList[0], 0));
                     live.Update(1);
@@ -529,14 +548,35 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(settings.Name, checkpoint.ProfileName);
                 Assert.IsFalse(checkpoints.ContainsKey(generatedSavePath));
 
+                Simulation wrongConsist = await CommandLog.ReplayBoundJournalMarkerAsync(popupSavePath, recoveryRoot, settings.Name, InitializeAsync, token).ConfigureAwait(false);
+                typeof(TrainCar).GetProperty(nameof(TrainCar.CarID)).SetValue(wrongConsist.PlayerLocomotive, "different-car");
+                InvalidDataException mismatch = await Assert.ThrowsExactlyAsync<InvalidDataException>(async () =>
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(wrongConsist, token).ConfigureAwait(false)).ConfigureAwait(false);
+                Assert.Contains("does not match the recorded consist", mismatch.Message);
+                Assert.AreEqual(DoorState.Closed, wrongConsist.PlayerLocomotive.Doors[DoorSide.Left].State);
+
                 Simulation exact = await CommandLog.ReplayBoundJournalMarkerAsync(popupSavePath, recoveryRoot, settings.Name, InitializeAsync, token).ConfigureAwait(false);
                 await CommandJournalRecovery.AdvanceToMarkerAsync(exact, token).ConfigureAwait(false);
                 Assert.AreEqual(39601d, exact.ClockTime);
                 Assert.AreEqual(brakeAtPopupSave, exact.PlayerLocomotive.TrainBrakeController.CurrentValue);
+                Assert.AreEqual(live.PlayerLocomotive.Direction, exact.PlayerLocomotive.Direction);
+                Assert.IsTrue(exact.PlayerLocomotive.Wiper);
+                Assert.AreEqual(headlightAtPopupSave, exact.PlayerLocomotive.Headlight);
+                Assert.IsTrue(exact.PlayerLocomotive.CabLightOn);
+                Assert.IsTrue(exact.PlayerLocomotive.ManualBell);
+                Assert.IsTrue(exact.PlayerLocomotive.Sander);
+                Assert.AreEqual(((MSTSDieselLocomotive)live.PlayerLocomotive).DieselEngines.State,
+                    ((MSTSDieselLocomotive)exact.PlayerLocomotive).DieselEngines.State);
+                Assert.AreEqual(doorAtPopupSave, exact.PlayerLocomotive.Doors[DoorSide.Left].State);
+                Assert.AreEqual(DoorState.Closed, exact.PlayerLocomotive.Doors[DoorSide.Right].State);
+                Assert.IsTrue(exact.PlayerLocomotive.ManualHorn);
+                Assert.IsTrue(exact.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
                 Assert.IsTrue(exact.ActivityRun.IsPendingEvent(exact.ActivityRun.EventList[0]));
                 Assert.IsTrue(exact.GamePaused);
                 Assert.IsFalse(exact.Log.CanBranchRecoveredCommandJournal);
                 exact.Log.TakeOverReplay();
+                Assert.IsFalse(exact.PlayerLocomotive.ManualHorn);
+                Assert.IsFalse(exact.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
                 Assert.IsTrue(exact.Log.JournalOnlyReplay);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(popupSavePath,
                     RuntimeInfo.UserDataFolder, recoveryRoot, settings.Name, InitializeAsync, token)).ConfigureAwait(false);

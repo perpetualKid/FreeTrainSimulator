@@ -5,10 +5,11 @@ using System.Linq;
 
 using FreeTrainSimulator.Common;
 
-using Orts.Simulation.Commanding.Journaling;
+using Orts.Formats.Msts;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 
 namespace Orts.Simulation.Commanding
 {
@@ -57,7 +58,7 @@ namespace Orts.Simulation.Commanding
         {
             if (ReplayOwnsInput)
                 TakeOverReplay();
-            bool supported = IsOriginalExploreLocomotive(target) && CanJournalBrakeButton(target, button);
+            bool supported = CanJournalBrakeButton(target, button);
             double clock = Simulator.ClockTime;
             bool valid = double.IsFinite(clock);
             CapturePeriodicCabInput(target, supported, valid,
@@ -65,13 +66,28 @@ namespace Orts.Simulation.Commanding
                 $"{button} ({(pressed ? "press" : "release")})");
         }
 
-        private static bool CanJournalBrakeButton(MSTSLocomotive target, CabButton button) => (button is CabButton.BailOff or CabButton.QuickRelease or CabButton.Overcharge) && target.TrainBrakeController?.UsesBuiltInBrakeScript == true;
+        private bool CanJournalBrakeButton(MSTSLocomotive target, CabButton button)
+        {
+            if (!IsOriginalDrivingJournalLocomotive(target) || target.TrainBrakeController?.TrainBrakeCaptureSupported != true
+                || button is not (CabButton.BailOff or CabButton.QuickRelease or CabButton.Overcharge))
+                return false;
+
+            // Keyboard and RailDriver bail-off need no cab rendering; use the fitted brake system.
+            // Keep existing Explore journals readable, including their more permissive button scope.
+            return IsOriginalExploreLocomotive(target) || (target.TrainBrakeController.IsValid() && (button switch
+            {
+                CabButton.BailOff => target.BrakeSystem is AirSinglePipe and not SingleTransferPipe && target.EngineType != EngineType.Control,
+                CabButton.QuickRelease => target.BrakeSystem is (AirSinglePipe and not SingleTransferPipe) or VacuumSinglePipe,
+                CabButton.Overcharge => target.BrakeSystem is AirSinglePipe and not SingleTransferPipe,
+                _ => false,
+            }));
+        }
 
         private void ApplyJournalBrakeButton(BrakeButtonInput input)
         {
             MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
             if (!CanJournalBrakeButton(target, input.Button))
-                throw new InvalidDataException("Journal brake button requires a matching built-in brake controller.");
+                throw new InvalidDataException("Journal brake button requires matching built-in brake equipment on the original player lead.");
             ApplyReplayCabButton(new CabButtonRequest { Button = input.Button, Pressed = input.Pressed });
         }
 

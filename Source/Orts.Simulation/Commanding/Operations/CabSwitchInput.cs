@@ -11,6 +11,9 @@ namespace Orts.Simulation.Commanding.Operations
 
         public required CabSwitchAction Action { get; init; }
 
+        /// <summary>Ordered car identities and orientations for a train-wide authored command.</summary>
+        public string ConsistFingerprint { get; init; }
+
         public override bool PayloadValid() => true;
     }
 }

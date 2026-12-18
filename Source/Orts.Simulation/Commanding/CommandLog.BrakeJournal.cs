@@ -125,7 +125,7 @@ namespace Orts.Simulation.Commanding
                 TakeOverReplay();
             MarkManualHistoryIncomplete();
             double clock = Simulator.ClockTime;
-            bool supported = PeriodicCommandJournalAcceptingInputs && IsOriginalExploreLocomotive(locomotive)
+            bool supported = PeriodicCommandJournalAcceptingInputs && IsOriginalDrivingJournalLocomotive(locomotive)
                 && locomotive.TrainBrakeController.TrainBrakeCaptureSupported;
             bool valid = double.IsFinite(clock);
             CapturePeriodicCabInput(locomotive, supported, valid,

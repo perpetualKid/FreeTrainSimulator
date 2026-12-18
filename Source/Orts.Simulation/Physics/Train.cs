@@ -7347,7 +7347,10 @@ namespace Orts.Simulation.Physics
             if (ControlMode == TrainControlMode.OutOfControl && previousControlMode == TrainControlMode.Explorer)
             {
                 Trace.TraceWarning("RequestToggleManualMode() is deprecated for explorer mode. Please use ResetOutOfControlMode() instead");
-                if (ValidateOutOfControlReset())
+                if (onAccepted != null && ReferenceEquals(this, simulator.OriginalPlayerTrain) && ReferenceEquals(simulator.PlayerLocomotive, LeadLocomotive)
+                    && simulator.Log != null)
+                    simulator.Log.RequestLegacyExploreReset(onAccepted);
+                else if (ValidateOutOfControlReset())
                 {
                     onAccepted?.Invoke();
                     ResetOutOfControlModeWithoutJournal(nameof(RequestToggleManualMode));
@@ -7399,10 +7402,17 @@ namespace Orts.Simulation.Physics
             }
             else
             {
-                onAccepted?.Invoke();
+                AcceptUnjournaledManualModeChange(onAccepted);
                 ToggleToManualMode();
                 simulator.Confirmer?.Confirm(CabControl.SignalMode, CabSetting.Off);
             }
+        }
+
+        private void AcceptUnjournaledManualModeChange(Action onAccepted)
+        {
+            onAccepted?.Invoke();
+            if (ReferenceEquals(this, simulator.OriginalPlayerTrain))
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(RequestToggleManualMode));
         }
 
         /// <summary>
@@ -7485,7 +7495,7 @@ namespace Orts.Simulation.Physics
                 return;
             }
 
-            onAccepted?.Invoke();
+            AcceptUnjournaledManualModeChange(onAccepted);
 
             // breakdown present routes, forward and backward
             Simulator.Instance.SignalEnvironment.BreakDownRouteList(ValidRoutes[Direction.Forward], 0, RoutedForward);

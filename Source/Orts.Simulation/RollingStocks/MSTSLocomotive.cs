@@ -5274,6 +5274,17 @@ namespace Orts.Simulation.RollingStocks
             CommandLog log = cabControlSimulator.Log;
             if (log?.SupportsRecordedDynamicBrake(this) == true)
             {
+                if (cabControlSimulator.ActivityType == ActivityType.Activity)
+                {
+                    beforeChange();
+                    if (DynamicBrakeInterventionActive)
+                        log.MarkReplayHistoryUnavailable(nameof(HandleLiveDynamicBrakeKey));
+                    else
+                        log.RecordLiveDynamicBrakeKey(this, increase, pressed);
+                    // The authored path resets vigilance even for edges that do not move the handle.
+                    ApplyDynamicBrakeKey(increase, pressed);
+                    return;
+                }
                 if (!pressed && DynamicBrakeInterventionActive && CanApplyDynamicBrakeKey(increase, false))
                 {
                     beforeChange();

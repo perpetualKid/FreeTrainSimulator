@@ -355,7 +355,7 @@ namespace Orts.Simulation.Commanding
             RecordAppliedReplayEntry(new ReplayEntry<PantographRequest>(clock, request));
         }
 
-        private bool CanJournalPantograph(MSTSLocomotive target, int number) => IsOriginalExploreLocomotive(target)
+        private bool CanJournalPantograph(MSTSLocomotive target, int number) => IsOriginalDrivingJournalLocomotive(target)
             && target is MSTSDieselLocomotive && target.Train.Cars.Count == 1
             && target.LocomotivePowerSupply is ScriptedLocomotivePowerSupply supply && supply.UsesBuiltInDieselSupply
             && target.Pantographs[number] != null;
@@ -1479,7 +1479,8 @@ namespace Orts.Simulation.Commanding
                             if (!SupportsRecordedDynamicBrake(dynamicTarget))
                                 throw new InvalidDataException("Dynamic brake playback requires the original standalone controller.");
                             RequireReplayBrakeMotionTarget(dynamicTarget);
-                            if (dynamicTarget.DynamicBrakeInterventionActive || !dynamicTarget.CanApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed))
+                            if (dynamicTarget.DynamicBrakeInterventionActive || (Simulator.ActivityType != ActivityType.Activity
+                                && !dynamicTarget.CanApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed)))
                                 throw new InvalidDataException(FormattableString.Invariant($"Dynamic brake cannot apply key edge at {dynamicBrake.ClockTime:R}: increase={dynamicBrake.Increase}, pressed={dynamicBrake.Pressed}, engaged={dynamicTarget.DynamicBrake}, brake={dynamicTarget.DynamicBrakePercent:R}, throttle={dynamicTarget.ThrottlePercent:R}, intervention={dynamicTarget.DynamicBrakeIntervention:R}."));
                             dynamicTarget.ApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed);
                             replayDynamicBrakeMotion = dynamicTarget.DynamicBrakeController.UpdateValue != 0 ? dynamicTarget.DynamicBrakeController : null;
@@ -1514,7 +1515,7 @@ namespace Orts.Simulation.Commanding
                             ApplyJournalVigilanceButton(vigilanceButton);
                             break;
                         case CabSwitchInput cabSwitch:
-                            ApplyJournalCabSwitch(cabSwitch.Action);
+                            ApplyJournalCabSwitch(cabSwitch);
                             break;
                         case JunctionSwitchInput junction:
                             _ = journalPlayback.ResolveController(Simulator);

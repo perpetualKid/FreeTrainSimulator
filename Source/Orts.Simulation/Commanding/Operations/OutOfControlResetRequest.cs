@@ -29,9 +29,13 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>The signal index or junction circuit index, interpreted according to the reason.</summary>
         public required int? IncidentAssetIndex { get; init; }
 
+        /// <summary>The legacy Explore key does not notify the train-control script of a manual reset.</summary>
+        public bool LegacyExploreKey { get; init; }
+
         internal bool PayloadValid() => TrainNumber.HasValue && LeadIndex >= 0 && IncidentAssetIndex >= 0
             && !string.IsNullOrWhiteSpace(LeadCarId) && !string.IsNullOrWhiteSpace(LeadStockPath)
             && Reason is OutOfControlReason.PassedAtDanger or OutOfControlReason.RearPassedAtDanger or OutOfControlReason.MisalignedSwitch
+            && (!LegacyExploreKey || ModeBeforeIncident == TrainControlMode.Explorer)
             && ModeBeforeIncident is TrainControlMode.AutoNode or TrainControlMode.AutoSignal or TrainControlMode.Explorer or TrainControlMode.Manual;
     }
 }

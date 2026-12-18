@@ -18,7 +18,11 @@ namespace Orts.Simulation.Commanding
 {
     public partial class CommandLog
     {
-        public void RequestOutOfControlReset(Action beforeChange)
+        public void RequestOutOfControlReset(Action beforeChange) => RequestOutOfControlReset(beforeChange, false);
+
+        internal void RequestLegacyExploreReset(Action beforeChange) => RequestOutOfControlReset(beforeChange, true);
+
+        private void RequestOutOfControlReset(Action beforeChange, bool legacyExploreKey)
         {
             ArgumentNullException.ThrowIfNull(beforeChange);
             MSTSLocomotive player = Simulator.PlayerLocomotive;
@@ -28,7 +32,7 @@ namespace Orts.Simulation.Commanding
 
             beforeChange();
             if (!ReferenceEquals(Simulator.PlayerLocomotive, player) || !ReferenceEquals(player.Train, train)
-                || !train.ValidateOutOfControlReset())
+                || !train.ValidateOutOfControlReset() || (legacyExploreKey && train.ModeBeforeOutOfControl != TrainControlMode.Explorer))
                 return;
 
             if (!executingReplay && ReplayOwnsInput)
@@ -42,6 +46,7 @@ namespace Orts.Simulation.Commanding
                 Reason = train.OutOfControlReason,
                 ModeBeforeIncident = train.ModeBeforeOutOfControl,
                 IncidentAssetIndex = train.OutOfControlAssetIndex,
+                LegacyExploreKey = legacyExploreKey,
             };
 
             double clockTime = Simulator.ClockTime;
@@ -57,7 +62,7 @@ namespace Orts.Simulation.Commanding
                 }, nameof(RequestOutOfControlReset));
             }
             bool canRecord = !resumedFromSnapshot && ReferenceEquals(train, Simulator.OriginalPlayerTrain) && ReferenceEquals(train.LeadLocomotive, player) && request.PayloadValid();
-            ApplyOutOfControlReset(train);
+            ApplyOutOfControlReset(train, request);
             if (!canRecord)
                 MarkReplayHistoryUnavailable();
             else
@@ -71,7 +76,7 @@ namespace Orts.Simulation.Commanding
             if (!MatchesOutOfControlReset(player, request) || !train.ValidateOutOfControlReset())
                 throw new InvalidDataException("Out-of-control reset replay does not match the recorded player train and incident.");
 
-            ApplyOutOfControlReset(train);
+            ApplyOutOfControlReset(train, request);
         }
 
         private bool MatchesOutOfControlReset(MSTSLocomotive player, OutOfControlResetRequest request)
@@ -92,7 +97,7 @@ namespace Orts.Simulation.Commanding
             if (!HasRecordedJournalCadence || !input.PayloadValid() || !CaptureOutOfControlResetBoundary(player, input.Request).AsSpan().SequenceEqual(input.BoundaryDigest.AsSpan()))
                 throw new InvalidDataException("Journal reset does not match the recorded forward Stop incident and Explore authority.");
 
-            ApplyOutOfControlReset(player.Train);
+            ApplyOutOfControlReset(player.Train, input.Request);
         }
 
         private byte[] CaptureOutOfControlResetBoundary(MSTSLocomotive player, OutOfControlResetRequest request)
@@ -195,10 +200,11 @@ namespace Orts.Simulation.Commanding
             }
         }
 
-        private static void ApplyOutOfControlReset(Train train)
+        private static void ApplyOutOfControlReset(Train train, OutOfControlResetRequest request)
         {
             train.ResetOutOfControlMode();
-            train.SignalEvent(TCSEvent.ManualResetOutOfControlMode);
+            if (!request.LegacyExploreKey)
+                train.SignalEvent(TCSEvent.ManualResetOutOfControlMode);
         }
     }
 }

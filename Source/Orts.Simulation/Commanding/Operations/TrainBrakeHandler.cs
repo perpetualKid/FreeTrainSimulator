@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 
 using FreeTrainSimulator.Online.Operations;
 
@@ -49,6 +50,8 @@ namespace Orts.Simulation.Commanding.Operations
                     locomotive.ApplyTrainBrakeValue(input.Value.Value);
                     break;
                 case JournalBrakeInputKind.SetPercent:
+                    if (locomotive.TrainBrakeController?.IsValid() != true)
+                        throw new InvalidDataException("Journal train brake percentage requires a valid train brake controller.");
                     locomotive.SetTrainBrakePercent(input.Value.Value);
                     break;
                 default:

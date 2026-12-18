@@ -14,6 +14,7 @@ using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
+using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.RollingStocks;
@@ -90,13 +91,36 @@ namespace Orts.Simulation.Commanding
             if (ReplayOwnsInput)
                 TakeOverReplay();
             bool valid = double.IsFinite(Simulator.ClockTime);
-            CapturePeriodicCabInput(target, IsOriginalExploreLocomotive(target), valid,
-                valid && PeriodicCommandJournalAcceptingInputs ? new CabSwitchInput(Simulator.ClockTime) { Action = action } : null, command);
+            bool supported = IsOriginalDrivingJournalLocomotive(target);
+            string fingerprint = null;
+            if (supported && valid && PeriodicCommandJournalAcceptingInputs && RequiresCabSwitchConsist(action))
+            {
+                fingerprint = CabSwitchConsistFingerprint(target);
+                supported = fingerprint != null;
+            }
+            CapturePeriodicCabInput(target, supported, valid,
+                supported && valid && PeriodicCommandJournalAcceptingInputs ? new CabSwitchInput(Simulator.ClockTime)
+                {
+                    Action = action,
+                    ConsistFingerprint = fingerprint,
+                } : null, command);
         }
 
-        private void ApplyJournalCabSwitch(CabSwitchAction action)
+        private bool RequiresCabSwitchConsist(CabSwitchAction action) => Simulator.ActivityType == ActivityType.Activity
+            && action is CabSwitchAction.OpenLeftDoors or CabSwitchAction.CloseLeftDoors or CabSwitchAction.OpenRightDoors or CabSwitchAction.CloseRightDoors
+                or CabSwitchAction.ApplyHandbrakes or CabSwitchAction.ReleaseHandbrakes or CabSwitchAction.AdvanceRetainers or CabSwitchAction.ResetRetainers
+                or CabSwitchAction.ConnectHoses or CabSwitchAction.DisconnectHoses or CabSwitchAction.InitializeBrakes;
+
+        private string CabSwitchConsistFingerprint(MSTSLocomotive target) =>
+            target.Train.GetConsistFingerprint(GetReplayStockPath, requireCarOwnership: true, static (_, _) => { });
+
+        private void ApplyJournalCabSwitch(CabSwitchInput input)
         {
             MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            CabSwitchAction action = input.Action;
+            if (RequiresCabSwitchConsist(action) && (input.ConsistFingerprint == null
+                || !string.Equals(input.ConsistFingerprint, CabSwitchConsistFingerprint(target), StringComparison.Ordinal)))
+                throw new InvalidDataException("Journal train-wide cab switch does not match the recorded consist.");
             switch (action)
             {
                 case CabSwitchAction.WipersOff:
@@ -566,13 +590,14 @@ namespace Orts.Simulation.Commanding
             locomotive.ApplyDirection(direction);
         }
 
-        internal bool SupportsRecordedEngineBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
-            && locomotive.CruiseControl == null && locomotive.EngineBrakeController?.BuiltInEngineBrake == true;
+        internal bool SupportsRecordedEngineBrake(MSTSLocomotive locomotive) => IsOriginalDrivingJournalLocomotive(locomotive)
+            && locomotive.CruiseControl == null && locomotive.EngineBrakeController?.BuiltInEngineBrake == true
+            && (Simulator.ActivityType != ActivityType.Activity || locomotive.EngineBrakeController.IsValid());
 
-        internal bool SupportsRecordedDynamicBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
+        internal bool SupportsRecordedDynamicBrake(MSTSLocomotive locomotive) => IsOriginalDrivingJournalLocomotive(locomotive)
             && locomotive.StandaloneJournalDynamicBrakeAvailable;
 
-        internal bool SupportsRecordedNotchedDynamicBrake(MSTSLocomotive locomotive) => IsOriginalExploreLocomotive(locomotive)
+        internal bool SupportsRecordedNotchedDynamicBrake(MSTSLocomotive locomotive) => IsOriginalDrivingJournalLocomotive(locomotive)
             && locomotive.NotchedJournalDynamicBrakeAvailable;
 
         private bool CanReplayThrottle(MSTSLocomotive locomotive) => SupportsRecordedThrottle(locomotive) && locomotive.ThrottleController.UpdateValue == 0;

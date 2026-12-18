@@ -44,7 +44,7 @@ namespace Orts.Simulation.Commanding
                 {
                     MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
                     bool validClock = double.IsFinite(Simulator.ClockTime);
-                    bool supported = IsOriginalExploreLocomotive(locomotive) && CanJournalPower(locomotive, target, applied.Action);
+                    bool supported = IsOriginalDrivingJournalLocomotive(locomotive) && CanJournalPower(locomotive, target, applied.Action);
                     CapturePeriodicCabInput(locomotive, supported, validClock,
                         supported && validClock && PeriodicCommandJournalAcceptingInputs ? new PlayerPowerInput(Simulator.ClockTime) { Action = applied.Action } : null,
                         applied.Action.ToString());
@@ -82,7 +82,7 @@ namespace Orts.Simulation.Commanding
             locomotive is MSTSDieselLocomotive diesel && !diesel.IsSteamHeatFitted
             && diesel.DieselTransmissionType != DieselTransmissionType.Mechanic
             && diesel.DieselEngines.Count == 1 && !diesel.DieselEngines[0].HasGearBox
-            && IsOriginalExploreLocomotive(diesel) && ReferenceEquals(diesel.LocomotivePowerSupply, supply)
+            && IsOriginalDrivingJournalLocomotive(diesel) && ReferenceEquals(diesel.LocomotivePowerSupply, supply)
             && GetJournalDieselRelay(diesel) is ScriptedTractionCutOffRelay relay
             && (relay.UsesBuiltInManualRelay || relay.UsesBuiltInAutomaticRelay);
 
