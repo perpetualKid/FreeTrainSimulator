@@ -149,11 +149,6 @@ namespace Orts.ActivityRunner.Processes
                 if (launchRequest is not ActivityLaunchRequest.Gameplay gameplay)
                     throw new InvalidOperationException("Unsupported activity launch request.");
                 profileSelections = await ResolveSelectionsFromCommandLine(gameplay.Arguments).ConfigureAwait(false);
-                if (gameplay.ActivityRecovery && (profileSelections?.GamePlayAction != GamePlayAction.SingleplayerNewGame || profileSelections.ActivityType != ActivityType.Activity || !Game.UserSettings.RecoveryRecording))
-                {
-                    ExitRecovery(CatalogManager.Catalog.GetString("The Activity recovery pilot requires a new single-player Activity with recovery recording enabled."));
-                    return;
-                }
                 await InitLoading(profileSelections).ConfigureAwait(false);
 
                 switch (profileSelections.GamePlayAction)
@@ -161,7 +156,7 @@ namespace Orts.ActivityRunner.Processes
                     case GamePlayAction.SingleplayerNewGame:
                     case GamePlayAction.SinglePlayerTimetableGame:
                     case GamePlayAction.MultiplayerClientGame:
-                        await Start(profileSelections, gameplay.ActivityRecovery).ConfigureAwait(false);
+                        await Start(profileSelections).ConfigureAwait(false);
                         break;
                     case GamePlayAction.SingleplayerResume:
                         await Resume(profileSelections).ConfigureAwait(false);
@@ -285,6 +280,12 @@ namespace Orts.ActivityRunner.Processes
                             Directory.SetCurrentDirectory(AppContext.BaseDirectory);
                             simulator = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name,
                                 journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
+                            if (simulator.ActivityType == ActivityType.Activity && simulator.ActivityFile.Activity.Traffic != null)
+                            {
+                                Trace.TraceWarning($"Best-effort replay of '{checkpointPath}': AI traffic and signals may differ from the original run.");
+                                MessageBox.Show(catalog.GetString("Best-effort replay: AI traffic and signals may differ from the original run."),
+                                    $"{RuntimeInfo.ProductName} {VersionInfo.Version}", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            }
                             if (!journal.PlayFromOrigin)
                                 await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
                             break;
@@ -340,7 +341,6 @@ namespace Orts.ActivityRunner.Processes
                     Trace.TraceWarning($"Command journal recovery skipped an incomplete final write in '{journal.Path}'.");
                     simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("An incomplete final journal write was skipped. Recovery used only committed progress."));
                 }
-
 #pragma warning disable CA2000 // Dispose objects before losing scope
                 Game.ReplaceState(new GameStateViewer3D(Viewer, recoveredCommandJournal: !visibleJournalReplay && !exactContinue, visibleJournalReplay, exactContinue));
 #pragma warning restore CA2000 // Dispose objects before losing scope
@@ -379,7 +379,7 @@ namespace Orts.ActivityRunner.Processes
         /// Run the specified activity from the beginning.
         /// This is the start for MSTS Activity or Explorer mode or Timetable mode
         /// </summary>
-        private async ValueTask Start(ProfileSelectionsModel profileSelections, bool activityRecovery)
+        private async ValueTask Start(ProfileSelectionsModel profileSelections)
         {
             profileSelections.Log();
             await InitSimulator(Game.UserSettings, profileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
@@ -410,7 +410,7 @@ namespace Orts.ActivityRunner.Processes
             InitializeViewer();
             bool exploreMode = profileSelections.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity;
             if (Game.UserSettings.RecoveryRecording && profileSelections.GamePlayAction == GamePlayAction.SingleplayerNewGame
-                && (exploreMode || activityRecovery) && !MultiPlayerManager.IsMultiPlayer())
+                && (exploreMode || profileSelections.ActivityType == ActivityType.Activity) && !MultiPlayerManager.IsMultiPlayer())
                 await StartCommandJournalAsync(profileSelections, journalOnlyReplay: exploreMode).ConfigureAwait(false);
 
 #pragma warning disable CA2000 // Dispose objects before losing scope

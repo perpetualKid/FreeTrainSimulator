@@ -138,8 +138,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
 
                 Assert.IsTrue(car.WheelAxlesLoaded);
-                CollectionAssert.AreEqual(new[] { -5f, -3f, 3f, 6f }, car.WheelAxles.Select(axle => axle.OffsetM).ToArray());
-                CollectionAssert.AreEqual(expectedWheelBogieMatrices, car.WheelAxles.Select(axle => axle.BogieMatrix).ToArray());
+                Assert.AreSequenceEqual(new[] { -5f, -3f, 3f, 6f }, car.WheelAxles.Select(axle => axle.OffsetM).ToArray());
+                Assert.AreSequenceEqual(expectedWheelBogieMatrices, car.WheelAxles.Select(axle => axle.BogieMatrix).ToArray());
                 Assert.AreEqual(1, car.Parts[1].Matrix);
                 Assert.AreEqual(4, car.Parts[2].Matrix);
             }

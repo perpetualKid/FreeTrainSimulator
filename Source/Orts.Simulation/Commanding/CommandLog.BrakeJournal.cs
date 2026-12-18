@@ -221,8 +221,12 @@ namespace Orts.Simulation.Commanding
             return (simulator, scan.IncompleteTail);
         }
 
+        private static Task<Simulator> RestoreJournalSegmentBaselineAsync(JournalSegmentBaseline baseline, SimulatorSaveState snapshot,
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken) =>
+            RestoreJournalSegmentBaselineAsync(baseline, snapshot, initializeSimulator, false, cancellationToken);
+
         private static async Task<Simulator> RestoreJournalSegmentBaselineAsync(JournalSegmentBaseline baseline, SimulatorSaveState snapshot,
-            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, bool allowActivityTraffic, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Simulator simulator = await initializeSimulator(JournalSegmentBaseline.DetachSelections(baseline.ProfileSelections), cancellationToken).ConfigureAwait(false);
@@ -234,7 +238,7 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidOperationException("Startup recovery requires a fresh single-player simulator in the recorded mode.");
 
             if (!(authoredActivity ? JournalSegmentBaseline.MatchesActivitySelections(simulator, baseline.ProfileSelections) && baseline.AuthoredActivityDigest.AsSpan().SequenceEqual(simulator.AuthoredActivityDigest.AsSpan())
-                    && simulator.ActivityFile.Activity.Traffic == null && simulator.ActivityRun.Tasks.Count == 0
+                    && (allowActivityTraffic || simulator.ActivityFile.Activity.Traffic == null) && simulator.ActivityRun.Tasks.Count == 0
                     && JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.Activity, simulator.ActivityRun.EventList.Count)
                     : JournalSegmentBaseline.MatchesExploreSelections(simulator, baseline.ProfileSelections))
                 || !string.Equals(simulator.RouteModel.Hierarchy(), baseline.RouteHierarchy, StringComparison.OrdinalIgnoreCase))

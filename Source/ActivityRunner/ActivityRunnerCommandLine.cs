@@ -74,15 +74,11 @@ namespace Orts.ActivityRunner
             {
                 Description = catalog.GetString("Try periodic recovery journal snapshots for a new single-player Explore run."),
             };
-            Option<bool> activityRecovery = new Option<bool>("--activity-recovery")
-            {
-                Description = catalog.GetString("Try recovery recording for a supported new single-player Activity."),
-            };
             Option<bool> playFromOrigin = new Option<bool>(ActivityRunnerLaunchArguments.PlayFromOriginOption)
             {
                 Description = catalog.GetString("Show journal playback from the start instead of opening at the saved checkpoint."),
             };
-            Option[] startupOptions = [profile, recovery, continueSession, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, shortJournalRollover, interimJournalCheckpoints, activityRecovery, playFromOrigin];
+            Option[] startupOptions = [profile, recovery, continueSession, replayCheckpoint, replayPreviousCheckpoint, portableCheckpoint, multiplayer, shortJournalRollover, interimJournalCheckpoints, playFromOrigin];
             RootCommand root = new RootCommand(catalog.GetString("Free Train Simulator Activity Runner."))
             {
                 TreatUnmatchedTokensAsErrors = false,
@@ -140,15 +136,9 @@ namespace Orts.ActivityRunner
             string previousSave = Result.GetValue(replayPreviousCheckpoint);
             string portableSave = Result.GetValue(portableCheckpoint);
             bool hasOtherLaunchOptions = Result.UnmatchedTokens.Count != 0 || Result.GetResult(multiplayer)?.Implicit == false;
-            bool activityPilot = Result.GetValue(activityRecovery);
             bool visibleOrigin = Result.GetValue(playFromOrigin);
             if (visibleOrigin && localSave == null && portableSave == null)
                 ValidationError = catalog.GetString("Playback from the start requires a local or portable checkpoint.");
-            else if (activityPilot && (continueFolder != null || recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
-                || Result.GetResult(multiplayer)?.Implicit == false || Result.GetValue(interimJournalCheckpoints)))
-            {
-                ValidationError = catalog.GetString("The Activity recovery pilot cannot be combined with multiplayer, interim checkpoints, or playback options.");
-            }
             else if (continueFolder != null && (hasOtherLaunchOptions || recoveryFolder != null || localSave != null || previousSave != null || portableSave != null
                 || Result.GetResult(shortJournalRollover)?.Implicit == false
                 || Result.GetResult(interimJournalCheckpoints)?.Implicit == false))
@@ -179,7 +169,7 @@ namespace Orts.ActivityRunner
                     (_, not null, _, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, localSave) { PlayFromOrigin = visibleOrigin },
                     (_, _, not null, _) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave, previousSave),
                     (_, _, _, not null) => new ActivityLaunchRequest.Journal(ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, portableSave) { PlayFromOrigin = visibleOrigin },
-                    _ => new ActivityLaunchRequest.Gameplay([.. Result.UnmatchedTokens], activityPilot),
+                    _ => new ActivityLaunchRequest.Gameplay([.. Result.UnmatchedTokens]),
                 };
             }
 

@@ -53,26 +53,14 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
-        public void ReadsActivityRecoveryPilotWithGameplayArguments()
+        public void PreservesAuthoredActivityGameplayArgumentsWithoutPilotSwitch()
         {
-            ActivityRunnerCommandLine commandLine = Parse("--activity-recovery", "-SingleplayerNewGame", "Authored scenario");
-            Assert.IsNull(commandLine.ValidationError);
-            Assert.IsInstanceOfType<ActivityLaunchRequest.Gameplay>(commandLine.LaunchRequest);
-            ActivityLaunchRequest.Gameplay gameplay = (ActivityLaunchRequest.Gameplay)commandLine.LaunchRequest;
-            Assert.IsTrue(gameplay.ActivityRecovery);
-            Assert.AreSequenceEqual(expected, (string[])[.. gameplay.Arguments]);
-        }
+            string[] arguments = ["-SingleplayerNewGame", "/Activity", "Folder", "Route", "Authored scenario"];
+            ActivityRunnerCommandLine commandLine = Parse(arguments);
 
-        [TestMethod]
-        [DataRow("--recover=session")]
-        [DataRow("--continue=session")]
-        [DataRow("--interim-journal-checkpoints")]
-        [DataRow("--multiplayer-client")]
-        public void ActivityRecoveryPilotRejectsConflictingModes(string option)
-        {
-            ActivityRunnerCommandLine commandLine = Parse("--activity-recovery", option);
-            Assert.IsNotNull(commandLine.ValidationError);
-            Assert.IsNull(commandLine.LaunchRequest);
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.AreSequenceEqual(arguments, GameplayArguments(commandLine));
         }
 
         [TestMethod]
@@ -208,7 +196,6 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         private static readonly string[] expectedArraySinglePlayerResume = new[] { "-SingleplayerResume", "false" };
         private static readonly string[] expectedArraySingleplayerNewGame = new[] { "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear" };
         private static readonly string[] expectedArraySingleplayerResumeSave = new[] { "-SingleplayerResume", "@existing-save" };
-        private static readonly string[] expected = new[] { "-SingleplayerNewGame", "Authored scenario" };
 
         [TestMethod]
         public void ShortJournalRolloverIsOptInAndPreservesLaunchMode()
@@ -308,6 +295,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [DataRow("--command-journal")]
         [DataRow("--journal")]
         [DataRow("--journal-only-explore")]
+        [DataRow("--activity-recovery")]
         [DataRow("-CommandJournal")]
         [DataRow("/CommandJournal")]
         [DataRow("-cj")]
@@ -319,7 +307,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
-        public void HelpListsRecoveryButNotTheRetiredExplorePilotSwitch()
+        public void HelpListsRecoveryButNotRetiredJournalSwitches()
         {
             ActivityRunnerCommandLine commandLine = Parse("--help");
             using (StringWriter output = new StringWriter())
@@ -331,6 +319,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
                 string help = output.ToString();
                 Assert.Contains("--recover <folder>", help);
                 Assert.DoesNotContain("--journal-only-explore", help);
+                Assert.DoesNotContain("--activity-recovery", help);
                 Assert.Contains("--short-journal-rollover", help);
                 Assert.Contains("--interim-journal-checkpoints", help);
                 Assert.DoesNotContain("--journal ", help);

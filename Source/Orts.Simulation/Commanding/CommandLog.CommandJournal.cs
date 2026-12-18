@@ -310,7 +310,8 @@ namespace Orts.Simulation.Commanding
                     byte[] header = predecessor == null
                         ? RecoveryBaselineHeaderCodec.Encode(sessionId, displaySelections, Simulator.UserSettings.Name, Simulator.RouteModel.Name,
                             authoredActivity ? Simulator.ActivityModel.Name : Simulator.PlayerPath?.Name,
-                            authoredActivity ? Simulator.ActivityModel.ConsistId : Simulator.ExploreConsistName)
+                            authoredActivity ? Simulator.ActivityModel.ConsistId : Simulator.ExploreConsistName,
+                            authoredActivity && Simulator.ActivityFile.Activity.Traffic != null)
                         : RecoveryBaselineHeaderCodec.EncodeWithoutSummary();
                     await baseline.PublishAsync(baselinePath, header, cancellationToken).ConfigureAwait(false);
                     baselinePublished = true;
@@ -394,7 +395,7 @@ namespace Orts.Simulation.Commanding
                     ? JournalSegmentBaseline.MatchesActivitySelections(Simulator, profileSelections)
                         && !Simulator.AuthoredActivityDigest.IsDefaultOrEmpty && Simulator.ActivityRun.AuthoredJournalStateRestorable
                         && (recoveredBranch || Simulator.GameTime == 0 && !Simulator.ActivityRun.PendingEvent)
-                        && Simulator.ActivityFile.Activity.Traffic == null && Simulator.ActivityRun.Tasks.Count == 0
+                        && Simulator.ActivityRun.Tasks.Count == 0 && (!recoveredBranch || Simulator.ActivityFile.Activity.Traffic == null)
                     : JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections);
                 if (!launchStateMatches || activityRunExpected && (Simulator.UserSettings.ActivityRandomizationLevel != 0
                     || Simulator.UserSettings.WeatherRandomizationLevel != 0 || Simulator.ActivityRun.WeatherChangesPresent

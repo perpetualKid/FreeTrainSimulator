@@ -24,14 +24,11 @@ namespace Orts.ActivityRunner
             /// <summary>Legacy gameplay tokens, or an empty array to use the profile's saved selections.</summary>
             internal ImmutableArray<string> Arguments { get; }
 
-            internal bool ActivityRecovery { get; }
-
-            internal Gameplay(ImmutableArray<string> arguments, bool activityRecovery)
+            internal Gameplay(ImmutableArray<string> arguments)
             {
                 if (arguments.IsDefault)
                     throw new ArgumentException("Supply gameplay arguments or an empty array.", nameof(arguments));
                 Arguments = arguments;
-                ActivityRecovery = activityRecovery;
             }
         }
 

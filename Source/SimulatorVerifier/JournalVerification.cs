@@ -115,6 +115,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     }
                 }
                 await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
+                if (simulator.ActivityType == ActivityType.Activity && simulator.ActivityFile.Activity.Traffic != null)
+                    scope += " Best-effort replay: AI traffic and signals may differ from the original run.";
                 weatherLimitationClock = simulator.Log.JournalWeatherLimitationClock;
                 adhesionLimitationClock = simulator.Log.JournalAdhesionLimitationClock;
                 slipperyTrackLimitationClock = simulator.Log.JournalSlipperyTrackLimitationClock;

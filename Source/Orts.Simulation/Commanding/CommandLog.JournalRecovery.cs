@@ -46,6 +46,7 @@ namespace Orts.Simulation.Commanding
             public required bool RecordsSteps { get; init; }
             public required bool IncompleteTail { get; init; }
             public bool HistoryRequiresFullReplay { get; init; }
+            public bool AllowActivityTraffic { get; init; }
             public required ImmutableArray<JournalFileExtent> PortableFiles { get; init; }
             public ReadOnlyMemory<byte> TerminalFrame { get; init; }
             public long JournalFrameBytes { get; init; }
@@ -349,6 +350,7 @@ namespace Orts.Simulation.Commanding
             double routeHorizon = 0;
             bool incompleteTail = false;
             bool historyRequiresFullReplay = false;
+            bool allowActivityTraffic = false;
             JournalSegmentBaseline origin = null;
             double? elapsedGameTime = null;
 
@@ -362,8 +364,16 @@ namespace Orts.Simulation.Commanding
                 double signalTime = double.PositiveInfinity;
                 double resetTime = double.PositiveInfinity;
                 // The selected baseline may only be known at the tip. Retain the file, not its decoded snapshot.
-                baselineLocks.Add(File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read));
+                FileStream baselineLock = File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                baselineLocks.Add(baselineLock);
+                bool replayOnly = RecoveryBaselineHeaderCodec.ReadReplayOnly(baselineLock);
+                if (replayOnly && (!exact || pairCount != 1 || trustedHandoff || startMarker.HasValue || previousSaves != null
+                    || encodePortableTerminal || requirePortableEnd || interimStarts != null || cleanClose != null))
+                    throw new InvalidDataException("A replay-only Activity journal supports only local replay from the origin to a marker.");
                 JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+                if (replayOnly && baseline.ProfileSelections.ActivityType != ActivityType.Activity)
+                    throw new InvalidDataException("Only authored Activity journals can be marked replay-only.");
+                allowActivityTraffic |= replayOnly;
                 if (origin != null && baseline.CapturesSlipperyTrackDraws != origin.CapturesSlipperyTrackDraws)
                     throw new InvalidDataException("Slippery-track capture must remain consistent across retained segments.");
                 if (baseline.ProfileSelections.ActivityType == ActivityType.Activity
@@ -658,6 +668,7 @@ namespace Orts.Simulation.Commanding
                 RecordsSteps = recordsSteps,
                 IncompleteTail = incompleteTail,
                 HistoryRequiresFullReplay = historyRequiresFullReplay,
+                AllowActivityTraffic = allowActivityTraffic,
                 PortableFiles = portableFiles.ToImmutable(),
                 TerminalFrame = terminalFrame,
                 JournalFrameBytes = journalFrameBytes,
@@ -700,7 +711,7 @@ namespace Orts.Simulation.Commanding
             using (interimBaseline == null ? prefix : null)
             {
                 JournalSegmentBaseline baseline = interimBaseline ?? prefix.Baseline;
-                Simulator simulator = restored ?? await RestoreJournalSegmentBaselineAsync(baseline, snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                Simulator simulator = restored ?? await RestoreJournalSegmentBaselineAsync(baseline, snapshot, initializeSimulator, prefix.AllowActivityTraffic, cancellationToken).ConfigureAwait(false);
                 CommandLog log = simulator.Log;
                 if (baseline.ProfileSelections.ActivityType == ActivityType.Activity)
                     log.UseJournalOnlyReplay(); // Journal playback does not reconstruct a manual replay prefix.

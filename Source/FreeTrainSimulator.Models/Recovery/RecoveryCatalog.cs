@@ -51,7 +51,7 @@ namespace FreeTrainSimulator.Models.Recovery
         {
             const int digestSize = SHA256.HashSizeInBytes;
             string path = Path.Combine(folder, CleanCloseName);
-            _ = ProbeRecoveryFile(path, false, false);
+            _ = ProbeRecoveryFile(path, false, false, out _);
             using (FileStream stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 Span<byte> signature = stackalloc byte[CleanCloseSignature.Length];
@@ -143,18 +143,22 @@ namespace FreeTrainSimulator.Models.Recovery
                 throw new InvalidDataException($"Too many recovery segments in '{folder}'.");
 
             DateTime lastWriteUtc = DateTime.MinValue;
+            bool replayOnly = false;
             for (int index = 0; index < pairs.Length; index++)
             {
                 (string journal, string baseline) = pairs[index];
                 // The recorder holds FileShare.None. Do not list a session while it is active.
-                DateTime journalWriteTime = ProbeRecoveryFile(journal, validateBaseline: false, allowEmpty: prefixOnly && index > 0);
+                DateTime journalWriteTime = ProbeRecoveryFile(journal, validateBaseline: false, allowEmpty: prefixOnly && index > 0, out _);
                 if (!prefixOnly || index == 0)
-                    _ = ProbeRecoveryFile(baseline, validateBaseline: true, allowEmpty: false);
+                {
+                    _ = ProbeRecoveryFile(baseline, validateBaseline: true, allowEmpty: false, out bool baselineReplayOnly);
+                    replayOnly |= baselineReplayOnly;
+                }
                 journalWriteTime = GetLegacyContinuationWriteTime(journal, journalWriteTime);
                 if (journalWriteTime > lastWriteUtc)
                     lastWriteUtc = journalWriteTime;
             }
-            return new RecoveryCandidate { FolderPath = folder, LastWriteUtc = lastWriteUtc, RecoverAvailable = !prefixOnly };
+            return new RecoveryCandidate { FolderPath = folder, LastWriteUtc = lastWriteUtc, RecoverAvailable = !prefixOnly && !replayOnly };
         }
 
         private static DateTime GetLegacyContinuationWriteTime(string journal, DateTime rootWriteTime)
@@ -178,7 +182,7 @@ namespace FreeTrainSimulator.Models.Recovery
             return legacyWriteTime > rootWriteTime ? legacyWriteTime : rootWriteTime;
         }
 
-        private static DateTime ProbeRecoveryFile(string path, bool validateBaseline, bool allowEmpty)
+        private static DateTime ProbeRecoveryFile(string path, bool validateBaseline, bool allowEmpty, out bool replayOnly)
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                 throw new InvalidDataException($"Unexpected reparse point at '{path}'.");
@@ -187,8 +191,7 @@ namespace FreeTrainSimulator.Models.Recovery
             {
                 if (!allowEmpty && stream.Length == 0)
                     throw new InvalidDataException($"Empty recovery file '{path}'.");
-                if (validateBaseline)
-                    RecoveryBaselineHeaderCodec.ValidateFraming(stream);
+                replayOnly = validateBaseline && RecoveryBaselineHeaderCodec.ReadReplayOnly(stream);
                 return File.GetLastWriteTimeUtc(stream.SafeFileHandle);
             }
         }

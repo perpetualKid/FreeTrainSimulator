@@ -410,12 +410,13 @@ namespace Tests.FreeTrainSimulator.Commanding
         private static Activity AttachActivityEvents(Simulation simulator) => AttachActivityEvents(simulator, string.Empty);
 
         [TestMethod]
-        [DataRow(false)]
-        [DataRow(true)]
-        public async Task AuthoredActivityNativeSnapshotRestoresPendingCompletionAsync(bool journal)
+        [DataRow(false, false)]
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        public async Task AuthoredActivityNativeSnapshotRestoresPendingCompletionAsync(bool journal, bool traffic)
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AuthoredActivityNativeSnapshotRestoresPendingCompletionAsync),
-                [journal], TestContext).ConfigureAwait(false))
+                [journal, traffic], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -424,6 +425,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             PathModel path = await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false);
             string consistId = Path.GetFileNameWithoutExtension(fixture.ConsistFile);
             const string activityId = "RecoveryPopup";
+            const string aiService = "RecoveryTraffic";
             string activityPath = setup.RouteFolder.ActivityFile(activityId);
             string servicePath = setup.RouteFolder.ServiceFile(activityId);
             Directory.CreateDirectory(Path.GetDirectoryName(activityPath));
@@ -434,6 +436,23 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Service_Definition ( Serial ( 1 ) Name ( {activityId} ) Train_Config ( {consistId} )
                     PathID ( "{path.Id}" ) Efficiency ( 0.9 ) TimeTable ( ) )
                 """, token).ConfigureAwait(false);
+            if (traffic)
+            {
+                string trafficPath = setup.RouteFolder.TrafficFile(aiService);
+                Directory.CreateDirectory(Path.GetDirectoryName(trafficPath));
+                await File.WriteAllTextAsync(setup.RouteFolder.ServiceFile(aiService), $"""
+                    SIMISA@@@@@@@@@@JINX0v0t______
+
+                    Service_Definition ( Serial ( 1 ) Name ( {aiService} ) Train_Config ( {consistId} )
+                        PathID ( "{path.Id}" ) Efficiency ( 0.9 ) TimeTable ( ) )
+                    """, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(trafficPath, $"""
+                    SIMISA@@@@@@@@@@JINX0f0t______
+
+                    Traffic_Definition ( {aiService} Serial ( 1 ) Service_Definition ( {aiService} 39630 ) )
+                    """, token).ConfigureAwait(false);
+            }
+            string trafficDefinition = traffic ? $"Traffic_Definition ( {aiService} Service_Definition ( {aiService} 39630 UiD ( 1 ) ) )" : string.Empty;
             await File.WriteAllTextAsync(activityPath, $"""
                 SIMISA@@@@@@@@@@JINX0a0t______
 
@@ -443,6 +462,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         PathID ( "{path.Id}" ) StartTime ( 11 0 0 ) )
                     Tr_Activity_File (
                         Player_Service_Definition ( {activityId} Player_Traffic_Definition ( 39600 ) UiD ( 0 ) )
+                        {trafficDefinition}
                         Events (
                             EventCategoryTime ( ID ( 7 ) Name ( Finish ) Activation_Level ( 1 ) Time ( 1 )
                                 Outcomes ( DisplayMessage ( Complete ) ActivitySuccess ( ) ) )
@@ -523,10 +543,36 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 using (FileStream baseline = File.OpenRead(baselinePath))
                 {
+                    Assert.AreEqual(traffic, RecoveryBaselineHeaderCodec.ReadReplayOnly(baseline));
+                    Assert.AreEqual(0L, baseline.Position);
                     RecoverySummary recoverySummary = await RecoveryBaselineHeaderCodec.ReadSummaryAsync(baseline, baseline.Length, sessionId, token).ConfigureAwait(false);
                     Assert.AreEqual(ActivityType.Activity, recoverySummary.Mode);
                     Assert.AreEqual(new TimeOnly(11, 0), recoverySummary.StartTime);
                     Assert.AreEqual(live.ActivityModel.Name, recoverySummary.PathName);
+                }
+
+                if (traffic)
+                {
+                    Assert.HasCount(1, live.AI.StartList);
+                    Assert.HasCount(1, exact.AI.StartList);
+                    Simulation inspected = await CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], checkpoint.CheckpointId, sessionId, InitializeAsync, token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(inspected, token).ConfigureAwait(false);
+                    Assert.AreEqual(exact.ClockTime, inspected.ClockTime);
+                    RecoveryCandidate candidate = RecoveryCatalog.DiscoverTimelineCandidates(recoveryRoot)
+                        .Single(item => item.FolderPath == Path.GetDirectoryName(journalPath));
+                    Assert.IsFalse(candidate.RecoverAvailable);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 0,
+                        (_, _) => throw new AssertFailedException("A replay-only run must be rejected before constructing a simulator."), token)).ConfigureAwait(false);
+                    File.Move(journalPath, journalPath + ".unavailable");
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(popupSavePath, recoveryRoot, settings.Name, InitializeAsync, token)).ConfigureAwait(false);
+                    GameSaveState standalone = await GameSaveFile.ReadAsync(popupSavePath, token).ConfigureAwait(false);
+                    Simulation resumed = await InitializeAsync(selections, token).ConfigureAwait(false);
+                    resumed.BeforeRestore(live.PathName, live.InitialLocation);
+                    await resumed.Restore(standalone.SimulatorSaveState).ConfigureAwait(false);
+                    Assert.AreEqual(39601d, resumed.ClockTime);
+                    Assert.IsTrue(resumed.ActivityRun.Completed);
+                    Assert.HasCount(1, resumed.AI.StartList);
+                    return;
                 }
 
                 (Simulation atPopup, _) = await CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 1,
