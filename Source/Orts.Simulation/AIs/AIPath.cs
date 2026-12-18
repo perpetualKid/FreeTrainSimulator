@@ -121,10 +121,12 @@ namespace Orts.Simulation.AIs
         internal TrackTraveller CreateInitialTraveller()
         {
             (int VectorIndex, TrackDirection Direction)? initial = FirstNode?.NextMainNode?.IncomingTrack;
-            return Nodes == null || !initial.HasValue || initial.Value.VectorIndex != FirstNode.NextMainTVNIndex
-                ? throw new InvalidDataException($"Path {PathName} has no resolved initial traversal.")
-                : TrackTraveller.InitializeTraveller(FirstNode.Location, initial.Value.VectorIndex, initial.Value.Direction,
-                TrackDataBaseType.Rail) ?? throw new InvalidDataException($"Cannot place path {PathName} on resolved vector {initial.Value.VectorIndex}.");
+            if (Nodes == null || !initial.HasValue || initial.Value.VectorIndex != FirstNode.NextMainTVNIndex)
+                throw new InvalidDataException($"Path {PathName} has no resolved initial traversal.");
+
+            VectorNode vector = (VectorNode)TrackWorld.Instance.TrackDatabase.TrackNodes[initial.Value.VectorIndex];
+            return TrackTraveller.InitializeFromPathAnchor(FirstNode.Location, vector, initial.Value.Direction, out _)
+                ?? throw new InvalidDataException($"Cannot place path {PathName} on resolved vector {initial.Value.VectorIndex}.");
         }
 
         private List<AIPathNode> ReadMainPath(PathModel pathModel)
@@ -595,13 +597,14 @@ namespace Orts.Simulation.AIs
             {
                 if (!HasValidConnectors(database, vector.NodeIndex))
                     continue;
+                double hereError = 0, thereError = 0;
                 TrackTraveller? here = JunctionIndex < 0
-                    ? TrackTraveller.InitializeTraveller(Location, vector, TrackDirection.Ahead, TrackDataBaseType.Rail) : null;
+                    ? TrackTraveller.InitializeFromPathAnchor(Location, vector, TrackDirection.Ahead, out hereError) : null;
                 TrackTraveller? there = nextNode.JunctionIndex < 0
-                    ? TrackTraveller.InitializeTraveller(nextNode.Location, vector, TrackDirection.Ahead, TrackDataBaseType.Rail) : null;
+                    ? TrackTraveller.InitializeFromPathAnchor(nextNode.Location, vector, TrackDirection.Ahead, out thereError) : null;
                 if ((JunctionIndex < 0 && !here.HasValue) || (nextNode.JunctionIndex < 0 && !there.HasValue))
                     continue;
-                double distance = ProjectionDistanceSquared(here) + nextNode.ProjectionDistanceSquared(there);
+                double distance = hereError + thereError;
                 TrackNodeConnectorIndex connectors = database.TrackNodeConnectors[vector.NodeIndex];
                 for (int startEnd = 0; startEnd < 2; startEnd++)
                 {
@@ -656,13 +659,6 @@ namespace Orts.Simulation.AIs
                 }
             }
             return result;
-        }
-
-        private double ProjectionDistanceSquared(TrackTraveller? projection)
-        {
-            return !projection.HasValue ? 0 : Location.Location.Y == 0
-                ? WorldLocation.GetDistanceSquared2D(Location, projection.Value.Location)
-                : WorldLocation.GetDistanceSquared(Location, projection.Value.Location);
         }
 
         private static bool HasValidConnectors(TrackDatabase database, int vectorIndex)
