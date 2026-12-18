@@ -3,6 +3,8 @@ using System.Collections.Immutable;
 using System.Reflection;
 
 using FreeTrainSimulator.Common.Position;
+using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
 
@@ -64,6 +66,88 @@ namespace Tests.FreeTrainSimulator.Runtime.Track
             Assert.AreEqual(0, diagnostic.DistanceMeters, 0.1);
         }
 
+        [TestMethod]
+        [DataRow(-0.02f)]
+        [DataRow(0.02f)]
+        public void TravellerFollowsGradeAcrossConsecutiveStraightSections(float pitch)
+        {
+            Tile tile = new Tile(1, 0);
+            WorldLocation start = new WorldLocation(tile, new Vector3(0, 40, 1000));
+            Vector3 direction = new Vector3(pitch, 0, 0);
+            Vector3 forward = new Vector3(0, -MathF.Sin(pitch), MathF.Cos(pitch));
+            WorldLocation seam = new WorldLocation(tile, start.Location + 100 * forward, true);
+            VectorSectionNode first = new VectorSectionNode(start, tile, direction,
+                new WorldLocation(tile, start.Location + 100 * Vector3.UnitZ, true)) { NodeIndex = 1 };
+            VectorSectionNode next = new VectorSectionNode(seam, seam.Tile, direction,
+                new WorldLocation(seam.Tile, seam.Location + 100 * Vector3.UnitZ, true)) { NodeIndex = 1 };
+            TrackWorld world = CreateTrackWorld(ImmutableArray.Create(first, next), new TrackSection { SectionIndex = 1, Length = 100 });
+            VectorNode node = (VectorNode)world.TrackDatabase.TrackNodes[1];
+
+            TrackTraveller before = TrackTraveller.InitializeTraveller(node, 0, 99.75, TrackDirection.Ahead);
+            TrackTraveller after = before.Move(0.5f);
+            Assert.AreEqual(1, after.SectionIndex);
+            Assert.AreEqual(0.25, after.SectionOffset, 0.0001);
+            Vector3 acrossSeam = WorldLocation.GetDistanceVector(before.Location, after.Location);
+            Assert.IsLessThan(0.001f, Vector3.Distance(0.5f * forward, acrossSeam));
+            Assert.IsLessThan(0.001, WorldLocation.GetDistanceSquared(before.Location, after.Reverse().Move(0.5f).Location));
+            Assert.AreEqual(40f, world.ComputeSectionLocation(first, 50).Location.Y);
+            WorldLocation expectedMidpoint = new WorldLocation(tile, start.Location + 50 * forward, true);
+            TrackTraveller? snapped = TrackTraveller.InitializeTraveller(expectedMidpoint, node);
+            Assert.IsTrue(snapped.HasValue);
+            Assert.AreEqual(50, snapped.Value.SectionOffset, 0.001);
+        }
+
+        [TestMethod]
+        public void PathAnchorOnSteepGradeKeepsPlanProjectionButPlacesTravellerOnRail()
+        {
+            Tile tile = new Tile(1, 0);
+            WorldLocation start = new WorldLocation(tile, new Vector3(0, 40, 0));
+            WorldLocation end = new WorldLocation(tile, new Vector3(0, 40, 100));
+            VectorSectionNode section = new VectorSectionNode(start, tile, new Vector3(-0.04f, 0, 0), end) { NodeIndex = 1 };
+            TrackWorld world = CreateTrackWorldWithSection(section, new TrackSection { SectionIndex = 1, Length = 100 });
+            VectorNode node = (VectorNode)world.TrackDatabase.TrackNodes[1];
+            WorldLocation anchor = world.ComputeSectionLocation(section, 50);
+
+            Assert.IsFalse(TrackTraveller.InitializeTraveller(anchor, node).HasValue);
+            TrackTraveller? traveller = TrackTraveller.InitializeFromPathAnchor(anchor, node, TrackDirection.Ahead, out double error);
+            Assert.IsTrue(traveller.HasValue);
+            Assert.AreEqual(0, error, 0.000001);
+            Assert.AreEqual(50, traveller.Value.SectionOffset, 0.000001);
+            Assert.AreEqual(40 + 50 * Math.Sin(0.04), traveller.Value.Location.Location.Y, 0.0001);
+        }
+
+        [TestMethod]
+        [DataRow(35f)]
+        [DataRow(-35f)]
+        public void TravellerOnTiltedCurveMatchesLegacyPlacementAndSnapsToSameOffset(float angleDegrees)
+        {
+            const float Radius = 120f;
+            float angle = MathHelper.ToRadians(angleDegrees);
+            float length = Radius * MathF.Abs(angle);
+            Vector3 direction = new Vector3(-0.04f, 0.6f, 0.08f);
+            Tile tile = new Tile(1, 0);
+            WorldLocation start = new WorldLocation(tile, new Vector3(5, 65, 20));
+            InterpolateHelper.InterpolateAlongCurveLine(Vector3.Zero, -MathF.Sign(angle) * Radius * Vector3.Left,
+                Matrix.CreateRotationY(-angle), new Vector3(0, direction.Y, 0), out _, out Vector3 flatEnd);
+            flatEnd.Z = -flatEnd.Z;
+            VectorSectionNode section = new VectorSectionNode(start, tile, direction,
+                new WorldLocation(tile, start.Location + flatEnd, true)) { NodeIndex = 1 };
+            TrackWorld world = CreateTrackWorldWithSection(section,
+                new TrackSection { SectionIndex = 1, Length = length, Curved = true, Radius = Radius, Angle = angleDegrees });
+            VectorNode node = (VectorNode)world.TrackDatabase.TrackNodes[1];
+
+            float sampleOffset = length * 0.6f;
+            InterpolateHelper.InterpolateAlongCurveLine(Vector3.Zero, -MathF.Sign(angle) * Radius * Vector3.Left,
+                Matrix.CreateRotationY(-angle * 0.6f), direction, out _, out Vector3 expectedDelta);
+            expectedDelta.Z = -expectedDelta.Z;
+            WorldLocation expected = new WorldLocation(tile, start.Location + expectedDelta, true);
+            TrackTraveller actual = TrackTraveller.InitializeTraveller(node, 0, 0, TrackDirection.Ahead).Move(sampleOffset);
+            Assert.IsLessThan(0.000001, WorldLocation.GetDistanceSquared(expected, actual.Location));
+            TrackTraveller? snapped = TrackTraveller.InitializeTraveller(expected, node);
+            Assert.IsTrue(snapped.HasValue);
+            Assert.AreEqual(sampleOffset, snapped.Value.SectionOffset, 0.001);
+        }
+
         private static VectorSectionNode CreateSection(Vector3 storedEnd)
         {
             WorldLocation start = new WorldLocation(new Tile(1, 0), Vector3.Zero);
@@ -76,11 +160,14 @@ namespace Tests.FreeTrainSimulator.Runtime.Track
         }
 
         private static TrackWorld CreateTrackWorldWithSection(VectorSectionNode section, TrackSection trackSection)
+            => CreateTrackWorld(ImmutableArray.Create(section), trackSection);
+
+        private static TrackWorld CreateTrackWorld(ImmutableArray<VectorSectionNode> sections, TrackSection trackSection)
         {
-            VectorNode vectorNode = new VectorNode(section.Location, new Tile(1, 0), section.EndLocation)
+            VectorNode vectorNode = new VectorNode(sections[0].Location, sections[0].Location.Tile, sections[^1].EndLocation)
             {
                 NodeIndex = 1,
-                VectorSections = ImmutableArray.Create(section),
+                VectorSections = sections,
             };
             VectorNode filler = CreateFillerVectorNode();
             TrackDatabase trackDatabase = new TrackDatabase()

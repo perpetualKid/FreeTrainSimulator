@@ -231,7 +231,7 @@ namespace FreeTrainSimulator.Runtime.Track
                 if (!world.SectionGeometry.TryGetValue(section, out SectionGeometry sectionGeometry) || !sectionGeometry.HasGeometry)
                     continue;
 
-                (WorldLocation snapped, double offset) = SnapToSection(location, section, sectionGeometry);
+                (WorldLocation snapped, double offset) = SnapToSection(location, section, sectionGeometry, trackDataBaseType);
                 double distSq = location.Location.Y == 0
                     ? WorldLocation.GetDistanceSquared2D(location, snapped)
                     : WorldLocation.GetDistanceSquared(location, snapped);
@@ -252,7 +252,7 @@ namespace FreeTrainSimulator.Runtime.Track
                     SectionIndex = bestGeometry.SectionIndex,
                     CurrentSectionGeometry = ResolveGeometry(bestGeometry.Node, bestGeometry.SectionIndex),
                     SectionOffset = bestOffset,
-                    Location = bestSnapped,
+                    Location = ApplyPlacedLocation(bestGeometry, bestOffset, bestSnapped, trackDataBaseType),
                     Direction = direction,
                 };
         }
@@ -285,7 +285,7 @@ namespace FreeTrainSimulator.Runtime.Track
                 if (!world.SectionGeometry.TryGetValue(section, out SectionGeometry sectionGeometry) || !sectionGeometry.HasGeometry)
                     continue;
 
-                (WorldLocation snapped, double offset) = SnapToSection(location, section, sectionGeometry);
+                (WorldLocation snapped, double offset) = SnapToSection(location, section, sectionGeometry, trackDataBaseType);
                 double distSq = location.Location.Y == 0
                     ? WorldLocation.GetDistanceSquared2D(location, snapped)
                     : WorldLocation.GetDistanceSquared(location, snapped);
@@ -304,7 +304,7 @@ namespace FreeTrainSimulator.Runtime.Track
                     SectionIndex = kv.Value.geometry.SectionIndex,
                     CurrentSectionGeometry = ResolveGeometry(kv.Value.geometry.Node, kv.Value.geometry.SectionIndex),
                     SectionOffset = kv.Value.offset,
-                    Location = kv.Value.snapped,
+                    Location = ApplyPlacedLocation(kv.Value.geometry, kv.Value.offset, kv.Value.snapped, trackDataBaseType),
                     Direction = direction,
                 })
                 .ToList();
@@ -385,6 +385,14 @@ namespace FreeTrainSimulator.Runtime.Track
         /// Returns null when no section is strictly within that limit; no endpoint fallback is applied.
         /// </summary>
         public static TrackTraveller? InitializeTraveller(in WorldLocation location, VectorNode node, TrackDirection direction, TrackDataBaseType trackDataBaseType, double proximityTolerance)
+            => SnapOnNode(location, node, direction, trackDataBaseType, proximityTolerance, true, out _);
+
+        /// <summary>Resolves an authored anchor against stored plan geometry, then places the traveller on the rail.</summary>
+        public static TrackTraveller? InitializeFromPathAnchor(in WorldLocation location, VectorNode node, TrackDirection direction, out double projectionErrorSquared)
+            => SnapOnNode(location, node, direction, TrackDataBaseType.Rail, WorldLocation.ProximityTolerance, false, out projectionErrorSquared);
+
+        private static TrackTraveller? SnapOnNode(in WorldLocation location, VectorNode node, TrackDirection direction, TrackDataBaseType trackDataBaseType,
+            double proximityTolerance, bool usePhysicalProjection, out double projectionErrorSquared)
         {
             ArgumentNullException.ThrowIfNull(node);
             if (!double.IsFinite(proximityTolerance) || proximityTolerance <= 0)
@@ -400,7 +408,9 @@ namespace FreeTrainSimulator.Runtime.Track
                 if (!TrackWorld.Instance.SectionGeometry.TryGetValue(section, out SectionGeometry sectionGeometry) || !sectionGeometry.HasGeometry)
                     continue;
 
-                (WorldLocation snapped, double offset) = SnapToSection(location, section, sectionGeometry);
+                (WorldLocation snapped, double offset) = usePhysicalProjection
+                    ? SnapToSection(location, section, sectionGeometry, trackDataBaseType)
+                    : SnapToPlanSection(location, section, sectionGeometry);
                 double distSq = location.Location.Y == 0
                     ? WorldLocation.GetDistanceSquared2D(location, snapped)
                     : WorldLocation.GetDistanceSquared(location, snapped);
@@ -413,17 +423,21 @@ namespace FreeTrainSimulator.Runtime.Track
                 }
             }
 
-            return bestIndex < 0
-                ? null
-                : new TrackTraveller(trackDataBaseType)
-                {
-                    CurrentNode = node,
-                    SectionIndex = bestIndex,
-                    CurrentSectionGeometry = ResolveGeometry(node, bestIndex),
-                    SectionOffset = bestOffset,
-                    Location = bestSnapped,
-                    Direction = direction,
-                };
+            projectionErrorSquared = bestIndex < 0 ? double.PositiveInfinity : bestDistSq;
+            if (bestIndex < 0)
+                return null;
+
+            SectionGeometry geometry = ResolveGeometry(node, bestIndex);
+            return new TrackTraveller(trackDataBaseType)
+            {
+                CurrentNode = node,
+                SectionIndex = bestIndex,
+                CurrentSectionGeometry = geometry,
+                SectionOffset = bestOffset,
+                Location = usePhysicalProjection && location.Location.Y != 0
+                    ? bestSnapped : ApplyPlacedLocation(geometry, bestOffset, bestSnapped, trackDataBaseType),
+                Direction = direction,
+            };
         }
 
         /// <summary>
@@ -449,7 +463,7 @@ namespace FreeTrainSimulator.Runtime.Track
                 SectionIndex = sectionIndex,
                 CurrentSectionGeometry = ResolveGeometry(node, sectionIndex),
                 SectionOffset = sectionOffset,
-                Location = TrackWorld.Instance.ComputeSectionLocation(node, sectionIndex, sectionOffset),
+                Location = ComputeTravellerLocation(TrackWorld.Instance, node, sectionIndex, sectionOffset, trackDataBaseType),
                 Direction = direction,
             };
         }
@@ -627,7 +641,7 @@ namespace FreeTrainSimulator.Runtime.Track
                     SectionIndex = next,
                     CurrentSectionGeometry = ResolveGeometry(CurrentNode, next),
                     SectionOffset = 0,
-                    Location = TrackWorld.Instance.ComputeSectionLocation(CurrentNode, next, 0)
+                    Location = ComputeTravellerLocation(TrackWorld.Instance, CurrentNode, next, 0, TrackDataBaseType)
                 };
             }
 
@@ -640,7 +654,7 @@ namespace FreeTrainSimulator.Runtime.Track
                     SectionIndex = next,
                     CurrentSectionGeometry = ResolveGeometry(CurrentNode, next),
                     SectionOffset = offset,
-                    Location = TrackWorld.Instance.ComputeSectionLocation(CurrentNode, next, offset)
+                    Location = ComputeTravellerLocation(TrackWorld.Instance, CurrentNode, next, offset, TrackDataBaseType)
                 };
             }
 
@@ -657,7 +671,7 @@ namespace FreeTrainSimulator.Runtime.Track
                 return null;
 
             TrackDirection newDirection = newForward.Value ? TrackDirection.Ahead : TrackDirection.Reverse;
-            WorldLocation newLocation = world.ComputeSectionLocation(node, index, sectionOffset);
+            WorldLocation newLocation = ComputeTravellerLocation(world, node, index, sectionOffset, TrackDataBaseType);
             return this with { CurrentNode = node, SectionIndex = index, CurrentSectionGeometry = ResolveGeometry(node, index), SectionOffset = sectionOffset, Location = newLocation, Direction = newDirection };
         }
 
@@ -957,7 +971,7 @@ namespace FreeTrainSimulator.Runtime.Track
                 }
             }
 
-            WorldLocation newLocation = world.ComputeSectionLocation(node, index, offset);
+            WorldLocation newLocation = ComputeTravellerLocation(world, node, index, offset, TrackDataBaseType);
             TrackDirection newDirection = forward ? TrackDirection.Ahead : TrackDirection.Reverse;
             return this with { CurrentNode = node, SectionIndex = index, CurrentSectionGeometry = ResolveGeometry(node, index), SectionOffset = offset, Location = newLocation, Direction = newDirection };
         }
@@ -988,7 +1002,9 @@ namespace FreeTrainSimulator.Runtime.Track
 
                 if (world.SectionGeometry.TryGetValue(section, out SectionGeometry geom) && geom.HasGeometry && sectionLength > 0)
                 {
-                    (_, double offset) = SnapToSection(location, section, geom);
+                    double offset = TrackDataBaseType == TrackDataBaseType.Rail && geom.HasTiltedPlacement && location.Location.Y != 0
+                        ? geom.ProjectOntoPlacedSection(section.Location, location)
+                        : SnapToPlanSection(location, section, geom).offset;
 
                     // SnapToSection clamps the offset to [0, sectionLength]. An offset at a
                     // boundary means the target projects outside this section, so we only
@@ -1194,11 +1210,40 @@ namespace FreeTrainSimulator.Runtime.Track
         /// Projects <paramref name="query"/> onto the section geometry
         /// <see cref="WorldLocation"/> and the offset in metres from the section start.
         /// </summary>
-        private static (WorldLocation snapped, double offset) SnapToSection(in WorldLocation query, VectorSectionNode section, SectionGeometry sectionGeometry)
+        private static (WorldLocation snapped, double offset) SnapToSection(in WorldLocation query, VectorSectionNode section, SectionGeometry sectionGeometry, TrackDataBaseType databaseType)
         {
-            return sectionGeometry.Curved
-                ? SnapToCurvedSection(section, sectionGeometry, query)
-                : SnapToStraightSection(section.Location, section.EndLocation, query);
+            bool usePlacedGeometry = databaseType == TrackDataBaseType.Rail && sectionGeometry.HasTiltedPlacement;
+            if (usePlacedGeometry && query.Location.Y != 0)
+            {
+                double placedOffset = sectionGeometry.ProjectOntoPlacedSection(section.Location, query);
+                return (sectionGeometry.EvaluatePlacedLocation(section.Location, placedOffset), placedOffset);
+            }
+
+            // A location without elevation still selects track by the existing plan geometry.
+            (WorldLocation point, double offset) = SnapToPlanSection(query, section, sectionGeometry);
+            if (usePlacedGeometry)
+                offset = Math.Clamp(offset, 0, sectionGeometry.Length);
+            return (point, offset);
+        }
+
+        private static (WorldLocation snapped, double offset) SnapToPlanSection(in WorldLocation query, VectorSectionNode section, SectionGeometry geometry)
+            => geometry.Curved ? SnapToCurvedSection(section, geometry, query) : SnapToStraightSection(section.Location, section.EndLocation, query);
+
+        private static WorldLocation ApplyPlacedLocation(SectionGeometry geometry, double offset, in WorldLocation planarLocation, TrackDataBaseType databaseType)
+        {
+            return databaseType == TrackDataBaseType.Rail && geometry.HasTiltedPlacement
+                ? geometry.EvaluatePlacedLocation(geometry.Node.VectorSections[geometry.SectionIndex].Location, Math.Clamp(offset, 0, geometry.Length))
+                : planarLocation;
+        }
+
+        private static WorldLocation ComputeTravellerLocation(TrackWorld world, VectorNode node, int index, double offset, TrackDataBaseType databaseType)
+        {
+            VectorSectionNode section = node.VectorSections[index];
+            return databaseType == TrackDataBaseType.Rail
+                && world.SectionGeometry.TryGetValue(section, out SectionGeometry geometry)
+                && geometry.HasTiltedPlacement
+                ? geometry.EvaluatePlacedLocation(section.Location, Math.Clamp(offset, 0, geometry.Length))
+                : world.ComputeSectionLocation(section, offset);
         }
 
         /// <summary>

@@ -17,6 +17,11 @@ namespace FreeTrainSimulator.Runtime.Track
     /// </summary>
     public sealed class SectionGeometry
     {
+        private readonly Vector3 placedForward;
+        private readonly Vector3 placedRight;
+
+        internal bool HasTiltedPlacement { get; }
+
         /// <summary>The <see cref="VectorNode"/> that owns this section.</summary>
         public VectorNode Node { get; }
 
@@ -89,6 +94,15 @@ namespace FreeTrainSimulator.Runtime.Track
             Length = trackSection.Length;
             Curved = trackSection.Curved;
 
+            Vector3 direction = section.Direction;
+            HasTiltedPlacement = direction.X != 0 || direction.Z != 0;
+            if (HasTiltedPlacement)
+            {
+                Matrix rotation = Matrix.CreateFromYawPitchRoll(direction.Y, direction.X, direction.Z);
+                placedForward = Vector3.Transform(Vector3.UnitZ, rotation);
+                placedRight = Vector3.Transform(Vector3.UnitX, rotation);
+            }
+
             if (!Curved)
                 return;
 
@@ -101,6 +115,44 @@ namespace FreeTrainSimulator.Runtime.Track
                 WorldLocation.GetDistanceVector(ArcCenter, section.EndLocation)));
             U = Vector3.Normalize(centerToStart);
             V = Vector3.Cross(k, U);
+        }
+
+        // The serialized endpoints describe plan geometry. Physical traversal instead rotates
+        // the template's local line or circle into the placed section's pitch, yaw and roll.
+        internal WorldLocation EvaluatePlacedLocation(in WorldLocation start, double offset)
+        {
+            Vector3 displacement;
+            if (Curved)
+            {
+                double angle = offset / Radius;
+                double halfSine = Math.Sin(angle / 2);
+                displacement = (float)(Radius * Math.Sin(angle)) * placedForward
+                    + (float)(Math.Sign(ArcAngle) * 2 * Radius * halfSine * halfSine) * placedRight;
+            }
+            else
+            {
+                displacement = (float)offset * placedForward;
+            }
+            return new WorldLocation(start.Tile, start.Location + displacement, true);
+        }
+
+        internal double ProjectOntoPlacedSection(in WorldLocation start, in WorldLocation query)
+        {
+            Vector3 displacement = WorldLocation.GetDistanceVector(start, query);
+            double forward = Vector3.Dot(displacement, placedForward);
+            if (!Curved)
+                return Math.Clamp(forward, 0, Length);
+
+            double right = Math.Sign(ArcAngle) * Vector3.Dot(displacement, placedRight);
+            double angle = Math.Atan2(forward, Radius - right);
+            if (angle < 0)
+                angle += Math.Tau;
+            double offset = angle * Radius;
+            if (offset <= Length)
+                return offset;
+
+            WorldLocation end = EvaluatePlacedLocation(start, Length);
+            return WorldLocation.GetDistanceSquared(query, start) <= WorldLocation.GetDistanceSquared(query, end) ? 0 : Length;
         }
 
         /// <summary>

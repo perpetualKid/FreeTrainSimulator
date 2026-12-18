@@ -6,9 +6,13 @@ The format schema, MSTS domain knowledge, compatibility evidence, and import beh
 
 Each source track item must produce one imported item at the same index: `TrackItemIndex == array position`. TDB references and platform/siding linking depend on this identity.
 
+## Rail traversal on grades
+
+Rail travellers apply the stored section pitch, yaw, and roll to the section template when placing wheelsets on a grade. Each section starts at its own TDB position; traversal does not smooth discrepancies between adjacent sections or between the TDB and rendered rails. Imported endpoints still represent plan geometry. Authored path anchors resolve against that geometry before the traveller is placed on the rail. Track offsets and the native cache layout are unchanged.
+
 ## Signal placement
 
-Signal and route speedpost travellers use a 2.5 m proximity limit on their specified vector node, rather than the general traveller default of 1 m. The existing strict distance comparison and elevation handling remain unchanged; this does not restore the legacy nearest-endpoint fallback. Runtime-created speedposts retain their existing 1 m node-discovery step.
+Signal and route speedpost travellers use a 2.5 m proximity limit on their specified vector node, rather than the general traveller default of 1 m. The distance comparison remains strict; this does not restore the legacy nearest-endpoint fallback. Queries that supply elevation use the placed rail geometry. Runtime-created speedposts retain their existing 1 m node-discovery step.
 
 A route speedpost that cannot be placed is logged and indexed as unavailable (`-1`), never as the previously added signal. This prevents a stale reference after signal-head merging and list compaction. Route-load validation must check placement warnings as well as successful startup: a skipped speedpost means a missing restriction.
 

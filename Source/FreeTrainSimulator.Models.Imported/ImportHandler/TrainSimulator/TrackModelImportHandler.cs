@@ -672,10 +672,10 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
         }
 
         /// <summary>
-        /// Computes the 3D world location of the far end of a track vector section from the section's own
+        /// Computes the map endpoint of a track vector section from the section's own
         /// start position, heading (<see cref="TrackVectorSection.Direction"/>), and geometry template
-        /// (<see cref="Track.TrackSection"/>). This tangent-based end is the authoritative geometry: it matches
-        /// the renderer (<c>TrackSegmentBase</c>), <c>SectionGeometry</c>, and the physics traveller, and is
+        /// (<see cref="Track.TrackSection"/>). The endpoint follows the plan-view geometry;
+        /// the rail traveller evaluates grade from the stored orientation separately. This endpoint is
         /// independent of the next section's stored start (which can be inconsistent or, for the last section,
         /// resolve through a pin link to a far/wrong node). Falls back to the section start when the section
         /// index is not found in <paramref name="trackSections"/>.
