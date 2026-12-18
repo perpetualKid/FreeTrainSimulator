@@ -4,12 +4,13 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
 using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
@@ -420,8 +421,27 @@ namespace Tests.FreeTrainSimulator.Commanding
                 [journal, traffic], TestContext).ConfigureAwait(false))
                 return;
 
+            await AssertAuthoredActivitySnapshotAsync(journal, traffic, null).ConfigureAwait(false);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        [CICondition(ConditionMode.Exclude, IgnoreMessage = "The fresh-process verifier smoke test runs only in local development.")]
+        public async Task SimulatorVerifierReportsActivityTrafficBestEffortAsync(bool traffic)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierReportsActivityTrafficBestEffortAsync),
+                [traffic], TestContext).ConfigureAwait(false))
+                return;
+
+            await AssertAuthoredActivitySnapshotAsync(true, traffic, ResolveVerifierExecutable()).ConfigureAwait(false);
+        }
+
+        private async Task AssertAuthoredActivitySnapshotAsync(bool journal, bool traffic, string verifierExecutable)
+        {
             CancellationToken token = TestContext.CancellationToken;
-            SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(RuntimeInfo.UserDataFolder, "NativeContent"));
+            string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
+            SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(dataRoot, "NativeContent"));
             Simulation setup = await fixture.CreateSimulator(false, token).ConfigureAwait(false);
             PathModel path = await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false);
             string consistId = Path.GetFileNameWithoutExtension(fixture.ConsistFile);
@@ -492,11 +512,11 @@ namespace Tests.FreeTrainSimulator.Commanding
             if (journal)
             {
                 Guid sessionId = Guid.NewGuid();
-                string recoveryRoot = Path.Combine(RuntimeInfo.UserDataFolder, "Recovery");
+                string recoveryRoot = Path.Combine(dataRoot, "Recovery");
                 string journalPath = CreateSessionJournalPath(sessionId);
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
-                string popupSavePath = Path.Combine(RuntimeInfo.UserDataFolder, "authored-popup" + FileNameExtensions.SaveFile);
-                string generatedSavePath = Path.Combine(RuntimeInfo.UserDataFolder, "generated-popup" + FileNameExtensions.SaveFile);
+                string popupSavePath = Path.Combine(dataRoot, "authored-popup" + FileNameExtensions.SaveFile);
+                string generatedSavePath = Path.Combine(dataRoot, "generated-popup" + FileNameExtensions.SaveFile);
                 CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
                     sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
                 MidpointDirection initialDirection = live.PlayerLocomotive.Direction;
@@ -548,6 +568,26 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(settings.Name, checkpoint.ProfileName);
                 Assert.IsFalse(checkpoints.ContainsKey(generatedSavePath));
 
+                if (verifierExecutable != null)
+                {
+                    await PersistVerifierProfileAsync(live, dataRoot, token).ConfigureAwait(false);
+                    VerifierProcessResult result = await RunVerifierProcessAsync(verifierExecutable, dataRoot,
+                        ["inspect-marker", popupSavePath, "--profile", settings.Name, "--data-root", dataRoot, "--json"], token).ConfigureAwait(false);
+                    Assert.AreEqual(0, result.ExitCode, $"{result.StandardOutput}{Environment.NewLine}{result.StandardError}");
+                    Assert.AreEqual(string.Empty, result.StandardError);
+                    using (JsonDocument report = JsonDocument.Parse(result.StandardOutput))
+                    {
+                        JsonElement root = report.RootElement;
+                        Assert.AreEqual("fts-verify/marker-v1", root.GetProperty("schema").GetString());
+                        Assert.AreEqual("inspected", root.GetProperty("outcome").GetString());
+                        Assert.AreEqual(checkpoint.CheckpointId, root.GetProperty("actual").GetProperty("checkpointId").GetGuid());
+                        Assert.AreEqual(traffic, root.TryGetProperty("activityTrafficBestEffort", out JsonElement bestEffort));
+                        if (traffic)
+                            Assert.IsTrue(bestEffort.GetBoolean());
+                    }
+                    return;
+                }
+
                 Simulation wrongConsist = await CommandLog.ReplayBoundJournalMarkerAsync(popupSavePath, recoveryRoot, settings.Name, InitializeAsync, token).ConfigureAwait(false);
                 typeof(TrainCar).GetProperty(nameof(TrainCar.CarID)).SetValue(wrongConsist.PlayerLocomotive, "different-car");
                 InvalidDataException mismatch = await Assert.ThrowsExactlyAsync<InvalidDataException>(async () =>
@@ -579,7 +619,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(exact.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
                 Assert.IsTrue(exact.Log.JournalOnlyReplay);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(popupSavePath,
-                    RuntimeInfo.UserDataFolder, recoveryRoot, settings.Name, InitializeAsync, token)).ConfigureAwait(false);
+                    dataRoot, recoveryRoot, settings.Name, InitializeAsync, token)).ConfigureAwait(false);
 
                 using (FileStream baseline = File.OpenRead(baselinePath))
                 {
@@ -626,7 +666,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue(atPopup.Log.CanBranchRecoveredCommandJournal);
                 Guid branchSessionId = Guid.NewGuid();
                 string branchJournal = CreateSessionJournalPath(branchSessionId);
-                string branchSave = Path.Combine(RuntimeInfo.UserDataFolder, "branch-popup" + FileNameExtensions.SaveFile);
+                string branchSave = Path.Combine(dataRoot, "branch-popup" + FileNameExtensions.SaveFile);
                 CommandJournalRecording branch = await atPopup.Log.BranchRecoveredCommandJournalAsync(branchJournal,
                     Path.ChangeExtension(branchJournal, ".baseline"), branchSessionId, token).ConfigureAwait(false);
                 Task<bool> branchLink;

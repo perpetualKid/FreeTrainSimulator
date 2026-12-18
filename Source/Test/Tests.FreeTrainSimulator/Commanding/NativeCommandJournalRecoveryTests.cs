@@ -1096,7 +1096,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(dataRoot, "NativeContent"),
                     TractionSwitchDevice.None, false, false, 3, profileName).ConfigureAwait(false);
                 ProfileSelectionsModel selections = StartupSelections(live);
-                ProfileUserSettingsModel settings = await PersistVerifierExploreProfileAsync(live, dataRoot, token).ConfigureAwait(false);
+                ProfileUserSettingsModel settings = await PersistVerifierProfileAsync(live, dataRoot, token).ConfigureAwait(false);
 
                 (string JournalPath, string BaselinePath) root = RetainedPair(sessionRoot, "0001");
                 (string JournalPath, string BaselinePath) tip = RetainedPair(sessionRoot, "0002");
@@ -1840,7 +1840,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             return executable;
         }
 
-        private static async Task<ProfileUserSettingsModel> PersistVerifierExploreProfileAsync(Simulation live, string dataRoot, CancellationToken token)
+        private static async Task<ProfileUserSettingsModel> PersistVerifierProfileAsync(Simulation live, string dataRoot, CancellationToken token)
         {
             ContentModel content = await ((ContentModel)null).Setup([(live.RouteModel.Parent.Name, live.RouteModel.Parent.ContentPath)], token).ConfigureAwait(false);
             await ContentModelConverter.ConvertContent(content, true, token).ConfigureAwait(false);

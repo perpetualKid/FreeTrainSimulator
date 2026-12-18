@@ -43,6 +43,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
             bool interimCheckpointsEnabled, string profileName, bool json, CancellationToken cancellationToken)
         {
             MarkerResult.ReplayDiagnostics diagnostics = null;
+            bool activityTrafficBestEffort = false;
             double? weatherLimitationClock = null;
             double? adhesionLimitationClock = null;
             double? slipperyTrackLimitationClock = null;
@@ -115,7 +116,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     }
                 }
                 await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
-                if (simulator.ActivityType == ActivityType.Activity && simulator.ActivityFile.Activity.Traffic != null)
+                activityTrafficBestEffort = simulator.ActivityType == ActivityType.Activity && simulator.ActivityFile.Activity.Traffic != null;
+                if (activityTrafficBestEffort)
                     scope += " Best-effort replay: AI traffic and signals may differ from the original run.";
                 weatherLimitationClock = simulator.Log.JournalWeatherLimitationClock;
                 adhesionLimitationClock = simulator.Log.JournalAdhesionLimitationClock;
@@ -147,6 +149,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 MarkerResult result = new MarkerResult(outcome, actual, message + WeatherLimitationMessage(weatherLimitationClock)
                     + AdhesionLimitationMessage(adhesionLimitationClock) + SlipperyTrackLimitationMessage(slipperyTrackLimitationClock), diagnostics)
                 {
+                    ActivityTrafficBestEffort = outcome == VerificationOutcome.Inspected && activityTrafficBestEffort,
                     WeatherLimitationClock = weatherLimitationClock,
                     AdhesionLimitationClock = adhesionLimitationClock,
                     SlipperyTrackLimitationClock = slipperyTrackLimitationClock,

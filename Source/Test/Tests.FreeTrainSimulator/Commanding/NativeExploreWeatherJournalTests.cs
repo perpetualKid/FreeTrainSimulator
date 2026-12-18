@@ -48,7 +48,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     ? await CreateExploreAsync(false, false, false, Path.Combine(dataRoot, "NativeContent"), TractionSwitchDevice.None, false, false, 3, profileName).ConfigureAwait(false)
                     : await CreateExploreAsync().ConfigureAwait(false);
                 if (weatherLimited)
-                    await PersistVerifierExploreProfileAsync(live, dataRoot, token).ConfigureAwait(false);
+                    await PersistVerifierProfileAsync(live, dataRoot, token).ConfigureAwait(false);
                 live.Weather.FogVisibilityDistance = 20000;
                 (WeatherType Type, float Intensity, float Fog, Vector2 Wind, float WindDirection) baselineWeather = ReadWeather(live);
                 double? limitationClock = null;

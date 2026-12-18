@@ -397,7 +397,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 live.UserSettings.Alerter = true;
                 live.UserSettings.AlerterExternal = true;
                 if (verifierExecutable != null)
-                    await PersistVerifierExploreProfileAsync(live, dataRoot, token).ConfigureAwait(false);
+                    await PersistVerifierProfileAsync(live, dataRoot, token).ConfigureAwait(false);
                 live.Log.SetLiveCabOccupancy(true);
                 (string JournalPath, string BaselinePath) root = RetainedPair(directory, "0001");
                 (string JournalPath, string BaselinePath) tip = RetainedPair(directory, "0002");

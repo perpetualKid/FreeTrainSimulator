@@ -1108,7 +1108,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 simulator.UserSettings.AdvancedAdhesion = false;
                 simulator.UserSettings.SimplifiedControls = false;
                 if (!exploreActivity)
-                    await PersistVerifierExploreProfileAsync(simulator, dataRoot, token).ConfigureAwait(false);
+                    await PersistVerifierProfileAsync(simulator, dataRoot, token).ConfigureAwait(false);
                 ProfileSelectionsModel selections = StartupSelections(simulator) with
                 {
                     ActivityType = exploreActivity ? ActivityType.ExploreActivity : ActivityType.Explorer,

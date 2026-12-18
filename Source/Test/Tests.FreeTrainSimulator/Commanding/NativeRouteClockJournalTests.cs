@@ -50,7 +50,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     false, false, 3, profile, string.Empty, string.Empty, exploreActivity).ConfigureAwait(false);
                 string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
                 if (!exploreActivity)
-                    await PersistVerifierExploreProfileAsync(live, dataRoot, token).ConfigureAwait(false);
+                    await PersistVerifierProfileAsync(live, dataRoot, token).ConfigureAwait(false);
                 ProfileSelectionsModel selections = StartupSelections(live) with { ActivityType = exploreActivity ? ActivityType.ExploreActivity : ActivityType.Explorer };
                 CreateRefillViewer(live, out Viewer viewer);
                 double start = live.ClockTime;

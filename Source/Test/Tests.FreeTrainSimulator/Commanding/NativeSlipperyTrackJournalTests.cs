@@ -3,10 +3,13 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 
@@ -14,6 +17,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Journaling;
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
 
@@ -34,9 +38,26 @@ namespace Tests.FreeTrainSimulator.Commanding
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SlipperyTrackDrawRejectsInvalidNativeOutcomesAsync), [defect, diagnostic], TestContext).ConfigureAwait(false))
                 return;
 
+            await AssertSlipperyTrackOutcomeAsync(defect, diagnostic, null).ConfigureAwait(false);
+        }
+
+        [TestMethod]
+        [CICondition(ConditionMode.Exclude, IgnoreMessage = "The fresh-process verifier smoke test runs only in local development.")]
+        public async Task SimulatorVerifierReportsLegacySlipperyTrackLimitationAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierReportsLegacySlipperyTrackLimitationAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            await AssertSlipperyTrackOutcomeAsync("missing", null, ResolveVerifierExecutable()).ConfigureAwait(false);
+        }
+
+        private async Task AssertSlipperyTrackOutcomeAsync(string defect, string diagnostic, string verifierExecutable)
+        {
             CancellationToken token = TestContext.CancellationToken;
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-invalid-slippery-draw-");
-            Simulation live = await CreateExploreAsync(false, false, false, directory.FullName).ConfigureAwait(false);
+            string profile = "SlipperyTrackVerifier" + Guid.NewGuid().ToString("N");
+            Simulation live = await CreateExploreAsync(false, false, false, directory.FullName,
+                TractionSwitchDevice.None, false, false, 3, profile).ConfigureAwait(false);
             try
             {
                 live.UserSettings.AdvancedAdhesion = false;
@@ -58,10 +79,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 CommandJournalRecording first = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
                     session, baseline, StartupSelections(live), token).ConfigureAwait(false);
                 Assert.IsTrue((await first.StopAsync().ConfigureAwait(false)).CompletedCleanly);
-                live.Update(step);
-                CommandJournalRecording second = await live.Log.StartRecoverableCommandJournalRecordingAsync(snapshot.JournalPath, snapshot.BaselinePath,
-                    session, baseline, StartupSelections(live), token).ConfigureAwait(false);
-                Assert.IsTrue((await second.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                double brake = locomotive.TrainBrakeController.CurrentValue;
+                if (verifierExecutable == null)
+                {
+                    live.Update(step);
+                    CommandJournalRecording second = await live.Log.StartRecoverableCommandJournalRecordingAsync(snapshot.JournalPath, snapshot.BaselinePath,
+                        session, baseline, StartupSelections(live), token).ConfigureAwait(false);
+                    Assert.IsTrue((await second.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
 
                 const BindingFlags privateStatic = BindingFlags.Static | BindingFlags.NonPublic;
                 const BindingFlags privateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -91,10 +116,39 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Array.Copy(values, result, values.Length);
                     return result;
                 }
+                if (verifierExecutable != null)
+                {
+                    (string JournalPath, string BaselinePath) legacy = RetainedPair(directory.CreateSubdirectory("legacy").FullName, "0001");
+                    await PublishNonCapturingBaselineAsync(root.BaselinePath, legacy.BaselinePath, token).ConfigureAwait(false);
+                    File.Copy(root.JournalPath, legacy.JournalPath);
+                    root = legacy;
+                }
                 using (FileStream journal = new FileStream(root.JournalPath, FileMode.Append, FileAccess.Write))
                 {
                     await journal.WriteAsync(frame, token).ConfigureAwait(false);
                     await journal.WriteAsync(markerFrame, token).ConfigureAwait(false);
+                }
+
+                if (verifierExecutable != null)
+                {
+                    string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
+                    await PersistVerifierProfileAsync(live, dataRoot, token).ConfigureAwait(false);
+                    double cutoff = start + step;
+                    VerifierProcessResult inspection = await RunVerifierProcessAsync(verifierExecutable, directory.FullName,
+                        ["inspect-journal", root.JournalPath, "--margin", "0", "--profile", profile, "--data-root", dataRoot, "--json"], token).ConfigureAwait(false);
+                    AssertVerifierResult(inspection, 0, cutoff, brake, false, 0, null);
+                    VerifierProcessResult strict = await RunVerifierAsync(verifierExecutable, dataRoot, directory.FullName,
+                        root.JournalPath, 0, cutoff, brake, false, profile, token).ConfigureAwait(false);
+                    AssertVerifierResult(strict, 1, cutoff, brake, false, 0, ["slipperyTrackFidelity"]);
+                    using (JsonDocument report = JsonDocument.Parse(inspection.StandardOutput))
+                    {
+                        Assert.AreEqual(cutoff, report.RootElement.GetProperty("slipperyTrackLimitationClock").GetDouble());
+                    }
+                    using (JsonDocument report = JsonDocument.Parse(strict.StandardOutput))
+                    {
+                        Assert.AreEqual(cutoff, report.RootElement.GetProperty("slipperyTrackLimitationClock").GetDouble());
+                    }
+                    return;
                 }
 
                 byte[] baselineBytes = await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false);
@@ -119,8 +173,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(start, early.ClockTime);
                 early.Stop();
 
-                (Simulation replay, int? segment, _, _, _) = await CommandLog.ReplayJournalUsingInterimCheckpointAsync([root], after, session,
-                    InitializeAsync, token).ConfigureAwait(false);
+                (Simulation replay, int? segment, _, _, _) = await CommandLog.ReplayJournalUsingInterimCheckpointAsync([root], after, session, InitializeAsync, token).ConfigureAwait(false);
                 try
                 {
                     Assert.IsNull(segment, "A digest-bound interim snapshot cannot certify native draw consumption.");
@@ -137,6 +190,29 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 live.Stop();
                 directory.Delete(true);
+            }
+        }
+
+        private static async Task PublishNonCapturingBaselineAsync(string source, string destination, CancellationToken token)
+        {
+            const BindingFlags staticMethod = BindingFlags.Static | BindingFlags.NonPublic;
+            const BindingFlags instanceMethod = BindingFlags.Instance | BindingFlags.NonPublic;
+            Type baselineType = typeof(CommandLog).Assembly.GetType("Orts.Simulation.Commanding.Journaling.JournalSegmentBaseline", true);
+            Task read = (Task)baselineType.GetMethod("ReadAsync", staticMethod).Invoke(null, [source, token]);
+            await read.ConfigureAwait(false);
+            object baseline = read.GetType().GetProperty("Result").GetValue(read);
+            PropertyInfo capturesDraws = baselineType.GetProperty("CapturesSlipperyTrackDraws");
+            Assert.IsTrue((bool)capturesDraws.GetValue(baseline));
+            capturesDraws.SetValue(baseline, false);
+
+            using (FileStream stream = File.OpenRead(source))
+            {
+                await RecoveryBaselineHeaderCodec.SkipAsync(stream, token).ConfigureAwait(false);
+                byte[] header = new byte[checked((int)stream.Position)];
+                stream.Position = 0;
+                await stream.ReadExactlyAsync(header, token).ConfigureAwait(false);
+                await ((Task)baselineType.GetMethod("PublishAsync", instanceMethod).Invoke(baseline,
+                    [destination, (ReadOnlyMemory<byte>)header, token])).ConfigureAwait(false);
             }
         }
 
