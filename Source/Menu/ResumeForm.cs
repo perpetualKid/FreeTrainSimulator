@@ -489,7 +489,7 @@ namespace FreeTrainSimulator.Menu
             bool portable = HasPortableReplay(savePoint);
             if (portable && !fromPrevious)
                 return SaveReplaySource.PortableJournal;
-            if (loadingLocalReplayCatalog || movingRecoverySession)
+            if (loadingLocalReplayCatalog)
                 return SaveReplaySource.None;
             if (localReplayProfiles.ContainsKey(path) && (!fromPrevious || localPreviousReplaySaves.Contains(path)))
                 return SaveReplaySource.LocalJournal;

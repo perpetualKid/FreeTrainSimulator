@@ -1486,7 +1486,7 @@ namespace Orts.ActivityRunner.Viewer3D
             try
             {
                 Guid sessionId = Guid.NewGuid();
-                sessionLease = FreeTrainSimulator.Models.Recovery.RecoverySessionTrash.AcquireSessionLease(RuntimeInfo.RecoveryFolder, sessionId);
+                sessionLease = FreeTrainSimulator.Models.Recovery.RecoverySessionLease.AcquireSessionLease(RuntimeInfo.RecoveryFolder, sessionId);
                 string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");

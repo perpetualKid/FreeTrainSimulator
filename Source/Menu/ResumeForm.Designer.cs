@@ -77,8 +77,6 @@ namespace FreeTrainSimulator.Menu
             resumeCheckpoint = new System.Windows.Forms.Button();
             replayCheckpoint = new System.Windows.Forms.Button();
             runActions = new System.Windows.Forms.FlowLayoutPanel();
-            showRecoveryTrash = new System.Windows.Forms.CheckBox();
-            moveRecoverySession = new System.Windows.Forms.Button();
             continueSession = new System.Windows.Forms.Button();
             recoverSession = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)gridSaves).BeginInit();
@@ -712,43 +710,22 @@ namespace FreeTrainSimulator.Menu
             runActions.Anchor = System.Windows.Forms.AnchorStyles.Right;
             runActions.AutoSize = true;
             recoveryLayout.SetColumnSpan(runActions, 2);
-            runActions.Controls.Add(showRecoveryTrash);
-            runActions.Controls.Add(moveRecoverySession);
             runActions.Controls.Add(continueSession);
             runActions.Controls.Add(recoverSession);
-            runActions.Location = new System.Drawing.Point(547, 508);
+            runActions.Location = new System.Drawing.Point(889, 508);
             runActions.Name = "runActions";
-            runActions.Size = new System.Drawing.Size(525, 31);
+            runActions.Size = new System.Drawing.Size(183, 31);
             runActions.TabIndex = 6;
             runActions.WrapContents = false;
-            // 
-            // showRecoveryTrash
-            // 
-            showRecoveryTrash.AutoSize = true;
-            showRecoveryTrash.Location = new System.Drawing.Point(3, 3);
-            showRecoveryTrash.Name = "showRecoveryTrash";
-            showRecoveryTrash.Size = new System.Drawing.Size(191, 19);
-            showRecoveryTrash.TabIndex = 0;
-            showRecoveryTrash.Text = "Show deleted recovery sessions";
-            // 
-            // moveRecoverySession
-            // 
-            moveRecoverySession.AutoSize = true;
-            moveRecoverySession.Enabled = false;
-            moveRecoverySession.Location = new System.Drawing.Point(200, 3);
-            moveRecoverySession.Name = "moveRecoverySession";
-            moveRecoverySession.Size = new System.Drawing.Size(139, 25);
-            moveRecoverySession.TabIndex = 1;
-            moveRecoverySession.Text = "Delete recovery session";
             // 
             // continueSession
             // 
             continueSession.AutoSize = true;
             continueSession.Enabled = false;
-            continueSession.Location = new System.Drawing.Point(345, 3);
+            continueSession.Location = new System.Drawing.Point(3, 3);
             continueSession.Name = "continueSession";
             continueSession.Size = new System.Drawing.Size(96, 25);
-            continueSession.TabIndex = 2;
+            continueSession.TabIndex = 0;
             continueSession.Text = "Exact Continue";
             // 
             // recoverSession
@@ -756,10 +733,10 @@ namespace FreeTrainSimulator.Menu
             recoverSession.Anchor = System.Windows.Forms.AnchorStyles.Right;
             recoverSession.AutoSize = true;
             recoverSession.Enabled = false;
-            recoverSession.Location = new System.Drawing.Point(447, 3);
+            recoverSession.Location = new System.Drawing.Point(105, 3);
             recoverSession.Name = "recoverSession";
             recoverSession.Size = new System.Drawing.Size(75, 25);
-            recoverSession.TabIndex = 3;
+            recoverSession.TabIndex = 1;
             recoverSession.Text = "Recover";
             // 
             // ResumeForm
@@ -857,8 +834,6 @@ namespace FreeTrainSimulator.Menu
         private System.Windows.Forms.Button resumeCheckpoint;
         private System.Windows.Forms.Button replayCheckpoint;
         private System.Windows.Forms.FlowLayoutPanel runActions;
-        private System.Windows.Forms.CheckBox showRecoveryTrash;
-        private System.Windows.Forms.Button moveRecoverySession;
         private System.Windows.Forms.Button continueSession;
         private System.Windows.Forms.Button recoverSession;
         private System.Windows.Forms.DataGridViewCheckBoxColumn DebriefEvaluation;

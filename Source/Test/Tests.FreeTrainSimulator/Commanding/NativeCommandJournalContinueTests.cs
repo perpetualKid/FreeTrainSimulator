@@ -58,15 +58,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.PublishCleanJournalCloseAsync(recording, folder, () => ValueTask.FromResult(new ViewerSaveState()))).ConfigureAwait(false);
                 RecoveryCandidate candidate = RecoveryCatalog.DiscoverCandidates(recovery.FullName)[0];
                 Assert.IsTrue(RecoveryCatalog.ContinueAvailable(candidate));
-                using (RecoverySessionTrash.AcquireSessionLease(recovery.FullName, sessionId))
+                using (RecoverySessionLease.AcquireSessionLease(recovery.FullName, sessionId))
                 {
                     Assert.IsEmpty(RecoveryCatalog.DiscoverTimelineCandidates(recovery.FullName));
                 }
-                RecoverySessionTrash.MoveToTrash(recovery.FullName, sessionId.ToString("N"));
-                Assert.IsEmpty(RecoveryCatalog.DiscoverTimelineCandidates(recovery.FullName));
-                Assert.HasCount(1, RecoverySessionTrash.DiscoverDeletedSessions(recovery.FullName));
-                RecoverySessionTrash.RestoreFromTrash(recovery.FullName, sessionId.ToString("N"));
-                Assert.IsEmpty(RecoverySessionTrash.DiscoverDeletedSessions(recovery.FullName));
+                using (RecoverySessionLease.AcquireSessionReadLease(recovery.FullName, sessionId))
+                using (RecoverySessionLease.AcquireSessionReadLease(recovery.FullName, sessionId))
+                {
+                    Assert.HasCount(1, RecoveryCatalog.DiscoverTimelineCandidates(recovery.FullName));
+                }
                 Assert.IsTrue(RecoveryCatalog.ContinueAvailable(RecoveryCatalog.DiscoverCandidates(recovery.FullName)[0]));
 
                 byte[] originalJournal = await File.ReadAllBytesAsync(journal, token).ConfigureAwait(false);

@@ -259,7 +259,7 @@ namespace Orts.ActivityRunner.Processes
             {
                 string journalFolder = exactContinue || journal.Mode == ActivityLaunchRequest.JournalMode.Recover ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(journal.Path)) : null;
                 using (FileStream sessionLease = journalFolder != null && string.Equals(Path.GetDirectoryName(journalFolder), RuntimeInfo.RecoveryFolder, StringComparison.OrdinalIgnoreCase)
-                    && Guid.TryParseExact(Path.GetFileName(journalFolder), "N", out Guid sessionId) && sessionId != Guid.Empty ? RecoverySessionTrash.AcquireSessionReadLease(RuntimeInfo.RecoveryFolder, sessionId) : null)
+                    && Guid.TryParseExact(Path.GetFileName(journalFolder), "N", out Guid sessionId) && sessionId != Guid.Empty ? RecoverySessionLease.AcquireSessionReadLease(RuntimeInfo.RecoveryFolder, sessionId) : null)
                 {
                     switch (journal.Mode)
                     {
@@ -424,7 +424,7 @@ namespace Orts.ActivityRunner.Processes
             FileStream sessionLease = null;
             try
             {
-                sessionLease = RecoverySessionTrash.AcquireSessionLease(RuntimeInfo.RecoveryFolder, sessionId);
+                sessionLease = RecoverySessionLease.AcquireSessionLease(RuntimeInfo.RecoveryFolder, sessionId);
                 string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");

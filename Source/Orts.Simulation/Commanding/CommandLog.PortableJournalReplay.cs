@@ -83,7 +83,7 @@ namespace Orts.Simulation.Commanding
                             throw new DirectoryNotFoundException("The recovery journal bound to this save is not available.");
                         }
 
-                        using FileStream sessionLease = portable ? null : RecoverySessionTrash.AcquireSessionReadLease(recoveryRoot, sessionId);
+                        using FileStream sessionLease = portable ? null : RecoverySessionLease.AcquireSessionReadLease(recoveryRoot, sessionId);
                         ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, null, false, portable, null, true, cancellationToken).ConfigureAwait(false);
                         string archivePath = Path.Combine(staging.FullName, "prefix" + FileNameExtensions.JournalReplayFile);
                         ZipArchive archive = await ZipFile.OpenAsync(archivePath, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false);
