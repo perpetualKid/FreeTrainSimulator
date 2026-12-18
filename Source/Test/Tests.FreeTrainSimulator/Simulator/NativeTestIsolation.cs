@@ -73,7 +73,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                 {
                     deadline.CancelAfter(TimeSpan.FromMinutes(3));
                     Task stdout = ForwardOutputAsync(worker.StandardOutput, testContext, deadline.Token);
-                    Task stderr = ForwardOutputAsync(worker.StandardError, testContext, deadline.Token);
+                    Task<string> stderr = worker.StandardError.ReadToEndAsync(deadline.Token);
                     try
                     {
                         await worker.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
@@ -87,7 +87,10 @@ namespace Tests.FreeTrainSimulator.Simulator
                         token.ThrowIfCancellationRequested();
                         throw new TimeoutException($"Native case {methodName} exceeded its three-minute deadline.");
                     }
-                    Assert.AreEqual(0, worker.ExitCode, $"Native case {methodName} exited with 0x{worker.ExitCode:X8}. See test output for worker diagnostics.");
+                    string errors = await stderr.ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(errors))
+                        testContext.WriteLine(errors);
+                    Assert.AreEqual(0, worker.ExitCode, $"Native case {methodName} exited with 0x{worker.ExitCode:X8}. {errors}");
                 }
 
                 // A zero exit without a result must not silently pass (e.g. launching the SDK's empty test entry point).

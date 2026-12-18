@@ -7,7 +7,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class DetachInfoSaveState : SaveStateBase
     {
         public int TrainNumber { get; set; }

@@ -5,7 +5,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class EndOfTrainSaveState : SaveStateBase
     {
         public int DeviceId { get; set; }

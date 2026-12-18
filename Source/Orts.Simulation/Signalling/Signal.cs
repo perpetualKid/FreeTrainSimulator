@@ -22,6 +22,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Collections.Immutable;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -36,6 +37,7 @@ using FreeTrainSimulator.Runtime.Track;
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.AIs;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
 using Orts.Simulation.Track;
@@ -98,6 +100,43 @@ namespace Orts.Simulation.Signalling
         public TrackCircuitPartialPathRoute SignalRoute { get; internal set; } = new TrackCircuitPartialPathRoute();  // train route from signal
         public int TrainRouteIndex { get; private set; }    // index of section after signal in train route list
         public Train.TrainRouted EnabledTrain { get; internal set; } // full train structure for which signal is enabled
+        internal int NormalNextSignalIndex => Signalfound[SignalFunctionType.Normal];
+        internal bool HasJournalUnsupportedScript => SignalHeads.Exists(head => head.UsesSignalScript);
+        internal TrackCircuitPartialPathRoute GetExplorerClearRoute(Train train)
+        {
+            if (fixedRoute?.Count > 0)
+                return new TrackCircuitPartialPathRoute(fixedRoute);
+
+            List<int> sections = SignalEnvironment.ScanRoute(train, TrackCircuitNextIndex, 0, TrackCircuitNextDirection, true,
+                -1, true, true, true, false, true, false, false, false, false, train.IsFreight);
+            TrackCircuitPartialPathRoute route = new TrackCircuitPartialPathRoute();
+            foreach (int sectionIndex in sections)
+                route.Add(new TrackCircuitRouteElement(Math.Abs(sectionIndex), sectionIndex >= 0 ? TrackDirection.Ahead : TrackDirection.Reverse));
+            return route;
+        }
+
+        internal JournalSignalRuntimeState CaptureJournalRuntimeState() => new JournalSignalRuntimeState
+        {
+            BlockState = internalBlockState,
+            ForcePropagation = ForcePropagation,
+            Heads = SignalHeads.Select(head => (head.SignalIndicationState, head.DrawState)).ToImmutableArray(),
+        };
+
+        internal void RestoreJournalRuntimeState(JournalSignalRuntimeState state)
+        {
+            if (state == null || !Enum.IsDefined(state.BlockState) || state.Heads.IsDefault || state.Heads.Length != SignalHeads.Count)
+                throw new System.IO.InvalidDataException("Journal signal runtime state does not match the signal heads.");
+            internalBlockState = state.BlockState;
+            ForcePropagation = state.ForcePropagation;
+            for (int i = 0; i < SignalHeads.Count; i++)
+            {
+                (SignalAspectState aspect, int drawState) = state.Heads[i];
+                if (!Enum.IsDefined(aspect))
+                    throw new System.IO.InvalidDataException("Journal signal head aspect is invalid.");
+                SignalHeads[i].SignalIndicationState = aspect;
+                SignalHeads[i].DrawState = drawState;
+            }
+        }
 #pragma warning disable CA1002 // Do not expose generic lists
         public List<int> Signalfound { get; }              // active next signal - used for signals with NORMAL heads only     
 #pragma warning restore CA1002 // Do not expose generic lists
@@ -204,7 +243,9 @@ namespace Orts.Simulation.Signalling
         /// <summary>
         /// Restore Train Reference
         /// </summary>
-        public void RestoreTrains(List<Train> trains)
+        public void RestoreTrains(List<Train> trains) => RestoreTrains(trains, null);
+
+        internal void RestoreTrains(List<Train> trains, Direction? ownerDirection)
         {
             if (EnabledTrain != null)
             {
@@ -212,8 +253,17 @@ namespace Orts.Simulation.Signalling
 
                 Train foundTrain = SignalEnvironment.FindTrain(number, trains);
 
+                if (ownerDirection.HasValue)
+                {
+                    if (foundTrain == null)
+                        throw new System.IO.InvalidDataException("Journal signal owner is not a restored train.");
+                    Direction direction = ownerDirection.Value;
+                    EnabledTrain = direction == Direction.Forward ? foundTrain.RoutedForward : foundTrain.RoutedBackward;
+                    if (Index == foundTrain.NextSignalObjects[direction]?.Index)
+                        foundTrain.NextSignalObjects[direction] = this;
+                }
                 // check if this signal is next signal forward for this train
-                if (Index == foundTrain?.NextSignalObjects[Direction.Forward]?.Index)
+                else if (Index == foundTrain?.NextSignalObjects[Direction.Forward]?.Index)
                 {
                     EnabledTrain = foundTrain.RoutedForward;
                     foundTrain.NextSignalObjects[Direction.Forward] = this;
@@ -279,7 +329,7 @@ namespace Orts.Simulation.Signalling
                 PropagatedAhead = propagated,
                 PropagatedPreviously = isPropagated,
                 ForcePropagationOnApproachControl = forcePropOnApproachControl,
-                SignalNumClearAheadActive = signalNumberNormalHeads,
+                SignalNumClearAheadActive = SignalNumClearAheadActive,
                 RequestedNumClearAhead = requestedNumClearAhead,
                 ApproachControlCleared = approachControlCleared,
                 ApproachControlSet = approachControlSet,
@@ -1719,24 +1769,7 @@ namespace Orts.Simulation.Signalling
                 return newRoute;
 
             // if signal has fixed route, use that else build route
-            if (fixedRoute?.Count > 0)
-            {
-                SignalRoute = new TrackCircuitPartialPathRoute(fixedRoute);
-            }
-            // build route from signal, upto next signal or max distance, take into account manual switch settings
-            else
-            {
-                List<int> nextRoute = SignalEnvironment.ScanRoute(train.Train, TrackCircuitNextIndex, 0.0f, TrackCircuitNextDirection, true, -1, true, true, true, false,
-                true, false, false, false, false, train.Train.IsFreight);
-
-                SignalRoute = new TrackCircuitPartialPathRoute();
-
-                foreach (int sectionIndex in nextRoute)
-                {
-                    TrackCircuitRouteElement routeElement = new TrackCircuitRouteElement(Math.Abs(sectionIndex), sectionIndex >= 0 ? TrackDirection.Ahead : TrackDirection.Reverse);
-                    SignalRoute.Add(routeElement);
-                }
-            }
+            SignalRoute = GetExplorerClearRoute(train.Train);
 
             // set full route if route ends with signal
             TrackCircuitSection lastSection = SignalRoute[SignalRoute.Count - 1].TrackCircuitSection;

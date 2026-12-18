@@ -38,19 +38,25 @@ namespace Orts.Simulation.Commanding
                 return;
 
             beforeChange();
-            PrepareManualOnlyInput();
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            bool wasMoving = IsMovingTableInMotion(table);
             double clockTime = Simulator.ClockTime;
-            bool canCapture = !resumedFromSnapshot && (pressed ? movingTableInteraction == null && !IsMovingTableInMotion(table)
+            bool canCapture = !resumedFromSnapshot && (pressed ? movingTableInteraction == null && !wasMoving
                 : ReferenceEquals(table, movingTableInteraction) && lastMovingTableEdge.Pressed == true)
                 && CanReplayMovingTable(table);
             MovingTableReplayRequest request = canCapture ? DescribeMovingTableEdge(table, pressed, clockwise) : null;
+            MovingTable previousActiveTable = Simulator.ActiveMovingTable;
             Simulator.ActiveMovingTable = table;
             if (pressed)
             {
                 table.StartContinuous(clockwise);
                 // A blocked stationary press does not change simulation state.
-                if (request != null && !table.ContinuousMotion && !IsMovingTableInMotion(table))
+                if (!wasMoving && !IsMovingTableInMotion(table))
+                {
+                    Simulator.ActiveMovingTable = previousActiveTable;
                     return;
+                }
             }
             else
             {
@@ -59,7 +65,8 @@ namespace Orts.Simulation.Commanding
                     request = DescribeMovingTableReleaseResult(table, request);
             }
 
-            if (request?.IsValid() == true && (pressed ? table.ContinuousMotion : request.Seeking == false))
+            PrepareManualOnlyInput(nameof(HandleMovingTableInput));
+            if (request?.PayloadValid() == true && (pressed ? table.ContinuousMotion : request.Seeking == false))
             {
                 RecordAppliedReplayEntry(new ReplayEntry<MovingTableReplayRequest>(clockTime, request));
                 TrackMovingTableEdge(table, request, false);
@@ -74,7 +81,7 @@ namespace Orts.Simulation.Commanding
         private void ApplyReplayMovingTable(MovingTableReplayRequest request)
         {
             MovingTable table = null;
-            if (request?.IsValid() == true)
+            if (request?.PayloadValid() == true)
             {
                 foreach (MovingTable candidate in Simulator.MovingTables)
                 {
@@ -171,6 +178,18 @@ namespace Orts.Simulation.Commanding
             || table.GoToAutoTarget || (table is TurnTable turntable
                 ? turntable.RotationDirection != Rotation.None || turntable.AutoRotationDirection != Rotation.None
                 : table is TransferTable transfer && transfer.MotionDirection != MidpointDirection.N));
+
+        private static bool MovingTableRequiresViewer(MovingTable table) => table != null
+            && (IsMovingTableInMotion(table) || table.TrainsOnMovingTable.Count != 0);
+
+        private static bool MovingTablesReadyForJournalBaseline(Simulator simulator) =>
+            simulator.PlayerLocomotive?.Train?.ControlMode != TrainControlMode.TurnTable
+            && !MovingTableRequiresViewer(simulator.ActiveMovingTable)
+            && !simulator.MovingTables.Exists(MovingTableRequiresViewer);
+
+        private bool LiveMovingTableStateUnsupported => commandJournalSelections != null
+            && (MovingTableRequiresViewer(Simulator.ActiveMovingTable)
+                || Simulator.PlayerLocomotive?.Train?.ControlMode == TrainControlMode.TurnTable);
 
         private void TrackMovingTableEdge(MovingTable table, MovingTableReplayRequest request, bool replay)
         {

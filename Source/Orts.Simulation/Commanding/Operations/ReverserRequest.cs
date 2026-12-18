@@ -26,7 +26,7 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>The cab-relative notch before the request.</summary>
         public required MidpointDirection? StartingDirection { get; init; }
 
-        internal bool IsValid() => Forward.HasValue && LeadIndex >= 0 && CabOpposesTrain.HasValue
+        internal bool PayloadValid() => Forward.HasValue && LeadIndex >= 0 && CabOpposesTrain.HasValue
             && StartingDirection is MidpointDirection.Forward or MidpointDirection.N or MidpointDirection.Reverse
             && !string.IsNullOrWhiteSpace(LeadCarId) && !string.IsNullOrWhiteSpace(LeadStockPath);
     }

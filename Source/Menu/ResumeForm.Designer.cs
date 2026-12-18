@@ -38,10 +38,12 @@ namespace FreeTrainSimulator.Menu
             buttonDeleteInvalid = new System.Windows.Forms.Button();
             toolTip = new System.Windows.Forms.ToolTip(components);
             buttonImportExportSaves = new System.Windows.Forms.Button();
+            buttonReplayFromPreviousSave = new System.Windows.Forms.Button();
+            replayOptions = new System.Windows.Forms.ContextMenuStrip(components);
+            useManualReplay = new System.Windows.Forms.ToolStripMenuItem();
+            buttonReplayFromStart = new System.Windows.Forms.Button();
             groupBoxInvalid = new System.Windows.Forms.GroupBox();
             tableLayoutPanel = new System.Windows.Forms.TableLayoutPanel();
-            buttonReplayFromPreviousSave = new System.Windows.Forms.Button();
-            buttonReplayFromStart = new System.Windows.Forms.Button();
             checkBoxReplayPauseBeforeEnd = new System.Windows.Forms.CheckBox();
             label1 = new System.Windows.Forms.Label();
             numericReplayPauseBeforeEnd = new System.Windows.Forms.NumericUpDown();
@@ -49,6 +51,7 @@ namespace FreeTrainSimulator.Menu
             panelScreenshot = new System.Windows.Forms.Panel();
             pictureBoxScreenshot = new System.Windows.Forms.PictureBox();
             openFileDialog1 = new System.Windows.Forms.OpenFileDialog();
+            multiplayerSavesPanel = new System.Windows.Forms.Panel();
             resumeTabs = new System.Windows.Forms.TabControl();
             savesTab = new System.Windows.Forms.TabPage();
             manualSavesUnavailable = new System.Windows.Forms.Label();
@@ -68,9 +71,17 @@ namespace FreeTrainSimulator.Menu
             recoveryConsistColumn = new System.Windows.Forms.ColumnHeader();
             recoveryRecordedColumn = new System.Windows.Forms.ColumnHeader();
             recoveryDetails = new System.Windows.Forms.Label();
+            checkpointPanel = new System.Windows.Forms.TableLayoutPanel();
+            checkpointLabel = new System.Windows.Forms.Label();
+            checkpointList = new System.Windows.Forms.ComboBox();
+            resumeCheckpoint = new System.Windows.Forms.Button();
+            replayCheckpoint = new System.Windows.Forms.Button();
+            runActions = new System.Windows.Forms.FlowLayoutPanel();
+            continueSession = new System.Windows.Forms.Button();
             recoverSession = new System.Windows.Forms.Button();
             ((System.ComponentModel.ISupportInitialize)gridSaves).BeginInit();
             ((System.ComponentModel.ISupportInitialize)saveBindingSource).BeginInit();
+            replayOptions.SuspendLayout();
             groupBoxInvalid.SuspendLayout();
             tableLayoutPanel.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)numericReplayPauseBeforeEnd).BeginInit();
@@ -81,6 +92,8 @@ namespace FreeTrainSimulator.Menu
             savesTab.SuspendLayout();
             recoveryTab.SuspendLayout();
             recoveryLayout.SuspendLayout();
+            checkpointPanel.SuspendLayout();
+            runActions.SuspendLayout();
             SuspendLayout();
             // 
             // gridSaves
@@ -231,7 +244,7 @@ namespace FreeTrainSimulator.Menu
             buttonUndelete.Size = new System.Drawing.Size(100, 28);
             buttonUndelete.TabIndex = 8;
             buttonUndelete.Text = "Undelete";
-            toolTip.SetToolTip(buttonUndelete, "Restores all saves deleted in this session.");
+            toolTip.SetToolTip(buttonUndelete, "Restores deleted saves to their original folders without replacing existing files.");
             buttonUndelete.UseVisualStyleBackColor = true;
             buttonUndelete.Click += ButtonUndelete_Click;
             // 
@@ -268,6 +281,46 @@ namespace FreeTrainSimulator.Menu
             toolTip.SetToolTip(buttonImportExportSaves, "Restores all saves deleted in this session.");
             buttonImportExportSaves.UseVisualStyleBackColor = true;
             buttonImportExportSaves.Click += ButtonImportExportSaves_Click;
+            // 
+            // buttonReplayFromPreviousSave
+            // 
+            buttonReplayFromPreviousSave.ContextMenuStrip = replayOptions;
+            buttonReplayFromPreviousSave.Location = new System.Drawing.Point(513, 491);
+            buttonReplayFromPreviousSave.Margin = new System.Windows.Forms.Padding(4);
+            buttonReplayFromPreviousSave.Name = "buttonReplayFromPreviousSave";
+            buttonReplayFromPreviousSave.Size = new System.Drawing.Size(200, 28);
+            buttonReplayFromPreviousSave.TabIndex = 2;
+            buttonReplayFromPreviousSave.Text = "Replay from previous save";
+            toolTip.SetToolTip(buttonReplayFromPreviousSave, "When both histories exist, right-click or press Shift+F10 to choose manual replay.");
+            buttonReplayFromPreviousSave.UseVisualStyleBackColor = true;
+            buttonReplayFromPreviousSave.Click += ButtonReplayFromPreviousSave_Click;
+            // 
+            // replayOptions
+            // 
+            replayOptions.Items.AddRange(new System.Windows.Forms.ToolStripItem[] { useManualReplay });
+            replayOptions.Name = "replayOptions";
+            replayOptions.Size = new System.Drawing.Size(238, 26);
+            // 
+            // useManualReplay
+            // 
+            useManualReplay.CheckOnClick = true;
+            useManualReplay.Name = "useManualReplay";
+            useManualReplay.Size = new System.Drawing.Size(237, 22);
+            useManualReplay.Text = "Use manual replay for this save";
+            useManualReplay.Click += UseManualReplay_Click;
+            // 
+            // buttonReplayFromStart
+            // 
+            buttonReplayFromStart.ContextMenuStrip = replayOptions;
+            buttonReplayFromStart.Location = new System.Drawing.Point(721, 491);
+            buttonReplayFromStart.Margin = new System.Windows.Forms.Padding(4);
+            buttonReplayFromStart.Name = "buttonReplayFromStart";
+            buttonReplayFromStart.Size = new System.Drawing.Size(200, 28);
+            buttonReplayFromStart.TabIndex = 3;
+            buttonReplayFromStart.Text = "Replay from start";
+            toolTip.SetToolTip(buttonReplayFromStart, "When both histories exist, right-click or press Shift+F10 to choose manual replay.");
+            buttonReplayFromStart.UseVisualStyleBackColor = true;
+            buttonReplayFromStart.Click += ButtonReplayFromStart_Click;
             // 
             // groupBoxInvalid
             // 
@@ -319,28 +372,6 @@ namespace FreeTrainSimulator.Menu
             tableLayoutPanel.Size = new System.Drawing.Size(1075, 527);
             tableLayoutPanel.TabIndex = 0;
             // 
-            // buttonReplayFromPreviousSave
-            // 
-            buttonReplayFromPreviousSave.Location = new System.Drawing.Point(513, 491);
-            buttonReplayFromPreviousSave.Margin = new System.Windows.Forms.Padding(4);
-            buttonReplayFromPreviousSave.Name = "buttonReplayFromPreviousSave";
-            buttonReplayFromPreviousSave.Size = new System.Drawing.Size(200, 28);
-            buttonReplayFromPreviousSave.TabIndex = 2;
-            buttonReplayFromPreviousSave.Text = "Replay from previous save";
-            buttonReplayFromPreviousSave.UseVisualStyleBackColor = true;
-            buttonReplayFromPreviousSave.Click += ButtonReplayFromPreviousSave_Click;
-            // 
-            // buttonReplayFromStart
-            // 
-            buttonReplayFromStart.Location = new System.Drawing.Point(721, 491);
-            buttonReplayFromStart.Margin = new System.Windows.Forms.Padding(4);
-            buttonReplayFromStart.Name = "buttonReplayFromStart";
-            buttonReplayFromStart.Size = new System.Drawing.Size(200, 28);
-            buttonReplayFromStart.TabIndex = 3;
-            buttonReplayFromStart.Text = "Replay from start";
-            buttonReplayFromStart.UseVisualStyleBackColor = true;
-            buttonReplayFromStart.Click += ButtonReplayFromStart_Click;
-            // 
             // checkBoxReplayPauseBeforeEnd
             // 
             checkBoxReplayPauseBeforeEnd.AutoSize = true;
@@ -349,9 +380,9 @@ namespace FreeTrainSimulator.Menu
             checkBoxReplayPauseBeforeEnd.Location = new System.Drawing.Point(513, 424);
             checkBoxReplayPauseBeforeEnd.Margin = new System.Windows.Forms.Padding(4);
             checkBoxReplayPauseBeforeEnd.Name = "checkBoxReplayPauseBeforeEnd";
-            checkBoxReplayPauseBeforeEnd.Size = new System.Drawing.Size(128, 19);
+            checkBoxReplayPauseBeforeEnd.Size = new System.Drawing.Size(171, 19);
             checkBoxReplayPauseBeforeEnd.TabIndex = 4;
-            checkBoxReplayPauseBeforeEnd.Text = "Pause replay at end";
+            checkBoxReplayPauseBeforeEnd.Text = "Pause manual replay at end";
             checkBoxReplayPauseBeforeEnd.UseVisualStyleBackColor = true;
             // 
             // label1
@@ -418,6 +449,16 @@ namespace FreeTrainSimulator.Menu
             // 
             openFileDialog1.FileName = "openFileDialog1";
             // 
+            // multiplayerSavesPanel
+            // 
+            multiplayerSavesPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+            multiplayerSavesPanel.Location = new System.Drawing.Point(0, 0);
+            multiplayerSavesPanel.Name = "multiplayerSavesPanel";
+            multiplayerSavesPanel.Padding = new System.Windows.Forms.Padding(12, 11, 12, 11);
+            multiplayerSavesPanel.Size = new System.Drawing.Size(1099, 586);
+            multiplayerSavesPanel.TabIndex = 1;
+            multiplayerSavesPanel.Visible = false;
+            // 
             // resumeTabs
             // 
             resumeTabs.Controls.Add(savesTab);
@@ -474,16 +515,18 @@ namespace FreeTrainSimulator.Menu
             recoveryLayout.Controls.Add(recoveryStatus, 0, 3);
             recoveryLayout.Controls.Add(recoverySessions, 0, 4);
             recoveryLayout.Controls.Add(recoveryDetails, 0, 5);
-            recoveryLayout.Controls.Add(recoverSession, 0, 6);
+            recoveryLayout.Controls.Add(checkpointPanel, 0, 6);
+            recoveryLayout.Controls.Add(runActions, 0, 7);
             recoveryLayout.Dock = System.Windows.Forms.DockStyle.Fill;
             recoveryLayout.Location = new System.Drawing.Point(8, 8);
             recoveryLayout.Name = "recoveryLayout";
-            recoveryLayout.RowCount = 7;
+            recoveryLayout.RowCount = 8;
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.RowStyles.Add(new System.Windows.Forms.RowStyle());
             recoveryLayout.Size = new System.Drawing.Size(1075, 542);
@@ -556,7 +599,7 @@ namespace FreeTrainSimulator.Menu
             recoverySessions.Location = new System.Drawing.Point(3, 91);
             recoverySessions.MultiSelect = false;
             recoverySessions.Name = "recoverySessions";
-            recoverySessions.Size = new System.Drawing.Size(1069, 402);
+            recoverySessions.Size = new System.Drawing.Size(1069, 359);
             recoverySessions.TabIndex = 4;
             recoverySessions.UseCompatibleStateImageBehavior = false;
             recoverySessions.View = System.Windows.Forms.View.Details;
@@ -596,21 +639,104 @@ namespace FreeTrainSimulator.Menu
             recoveryDetails.AutoSize = true;
             recoveryLayout.SetColumnSpan(recoveryDetails, 2);
             recoveryDetails.Dock = System.Windows.Forms.DockStyle.Fill;
-            recoveryDetails.Location = new System.Drawing.Point(3, 496);
+            recoveryDetails.Location = new System.Drawing.Point(3, 453);
             recoveryDetails.Name = "recoveryDetails";
             recoveryDetails.Size = new System.Drawing.Size(1069, 15);
             recoveryDetails.TabIndex = 5;
+            // 
+            // checkpointPanel
+            // 
+            checkpointPanel.AutoSize = true;
+            checkpointPanel.ColumnCount = 4;
+            recoveryLayout.SetColumnSpan(checkpointPanel, 2);
+            checkpointPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            checkpointPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            checkpointPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            checkpointPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            checkpointPanel.Controls.Add(checkpointLabel, 0, 0);
+            checkpointPanel.Controls.Add(checkpointList, 1, 0);
+            checkpointPanel.Controls.Add(resumeCheckpoint, 2, 0);
+            checkpointPanel.Controls.Add(replayCheckpoint, 3, 0);
+            checkpointPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+            checkpointPanel.Location = new System.Drawing.Point(3, 471);
+            checkpointPanel.Name = "checkpointPanel";
+            checkpointPanel.RowCount = 1;
+            checkpointPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            checkpointPanel.Size = new System.Drawing.Size(1069, 31);
+            checkpointPanel.TabIndex = 5;
+            // 
+            // checkpointLabel
+            // 
+            checkpointLabel.Anchor = System.Windows.Forms.AnchorStyles.Left;
+            checkpointLabel.AutoSize = true;
+            checkpointLabel.Location = new System.Drawing.Point(3, 8);
+            checkpointLabel.Name = "checkpointLabel";
+            checkpointLabel.Size = new System.Drawing.Size(105, 15);
+            checkpointLabel.TabIndex = 0;
+            checkpointLabel.Text = "Saved checkpoints";
+            // 
+            // checkpointList
+            // 
+            checkpointList.AccessibleName = "Saved checkpoints";
+            checkpointList.Dock = System.Windows.Forms.DockStyle.Fill;
+            checkpointList.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
+            checkpointList.Location = new System.Drawing.Point(114, 3);
+            checkpointList.Name = "checkpointList";
+            checkpointList.Size = new System.Drawing.Size(658, 23);
+            checkpointList.TabIndex = 1;
+            // 
+            // resumeCheckpoint
+            // 
+            resumeCheckpoint.AutoSize = true;
+            resumeCheckpoint.Enabled = false;
+            resumeCheckpoint.Location = new System.Drawing.Point(778, 3);
+            resumeCheckpoint.Name = "resumeCheckpoint";
+            resumeCheckpoint.Size = new System.Drawing.Size(154, 25);
+            resumeCheckpoint.TabIndex = 2;
+            resumeCheckpoint.Text = "Resume saved checkpoint";
+            // 
+            // replayCheckpoint
+            // 
+            replayCheckpoint.AutoSize = true;
+            replayCheckpoint.Enabled = false;
+            replayCheckpoint.Location = new System.Drawing.Point(938, 3);
+            replayCheckpoint.Name = "replayCheckpoint";
+            replayCheckpoint.Size = new System.Drawing.Size(128, 25);
+            replayCheckpoint.TabIndex = 3;
+            replayCheckpoint.Text = "Replay to checkpoint";
+            // 
+            // runActions
+            // 
+            runActions.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            runActions.AutoSize = true;
+            recoveryLayout.SetColumnSpan(runActions, 2);
+            runActions.Controls.Add(continueSession);
+            runActions.Controls.Add(recoverSession);
+            runActions.Location = new System.Drawing.Point(889, 508);
+            runActions.Name = "runActions";
+            runActions.Size = new System.Drawing.Size(183, 31);
+            runActions.TabIndex = 6;
+            runActions.WrapContents = false;
+            // 
+            // continueSession
+            // 
+            continueSession.AutoSize = true;
+            continueSession.Enabled = false;
+            continueSession.Location = new System.Drawing.Point(3, 3);
+            continueSession.Name = "continueSession";
+            continueSession.Size = new System.Drawing.Size(96, 25);
+            continueSession.TabIndex = 0;
+            continueSession.Text = "Exact Continue";
             // 
             // recoverSession
             // 
             recoverSession.Anchor = System.Windows.Forms.AnchorStyles.Right;
             recoverSession.AutoSize = true;
-            recoveryLayout.SetColumnSpan(recoverSession, 2);
             recoverSession.Enabled = false;
-            recoverSession.Location = new System.Drawing.Point(997, 514);
+            recoverSession.Location = new System.Drawing.Point(105, 3);
             recoverSession.Name = "recoverSession";
             recoverSession.Size = new System.Drawing.Size(75, 25);
-            recoverSession.TabIndex = 5;
+            recoverSession.TabIndex = 1;
             recoverSession.Text = "Recover";
             // 
             // ResumeForm
@@ -620,6 +746,7 @@ namespace FreeTrainSimulator.Menu
             AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             ClientSize = new System.Drawing.Size(1099, 586);
             Controls.Add(resumeTabs);
+            Controls.Add(multiplayerSavesPanel);
             Font = new System.Drawing.Font("Segoe UI", 9F);
             Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon");
             Margin = new System.Windows.Forms.Padding(4);
@@ -631,6 +758,7 @@ namespace FreeTrainSimulator.Menu
             Shown += ResumeForm_Shown;
             ((System.ComponentModel.ISupportInitialize)gridSaves).EndInit();
             ((System.ComponentModel.ISupportInitialize)saveBindingSource).EndInit();
+            replayOptions.ResumeLayout(false);
             groupBoxInvalid.ResumeLayout(false);
             tableLayoutPanel.ResumeLayout(false);
             tableLayoutPanel.PerformLayout();
@@ -644,6 +772,10 @@ namespace FreeTrainSimulator.Menu
             recoveryTab.ResumeLayout(false);
             recoveryLayout.ResumeLayout(false);
             recoveryLayout.PerformLayout();
+            checkpointPanel.ResumeLayout(false);
+            checkpointPanel.PerformLayout();
+            runActions.ResumeLayout(false);
+            runActions.PerformLayout();
             ResumeLayout(false);
         }
 
@@ -656,6 +788,8 @@ namespace FreeTrainSimulator.Menu
         private System.Windows.Forms.Label labelInvalidSaves;
         private System.Windows.Forms.Button buttonDeleteInvalid;
         private System.Windows.Forms.ToolTip toolTip;
+        private System.Windows.Forms.ContextMenuStrip replayOptions;
+        private System.Windows.Forms.ToolStripMenuItem useManualReplay;
         private System.Windows.Forms.BindingSource saveBindingSource;
         private System.Windows.Forms.GroupBox groupBoxInvalid;
         private System.Windows.Forms.TableLayoutPanel tableLayoutPanel;
@@ -674,6 +808,7 @@ namespace FreeTrainSimulator.Menu
         private System.Windows.Forms.DataGridViewTextBoxColumn gameTimeDataGridViewTextBoxColumn;
         private System.Windows.Forms.DataGridViewTextBoxColumn currentTileDataGridViewTextBoxColumn;
         private System.Windows.Forms.DataGridViewCheckBoxColumn validDataGridViewCheckBoxColumn;
+        private System.Windows.Forms.Panel multiplayerSavesPanel;
         private System.Windows.Forms.TabControl resumeTabs;
         private System.Windows.Forms.TabPage savesTab;
         private System.Windows.Forms.TabPage recoveryTab;
@@ -693,6 +828,13 @@ namespace FreeTrainSimulator.Menu
         private System.Windows.Forms.ColumnHeader recoveryConsistColumn;
         private System.Windows.Forms.ColumnHeader recoveryRecordedColumn;
         private System.Windows.Forms.Label recoveryDetails;
+        private System.Windows.Forms.TableLayoutPanel checkpointPanel;
+        private System.Windows.Forms.Label checkpointLabel;
+        private System.Windows.Forms.ComboBox checkpointList;
+        private System.Windows.Forms.Button resumeCheckpoint;
+        private System.Windows.Forms.Button replayCheckpoint;
+        private System.Windows.Forms.FlowLayoutPanel runActions;
+        private System.Windows.Forms.Button continueSession;
         private System.Windows.Forms.Button recoverSession;
         private System.Windows.Forms.DataGridViewCheckBoxColumn DebriefEvaluation;
     }

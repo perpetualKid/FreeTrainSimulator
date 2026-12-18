@@ -5,7 +5,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class SteamLocomotiveSaveState : SaveStateBase
     {
         public bool RestoreGame { get; set; }
@@ -70,5 +70,33 @@ namespace FreeTrainSimulator.Models.Imported.State
         public AiFiringOrder AiFiringOrder { get; set; }
         public bool AiFiringOverride { get; set; }
         public SteamGearingSaveState Gearing { get; set; }
+        public double? BurnRateFilterValue { get; set; }
+        public double? BoilerHeatFilterValue { get; set; }
+        public double? FuelRateFilterValue { get; set; }
+        public float CylinderCockHeatLoss { get; set; }
+        public float SafetyValveHeatLoss { get; set; }
+        public bool SafetyValveOpen { get; set; }
+        public bool SafetyValve2Open { get; set; }
+        public bool SafetyValve3Open { get; set; }
+        public bool SafetyValve4Open { get; set; }
+        public float PendingInjectorWaterDebit { get; set; }
+        public float? HeatRatio { get; set; }
+        public float? PressureRatio { get; set; }
+        public float? FullBoilerHeatRatio { get; set; }
+        public float? MaxBoilerHeatRatio { get; set; }
+        public bool FusiblePlugBlown { get; set; }
+        public float TotalSteamUsage { get; set; }
+        public float PreviousTotalSteamUsage { get; set; }
+        public bool FullBoilerHeat { get; set; }
+        public bool FullMaxPressureBoilerHeat { get; set; }
+        public bool ShovelAnyway { get; set; }
+        public float? RadiationSteamLoss { get; set; }
+        public float BlowerBurnEffect { get; set; }
+        public float DamperBurnEffect { get; set; }
+        public float BlowerSteamUsage { get; set; }
+        public bool BlowerOn { get; set; }
+        public bool? HotStart { get; set; }
+        public double? SmokeColorFilterValue { get; set; }
+        public float? TenderWaterControllerValue { get; set; }
     }
 }

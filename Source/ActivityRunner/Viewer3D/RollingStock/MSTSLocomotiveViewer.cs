@@ -274,12 +274,8 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         // therefore can't use anonymous lambda
 #pragma warning disable IDE0022 // Use block body for methods
         private void ShowCabCommand() => locomotive.ShowCab = !locomotive.ShowCab;
-        private void DebugResetWheelSlipCommand() => locomotive.Train.SignalEvent(TrainEvent.ResetWheelSlip);
-        private void DebugToggleAdvancedAdhesionCommand()
-        {
-            locomotive.Train.SignalEvent(TrainEvent.ResetWheelSlip);
-            Viewer.UserSettings.AdvancedAdhesion = !Viewer.UserSettings.AdvancedAdhesion;
-        }
+        private void DebugResetWheelSlipCommand() => Viewer.Log.ApplyAdhesionInput(locomotive, AdhesionAction.ResetWheelSlip, Viewer.TakeOverReplayForLiveInput);
+        private void DebugToggleAdvancedAdhesionCommand() => Viewer.Log.ApplyAdhesionInput(locomotive, AdhesionAction.ToggleAdvancedAdhesion, Viewer.TakeOverReplayForLiveInput);
         private void InitializeBrakes() => Viewer.Log.RequestBrakeInitialization();
         private void HandbrakeNoneCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ReleaseHandbrakes);
         private void HandbrakeFullCommand() => Viewer.Log.RequestTrainBrakeEquipment(TrainBrakeEquipmentAction.ApplyHandbrakes);
@@ -415,12 +411,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         private protected virtual void ApplyLiveDirectionHandle(float value)
         {
             MidpointDirection direction = value > 50 ? MidpointDirection.Forward : value < -50 ? MidpointDirection.Reverse : MidpointDirection.N;
-            if (locomotive.Direction != direction && locomotive.ThrottlePercent < 1)
-            {
-                Viewer.TakeOverReplayForLiveInput();
-                Viewer.Log.MarkReplayHistoryUnavailable();
-                locomotive.SetDirection(direction);
-            }
+            Viewer.Log.SetPlayerReverserPosition(locomotive, direction, Viewer.TakeOverReplayForLiveInput);
         }
 
         private void ThrottleHandleCommand(UserCommandArgs commandArgs, GameTime gameTime)
@@ -447,8 +438,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (commandArgs is UserCommandArgs<float> handleCommandArgs && float.IsFinite(handleCommandArgs.Value) && locomotive.TrainBrakeController?.IsValid() == true)
             {
                 Viewer.TakeOverReplayForLiveInput();
-                Viewer.Log.MarkReplayHistoryUnavailable();
-                locomotive.SetTrainBrakePercent(handleCommandArgs.Value);
+                Viewer.Log.SetPlayerTrainBrakePercent(locomotive, handleCommandArgs.Value);
             }
         }
 
@@ -474,9 +464,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             if (commandArgs?.GetType() == typeof(UserCommandArgs))
             {
                 Viewer.TakeOverReplayForLiveInput();
-                if (Viewer.Simulator.UserSettings.Alerter && Viewer.Simulator.UserSettings.AlerterExternal)
-                    Viewer.Log.RecordCameraActivity();
-                locomotive.AlerterReset();
+                Viewer.Log.ResetLiveCabVigilance(locomotive);
             }
         }
 
@@ -723,7 +711,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         /// </summary>
         public void AttemptToRefillOrUnload(bool onlyUnload)
         {
-            if (MatchedWagonAndPickup != null && MatchedWagonAndPickup.Pickup.PickupType != PickupType.Container)
+            if (Viewer.Log.JournaledLocomotiveRefillActive || (MatchedWagonAndPickup != null && MatchedWagonAndPickup.Pickup.PickupType != PickupType.Container))
                 return;
 
             MSTSLocomotive loco = this.locomotive;
@@ -870,6 +858,9 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 
         private bool StartRefilling(PickupObject matchPickup, float fraction, MSTSLocomotive car, WagonAndMatchingPickup match)
         {
+            ArgumentNullException.ThrowIfNull(matchPickup, nameof(matchPickup));
+            ArgumentNullException.ThrowIfNull(car, nameof(car));
+
             MSTSNotchController controller = car.GetRefillController(matchPickup.PickupType);
 
             if (controller == null)
@@ -932,7 +923,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         public void StopRefillingOrUnloading(bool onlyUnload)
         {
             if (MatchedWagonAndPickup == null)
+            {
+                Viewer.Log.StopJournaledLocomotiveRefill();
                 return;
+            }
             if (MatchedWagonAndPickup.Pickup.PickupType == PickupType.Container)
                 return;
             WagonAndMatchingPickup match = MatchedWagonAndPickup;

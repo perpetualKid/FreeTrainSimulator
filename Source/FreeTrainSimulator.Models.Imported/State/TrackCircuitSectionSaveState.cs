@@ -9,7 +9,7 @@ using Orts.Formats.Msts.Models;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrackCircuitSectionSaveState : SaveStateBase
     {
         public int Index { get; set; }

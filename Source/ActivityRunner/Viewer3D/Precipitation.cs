@@ -32,7 +32,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 using Orts.ActivityRunner.Viewer3D.Environment;
 using Orts.ActivityRunner.Viewer3D.Shaders;
-using Orts.Simulation;
+using Orts.Formats.Msts.Models;
 using Orts.Simulation.World;
 
 namespace Orts.ActivityRunner.Viewer3D

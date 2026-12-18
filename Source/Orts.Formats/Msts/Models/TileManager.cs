@@ -20,15 +20,16 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 
 using FreeTrainSimulator.Common.Position;
 
 using Microsoft.Xna.Framework;
 
-using Orts.Formats.Msts.Models;
+using Orts.Formats.Msts.Parsers;
 
-namespace Orts.ActivityRunner.Viewer3D
+namespace Orts.Formats.Msts.Models
 {
     /// <summary>
     /// Provides a MRU cache of tile data for a given resolution.
@@ -39,6 +40,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private const int MaximumCachedTiles = 8 * 8;
         private readonly string filePath;
         private readonly TileHelper.TileZoom zoom;
+        private readonly HashSet<Tile> unavailableElevationTiles = new HashSet<Tile>();
 
         // THREAD SAFETY:
         //   All accesses must be done in local variables. No modifications to the objects are allowed except by
@@ -64,12 +66,6 @@ namespace Orts.ActivityRunner.Viewer3D
         /// <param name="visible">Flag indicating whether the tile being loaded should be considered "key" to the user experience, and thus whether issues loading it should be shown.</param>
         public void Load(int tileX, int tileZ, bool visible)
         {
-            // Take the current list of tiles, evict any necessary so the new tile fits, load and add the new
-            // tile to the list, and store it all atomically in Tiles.
-            List<TileSample> tileList = new List<TileSample>(Tiles.List);
-            while (tileList.Count >= MaximumCachedTiles)
-                tileList.RemoveAt(0);
-
             Tile tile = new Tile(tileX, tileZ);
             tile = TileHelper.Snap(tile, zoom);
             // Check for 1x1 (or 8x8) tiles.
@@ -79,8 +75,7 @@ namespace Orts.ActivityRunner.Viewer3D
             TileSample newTile = new TileSample(filePath, tile, zoom, visible);
             if (newTile.Valid)
             {
-                tileList.Add(newTile);
-                Tiles = new TileList(tileList);
+                CacheTile(newTile);
                 return;
             }
 
@@ -92,10 +87,18 @@ namespace Orts.ActivityRunner.Viewer3D
             newTile = new TileSample(filePath, tile, zoom - 1, visible);
             if (newTile.Valid)
             {
-                tileList.Add(newTile);
-                Tiles = new TileList(tileList);
-                return;
+                CacheTile(newTile);
             }
+        }
+
+        private void CacheTile(TileSample tile)
+        {
+            TileList current = Tiles;
+            List<TileSample> tileList = new List<TileSample>(current.List);
+            while (tileList.Count >= MaximumCachedTiles)
+                tileList.RemoveAt(0);
+            tileList.Add(tile);
+            Tiles = new TileList(tileList);
         }
 
         /// <summary>
@@ -151,16 +154,45 @@ namespace Orts.ActivityRunner.Viewer3D
         /// <returns>Elevation at the given coordinates</returns>
         public float GetElevation(in WorldLocation location)
         {
-            WorldLocation currentLocation = location.Normalize();
-            // Fetch the tile we're looking up elevation for; if it isn't loaded, no elevation.
-            TileSample tile = GetTile(currentLocation.TileX, currentLocation.TileZ);
+            return InterpolateElevation(location.Normalize(), false);
+        }
+
+        // Used by the simulator's private tile cache, not the Viewer's preloaded render cache.
+        public float SampleElevation(in WorldLocation location)
+        {
+            return InterpolateElevation(location.Normalize(), true);
+        }
+
+        private TileSample GetElevationTile(in Tile tile, bool loadOnDemand)
+        {
+            TileSample sample = GetTile(tile.X, tile.Z);
+            if (sample != null || !loadOnDemand || unavailableElevationTiles.Contains(tile))
+                return sample;
+
+            try
+            {
+                sample = LoadAndGetTile(tile.X, tile.Z, false);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or SBRException or STFException or ArgumentException or IndexOutOfRangeException or OverflowException)
+            {
+                Trace.TraceWarning("Could not sample terrain tile {0}: {1}", tile, error.Message);
+            }
+
+            if (sample == null)
+                unavailableElevationTiles.Add(tile);
+            return sample;
+        }
+
+        private float InterpolateElevation(in WorldLocation currentLocation, bool loadOnDemand)
+        {
+            TileSample tile = GetElevationTile(currentLocation.Tile, loadOnDemand);
             if (tile == null)
                 return 0;
 
             Tile delta = currentLocation.Tile - tile.Tile;
             // Adjust x/z based on the tile we found - this may not be in the same TileX/Z as we requested due to large (e.g. 2x2) tiles.
             float x = currentLocation.Location.X + 1024 + 2048 * (delta.X);
-            float z = currentLocation.Location.Z + 1024 + 2048 * (delta.X - tile.Size);
+            float z = currentLocation.Location.Z + 1024 + 2048 * ((loadOnDemand ? delta.Z : delta.X) - tile.Size);
             z *= -1;
 
             // Convert x/z in meters to terrain tile samples and get the coordinates of the NW corner.
@@ -170,10 +202,10 @@ namespace Orts.ActivityRunner.Viewer3D
             int uz = (int)Math.Floor(z);
 
             // Start with the north west corner.
-            float nw = GetElevation(tile, ux, uz);
-            float ne = GetElevation(tile, ux + 1, uz);
-            float sw = GetElevation(tile, ux, uz + 1);
-            float se = GetElevation(tile, ux + 1, uz + 1);
+            float nw = GetElevation(tile, ux, uz, loadOnDemand);
+            float ne = GetElevation(tile, ux + 1, uz, loadOnDemand);
+            float sw = GetElevation(tile, ux, uz + 1, loadOnDemand);
+            float se = GetElevation(tile, ux + 1, uz + 1, loadOnDemand);
 
             // Condition must match TerrainPatch.SetupPatchIndexBuffer's condition.
             if (((ux & 1) == (uz & 1)))
@@ -202,6 +234,11 @@ namespace Orts.ActivityRunner.Viewer3D
         /// <returns>Elevation at the given sample coordinates</returns>
         public float GetElevation(TileSample tile, int ux, int uz)
         {
+            return GetElevation(tile, ux, uz, false);
+        }
+
+        private float GetElevation(TileSample tile, int ux, int uz, bool loadOnDemand)
+        {
             if (tile?.InsideTile(ux, uz) ?? throw new ArgumentNullException(nameof(tile)))
                 return tile.GetElevation(ux, uz);
 
@@ -210,7 +247,8 @@ namespace Orts.ActivityRunner.Viewer3D
             // sample resolution or not.
             float x = ux * tile.SampleSize;
             float z = 2048 * tile.Size - uz * tile.SampleSize;
-            TileSample otherTile = GetTile(tile.Tile.X + (int)Math.Floor(x / 2048), tile.Tile.Z + (int)Math.Floor((z - 1) / 2048));
+            Tile adjacent = new Tile(tile.Tile.X + (int)Math.Floor(x / 2048), tile.Tile.Z + (int)Math.Floor((z - 1) / 2048));
+            TileSample otherTile = GetElevationTile(adjacent, loadOnDemand);
             if (otherTile != null)
             {
                 int ux2 = (int)((x + 2048 * (tile.Tile.X - otherTile.Tile.X)) / otherTile.SampleSize);

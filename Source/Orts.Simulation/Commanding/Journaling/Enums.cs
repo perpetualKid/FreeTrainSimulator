@@ -14,15 +14,6 @@ namespace Orts.Simulation.Commanding.Journaling
         RetentionLimitReached,
     }
 
-    internal enum JournalBrakeInputKind
-    {
-        StartIncrease = 1,
-        StartDecrease = 2,
-        StopIncrease = 3,
-        StopDecrease = 4,
-        SetValue = 5,
-    }
-
     // The journal frame stores the input kind as a one-byte payload marker.
     internal enum JournalInputKind : byte
     {
@@ -33,5 +24,61 @@ namespace Orts.Simulation.Commanding.Journaling
         ReverserStep = 5,
         EngineBrakeKey = 6,
         DynamicBrakeKey = 7,
+        VigilanceButton = 8,
+        CabOccupancy = 9,
+        VigilanceReset = 10,
+        SaveMarker = 11,
+        CabSwitch = 12,
+        JunctionSwitch = 13,
+        PlayerPower = 14,
+        BrakeButton = 15,
+        EngineBrakeValue = 16,
+        BrakemanBrake = 17,
+        DynamicBrakeValue = 18,
+        EndOfTrainControl = 19,
+        EndOfTrainMount = 20,
+        ExplorerSignalRequest = 21,
+        CarOperation = 22,
+        ReverserPosition = 23,
+        Pantograph = 24,
+        TractionSwitch = 25,
+        ImmediateRefill = 26,
+        CabChange = 27,
+        Uncouple = 28,
+        DieselRefill = 29,
+        ThrottleValue = 30,
+        GearBoxValue = 31,
+        GearBoxKey = 32,
+        SteamValve = 33,
+        SteamGear = 34,
+        SteamFiring = 35,
+        SteamFireman = 36,
+        SteamBlower = 37,
+        SteamInjectorFlow = 38,
+        SteamFiringRate = 39,
+        DistributedPower = 40,
+        OutOfControlReset = 41,
+        NotchedDynamicBrakeKey = 42,
+        SteamCabHandle = 43,
+        ActivityAcknowledgement = 44,
+        ExploreWeather = 45,
+        WeatherLimitation = 46,
+        CruiseCabThrottle = 47,
+        DirectCruise = 48,
+        CombinedAirBrake = 49,
+        CombinedDynamicBrake = 50,
+        CruiseControl = 51,
+        CruiseCabAdjustment = 52,
+        CruiseAuxiliary = 53,
+        Adhesion = 54,
+        CabMultiPosition = 55,
+        RouteClockShift = 56,
+        SlipperyTrackDraw = 57,
+    }
+
+    internal enum SlipperyTrackDrawSite : byte
+    {
+        SimpleAdhesion = 1,
+        AdvancedAdhesion = 2,
     }
 }

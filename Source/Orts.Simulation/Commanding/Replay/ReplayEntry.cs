@@ -7,7 +7,7 @@ namespace Orts.Simulation.Commanding.Replay
 
     /// <summary>A scheduled payload. Construction and decoding do not record or apply it.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ReplayEntry<T> : IReplayEntry where T : class
+    public sealed partial record ReplayEntry<T> : IReplayEntry where T : class
     {
         /// <summary>Gets the effective clock, including the original start time for completed holds.</summary>
         public double ClockTime { get; }

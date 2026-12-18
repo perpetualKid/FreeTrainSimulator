@@ -6,15 +6,15 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
-
-using MemoryPack;
 
 using Orts.Simulation;
 using Orts.Simulation.Commanding.Replay;
@@ -51,7 +51,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 DateTimeOffset startTime = DateTimeOffset.Now;
                 Simulator simulator = await ScenarioSimulatorFactory.CreateAsync(userSettings, saveState.ProfileSelections, cancellationToken).ConfigureAwait(false);
                 simulator.Start(cancellationToken);
-                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(saveFile, "replay"), saveState.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
+                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(saveFile, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
 
                 simulator.Log.PrepareHeadlessReplay();
                 simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
@@ -114,18 +114,9 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
         private static async Task<GameSaveState> ReadSaveAsync(string saveFile, CancellationToken cancellationToken)
         {
-            GameSaveState saveState;
-            try
-            {
-                saveState = await GameSaveState.FromFile<GameSaveState>(saveFile, cancellationToken).ConfigureAwait(false);
-            }
-            catch (MemoryPackSerializationException error)
-            {
-                throw new InvalidDataException("The save file could not be decoded.", error);
-            }
-
-            return saveState == null || saveState.Valid != true || saveState.ProfileSelections == null || saveState.SimulatorSaveState == null
-                ? throw new InvalidDataException("The save file is missing its end marker or required state.")
+            GameSaveState saveState = await GameSaveFile.ReadAsync(saveFile, cancellationToken).ConfigureAwait(false);
+            return saveState.ProfileSelections == null || saveState.SimulatorSaveState == null
+                ? throw new InvalidDataException("The save file is missing required state.")
                 : saveState;
         }
 

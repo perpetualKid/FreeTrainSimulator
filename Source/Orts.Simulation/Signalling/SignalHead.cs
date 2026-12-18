@@ -26,6 +26,8 @@ namespace Orts.Simulation.Signalling
         private SignalScripts.SCRScripts signalScript;   // used sigscript
         private CsSignalScript csSignalScript;
 
+        internal bool UsesSignalScript => signalScript != null || csSignalScript != null;
+
         /// <summary>Extensible signal function type identifier.</summary>
         public SignalFunctionType SignalFunction { get; private set; } = SignalFunctionType.Unknown;
 

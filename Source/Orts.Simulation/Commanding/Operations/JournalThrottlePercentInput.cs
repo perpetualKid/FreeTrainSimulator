@@ -2,7 +2,9 @@ using System;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding.Journaling
+using Orts.Simulation.Commanding.Journaling;
+
+namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>Passive standalone throttle percentage input.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
@@ -10,6 +12,8 @@ namespace Orts.Simulation.Commanding.Journaling
     {
         /// <summary>Gets the requested analog percentage, before notch selection.</summary>
         public float Percent { get; }
+
+        public override bool PayloadValid() => true;
 
         public JournalThrottlePercentInput(double clockTime, float percent) : base(clockTime)
         {

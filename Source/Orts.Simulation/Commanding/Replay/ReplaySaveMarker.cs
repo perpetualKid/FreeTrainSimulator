@@ -7,7 +7,7 @@ namespace Orts.Simulation.Commanding.Replay
 {
     /// <summary>Identifies a saved snapshot without executing or recording a simulation command.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ReplaySaveMarker : IReplayEntry
+    public sealed partial record ReplaySaveMarker : IReplayEntry
     {
         /// <summary>Gets the snapshot clock.</summary>
         public double ClockTime { get; }

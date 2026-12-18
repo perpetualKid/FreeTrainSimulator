@@ -117,40 +117,19 @@ namespace Orts.ActivityRunner.Viewer3D
             // The following keyboard commands are used for viewing sky and weather effects in "demo" mode.
             // Control- and Control+ for overcast, Shift- and Shift+ for fog and - and + for time.
 
-            // Don't let multiplayer clients adjust the weather.
-            if (MultiPlayerManager.MultiplayerState != MultiplayerState.Client)
+            // In single-player WeatherControl owns these keys; the sky reads its effective state.
+            if (MultiPlayerManager.IsServer())
             {
                 // Overcast ranges from 0 (completely clear) to 1 (completely overcast).
-                viewer.UserCommandController.AddEvent(UserCommand.DebugOvercastIncrease, KeyEventType.KeyDown, (GameTime gameTIme) =>
-                {
-                    mstsskyovercastFactor = (float)MathHelperD.Clamp(mstsskyovercastFactor + gameTIme.ElapsedGameTime.TotalSeconds / 10, 0, 1);
-                });
-                viewer.UserCommandController.AddEvent(UserCommand.DebugOvercastDecrease, KeyEventType.KeyDown, (GameTime gameTIme) =>
-                {
-                    mstsskyovercastFactor = (float)MathHelperD.Clamp(mstsskyovercastFactor - gameTIme.ElapsedGameTime.TotalSeconds / 10, 0, 1);
-                });
+                viewer.UserCommandController.AddEvent(UserCommand.DebugOvercastIncrease, KeyEventType.KeyDown, (GameTime gameTime) =>
+                    mstsskyovercastFactor = (float)MathHelperD.Clamp(mstsskyovercastFactor + gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1));
+                viewer.UserCommandController.AddEvent(UserCommand.DebugOvercastDecrease, KeyEventType.KeyDown, (GameTime gameTime) =>
+                    mstsskyovercastFactor = (float)MathHelperD.Clamp(mstsskyovercastFactor - gameTime.ElapsedGameTime.TotalSeconds / 10, 0, 1));
                 // Fog ranges from 10m (can't see anything) to 100km (clear arctic conditions).
-                viewer.UserCommandController.AddEvent(UserCommand.DebugFogIncrease, KeyEventType.KeyDown, (GameTime gameTIme) =>
-                {
-                    mstsskyfogDistance = (float)MathHelperD.Clamp(mstsskyfogDistance - gameTIme.ElapsedGameTime.TotalSeconds * mstsskyfogDistance, 10, 100000);
-                });
-                viewer.UserCommandController.AddEvent(UserCommand.DebugFogDecrease, KeyEventType.KeyDown, (GameTime gameTIme) =>
-                {
-                    mstsskyfogDistance = (float)MathHelperD.Clamp(mstsskyfogDistance + gameTIme.ElapsedGameTime.TotalSeconds * mstsskyfogDistance, 10, 100000);
-                });
-            }
-            // Don't let clock shift if multiplayer.
-            if (!MultiPlayerManager.IsMultiPlayer())
-            {
-                // Shift the clock forwards or backwards at 1h-per-second.
-                viewer.UserCommandController.AddEvent(UserCommand.DebugClockForwards, KeyEventType.KeyDown, (GameTime gameTIme) =>
-                {
-                    viewer.ShiftClockForLiveInput(gameTIme.ElapsedGameTime.TotalSeconds * 3600);
-                });
-                viewer.UserCommandController.AddEvent(UserCommand.DebugClockBackwards, KeyEventType.KeyDown, (GameTime gameTIme) =>
-                {
-                    viewer.ShiftClockForLiveInput(-gameTIme.ElapsedGameTime.TotalSeconds * 3600);
-                });
+                viewer.UserCommandController.AddEvent(UserCommand.DebugFogIncrease, KeyEventType.KeyDown, (GameTime gameTime) =>
+                    mstsskyfogDistance = (float)MathHelperD.Clamp(mstsskyfogDistance - gameTime.ElapsedGameTime.TotalSeconds * mstsskyfogDistance, 10, 100000));
+                viewer.UserCommandController.AddEvent(UserCommand.DebugFogDecrease, KeyEventType.KeyDown, (GameTime gameTime) =>
+                    mstsskyfogDistance = (float)MathHelperD.Clamp(mstsskyfogDistance + gameTime.ElapsedGameTime.TotalSeconds * mstsskyfogDistance, 10, 100000));
             }
             // Server needs to notify clients of weather changes.
             if (MultiPlayerManager.IsServer())
@@ -213,8 +192,12 @@ namespace Orts.ActivityRunner.Viewer3D
                 initialized = true;
             }
 
-            EnvironmentalCondition updatedWeatherCondition;
-            if ((updatedWeatherCondition = Simulator.Instance.UpdatedWeatherCondition) != null)
+            if (!MultiPlayerManager.IsMultiPlayer())
+            {
+                mstsskyovercastFactor = MSTSSkyViewer.Simulator.Weather.OvercastFactor;
+                mstsskyfogDistance = MSTSSkyViewer.Simulator.Weather.FogVisibilityDistance;
+            }
+            else if (Simulator.Instance.UpdatedWeatherCondition is EnvironmentalCondition updatedWeatherCondition)
             {
                 //received message about weather change
                 mstsskyovercastFactor = updatedWeatherCondition.OvercastFactor;

@@ -35,7 +35,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
     {
         public ScriptedLocomotivePowerSupply PowerSupply { get; protected set; }
         public MSTSLocomotive Locomotive => PowerSupply.Locomotive;
-        protected static readonly Simulator Simulator = Simulator.Instance;
+        protected Simulator Simulator { get; } = Simulator.Instance;
 
         public bool Activated;
         string ScriptName = "Automatic";
@@ -59,6 +59,37 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         }
 
         internal bool ReplayCheckpointIncomplete => State == TractionCutOffRelayState.Closing || (Script != null && Script is not AutomaticTractionCutOffRelay and not ManualTractionCutOffRelay);
+        internal bool UsesBuiltInManualRelay => Script?.GetType() == typeof(ManualTractionCutOffRelay);
+        internal bool UsesBuiltInAutomaticRelay => ScriptName == "Automatic" && Script?.GetType() == typeof(AutomaticTractionCutOffRelay);
+        internal bool HasActiveBuiltInClosingTimer => Script switch
+        {
+            AutomaticTractionCutOffRelay automatic => automatic.JournalClosingTimeRemaining.HasValue,
+            ManualTractionCutOffRelay manual => manual.ClosingTimerStarted,
+            _ => false,
+        };
+
+        internal (TractionCutOffRelayState? PreviousState, double? ClosingTimeRemaining) CaptureJournalTiming()
+        {
+            if (UsesBuiltInAutomaticRelay && Script is AutomaticTractionCutOffRelay automatic)
+                return (automatic.JournalPreviousState, automatic.JournalClosingTimeRemaining);
+            if (UsesBuiltInManualRelay && Script is ManualTractionCutOffRelay manual)
+                return (manual.JournalPreviousState, null);
+            return default;
+        }
+
+        internal void RestoreJournalTiming(TractionCutOffRelayState previousState, double? closingTimeRemaining)
+        {
+            if (!Enum.IsDefined(previousState) || (closingTimeRemaining.HasValue &&
+                (!double.IsFinite(closingTimeRemaining.Value) || State != TractionCutOffRelayState.Closing)))
+                throw new InvalidDataException("Invalid journal diesel relay timing.");
+
+            if (UsesBuiltInAutomaticRelay && Script is AutomaticTractionCutOffRelay automatic)
+                automatic.RestoreJournalTiming(previousState, closingTimeRemaining);
+            else if (UsesBuiltInManualRelay && Script is ManualTractionCutOffRelay manual && !closingTimeRemaining.HasValue && State != TractionCutOffRelayState.Closing)
+                manual.JournalPreviousState = previousState;
+            else
+                throw new InvalidDataException("The restored diesel relay does not match the journal timing.");
+        }
 
         public bool ClosingAuthorization { get; private set; }
 
@@ -234,6 +265,15 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         private Timer ClosingTimer;
         private TractionCutOffRelayState PreviousState;
 
+        internal TractionCutOffRelayState JournalPreviousState => PreviousState;
+        internal double? JournalClosingTimeRemaining => ClosingTimer.Started ? ClosingTimer.RemainingValue : null;
+
+        internal void RestoreJournalTiming(TractionCutOffRelayState previousState, double? closingTimeRemaining)
+        {
+            PreviousState = previousState;
+            ClosingTimer.RestoreRemainingValue(closingTimeRemaining);
+        }
+
         public override void Initialize()
         {
             ClosingTimer = new Timer(this);
@@ -335,7 +375,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
     class ManualTractionCutOffRelay : TractionCutOffRelay
     {
         private Timer ClosingTimer;
-        private TractionCutOffRelayState PreviousState;
+        internal bool ClosingTimerStarted => ClosingTimer.Started;
+        internal TractionCutOffRelayState JournalPreviousState { get; set; }
 
         public override void Initialize()
         {
@@ -387,7 +428,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
                     break;
             }
 
-            if (PreviousState != CurrentState())
+            if (JournalPreviousState != CurrentState())
             {
                 switch (CurrentState())
                 {
@@ -405,7 +446,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
                 }
             }
 
-            PreviousState = CurrentState();
+            JournalPreviousState = CurrentState();
         }
 
         public override void HandleEvent(PowerSupplyEvent evt)

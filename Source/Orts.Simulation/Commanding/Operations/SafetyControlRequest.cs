@@ -11,6 +11,6 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets the requested state; null denotes a missing wire value.</summary>
         public required bool? Pressed { get; init; }
 
-        internal bool IsValid() => Control is SafetyControl.Alerter or SafetyControl.EmergencyPushButton && Pressed.HasValue;
+        internal bool PayloadValid() => Control is SafetyControl.Alerter or SafetyControl.EmergencyPushButton && Pressed.HasValue;
     }
 }

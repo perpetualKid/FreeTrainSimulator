@@ -8,7 +8,7 @@ using Microsoft.Xna.Framework;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class WagonSaveState : SaveStateBase
     {
         public string WagonFile { get; set; }
@@ -40,6 +40,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public PowerSupplySaveState PowerSupplySaveStates { get; set; }
         public FreightAnimationsSetSaveState FreightAnimationsSaveState { get; set; }
         public ControllerSaveState WeightControllerSaveState { get; set; }
+        public bool BrakeSystemConvertedForSimplifiedControls { get; set; }
 
     }
 }

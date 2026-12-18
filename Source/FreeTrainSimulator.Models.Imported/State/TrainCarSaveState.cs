@@ -5,7 +5,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrainCarSaveState : SaveStateBase
     {
         // TrainCar properties
@@ -32,5 +32,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public EndOfTrainSaveState EndOfTrainSaveState { get; set; }
         // Locomotive
         public LocomotiveSaveState LocomotiveSaveState { get; set; }
+        /// <summary>Cached absolute speed consumed by traction before the next car update.</summary>
+        public float? CachedAbsoluteSpeed { get; set; }
     }
 }

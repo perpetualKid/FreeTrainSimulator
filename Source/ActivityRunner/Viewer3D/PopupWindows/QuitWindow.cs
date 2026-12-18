@@ -9,7 +9,6 @@ using GetText;
 
 using Microsoft.Xna.Framework;
 
-using Orts.ActivityRunner.Processes;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
 
@@ -20,7 +19,6 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         private readonly UserCommandController<UserCommand> userCommandController;
         private readonly Viewer viewer;
         private bool replayCutoffChoice;
-        private bool recoverySegmentChoice;
 
         public QuitWindow(WindowManager owner, Point relativeLocation, Viewer viewer, Catalog catalog = null) :
             base(owner, (catalog ??= CatalogManager.Catalog).GetString("Pause Menu"), relativeLocation, new Point(320, 112), catalog)
@@ -39,14 +37,14 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
 
             ControlLayout buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
             Label quitLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString($"Quit {RuntimeInfo.ApplicationName} ({viewer.UserSettings.KeyboardSettings.UserCommands[UserCommand.GameQuit]})"), HorizontalAlignment.Center);
-            quitLabel.OnClick += QuitLabel_OnClick;
+            quitLabel.OnClick += QuitLabelOnClick;
             buttonLine.Add(quitLabel);
             layout.AddHorizontalSeparator();
             if (!MultiPlayerManager.IsMultiPlayer())
             {
                 buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
                 Label saveLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString($"Save your game ({viewer.UserSettings.KeyboardSettings.UserCommands[UserCommand.GameSave]})"), HorizontalAlignment.Center);
-                saveLabel.OnClick += SaveLabel_OnClick;
+                saveLabel.OnClick += SaveLabelOnClick;
                 buttonLine.Add(saveLabel);
                 layout.AddHorizontalSeparator();
             }
@@ -54,68 +52,52 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
             {
                 buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
                 Label replayLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString("Continue replay"), HorizontalAlignment.Center);
-                replayLabel.OnClick += ContinueReplayLabel_OnClick;
+                replayLabel.OnClick += ContinueReplayLabelOnClick;
                 buttonLine.Add(replayLabel);
-                layout.AddHorizontalSeparator();
-            }
-            if (recoverySegmentChoice)
-            {
-                buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
-                Label segmentLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString("Start a new recovery segment"), HorizontalAlignment.Center);
-                segmentLabel.OnClick += RecoverySegmentLabel_OnClick;
-                buttonLine.Add(segmentLabel);
                 layout.AddHorizontalSeparator();
             }
             buttonLine = layout.AddLayoutHorizontal((int)(Owner.TextFontDefault.Height * 1.5));
             Label continueLabel = new Label(this, layout.RemainingWidth, Owner.TextFontDefault.Height, Catalog.GetString($"Continue playing ({viewer.UserSettings.KeyboardSettings.UserCommands[UserCommand.GamePauseMenu]})"), HorizontalAlignment.Center);
-            continueLabel.OnClick += ContinueLabel_OnClick;
+            continueLabel.OnClick += ContinueLabelOnClick;
             buttonLine.Add(continueLabel);
             return layout;
         }
 
-        private void ContinueLabel_OnClick(object sender, MouseClickEventArgs e)
+        private void ContinueLabelOnClick(object sender, MouseClickEventArgs e)
         {
             _ = Close();
         }
 
-        private void ContinueReplayLabel_OnClick(object sender, MouseClickEventArgs e)
+        private void ContinueReplayLabelOnClick(object sender, MouseClickEventArgs e)
         {
             viewer.ContinueReplay();
             _ = Close();
         }
 
-        private async void SaveLabel_OnClick(object sender, MouseClickEventArgs e)
+        private async void SaveLabelOnClick(object sender, MouseClickEventArgs e)
         {
             await viewer.Game.State.Save().ConfigureAwait(false);
         }
 
-        private void QuitLabel_OnClick(object sender, MouseClickEventArgs e)
+        private void QuitLabelOnClick(object sender, MouseClickEventArgs e)
         {
-            (Owner.Game as GameHost).PopState();
+            viewer.Game.QuitFromPauseMenu();
         }
 
-        private void RecoverySegmentLabel_OnClick(object sender, MouseClickEventArgs e)
-        {
-            if (viewer.CanRequestRecoverySegment)
-                viewer.RequestRecoverySegment();
-        }
-
-        private void RefreshRecoverySegmentChoice()
+        private void RefreshReplayCutoffChoice()
         {
             bool atCutoff = viewer.Log.ReplayCutoff && !viewer.AwaitingCommandJournalTakeover;
-            bool offerSegment = viewer.CanRequestRecoverySegment;
-            if (replayCutoffChoice != atCutoff || recoverySegmentChoice != offerSegment)
+            if (replayCutoffChoice != atCutoff)
             {
                 replayCutoffChoice = atCutoff;
-                recoverySegmentChoice = offerSegment;
-                Resize(new Point(320, MultiPlayerManager.IsMultiPlayer() ? 95 : 112 + (atCutoff ? 32 : 0) + (offerSegment ? 32 : 0)));
+                Resize(new Point(320, MultiPlayerManager.IsMultiPlayer() ? 95 : 112 + (atCutoff ? 32 : 0)));
             }
         }
 
         public override bool Open()
         {
             if (!Visible)
-                RefreshRecoverySegmentChoice();
+                RefreshReplayCutoffChoice();
             bool result = base.Open();
             if (result)
             {

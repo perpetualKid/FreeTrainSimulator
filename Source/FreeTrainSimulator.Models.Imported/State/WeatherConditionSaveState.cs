@@ -10,7 +10,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public double Time { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class WeatherConditionFogSaveState : WeatherConditionSaveState
     {
         public double SetTime { get; set; }
@@ -19,7 +19,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public float Overcast { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class WeatherConditionOvercastSaveState : WeatherConditionSaveState
     {
         public float Overcast { get; set; }
@@ -28,7 +28,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public float Visibility { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class WeatherConditionPrecipitationSaveState : WeatherConditionSaveState
     {
         public WeatherType PrecipitationWeatherType { get; set; }

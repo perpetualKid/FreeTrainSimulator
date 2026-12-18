@@ -28,6 +28,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
         VerifyJournal,
         [JsonStringEnumMemberName("inspect-journal")]
         InspectJournal,
+        [JsonStringEnumMemberName("inspect-marker")]
+        InspectMarker,
     }
 
     [JsonConverter(typeof(JsonStringEnumConverter<JournalMismatchField>))]
@@ -39,5 +41,11 @@ namespace FreeTrainSimulator.SimulatorVerifier
         Brake,
         [JsonStringEnumMemberName("tornTail")]
         TornTail,
+        [JsonStringEnumMemberName("weatherFidelity")]
+        WeatherFidelity,
+        [JsonStringEnumMemberName("adhesionFidelity")]
+        AdhesionFidelity,
+        [JsonStringEnumMemberName("slipperyTrackFidelity")]
+        SlipperyTrackFidelity,
     }
 }

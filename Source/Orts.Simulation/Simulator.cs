@@ -17,10 +17,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -141,6 +143,12 @@ namespace Orts.Simulation
         // after Simulator.Update() is complete, the simulator state matches this time
 
         public ProfileUserSettingsModel UserSettings { get; }
+        private bool? advancedAdhesionOverride;
+        public bool AdvancedAdhesionEnabled
+        {
+            get => advancedAdhesionOverride ?? UserSettings.AdvancedAdhesion;
+            internal set => advancedAdhesionOverride = value;
+        }
 
         public bool MetricUnits { get; }
         public FolderStructure.ContentFolder.RouteFolder RouteFolder { get; }
@@ -158,6 +166,7 @@ namespace Orts.Simulation
         public bool TimetableMode { get; private set; }
         public bool PreUpdate { get; internal set; }
         public ActivityFile ActivityFile { get; private set; }
+        internal ImmutableArray<byte> AuthoredActivityDigest { get; private set; }
         public Activity ActivityRun { get; private set; }
         public TrainList Trains { get; private set; }
         public Dictionary<int, Train> TrainDictionary { get; } = new Dictionary<int, Train>();
@@ -167,6 +176,8 @@ namespace Orts.Simulation
         public List<int> StartReference { get; } = new List<int>();
 #pragma warning restore CA1002 // Do not expose generic lists
         public Weather Weather { get; } = new Weather();
+        internal WagonWheelGeometry WheelGeometry { get; } = new WagonWheelGeometry();
+        internal TileManager PhysicsTiles { get; }
 
         // reset updated variable once it is fetched
         private EnvironmentalCondition weatherConditionUpdate;
@@ -263,6 +274,11 @@ namespace Orts.Simulation
 
         // Replay functionality!
         public CommandLog Log { get; set; }
+
+        /// <summary>Use shorter rollover thresholds when opening step-recording journals on Windows.</summary>
+        public bool ShortJournalRollover { get; set; }
+        /// <summary>Experimental simulation-time interval for recording interim checkpoints; zero disables capture.</summary>
+        public double InterimCheckpointIntervalSeconds { get; set; }
         public ReplayEntryBuffer PendingReplayEntries { get; } = new ReplayEntryBuffer();
         private readonly Action<double> nativeUpdate;
 
@@ -309,6 +325,8 @@ namespace Orts.Simulation
 
             RouteModel = routeModel ?? throw new ArgumentNullException(nameof(routeModel));
             RouteFolder = routeModel.MstsRouteFolder();
+            if (Directory.Exists(RouteFolder.TilesFolder))
+                PhysicsTiles = new TileManager(RouteFolder.TilesFolder, false);
 
             // TODO 2025-01-29 refactor to use route specific configuration settings
             if (RouteModel.Settings.TryGetValue("OpenComputerTrainDoors", out string trainDoorsSetting) && bool.TryParse(trainDoorsSetting, out bool openComputerTrainDoors))
@@ -352,12 +370,17 @@ namespace Orts.Simulation
             ActivityType = activityModel.ActivityType;
 
             string activityPath = activityModel.SourceFile();
-            ActivityFile = new ActivityFile(activityPath);
+            using (FileStream definition = File.Open(activityPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                ActivityFile = new ActivityFile(activityPath);
+                AuthoredActivityDigest = ActivityFile.ReadsExternalIncludes ? default : ImmutableArray.CreateRange(SHA256.HashData(definition));
+            }
 
             // check for existence of activity file in OpenRails subfolder
             activityPath = Path.Combine(RouteFolder.OpenRailsActivitiesFolder, Path.GetFileName(activityPath));
             if (File.Exists(activityPath))
             {
+                AuthoredActivityDigest = default;
                 ORActivitySettingsFile orActivitySettings = new ORActivitySettingsFile(activityPath);
                 OverrideUserSettings(UserSettings, orActivitySettings.Activity);    // Override user settings for the purposes of this activity
                 //TODO override Activity.Activity.AIHornAtCrossings from orActivitySettings
@@ -481,6 +504,7 @@ namespace Orts.Simulation
 
         public void Stop()
         {
+            Log?.AbortJournalPlayback();
             if (MultiPlayerManager.IsMultiPlayer())
                 MultiPlayerManager.Stop();
         }
@@ -488,11 +512,16 @@ namespace Orts.Simulation
         public async ValueTask<SimulatorSaveState> Snapshot()
         {
             AI.BeforeSnapshot();
+            return await CaptureSnapshotAsync().ConfigureAwait(false);
+        }
 
+        internal async ValueTask<SimulatorSaveState> CaptureSnapshotAsync()
+        {
             return new SimulatorSaveState()
             {
                 ClockTime = ClockTime,
                 PlayerIsInCab = PlayerIsInCab,
+                AdvancedAdhesionEnabled = AdvancedAdhesionEnabled,
                 Season = Season,
                 Weather = WeatherType,
                 WeatherFile = UserWeatherFile,
@@ -516,14 +545,19 @@ namespace Orts.Simulation
             InitialLocation = initialLocation;
         }
 
-        public async ValueTask Restore(SimulatorSaveState saveState)
+        public ValueTask Restore(SimulatorSaveState saveState) => Restore(saveState, null, default, null);
+
+        internal async ValueTask Restore(SimulatorSaveState saveState, double? retainedGameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections, JournalSignalCheckpoint signalCheckpoint)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             FreightAnimationDiscrete.FreightAnimNeedsInitialization = false;
 
             ClockTime = saveState.ClockTime;
+            if (retainedGameTime.HasValue)
+                GameTime = retainedGameTime.Value;
             PlayerIsInCab = saveState.PlayerIsInCab.GetValueOrDefault();
+            advancedAdhesionOverride = saveState.AdvancedAdhesionEnabled ?? advancedAdhesionOverride;
             Season = saveState.Season;
             WeatherType = saveState.Weather;
             UserWeatherFile = saveState.WeatherFile;
@@ -533,7 +567,9 @@ namespace Orts.Simulation
             PoolHolder = new Poolholder();
             await PoolHolder.Pools.RestoreDictionaryCreateNewInstances(saveState.TimeTablePools, PoolHolder).ConfigureAwait(false);
             SignalEnvironment = new SignalEnvironment(false, CancellationToken.None);
-            await SignalEnvironment.Restore(saveState.SignalEnvironmentSaveState).ConfigureAwait(false);
+            if (signalCheckpoint != null && (SignalEnvironment.UsesScriptedSignals || !JournalSignalTopology.Capture(SignalEnvironment).AsSpan().SequenceEqual(signalCheckpoint.TopologyDigest.AsSpan())))
+                throw new InvalidDataException("Cannot restore the journal baseline: route signal topology has changed.");
+            await SignalEnvironment.Restore(saveState.SignalEnvironmentSaveState, occupationDirections).ConfigureAwait(false);
 
             MovingTables.AddRange(MovingTableFile.ReadTurntableFile(Path.Combine(RouteFolder.OpenRailsRouteFolder, "turntables.dat")));
             await Parallel.ForEachAsync(MovingTables, async (movingTable, cancellationToken) =>
@@ -609,8 +645,11 @@ namespace Orts.Simulation
             OriginalPlayerTrain = Trains.Find(item => item.Number == 0);
             OriginalPlayerTrain ??= AI.AITrains.Where(item => item.Number == 0).FirstOrDefault();
 
-            SignalEnvironment.RestoreTrains(Trains);  // restore links to trains
-            SignalEnvironment.Update(true);           // update all signals once to set proper state
+            SignalEnvironment.RestoreTrains(Trains, signalCheckpoint?.OwnerDirections ?? default, signalCheckpoint == null);
+            if (signalCheckpoint == null)
+                SignalEnvironment.Update(true);
+            else
+                SignalEnvironment.RestoreJournalSignalState(signalCheckpoint.RuntimeStates, signalCheckpoint.UpdateCursor);
             LevelCrossings = new LevelCrossings();
         }
 
@@ -768,7 +807,10 @@ namespace Orts.Simulation
                         else
                             ((AITrain)train).AIUpdate(elapsedClockSeconds, ClockTime, false);
                     }
-                    catch (Exception e) { Trace.TraceWarning(e.Message); }
+                    catch (Exception e) when (e is Exception) 
+                    { 
+                        Trace.TraceWarning(e.Message); 
+                    }
                 }
                 else if (train.TrainType != TrainType.AiPlayerHosting)
                 {
@@ -1523,25 +1565,40 @@ namespace Orts.Simulation
         }
 
         public void UncoupleBehind(TrainCar car, bool keepFront) =>
-            TryUncoupleBehind(car, keepFront, static () => true);
+            TryUncoupleBehind(car, keepFront, static () => (true, null));
 
-        internal bool TryUncoupleBehind(TrainCar car, bool keepFront, Func<bool> beforeSplit)
+        internal bool DetachedTrainNumberAvailable(int number) => UncoupleInput.IsValidDetachedTrainNumber(number)
+            && !TrainDictionary.ContainsKey(number) && !Trains.Exists(train => train.Number == number);
+
+        internal bool TryUncoupleBehind(TrainCar car, bool keepFront, Func<(bool Apply, int? JournalTrainNumber)> beforeSplit)
         {
             Train train = car.Train;
 
             if (MultiPlayerManager.IsMultiPlayer() && !MultiPlayerManager.TrainOK2Decouple(Confirmer, train))
                 return false;
             int i = train.Cars.IndexOf(car);
-            if (i < 0 || i == train.Cars.Count - 1 || !beforeSplit())
+            if (i < 0 || i == train.Cars.Count - 1)
                 return false;
-            Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            (bool apply, int? journalTrainNumber) = beforeSplit();
+            i = train.Cars.IndexOf(car);
+            if (!apply || i < 0 || i == train.Cars.Count - 1)
+                return false;
+            if (journalTrainNumber.HasValue)
+            {
+                if (train.IncorporatedTrainNo != -1 || !DetachedTrainNumberAvailable(journalTrainNumber.Value))
+                    return false;
+            }
+            else
+            {
+                Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(TryUncoupleBehind));
+            }
             ++i;
 
 //            TrainCar lead = train.LeadLocomotive;
             Train train2;
             if (train.IncorporatedTrainNo == -1)
             {
-                train2 = new Train(train);
+                train2 = new Train(train, journalTrainNumber);
                 Trains.Add(train2);
             }
             else
@@ -2036,7 +2093,7 @@ namespace Orts.Simulation
         }
 
         // Override User settings with activity creator settings if present in INCLUDE file
-        private static void OverrideUserSettings(ProfileUserSettingsModel userSettings, ORActivity activitySettings)
+        private void OverrideUserSettings(ProfileUserSettingsModel userSettings, ORActivity activitySettings)
         {
             if (activitySettings.IsActivityOverride)
             {
@@ -2061,8 +2118,8 @@ namespace Orts.Simulation
                 userSettings.UseLocationPassingPaths = activitySettings.Options.UseLocationPassingPaths == 1;
                 Trace.Write($"\n{"Location Based Passing Paths",-40}={userSettings.UseLocationPassingPaths,6}");
 
-                userSettings.AdvancedAdhesion = activitySettings.Options.UseAdvancedAdhesion == 1;
-                Trace.Write($"\n{"Use Advanced Adhesion",-40}={userSettings.AdvancedAdhesion,6}");
+                AdvancedAdhesionEnabled = activitySettings.Options.UseAdvancedAdhesion == 1;
+                Trace.Write($"\n{"Use Advanced Adhesion",-40}={AdvancedAdhesionEnabled,6}");
 
                 userSettings.CouplersBreak = activitySettings.Options.BreakCouplers == 1;
                 Trace.Write($"\n{"Break Couplers",-40}={userSettings.CouplersBreak,6}");

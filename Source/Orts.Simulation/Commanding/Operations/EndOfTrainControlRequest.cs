@@ -24,7 +24,7 @@ namespace Orts.Simulation.Commanding.Operations
 
         public required bool? Flipped { get; init; }
 
-        internal bool IsValid() => Control is >= EndOfTrainControl.CommTest and <= EndOfTrainControl.EmergencyBrake
+        internal bool PayloadValid() => Control is >= EndOfTrainControl.CommTest and <= EndOfTrainControl.EmergencyBrake
             && EmergencyEnabled.HasValue == (Control == EndOfTrainControl.EmergencyBrake)
             && CarIndex >= 0 && Flipped.HasValue
             && !string.IsNullOrWhiteSpace(CarId) && CarId.Length <= 256

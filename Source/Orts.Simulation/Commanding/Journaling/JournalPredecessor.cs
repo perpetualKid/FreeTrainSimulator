@@ -5,7 +5,7 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable]
-    internal sealed partial class JournalPredecessor
+    internal sealed partial record JournalPredecessor
     {
         /// <summary>Gets the previous baseline identity in the header's session.</summary>
         public Guid BaselineId { get; }

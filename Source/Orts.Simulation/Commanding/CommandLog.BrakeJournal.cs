@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 
@@ -12,8 +13,11 @@ using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
-using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
+using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.Simulation.Commanding
 {
@@ -22,35 +26,60 @@ namespace Orts.Simulation.Commanding
         private BrakeJournalRecording brakeJournalRecording;
         private JournalPlaybackState journalPlayback;
         private MSTSLocomotive periodicBrakeLocomotive;
+        private EndOfTrainDevice periodicEndOfTrainDevice;
+        private int periodicEndOfTrainCarCount;
 
-        private (Action ConfirmBaseline, Func<bool> TargetsMatch) PrepareCommandJournalCapture(bool recoverable)
+        private (Action ConfirmBaseline, Func<bool> TargetsMatch, Action<MSTSLocomotive> Rebind) PrepareCommandJournalCapture(bool recoverable, bool activityRunExpected)
         {
             MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true);
             if (recoverable)
                 RequireSnapshotReadyJournalCabControls(locomotive);
-            if (Simulator.TimetableMode || Simulator.ActivityRun != null || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
-                throw new InvalidOperationException("Periodic brake journaling requires the original player locomotive in single-player explore mode.");
+            if (Simulator.TimetableMode || (Simulator.ActivityRun != null) != activityRunExpected || Simulator.OriginalPlayerTrain?.LeadLocomotive != locomotive)
+                throw new InvalidOperationException("Periodic brake journaling requires the original player locomotive in an admitted single-player driving mode.");
             ScriptedBrakeController controller = locomotive.TrainBrakeController;
             MSTSNotchController throttleController = locomotive.ThrottleController;
             ScriptedBrakeController engineBrakeController = locomotive.EngineBrakeController;
+            ScriptedBrakeController brakemanBrakeController = locomotive.BrakemanBrakeController;
             MSTSNotchController dynamicBrakeController = locomotive.DynamicBrakeController;
-            return (ConfirmBaseline, TargetsMatch);
+            Train train = locomotive.Train;
+            EndOfTrainDevice initialEndOfTrain = train.EndOfTrainDevice;
+            int initialCarCount = train.Cars.Count;
+            return (ConfirmBaseline, TargetsMatch, Rebind);
+
+            void Rebind(MSTSLocomotive target)
+            {
+                locomotive = periodicBrakeLocomotive = target;
+                controller = target.TrainBrakeController;
+                throttleController = target.ThrottleController;
+                engineBrakeController = target.EngineBrakeController;
+                brakemanBrakeController = target.BrakemanBrakeController;
+                dynamicBrakeController = target.DynamicBrakeController;
+            }
 
             void ConfirmBaseline()
             {
-                if (!ReferenceEquals(locomotive, GetIdleBrakeJournalTarget(true)) || !TargetsMatch())
+                if (!ReferenceEquals(locomotive, GetIdleBrakeJournalTarget(true)) || !ControllerTargetsMatch()
+                    || (recoverable && (!ReferenceEquals(train.EndOfTrainDevice, initialEndOfTrain) || train.Cars.Count != initialCarCount)))
                     throw new InvalidOperationException("The train-brake target changed while the command journal baseline was being initialized.");
                 if (recoverable)
                     RequireSnapshotReadyJournalCabControls(locomotive);
                 periodicBrakeLocomotive = locomotive;
+                periodicEndOfTrainDevice = initialEndOfTrain;
+                periodicEndOfTrainCarCount = initialCarCount;
             }
 
-            bool TargetsMatch() => ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
+            bool TargetsMatch() => ControllerTargetsMatch()
+                && (!recoverable || (ReferenceEquals(periodicEndOfTrainDevice, train.EndOfTrainDevice)
+                    && (periodicEndOfTrainDevice == null || (train.Cars.Count == periodicEndOfTrainCarCount && ReferenceEquals(train.Cars[^1], periodicEndOfTrainDevice)))));
+
+            bool ControllerTargetsMatch() => ReferenceEquals(locomotive, Simulator.PlayerLocomotive)
                 && ReferenceEquals(locomotive, Simulator.OriginalPlayerTrain?.LeadLocomotive)
                 && ReferenceEquals(controller, locomotive.TrainBrakeController)
                 && (!recoverable || ReferenceEquals(throttleController, locomotive.ThrottleController))
                 && (!recoverable || ReferenceEquals(engineBrakeController, locomotive.EngineBrakeController))
+                && (!recoverable || ReferenceEquals(brakemanBrakeController, locomotive.BrakemanBrakeController))
                 && (!recoverable || ReferenceEquals(dynamicBrakeController, locomotive.DynamicBrakeController))
+                && (!recoverable || ReferenceEquals(train, locomotive.Train))
                 && controller.TrainBrakeCaptureSupported;
         }
 
@@ -83,6 +112,28 @@ namespace Orts.Simulation.Commanding
             brakeJournalRecording = null;
         }
 
+        /// <summary>Applies the analog driving request without feeding AI brake updates into live history.</summary>
+        public void SetPlayerTrainBrakePercent(MSTSLocomotive locomotive, float percent)
+        {
+            ArgumentNullException.ThrowIfNull(locomotive);
+            if (!float.IsFinite(percent))
+                throw new ArgumentOutOfRangeException(nameof(percent));
+            if (locomotive.TrainBrakeController?.IsValid() != true)
+                return;
+
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            MarkManualHistoryIncomplete();
+            double clock = Simulator.ClockTime;
+            bool supported = PeriodicCommandJournalAcceptingInputs && IsOriginalDrivingJournalLocomotive(locomotive)
+                && locomotive.TrainBrakeController.TrainBrakeCaptureSupported;
+            bool valid = double.IsFinite(clock);
+            CapturePeriodicCabInput(locomotive, supported, valid,
+                supported && valid ? new JournalBrakeInput(clock, JournalBrakeInputKind.SetPercent, percent, false) : null,
+                nameof(SetPlayerTrainBrakePercent));
+            locomotive.SetTrainBrakePercent(percent);
+        }
+
         internal void RecordJournalBrakeInput(MSTSLocomotive locomotive, JournalBrakeInputKind kind, float? value, bool toZero)
         {
             if (executingReplay)
@@ -92,7 +143,7 @@ namespace Orts.Simulation.Commanding
                 return;
             ObservePeriodicJournalInputBoundary();
             if (!ReferenceEquals(locomotive, periodicBrakeLocomotive))
-                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, kind.ToString());
             else if (value.HasValue && !float.IsFinite(value.Value))
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput);
             else
@@ -165,32 +216,103 @@ namespace Orts.Simulation.Commanding
             if (scan.Header.SessionId != baseline.SessionId || scan.Header.BaselineId != baseline.BaselineId || scan.Header.ClockTime != baseline.ClockTime)
                 throw new InvalidDataException("The journal header does not match the startup baseline.");
 
-            Simulator simulator = await RestoreJournalSegmentBaselineAsync(baseline, initializeSimulator, cancellationToken).ConfigureAwait(false);
+            Simulator simulator = await RestoreJournalSegmentBaselineAsync(baseline, baseline.Snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
             simulator.Log.journalPlayback = new JournalPlaybackState(simulator.PlayerLocomotive, batches);
             return (simulator, scan.IncompleteTail);
         }
 
-        private static async Task<Simulator> RestoreJournalSegmentBaselineAsync(JournalSegmentBaseline baseline, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        private static Task<Simulator> RestoreJournalSegmentBaselineAsync(JournalSegmentBaseline baseline, SimulatorSaveState snapshot,
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken) =>
+            RestoreJournalSegmentBaselineAsync(baseline, snapshot, initializeSimulator, false, cancellationToken);
+
+        private static async Task<Simulator> RestoreJournalSegmentBaselineAsync(JournalSegmentBaseline baseline, SimulatorSaveState snapshot,
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, bool allowActivityTraffic, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             Simulator simulator = await initializeSimulator(JournalSegmentBaseline.DetachSelections(baseline.ProfileSelections), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             
-            if (simulator == null || simulator.PlayerLocomotive != null || MultiPlayerManager.IsMultiPlayer() || simulator.TimetableMode || simulator.ActivityRun != null)
-                throw new InvalidOperationException("Startup recovery requires a fresh single-player Explore simulator.");
+            bool authoredActivity = baseline.ProfileSelections.ActivityType == ActivityType.Activity;
+            bool activityRunExpected = baseline.ProfileSelections.ActivityType is ActivityType.Activity or ActivityType.ExploreActivity;
+            if (simulator == null || simulator.PlayerLocomotive != null || MultiPlayerManager.IsMultiPlayer() || simulator.TimetableMode || (simulator.ActivityRun != null) != activityRunExpected)
+                throw new InvalidOperationException("Startup recovery requires a fresh single-player simulator in the recorded mode.");
 
-            if (!JournalSegmentBaseline.MatchesExploreSelections(simulator, baseline.ProfileSelections)
+            if (!(authoredActivity ? JournalSegmentBaseline.MatchesActivitySelections(simulator, baseline.ProfileSelections) && baseline.AuthoredActivityDigest.AsSpan().SequenceEqual(simulator.AuthoredActivityDigest.AsSpan())
+                    && (allowActivityTraffic || simulator.ActivityFile.Activity.Traffic == null) && simulator.ActivityRun.Tasks.Count == 0
+                    && JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.Activity, simulator.ActivityRun.EventList.Count)
+                    : JournalSegmentBaseline.MatchesExploreSelections(simulator, baseline.ProfileSelections))
                 || !string.Equals(simulator.RouteModel.Hierarchy(), baseline.RouteHierarchy, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The initialized Explore route or path does not match the startup baseline.");
+                throw new InvalidDataException("The initialized route, path, or authored Activity definition does not match the startup baseline.");
+            if (baseline.ExternalVigilance.HasValue && baseline.ExternalVigilance.Value != simulator.Log.CameraAffectsAlerter)
+                throw new InvalidDataException("The replay profile's external-vigilance setting does not match the recording.");
+            if (activityRunExpected && (simulator.UserSettings.ActivityRandomizationLevel != 0 || simulator.UserSettings.WeatherRandomizationLevel != 0
+                || simulator.ActivityRun.WeatherChangesPresent || simulator.ActivityRun.TempSpeedPostItems?.Count > 0))
+                throw new InvalidDataException("The replay profile must disable nondeterministic Activity and weather state for journal recovery.");
 
             simulator.BeforeRestore(baseline.PathName, baseline.InitialLocation);
-            await simulator.Restore(baseline.Snapshot).ConfigureAwait(false);
+            await simulator.Restore(snapshot, baseline.GameTime, baseline.OccupationDirections,
+                baseline.SignalCheckpoint).ConfigureAwait(false);
+            if (baseline.ExploreWeather.HasValue)
+            {
+                baseline.ExploreWeather.Value.Apply(simulator);
+                simulator.Log.journalWeatherBaselineRestored = true;
+            }
             cancellationToken.ThrowIfCancellationRequested();
             MSTSLocomotive locomotive = simulator.OriginalPlayerTrain?.LeadLocomotive;
             ScriptedBrakeController controller = locomotive?.TrainBrakeController;
 
             if (controller == null || !controller.TrainBrakeCaptureSupported || controller.TrainBrakeInteractionActive)
                 throw new InvalidDataException("The startup baseline does not contain an idle built-in train brake.");
+            if (!MovingTablesReadyForJournalBaseline(simulator))
+                throw new InvalidDataException("The startup baseline contains moving-table state that requires the viewer.");
+            if (locomotive is MSTSSteamLocomotive && SteamHandleCheckpointIncomplete(locomotive))
+                throw new InvalidDataException("The startup baseline does not contain settled steam handles.");
+            if (baseline.GameTime.HasValue && !EndOfTrainReadyForJournalBaseline(locomotive.Train))
+                throw new InvalidDataException("The startup baseline does not contain a settled, supported end-of-train layout.");
+            if (baseline.ExternalVigilance == true && (!locomotive.TrainControlSystem.BuiltInVigilance || locomotive.TrainControlSystem.VigilanceRestoreRejected))
+                throw new InvalidDataException("The startup baseline does not match the built-in vigilance monitor.");
+
+            if (baseline.LeadDieselPendingFuelConsumption.HasValue)
+            {
+                float pending = baseline.LeadDieselPendingFuelConsumption.Value;
+                if (locomotive is not MSTSDieselLocomotive diesel || !IsValidJournalPendingFuel(pending))
+                    throw new InvalidDataException("The startup baseline does not match a valid pending diesel fuel debit.");
+                diesel.RestorePendingFuelConsumption(pending);
+            }
+
+            JournalDieselCompanionState companionState = baseline.DieselCompanion;
+            MSTSDieselLocomotive companion = companionState == null ? null : FindJournalTransferCompanion(locomotive) ?? FindJournalDistributedPowerRemote(locomotive);
+            if (companionState != null)
+            {
+                if (companion == null || companion.CarID != companionState.CarId || !IsValidJournalPendingFuel(companionState.PendingFuelConsumption)
+                    || !IsValidJournalFuelFraction(companion, companionState.FuelFraction)
+                    || !baseline.LeadDieselPendingFuelConsumption.HasValue || !baseline.LeadDieselFuelFraction.HasValue
+                    || !baseline.LeadDieselRelayPreviousState.HasValue || baseline.LeadDieselRelayClosingTimeRemaining.HasValue)
+                    throw new InvalidDataException("The startup baseline does not match the recorded companion diesel.");
+                companion.RestorePendingFuelConsumption(companionState.PendingFuelConsumption);
+                companion.FuelController.SetValue(companionState.FuelFraction);
+                GetJournalTransferRelay(companion).RestoreJournalTiming(companionState.PreviousRelayState, null);
+            }
+
+            if (baseline.LeadDieselRelayPreviousState.HasValue || baseline.LeadDieselRelayClosingTimeRemaining.HasValue)
+            {
+                ScriptedTractionCutOffRelay relay = companion == null ? GetJournalDieselRelay(locomotive) : GetJournalTransferRelay((MSTSDieselLocomotive)locomotive);
+                if (relay == null || !baseline.LeadDieselRelayPreviousState.HasValue || !baseline.GameTime.HasValue)
+                    throw new InvalidDataException("The startup baseline does not match the built-in diesel relay.");
+                relay.RestoreJournalTiming(baseline.LeadDieselRelayPreviousState.Value, baseline.LeadDieselRelayClosingTimeRemaining);
+            }
+
+            if (baseline.LeadDieselFuelFraction.HasValue)
+            {
+                float fraction = baseline.LeadDieselFuelFraction.Value;
+                if (locomotive is not MSTSDieselLocomotive diesel || !IsValidJournalFuelFraction(diesel, fraction))
+                    throw new InvalidDataException("The startup baseline does not contain a valid normalized diesel fuel value.");
+                diesel.FuelController.SetValue(fraction);
+            }
+
+            if (companion != null && FindJournalDistributedPowerRemote(locomotive) != null
+                && !DistributedPowerReadyForJournalBaseline((MSTSDieselLocomotive)locomotive, companion))
+                throw new InvalidDataException("The startup baseline does not contain settled distributed-power equipment.");
 
             if (baseline.EngineBrakeMotion != null)
             {
@@ -217,14 +339,17 @@ namespace Orts.Simulation.Commanding
             Queue<JournalBatch> batches = new Queue<JournalBatch>();
             int batchCount = 0;
             int inputCount = 0;
+            int stepCount = 0;
             bool checkpointFound = false;
             JournalScanResult scan = await JournalFile.ScanAsync(path, batch =>
             {
                 foreach (IJournalInput input in batch.Inputs)
                     if (input is not JournalBrakeInput)
                         throw new InvalidDataException("Brake-only playback does not support this journal input.");
-                inputCount += batch.Inputs.Count;
-                if (++batchCount > CommandJournalRecovery.MaxRetainedBatches || inputCount > CommandJournalRecovery.MaxRetainedInputs)
+                inputCount += batch.Inputs.Length;
+                stepCount += batch.Steps.Length;
+                if (++batchCount > CommandJournalRecovery.MaxLegacyBatches || inputCount > CommandJournalRecovery.MaxLegacyInputs
+                    || stepCount > CommandJournalRecovery.MaxLegacySteps)
                     throw new InvalidDataException("Brake journal exceeds the supported playback window.");
 
                 if (checkpoint == null || batch.Number > checkpoint.BatchNumber)
@@ -249,6 +374,8 @@ namespace Orts.Simulation.Commanding
                 entries.Add(input);
             entries.Add(new JournalPlaybackBoundary(batch.ClockTime));
             BeginReplay(entries, false, 0);
+            if (batch.Steps.Length != 0)
+                recordedJournalPlayback = new RecordedJournalPlayback(batch.Steps, [.. batch.InputStepPositions, batch.Steps.Length], Simulator.ClockTime, null, null);
             return true;
         }
 
@@ -278,22 +405,29 @@ namespace Orts.Simulation.Commanding
 
         private sealed class JournalPlaybackState
         {
-            private readonly MSTSLocomotive locomotive;
-            private readonly ScriptedBrakeController controller;
-            private readonly MSTSNotchController throttleController;
-            private readonly ScriptedBrakeController engineBrakeController;
-            private readonly MSTSNotchController dynamicBrakeController;
+            private MSTSLocomotive locomotive;
+            private ScriptedBrakeController controller;
+            private MSTSNotchController throttleController;
+            private ScriptedBrakeController engineBrakeController;
+            private ScriptedBrakeController brakemanBrakeController;
+            private MSTSNotchController dynamicBrakeController;
 
             internal Queue<JournalBatch> Batches { get; }
 
             internal JournalPlaybackState(MSTSLocomotive locomotive, Queue<JournalBatch> batches)
             {
+                Rebind(locomotive);
+                Batches = batches;
+            }
+
+            internal void Rebind(MSTSLocomotive locomotive)
+            {
                 this.locomotive = locomotive;
                 controller = locomotive.TrainBrakeController;
                 throttleController = locomotive.ThrottleController;
                 engineBrakeController = locomotive.EngineBrakeController;
+                brakemanBrakeController = locomotive.BrakemanBrakeController;
                 dynamicBrakeController = locomotive.DynamicBrakeController;
-                Batches = batches;
             }
 
             internal MSTSLocomotive ResolveController(Simulator simulator)
@@ -301,6 +435,14 @@ namespace Orts.Simulation.Commanding
                 return MultiPlayerManager.IsMultiPlayer() || !ReferenceEquals(locomotive, simulator.PlayerLocomotive) || !ReferenceEquals(controller, locomotive.TrainBrakeController)
                     || !controller.TrainBrakeCaptureSupported
                     ? throw new InvalidDataException("The brake journal playback target changed.")
+                    : locomotive;
+            }
+
+            internal MSTSLocomotive ResolveBrakemanBrakeTarget(Simulator simulator)
+            {
+                _ = ResolveController(simulator);
+                return !ReferenceEquals(brakemanBrakeController, locomotive.BrakemanBrakeController)
+                    ? throw new InvalidDataException("The brakeman brake journal playback target changed.")
                     : locomotive;
             }
 

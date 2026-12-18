@@ -484,7 +484,7 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
             result |= dataAvailable[DetailInfo.Replay] != (dataAvailable[DetailInfo.Replay] = Simulator.Instance.IsReplaying);
             linesAdded += dataAvailable[DetailInfo.Replay] ? 1 : 0;
             if (dataAvailable[DetailInfo.Replay] && groupDetails[DetailInfo.Replay]?.Controls[3] is Label replayLabel)
-                replayLabel.Text = $"{FormatStrings.FormatTime(Simulator.Instance.Log.ReplayEndsAt - Simulator.Instance.ClockTime)}";
+                replayLabel.Text = FormatStrings.FormatTime(Simulator.Instance.Log.ReplayRemainingSeconds);
             // Speed info
             if (groupDetails[DetailInfo.Speed]?.Controls[3] is Label speedLabel)
             {

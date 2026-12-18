@@ -67,6 +67,9 @@ namespace Orts.Simulation.Activities
         /// <summary>Whether a native activity event still owns the simulator pause.</summary>
         public bool PendingEvent => triggeredEvent != null;
 
+        // Generated wrappers are not reconstructed by the native Activity snapshot.
+        internal bool AuthoredJournalStateRestorable => !EventList.Exists(static item => item is EventCategorySystemWrapper);
+
         /// <summary>Tests the identity of the actual pending event without acknowledging it.</summary>
         public bool IsPendingEvent(EventWrapper activityEvent) => activityEvent != null && ReferenceEquals(triggeredEvent, activityEvent);
 
@@ -86,7 +89,7 @@ namespace Orts.Simulation.Activities
         }
 
         internal bool MatchesPendingAcknowledgement(ActivityAcknowledgementRequest request) =>
-            request?.IsValid() == true
+            request?.PayloadValid() == true
             && request.EventIndex.Value < EventList.Count
             && triggeredEvent != null && triggeredEvent is not EventCategorySystemWrapper
             && ReferenceEquals(triggeredEvent, EventList[request.EventIndex.Value])
@@ -374,10 +377,11 @@ namespace Orts.Simulation.Activities
             StartTime = saveState.StartTime;
 
             await EventList.RestoreCollectionOnExistingInstances(saveState.Events).ConfigureAwait(false);
-            if (saveState.TriggeredEvent > -1 && saveState.TriggeredEvent < EventList.Count)
-                triggeredEvent = EventList[saveState.TriggeredEvent];
-            if (saveState.DeferredCompletionEvent >= 0 && saveState.DeferredCompletionEvent < EventList.Count)
-                completionEvent = EventList[saveState.DeferredCompletionEvent.Value];
+            triggeredEvent = saveState.TriggeredEvent >= 0 && saveState.TriggeredEvent < EventList.Count ? EventList[saveState.TriggeredEvent] : null;
+            completionEvent = saveState.DeferredCompletionEvent >= 0 && saveState.DeferredCompletionEvent < EventList.Count
+                ? EventList[saveState.DeferredCompletionEvent.Value] : null;
+            if (triggeredEvent != null)
+                simulator.GamePaused = true;
             // restore logging info
             stationStopLogActive = saveState.LogStationStops;
             if (stationStopLogActive)

@@ -61,8 +61,10 @@ namespace FreeTrainSimulator.Menu
             {
                 while (MainForm.ShowDialog() == DialogResult.OK)
                 {
-                    (RecoveryCandidate recovery, string recoveryProfile) = MainForm.TakeRecoverySelection();
-                    if (recovery == null && (Control.ModifierKeys & Keys.Alt) == Keys.Alt)
+                    (string replayCheckpointPath, string replayProfile, ResumeForm.CheckpointPlayback playback) = MainForm.TakeCheckpointReplaySelection();
+                    (RecoveryCandidate recovery, string recoveryProfile, bool exactContinue) = MainForm.TakeRecoverySelection();
+                    string linkedSavePath = MainForm.TakeLinkedSaveSelection();
+                    if (replayCheckpointPath == null && recovery == null && linkedSavePath == null && (Control.ModifierKeys & Keys.Alt) == Keys.Alt)
                     {
                         string joinedParameters = ResolveParameters(MainForm.ProfileSelections);
                         Clipboard.SetText(joinedParameters);
@@ -79,9 +81,26 @@ namespace FreeTrainSimulator.Menu
                             WindowStyle = ProcessWindowStyle.Normal,
                             WorkingDirectory = Application.StartupPath
                         };
-                        if (recovery != null)
+                        if (replayCheckpointPath != null)
                         {
-                            foreach (string argument in ActivityRunnerLaunchArguments.CreateRecoveryArguments(recoveryProfile, recovery.FolderPath))
+                            foreach (string argument in playback switch
+                            {
+                                ResumeForm.CheckpointPlayback.FromOrigin => ActivityRunnerLaunchArguments.CreateOriginReplayArguments(replayProfile, replayCheckpointPath),
+                                ResumeForm.CheckpointPlayback.FromPrevious => ActivityRunnerLaunchArguments.CreatePreviousCheckpointReplayArguments(replayProfile, replayCheckpointPath),
+                                ResumeForm.CheckpointPlayback.Seek => ActivityRunnerLaunchArguments.CreateCheckpointReplayArguments(replayProfile, replayCheckpointPath),
+                                _ => throw new InvalidOperationException($"Unknown checkpoint playback action: {playback}"),
+                            })
+                                processStartInfo.ArgumentList.Add(argument);
+                        }
+                        else if (recovery != null)
+                        {
+                            foreach (string argument in exactContinue ? ActivityRunnerLaunchArguments.CreateContinueArguments(recoveryProfile, recovery.FolderPath)
+                                : ActivityRunnerLaunchArguments.CreateRecoveryArguments(recoveryProfile, recovery.FolderPath))
+                                processStartInfo.ArgumentList.Add(argument);
+                        }
+                        else if (linkedSavePath != null)
+                        {
+                            foreach (string argument in ActivityRunnerLaunchArguments.CreateResumeArguments(MainForm.SelectedProfile.Name, linkedSavePath))
                                 processStartInfo.ArgumentList.Add(argument);
                         }
 

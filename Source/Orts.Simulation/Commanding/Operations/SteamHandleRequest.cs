@@ -13,7 +13,7 @@ namespace Orts.Simulation.Commanding.Operations
         public required SteamHandleAction Action { get; init; }
         public required float? Value { get; init; }
 
-        internal bool IsValid() => Control != SteamHandleControl.None && Enum.IsDefined(Control)
+        internal bool PayloadValid() => Control != SteamHandleControl.None && Enum.IsDefined(Control)
             && (!Value.HasValue || float.IsFinite(Value.Value))
             && Action switch
             {

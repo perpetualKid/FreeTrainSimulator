@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
@@ -163,13 +164,33 @@ namespace Orts.Simulation.Track
             });
         }
 
-        public ValueTask Restore(TrackCircuitStateSaveState saveState)
+        internal ImmutableArray<Direction> CaptureJournalOccupationDirections(TrackCircuitStateSaveState snapshot)
+        {
+            if (OccupationState.Count != snapshot.OccupationStates.Count)
+                throw new InvalidOperationException("Circuit occupation changed while capturing the journal baseline.");
+
+            ImmutableArray<Direction>.Builder directions = ImmutableArray.CreateBuilder<Direction>(OccupationState.Count);
+            foreach (KeyValuePair<Train.TrainRouted, Direction> occupation in OccupationState)
+            {
+                TrainReservationItemSaveState row = snapshot.OccupationStates[directions.Count];
+                if (row.TrainNumber != occupation.Key.Train.Number || row.Direction != occupation.Key.Direction)
+                    throw new InvalidOperationException("Circuit occupation order changed while capturing the journal baseline.");
+                directions.Add(occupation.Value);
+            }
+            return directions.MoveToImmutable();
+        }
+
+        public ValueTask Restore(TrackCircuitStateSaveState saveState) => Restore(saveState, default);
+
+        internal ValueTask Restore(TrackCircuitStateSaveState saveState, ImmutableArray<Direction> occupationDirections)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            foreach (TrainReservationItemSaveState item in saveState.OccupationStates)
+            for (int i = 0; i < saveState.OccupationStates.Count; i++)
             {
-                OccupationState.Add(new Train.TrainRouted(new Train(item.TrainNumber), item.Direction), item.Direction);
+                TrainReservationItemSaveState item = saveState.OccupationStates[i];
+                Direction occupationDirection = occupationDirections.IsDefault ? item.Direction : occupationDirections[i];
+                OccupationState.Add(new Train.TrainRouted(new Train(item.TrainNumber), item.Direction), occupationDirection);
             }
             TrainReserved = saveState.TrainReservation != null ? new Train.TrainRouted(new Train(saveState.TrainReservation.Value.TrainNumber), saveState.TrainReservation.Value.Direction) : null;
             SignalReserved = saveState.SignalReserved;

@@ -5,6 +5,7 @@ using System.Linq;
 
 using FreeTrainSimulator.Common;
 
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
@@ -29,7 +30,7 @@ namespace Orts.Simulation.Commanding
         private void SetPlayerPower(PlayerPowerAction action, PowerInputSource source, Action beforeApply)
         {
             PlayerPowerRequest request = new PlayerPowerRequest() { Action = action };
-            if (!request.IsValid())
+            if (!request.PayloadValid())
                 throw new ArgumentOutOfRangeException(nameof(action));
 
             ApplyLivePowerInput(FindPlayerPowerTarget(action), request.Event, GetButtonRelease(request), source, beforeApply, target =>
@@ -41,17 +42,56 @@ namespace Orts.Simulation.Commanding
 
                 void ApplyAndRecord(PlayerPowerRequest applied)
                 {
+                    MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
+                    bool validClock = double.IsFinite(Simulator.ClockTime);
+                    bool supported = IsOriginalDrivingJournalLocomotive(locomotive) && CanJournalPower(locomotive, target, applied.Action);
+                    CapturePeriodicCabInput(locomotive, supported, validClock,
+                        supported && validClock && PeriodicCommandJournalAcceptingInputs ? new PlayerPowerInput(Simulator.ClockTime) { Action = applied.Action } : null,
+                        applied.Action.ToString());
                     target.HandleEvent(applied.Event);
                     RecordAppliedReplayEntry(new ReplayEntry<PlayerPowerRequest>(Simulator.ClockTime, applied));
                 }
-            });
+            }, captureInHandler: true);
         }
 
         private void ApplyReplayPlayerPower(PlayerPowerRequest request)
         {
-            if (request?.IsValid() != true)
+            if (request?.PayloadValid() != true)
                 throw new InvalidDataException("Invalid replay player power input.");
             ApplyReplayPowerInput(FindPlayerPowerTarget(request.Action), request.Event, GetButtonRelease(request));
+        }
+
+        private bool CanJournalPower(MSTSLocomotive locomotive, ILocomotivePowerSupply supply, PlayerPowerAction action)
+        {
+            if (action == PlayerPowerAction.ToggleDieselEngine)
+                return SupportsJournalDieselEngineToggle(locomotive, supply);
+
+            if (locomotive?.Train?.Cars.Count != 1 || supply is not ScriptedLocomotivePowerSupply scripted || !ReferenceEquals(locomotive.LocomotivePowerSupply, supply) || !scripted.JournalPowerRequestsSupported)
+                return false;
+
+            if (action is PlayerPowerAction.SwitchOnElectricTrainSupply or PlayerPowerAction.SwitchOffElectricTrainSupply)
+                return supply.ElectricTrainSupplySwitch?.Mode == ElectricTrainSupplySwitch.ModeType.Switch;
+
+            BatterySwitch battery = supply.BatterySwitch;
+            return action is >= PlayerPowerAction.CloseBatterySwitch and <= PlayerPowerAction.ReleaseBatteryOpen
+                && battery != null && battery.Mode is BatterySwitch.ModeType.Switch or BatterySwitch.ModeType.PushButtons
+                && float.IsFinite(battery.DelayS) && battery.DelayS >= 0;
+        }
+
+        private bool SupportsJournalDieselEngineToggle(MSTSLocomotive locomotive, ILocomotivePowerSupply supply) =>
+            locomotive is MSTSDieselLocomotive diesel && !diesel.IsSteamHeatFitted
+            && diesel.DieselTransmissionType != DieselTransmissionType.Mechanic
+            && diesel.DieselEngines.Count == 1 && !diesel.DieselEngines[0].HasGearBox
+            && IsOriginalDrivingJournalLocomotive(diesel) && ReferenceEquals(diesel.LocomotivePowerSupply, supply)
+            && GetJournalDieselRelay(diesel) is ScriptedTractionCutOffRelay relay
+            && (relay.UsesBuiltInManualRelay || relay.UsesBuiltInAutomaticRelay);
+
+        private void ApplyJournalPlayerPower(PlayerPowerAction action)
+        {
+            MSTSLocomotive locomotive = journalPlayback.ResolveController(Simulator);
+            if (!CanJournalPower(locomotive, FindPlayerPowerTarget(action), action))
+                throw new InvalidDataException("Journal power input does not match the supported player power supply.");
+            ApplyReplayPlayerPower(new PlayerPowerRequest { Action = action });
         }
 
         private ILocomotivePowerSupply FindPlayerPowerTarget(PlayerPowerAction action)
@@ -71,7 +111,7 @@ namespace Orts.Simulation.Commanding
         private static PowerSupplyEvent? GetButtonRelease(PlayerPowerRequest request) => request.ButtonRelease == PlayerPowerAction.None
             ? null : new PlayerPowerRequest { Action = request.ButtonRelease }.Event;
 
-        private void ApplyLivePowerInput(ILocomotivePowerSupply target, PowerSupplyEvent input, PowerSupplyEvent? release, PowerInputSource source, Action beforeApply, Action<ILocomotivePowerSupply> applyAndRecord)
+        private void ApplyLivePowerInput(ILocomotivePowerSupply target, PowerSupplyEvent input, PowerSupplyEvent? release, PowerInputSource source, Action beforeApply, Action<ILocomotivePowerSupply> applyAndRecord, bool captureInHandler)
         {
             ArgumentNullException.ThrowIfNull(beforeApply);
             if (input == release)
@@ -84,7 +124,10 @@ namespace Orts.Simulation.Commanding
                 return;
 
             beforeApply();
-            PrepareManualOnlyInput();
+            if (!captureInHandler)
+                PrepareManualOnlyInput(nameof(ApplyLivePowerInput));
+            else if (ReplayOwnsInput)
+                TakeOverReplay();
             applyAndRecord(target);
             if (input == release)
                 livePowerButtons.Remove(release.Value);

@@ -36,7 +36,7 @@ namespace Orts.ActivityRunner.Viewer3D.Common
                     FormatStrings.FormatTime(Simulator.Instance.ClockTime + MultiPlayerManager.Instance().ServerTimeDifference) : FormatStrings.FormatTime(Simulator.Instance.ClockTime);
                 if (Simulator.Instance.IsReplaying)
                 {
-                    this["Replay"] = FormatStrings.FormatTime(Simulator.Instance.Log.ReplayEndsAt - Simulator.Instance.ClockTime);
+                    this["Replay"] = FormatStrings.FormatTime(Simulator.Instance.Log.ReplayRemainingSeconds);
                     replaySet = true;
                 }
                 else if (replaySet)

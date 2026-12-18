@@ -594,6 +594,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 TcsEmergencyBrake = TCSEmergencyBraking,
                 TcsFullServiceBrake = TCSFullServiceBraking,
                 TrainBrakeCapture = CaptureTrainBrakeState(),
+                PreviousNotchValue = oldValue,
             });
         }
 
@@ -615,6 +616,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 ((MSTSBrakeController)script).NotchController.ValidateBrakeMotion(saveState.TrainBrakeCapture.Current.Motion);
             }
             SignalEvent(BrakeControllerEvent.SetCurrentValue, saveState.CurrentValue);
+            oldValue = saveState.PreviousNotchValue;
             EmergencyBrakingPushButton = saveState.EmergencyBrake;
             TCSEmergencyBraking = saveState.TcsEmergencyBrake;
             TCSFullServiceBraking = saveState.TcsFullServiceBrake;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.RollingStocks.SubSystems.Controllers;
@@ -39,23 +40,66 @@ namespace Orts.Simulation.Commanding
                 return;
 
             MSTSNotchController controller = locomotive.ResolveSteamHandle(control);
+            bool journalHandle = IsJournalSteamHandle(control);
+            if (journalHandle)
+            {
+                if (ReplayOwnsInput)
+                    TakeOverReplay();
+                if (action == SteamHandleAction.Stop && controller?.UpdateValue == 0)
+                    return;
+            }
             if (controller != null && controller.UpdateValue == 0)
                 replaySteamHandles.Remove(controller);
 
             SteamHandleRequest request = new SteamHandleRequest { Control = control, Action = action, Value = value };
-            if (!request.IsValid())
+            if (!request.PayloadValid())
             {
                 MarkReplayHistoryUnavailable();
                 return;
             }
 
-            PrepareManualOnlyInput();
+            if (journalHandle)
+            {
+                bool supported = controller != null && SupportsJournalStationarySteamControls(locomotive);
+                bool valid = double.IsFinite(Simulator.ClockTime);
+                IJournalInput input = null;
+                if (supported && valid && PeriodicCommandJournalAcceptingInputs)
+                {
+                    input = control switch
+                    {
+                        SteamHandleControl.Blower => new JournalSteamBlowerInput(Simulator.ClockTime) { Request = request },
+                        SteamHandleControl.FiringRate => new JournalSteamFiringRateInput(Simulator.ClockTime) { Request = request },
+                        SteamHandleControl.Injector1 or SteamHandleControl.Injector2 => new JournalSteamInjectorFlowInput(Simulator.ClockTime) { Request = request },
+                        _ => new JournalSteamCabHandleInput { ClockTime = Simulator.ClockTime, Request = request },
+                    };
+                }
+                CapturePeriodicCabInput(locomotive, supported, valid, input, nameof(RecordSteamHandleInput));
+            }
+            else
+            {
+                PrepareManualOnlyInput(nameof(RecordSteamHandleInput));
+            }
             RecordAppliedReplayEntry(new ReplayEntry<SteamHandleRequest>(Simulator.ClockTime, request));
         }
 
-        private void ApplySteamHandle(SteamHandleRequest request)
+        private static bool IsJournalSteamHandle(SteamHandleControl control) =>
+            control is SteamHandleControl.Blower or SteamHandleControl.Injector1 or SteamHandleControl.Injector2 or SteamHandleControl.FiringRate
+            || JournalSteamCabHandleInput.SupportsControl(control);
+
+        private void ApplyJournalSteamHandle(SteamHandleRequest request)
         {
-            MSTSLocomotive locomotive = ResolveCabSwitchTarget();
+            MSTSLocomotive locomotive = journalPlayback.ResolveController(Simulator);
+            MSTSNotchController controller = locomotive.ResolveSteamHandle(request.Control);
+            if (controller == null || !SupportsJournalStationarySteamControls(locomotive)
+                || (request.Action == SteamHandleAction.Stop && controller.UpdateValue == 0))
+                throw new InvalidDataException("Journal steam handle input does not match the recorded locomotive or motion.");
+            ApplySteamHandle(locomotive, request);
+        }
+
+        private void ApplySteamHandle(SteamHandleRequest request) => ApplySteamHandle(ResolveCabSwitchTarget(), request);
+
+        private void ApplySteamHandle(MSTSLocomotive locomotive, SteamHandleRequest request)
+        {
             MSTSNotchController controller = locomotive.ResolveSteamHandle(request.Control)
                 ?? throw new InvalidDataException("Replay requires the recorded steam handle on the active locomotive.");
             locomotive.ApplySteamHandle(request.Control, request.Action, request.Value);
@@ -77,9 +121,8 @@ namespace Orts.Simulation.Commanding
             replaySteamHandles.Clear();
         }
 
-        private bool SteamHandleCheckpointIncomplete()
+        private static bool SteamHandleCheckpointIncomplete(MSTSLocomotive locomotive)
         {
-            MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
             if (locomotive == null)
                 return false;
             foreach (SteamHandleControl control in steamHandleControls)
@@ -87,7 +130,15 @@ namespace Orts.Simulation.Commanding
                 if (control == SteamHandleControl.None)
                     continue;
                 MSTSNotchController controller = locomotive.ResolveSteamHandle(control);
-                if (controller != null && (controller.UpdateValue != 0 || controller.IntermediateValue != controller.CurrentValue))
+                if (controller != null && (controller.UpdateValue != 0
+                    || (JournalSteamCabHandleInput.SupportsControl(control)
+                        && (!float.IsFinite(controller.CurrentValue)
+                            || controller.CurrentValue < controller.MinimumValue
+                            || controller.CurrentValue > controller.MaximumValue))
+                    || !float.IsFinite(controller.IntermediateValue)
+                    || controller.IntermediateValue < controller.MinimumValue
+                    || controller.IntermediateValue > controller.MaximumValue
+                    || (!IsJournalSteamHandle(control) && controller.IntermediateValue != controller.CurrentValue)))
                     return true;
             }
             return false;

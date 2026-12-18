@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class WeatherSaveState : SaveStateBase
     {
         public WeatherType WeatherType { get; set; }

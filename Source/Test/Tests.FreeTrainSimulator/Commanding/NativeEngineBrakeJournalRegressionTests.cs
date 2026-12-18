@@ -112,9 +112,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public async Task SubThresholdEngineBrakeCabInputInvalidatesButClampedNoOpDoesNotAsync(bool discrete)
+        public async Task SubThresholdEngineBrakeCabInputReplaysButClampedNoOpDoesNotRecordAsync(bool discrete)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SubThresholdEngineBrakeCabInputInvalidatesButClampedNoOpDoesNotAsync), [discrete], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SubThresholdEngineBrakeCabInputReplaysButClampedNoOpDoesNotRecordAsync), [discrete], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -135,6 +135,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 locomotive.SetEngineBrakeValue(discrete ? initial : -1);
                 Assert.IsTrue(recording.RecordingActive);
                 Assert.AreEqual(initial, brake.IntermediateValue);
+                Assert.IsEmpty(live.Log.ReplayHistory);
+                Guid unchanged = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(unchanged));
 
                 locomotive.SetEngineBrakeValue(requested);
                 Assert.AreEqual(requested, brake.IntermediateValue);
@@ -144,13 +147,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(BrakeHandle.Independent, request.Handle);
                 Assert.AreEqual(BrakeHandleAction.SetValue, request.Action);
                 Assert.AreEqual(requested, request.Value);
-                Assert.IsTrue(recording.RecordingFailed);
+                Guid changed = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(changed));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
 
-                locomotive.HandleLiveEngineBrakeKey(true, true, () => { });
-                locomotive.HandleLiveEngineBrakeKey(true, false, () => { });
-                CommandJournalDrainResult drain = await recording.StopAsync().ConfigureAwait(false);
-                Assert.IsFalse(drain.CompletedCleanly);
-                Assert.AreEqual(0, drain.UnacknowledgedInputCount, "Subsequent keyboard edges must not enter the failed recording.");
+                await AssertMarkerAsync(unchanged, initial, initial).ConfigureAwait(false);
+                await AssertMarkerAsync(changed, discrete ? initial : requested, requested).ConfigureAwait(false);
+
+                async Task AssertMarkerAsync(Guid marker, float current, float intermediate)
+                {
+                    Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker,
+                        (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
+                    ScriptedBrakeController restored = replay.PlayerLocomotive.EngineBrakeController;
+                    Assert.AreEqual(current, restored.CurrentValue);
+                    Assert.AreEqual(intermediate, restored.IntermediateValue);
+                }
             }
             finally
             {
@@ -163,7 +175,14 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, CancellationToken token)
             => CreateBrakeJournalExploreAsync(dynamicBrake, false, false, token);
 
-        private async Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, CancellationToken token)
+        private Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, CancellationToken token)
+            => CreateBrakeJournalExploreAsync(dynamicBrake, brakemanBrake, notchedDynamicBrake, false, token);
+
+        private Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, bool addRearEngine, CancellationToken token)
+            => CreateBrakeJournalExploreAsync(dynamicBrake, brakemanBrake, notchedDynamicBrake, addRearEngine, string.Empty, string.Empty, token);
+
+        private async Task<Simulation> CreateBrakeJournalExploreAsync(bool dynamicBrake, bool brakemanBrake, bool notchedDynamicBrake, bool addRearEngine,
+            string additionalEngineParameters, string additionalControllers, CancellationToken token)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(Environment.CurrentDirectory, "TestResults", "NativeContent"));
             string enginePath = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -177,6 +196,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 TrainBrakesControllerFullServicePressureDrop ( 26psi )
                 TrainBrakesControllerMaxApplicationRate ( 10psi/s )
                 TrainBrakesControllerMaxReleaseRate ( 10psi/s )
+                VigilanceMonitor ( MonitoringDeviceAlarmTimeLimit ( 2s ) MonitoringDeviceMonitorTimeLimit ( 5s )
+                    MonitoringDevicePenaltyTimeLimit ( 4s ) MonitoringDeviceAppliesEmergencyBrake ( 1 )
+                    MonitoringDeviceResetOnZeroSpeed ( 0 ) MonitoringDeviceResetOnDirectionNeutral ( 0 )
+                    MonitoringDeviceResetOnResetButton ( 1 ) )
                 EngineControllers (
                     Throttle ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )
                     Brake_Engine ( 0 1 0.1 0 NumNotches ( 3
@@ -190,13 +213,21 @@ namespace Tests.FreeTrainSimulator.Commanding
                         Notch ( 1 0 TrainBrakesControllerEmergencyStart )
                     ) )
                 )
-                """, StringComparison.Ordinal).Replace("EngineControllers (", dynamicBrake
+                """ + additionalEngineParameters, StringComparison.Ordinal).Replace("EngineControllers (", "EngineControllers ( " + additionalControllers, StringComparison.Ordinal).Replace("EngineControllers (", dynamicBrake
                     ? notchedDynamicBrake
                         ? "DynamicBrakesDelayTimeBeforeEngaging ( 0.25s ) EngineControllers ( Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 4 Notch ( 0 0 Dummy ) Notch ( 0.25 0 Dummy ) Notch ( 0.5 0 Dummy ) Notch ( 1 0 Dummy ) ) )"
                         : "DynamicBrakesDelayTimeBeforeEngaging ( 0.25s ) EngineControllers ( Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) )"
                     : "EngineControllers (", StringComparison.Ordinal).Replace("Brake_Engine (", brakemanBrake
                     ? "Brake_Brakeman ( 0 1 0.1 0 NumNotches ( 1 Notch ( 0 1 Dummy ) ) ) Brake_Engine ("
                     : "Brake_Engine (", StringComparison.Ordinal), token).ConfigureAwait(false);
+            if (addRearEngine)
+            {
+                string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("Engine ( UiD ( 0 ) EngineData ( BridgeEngine BridgeEngine ) )", """
+                    Engine ( UiD ( 0 ) EngineData ( BridgeEngine BridgeEngine ) )
+                    Engine ( UiD ( 1 ) EngineData ( BridgeEngine BridgeEngine ) )
+                    """, StringComparison.Ordinal), token).ConfigureAwait(false);
+            }
             Simulation simulator = await fixture.CreateSimulator(false, token).ConfigureAwait(false);
             PathModel path = await fixture.GenerateSelectedPath(4, token).ConfigureAwait(false);
             simulator.SetExplore(path, fixture.ConsistFile, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);

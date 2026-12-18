@@ -215,10 +215,6 @@ namespace FreeTrainSimulator.Menu
                 await ctsFolderLoading.CancelAsync().ConfigureAwait(false);
             if (null != ctsRouteLoading && !ctsRouteLoading.IsCancellationRequested)
                 await ctsRouteLoading.CancelAsync().ConfigureAwait(false);
-
-            // Remove any deleted saves
-            if (Directory.Exists(RuntimeInfo.DeletedSaveFolder))
-                Directory.Delete(RuntimeInfo.DeletedSaveFolder, true);   // true removes all contents as well as folder
         }
 
         private async Task CheckForUpdateAsync()
@@ -563,10 +559,25 @@ namespace FreeTrainSimulator.Menu
             {
                 if (await form.ShowDialogAsync(this).ConfigureAwait(true) == DialogResult.OK)
                 {
+                    if (form.SelectedReplayCheckpointPath != null)
+                    {
+                        selectedReplayCheckpointPath = form.SelectedReplayCheckpointPath;
+                        selectedRecoveryProfile = form.SelectedRecoveryProfile;
+                        selectedCheckpointPlayback = form.SelectedCheckpointPlayback;
+                        DialogResult = DialogResult.OK;
+                        return;
+                    }
                     if (form.SelectedRecoveryCandidate != null)
                     {
                         selectedRecoveryCandidate = form.SelectedRecoveryCandidate;
                         selectedRecoveryProfile = form.SelectedRecoveryProfile;
+                        selectedExactContinue = form.SelectedExactContinue;
+                        DialogResult = DialogResult.OK;
+                        return;
+                    }
+                    if (form.SelectedLinkedSavePath != null)
+                    {
+                        selectedLinkedSavePath = form.SelectedLinkedSavePath;
                         DialogResult = DialogResult.OK;
                         return;
                     }

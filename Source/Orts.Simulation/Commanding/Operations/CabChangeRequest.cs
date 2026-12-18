@@ -29,10 +29,12 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Whether the target is the locomotive's rear cab.</summary>
         public required bool? TargetRearCab { get; init; }
 
-        internal bool IsValid() => TrainNumber >= 0 && IsSupportedMode(ControlMode)
+        internal bool PayloadValid() => TrainNumber >= 0 && IsSupportedMode(ControlMode)
             && !string.IsNullOrWhiteSpace(ConsistFingerprint) && !string.IsNullOrWhiteSpace(SourceCarId)
             && !string.IsNullOrWhiteSpace(TargetCarId) && SourceRearCab.HasValue && TargetRearCab.HasValue
             && (SourceCarId != TargetCarId || SourceRearCab != TargetRearCab);
+
+        internal bool IsSameLocomotiveJournalChange() => PayloadValid() && ControlMode == TrainControlMode.Explorer && SourceCarId == TargetCarId;
 
         internal static bool IsSupportedMode(TrainControlMode? mode) => mode is TrainControlMode.Explorer or TrainControlMode.Manual
             or TrainControlMode.AutoSignal or TrainControlMode.AutoNode;

@@ -13,6 +13,8 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets whether the key was pressed rather than released.</summary>
         public bool Pressed { get; }
 
+        public override bool PayloadValid() => true;
+
         public EngineBrakeKeyInput(double clockTime, bool increase, bool pressed) : base(clockTime)
         {
             Increase = increase;

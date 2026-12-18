@@ -50,8 +50,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             double origin = simulator.ClockTime;
             CommandLog log = simulator.Log;
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-door-replay-");
-            string pathA = Path.Combine(directory.FullName, "doors-A.replay");
-            string pathB = Path.Combine(directory.FullName, "doors-B.replay");
+            string pathA = Path.Combine(directory.FullName, "doors-A" + FileNameExtensions.ReplayFile);
+            string pathB = Path.Combine(directory.FullName, "doors-B" + FileNameExtensions.ReplayFile);
             locomotiveViewer.RegisterUserCommandHandling();
             try
             {

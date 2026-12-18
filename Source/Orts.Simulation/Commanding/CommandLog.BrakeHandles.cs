@@ -18,14 +18,63 @@ namespace Orts.Simulation.Commanding
                 return;
 
             BrakeHandleRequest request = new BrakeHandleRequest() { Handle = handle, Action = action, Value = value };
-            if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !request.IsValid() || !SupportsManualBrakeHandle(locomotive, handle))
+            if (!ReferenceEquals(locomotive, Simulator.PlayerLocomotive) || !request.PayloadValid() || !SupportsManualBrakeHandle(locomotive, handle))
             {
                 MarkReplayHistoryUnavailable();
                 return;
             }
 
-            PrepareManualOnlyInput();
+            if (handle == BrakeHandle.Brakeman || action == BrakeHandleAction.SetValue)
+            {
+                if (ReplayOwnsInput)
+                    TakeOverReplay();
+                double clock = Simulator.ClockTime;
+                bool supported = handle switch
+                {
+                    BrakeHandle.Brakeman => IsOriginalExploreLocomotive(locomotive),
+                    BrakeHandle.Independent => SupportsRecordedEngineBrake(locomotive),
+                    BrakeHandle.Dynamic => SupportsRecordedDynamicBrake(locomotive),
+                    _ => false,
+                };
+                bool valid = double.IsFinite(clock);
+                IJournalInput input = null;
+                if (supported && valid && PeriodicCommandJournalAcceptingInputs)
+                    input = handle switch
+                    {
+                        BrakeHandle.Brakeman => new BrakemanBrakeInput(clock) { Request = request },
+                        BrakeHandle.Independent => new EngineBrakeValueInput(clock) { Value = value.Value },
+                        BrakeHandle.Dynamic => new DynamicBrakeValueInput(clock) { Value = value.Value },
+                        _ => null,
+                    };
+                CapturePeriodicCabInput(locomotive, supported, valid, input, $"{handle} brake ({action})");
+            }
+            else
+                PrepareManualOnlyInput(nameof(RecordManualBrakeHandle));
             RecordAppliedReplayEntry(new ReplayEntry<BrakeHandleRequest>(Simulator.ClockTime, request));
+        }
+
+        private void ApplyJournalEngineBrakeValue(float value)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveEngineBrakeTarget(Simulator);
+            if (!SupportsRecordedEngineBrake(target))
+                throw new InvalidDataException("Journal brake input requires a matching independent brake controller.");
+            ApplyManualBrakeHandle(new BrakeHandleRequest { Handle = BrakeHandle.Independent, Action = BrakeHandleAction.SetValue, Value = value });
+        }
+
+        private void ApplyJournalBrakemanBrake(BrakeHandleRequest request)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveBrakemanBrakeTarget(Simulator);
+            if (request?.Handle != BrakeHandle.Brakeman || !IsOriginalExploreLocomotive(target))
+                throw new InvalidDataException("Journal brakeman input requires the original Explore receiver.");
+            ApplyManualBrakeHandle(request);
+        }
+
+        private void ApplyJournalDynamicBrakeValue(float value)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveDynamicBrakeTarget(Simulator);
+            if (!SupportsRecordedDynamicBrake(target))
+                throw new InvalidDataException("Journal brake input requires a matching standalone dynamic brake controller.");
+            ApplyManualBrakeHandle(new BrakeHandleRequest { Handle = BrakeHandle.Dynamic, Action = BrakeHandleAction.SetValue, Value = value });
         }
 
         internal void InvalidateBrakeJournalsForAutomaticDynamicBrake()
@@ -33,7 +82,7 @@ namespace Orts.Simulation.Commanding
             if (executingReplay)
                 return;
             brakeJournalRecording?.Invalidate("An automatic dynamic brake transition is not journaled.");
-            InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(InvalidateBrakeJournalsForAutomaticDynamicBrake));
         }
 
         private static bool SupportsManualBrakeHandle(MSTSLocomotive locomotive, BrakeHandle handle) => locomotive != null && (handle switch
@@ -47,7 +96,7 @@ namespace Orts.Simulation.Commanding
         private void ApplyManualBrakeHandle(BrakeHandleRequest request)
         {
             MSTSLocomotive target = Simulator.PlayerLocomotive;
-            if (request?.IsValid() != true || !SupportsManualBrakeHandle(target, request.Handle))
+            if (request?.PayloadValid() != true || !SupportsManualBrakeHandle(target, request.Handle))
                 throw new InvalidDataException("Manual brake replay requires a valid request and an eligible player brake handle.");
             RequireReplayBrakeMotionTarget(target);
 

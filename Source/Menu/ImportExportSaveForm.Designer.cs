@@ -40,7 +40,7 @@
             this.bViewSavePacksFolder.TabIndex = 1;
             this.bViewSavePacksFolder.Text = "Open Save Packs folder";
             this.bViewSavePacksFolder.UseVisualStyleBackColor = true;
-            this.bViewSavePacksFolder.Click += new System.EventHandler(this.ButtonViewSavePacksFolder_Click);
+            this.bViewSavePacksFolder.Click += new System.EventHandler(this.ButtonViewSavePacksFolderClick);
             // 
             // bExport
             // 
@@ -51,7 +51,7 @@
             this.bExport.TabIndex = 0;
             this.bExport.Text = "Export to Save Pack";
             this.bExport.UseVisualStyleBackColor = true;
-            this.bExport.Click += new System.EventHandler(this.BExport_Click);
+            this.bExport.Click += new System.EventHandler(this.BExportClick);
             // 
             // bImportSave
             // 

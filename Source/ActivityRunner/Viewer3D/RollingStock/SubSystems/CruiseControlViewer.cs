@@ -19,40 +19,44 @@ using System;
 
 using FreeTrainSimulator.Common.Input;
 
+using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.RollingStocks;
-using Orts.Simulation.RollingStocks.SubSystems;
 
 namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
 {
     public class CruiseControlViewer
     {
+        private readonly Viewer viewer;
         private readonly MSTSLocomotive locomotive;
-        private readonly CruiseControl cruiseControl;
         private readonly LiveDrivingKeyBindings drivingKeys;
 
         public CruiseControlViewer(Viewer viewer, MSTSLocomotive locomotive)
         {
+            ArgumentNullException.ThrowIfNull(viewer);
             ArgumentNullException.ThrowIfNull(locomotive);
+            this.viewer = viewer;
             drivingKeys = new LiveDrivingKeyBindings(viewer);
             this.locomotive = locomotive;
-            this.cruiseControl = locomotive.CruiseControl;
         }
 
         public void RegisterUserCommandHandling()
         {
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorMaxAccelerationDecrease, cruiseControl.SpeedRegulatorMaxForceStartDecrease, cruiseControl.SpeedRegulatorMaxForceStopDecrease);
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorMaxAccelerationIncrease, cruiseControl.SpeedRegulatorMaxForceStartIncrease, cruiseControl.SpeedRegulatorMaxForceStopIncrease);
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorModeDecrease, KeyEventType.KeyPressed, cruiseControl.SpeedRegulatorModeDecrease);
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorModeIncrease, KeyEventType.KeyPressed, cruiseControl.SpeedRegulatorModeIncrease);
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, cruiseControl.SpeedRegulatorSelectedSpeedStartDecrease, cruiseControl.SpeedRegulatorSelectedSpeedStopDecrease);
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, cruiseControl.SpeedRegulatorSelectedSpeedStartIncrease, cruiseControl.SpeedRegulatorSelectedSpeedStopIncrease);
-            drivingKeys.Add(UserCommand.ControlNumberOfAxlesDecrease, KeyEventType.KeyPressed, cruiseControl.NumberOfAxlesDecrease);
-            drivingKeys.Add(UserCommand.ControlNumberOfAxlesDecrease, KeyEventType.KeyPressed, cruiseControl.NumerOfAxlesIncrease);
-            drivingKeys.Add(UserCommand.ControlRestrictedSpeedZoneActive, KeyEventType.KeyPressed, cruiseControl.ActivateRestrictedSpeedZone);
-            drivingKeys.Add(UserCommand.ControlCruiseControlModeIncrease, cruiseControl.SpeedSelectorModeStartIncrease, cruiseControl.SpeedSelectorModeStopIncrease);
-            drivingKeys.Add(UserCommand.ControlCruiseControlModeDecrease, KeyEventType.KeyPressed, cruiseControl.SpeedSelectorModeDecrease);
-            drivingKeys.Add(UserCommand.ControlTrainTypePaxCargo, KeyEventType.KeyReleased, locomotive.ChangeTrainTypePaxCargo);
-            drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedToZero, KeyEventType.KeyReleased, ControlSpeedRegulatorSelectedSpeedToZero);
+            BindCruiseHold(UserCommand.ControlSpeedRegulatorMaxAccelerationDecrease, CruiseControlAction.DecreaseForcePressed, CruiseControlAction.DecreaseForceReleased);
+            BindCruiseHold(UserCommand.ControlSpeedRegulatorMaxAccelerationIncrease, CruiseControlAction.IncreaseForcePressed, CruiseControlAction.IncreaseForceReleased);
+            BindCruisePress(UserCommand.ControlSpeedRegulatorModeDecrease, CruiseControlAction.DecreaseRegulatorMode);
+            BindCruisePress(UserCommand.ControlSpeedRegulatorModeIncrease, CruiseControlAction.IncreaseRegulatorMode);
+            BindCruiseHold(UserCommand.ControlSpeedRegulatorSelectedSpeedDecrease, CruiseControlAction.DecreaseSpeedPressed, CruiseControlAction.DecreaseSpeedReleased);
+            BindCruiseHold(UserCommand.ControlSpeedRegulatorSelectedSpeedIncrease, CruiseControlAction.IncreaseSpeedPressed, CruiseControlAction.IncreaseSpeedReleased);
+            drivingKeys.Add(UserCommand.ControlNumberOfAxlesDecrease, KeyEventType.KeyPressed,
+                () => Direct(DirectCruiseAction.DecreaseAxles, null));
+            drivingKeys.Add(UserCommand.ControlNumberOfAxlesIncrease, KeyEventType.KeyPressed,
+                () => Direct(DirectCruiseAction.IncreaseAxles, null));
+            BindAuxiliaryCruise(UserCommand.ControlRestrictedSpeedZoneActive, KeyEventType.KeyPressed, CruiseAuxiliaryAction.RestrictedSpeedZone);
+            BindCruiseHold(UserCommand.ControlCruiseControlModeIncrease, CruiseControlAction.IncreaseSelectorModePressed, CruiseControlAction.IncreaseSelectorModeReleased);
+            BindCruisePress(UserCommand.ControlCruiseControlModeDecrease, CruiseControlAction.DecreaseSelectorMode);
+            BindAuxiliaryCruise(UserCommand.ControlTrainTypePaxCargo, KeyEventType.KeyReleased, CruiseAuxiliaryAction.ToggleTrainType);
+            drivingKeys.Add(UserCommand.ControlSpeedRegulatorSelectedSpeedToZero, KeyEventType.KeyReleased,
+                () => Direct(DirectCruiseAction.SetSpeed, 0));
         }
 
         public void UnregisterUserCommandHandling()
@@ -60,6 +64,16 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems
             drivingKeys.RemoveAll();
         }
 
-        private void ControlSpeedRegulatorSelectedSpeedToZero() => cruiseControl.SetSpeed(0);
+        private void BindAuxiliaryCruise(UserCommand command, KeyEventType edge, CruiseAuxiliaryAction action) =>
+            drivingKeys.AddWithDeferredTakeover(command, edge, beforeApply => viewer.Log.ApplyCruiseAuxiliaryInput(locomotive, action, false, 0, beforeApply));
+
+        private void BindCruiseHold(UserCommand command, CruiseControlAction press, CruiseControlAction release) =>
+            drivingKeys.AddWithDeferredTakeover(command, (pressed, beforeApply) => viewer.Log.SetCruiseControlInput(locomotive, pressed ? press : release, beforeApply));
+
+        private void BindCruisePress(UserCommand command, CruiseControlAction action) =>
+            drivingKeys.AddWithDeferredTakeover(command, KeyEventType.KeyPressed, beforeApply => viewer.Log.SetCruiseControlInput(locomotive, action, beforeApply));
+
+        private void Direct(DirectCruiseAction action, float? speed) =>
+            viewer.Log.SetDirectCruiseInput(locomotive, action, speed, viewer.TakeOverReplayForLiveInput);
     }
 }

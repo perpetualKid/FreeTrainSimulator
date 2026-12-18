@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 
 using FreeTrainSimulator.Common;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
@@ -25,7 +26,7 @@ namespace Orts.Simulation.Commanding
         {
             ArgumentNullException.ThrowIfNull(beforeApply);
             TractionSwitchRequest request = new TractionSwitchRequest { Device = device, Action = action };
-            if (!request.IsValid())
+            if (!request.PayloadValid())
                 throw new ArgumentOutOfRangeException(nameof(action), request, "Invalid traction-switch input.");
             if (precedingOrder is not (TractionSwitchAction.None or TractionSwitchAction.CloseOrder or TractionSwitchAction.OpenOrder))
                 throw new ArgumentOutOfRangeException(nameof(precedingOrder));
@@ -35,18 +36,64 @@ namespace Orts.Simulation.Commanding
                 release == TractionSwitchAction.None ? null : TractionSwitchEvent(device, release), fromCab ? PowerInputSource.Cab : PowerInputSource.Keyboard, beforeApply, target =>
             {
                 if (precedingOrder != TractionSwitchAction.None)
+                    ApplyAndRecord(new TractionSwitchRequest { Device = device, Action = precedingOrder });
+                ApplyAndRecord(request);
+
+                void ApplyAndRecord(TractionSwitchRequest applied)
                 {
-                    target.HandleEvent(TractionSwitchEvent(device, precedingOrder));
-                    RecordAppliedReplayEntry(new ReplayEntry<TractionSwitchRequest>(Simulator.ClockTime, new TractionSwitchRequest { Device = device, Action = precedingOrder }));
+                    MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
+                    double clock = Simulator.ClockTime;
+                    bool supported = PeriodicCommandJournalAcceptingInputs && CanJournalTractionSwitch(locomotive, target, device);
+                    bool valid = double.IsFinite(clock);
+                    CapturePeriodicCabInput(locomotive, supported, valid,
+                        supported && valid ? new TractionSwitchInput(clock) { Request = applied } : null, applied.Action.ToString());
+                    target.HandleEvent(TractionSwitchEvent(device, applied.Action));
+                    RecordAppliedReplayEntry(new ReplayEntry<TractionSwitchRequest>(clock, applied));
                 }
-                target.HandleEvent(TractionSwitchEvent(device, action));
-                RecordAppliedReplayEntry(new ReplayEntry<TractionSwitchRequest>(Simulator.ClockTime, request));
-            });
+            }, captureInHandler: true);
+        }
+
+        private bool CanJournalTractionSwitch(MSTSLocomotive locomotive, ILocomotivePowerSupply target, TractionSwitchDevice device) =>
+            device == TractionSwitchDevice.TractionCutOffRelay && IsOriginalExploreLocomotive(locomotive)
+            && locomotive.Train.Cars.Count == 1 && ReferenceEquals(locomotive.LocomotivePowerSupply, target)
+            && locomotive.TrainControlSystem.BuiltInVigilance && target is ScriptedDieselPowerSupply diesel
+            && diesel.JournalPowerRequestsSupported && diesel.TractionCutOffRelay?.UsesBuiltInManualRelay == true;
+
+        private static ScriptedTractionCutOffRelay GetJournalDieselRelay(MSTSLocomotive locomotive) =>
+            locomotive?.Train?.Cars.Count == 1 && locomotive.TrainControlSystem.BuiltInVigilance
+            && !locomotive.TrainControlSystem.HasOverspeedMonitor
+            && locomotive.LocomotivePowerSupply is ScriptedDieselPowerSupply diesel && diesel.JournalPowerRequestsSupported
+                ? diesel.TractionCutOffRelay : null;
+
+        private static void RequireRestorableDieselRelayTiming(MSTSLocomotive locomotive)
+        {
+            ScriptedTractionCutOffRelay journalRelay = GetJournalDieselRelay(locomotive);
+            foreach (TrainCar car in locomotive.Train.Cars)
+            {
+                if (car is not MSTSDieselLocomotive diesel || diesel.LocomotivePowerSupply is not ScriptedDieselPowerSupply supply
+                    || supply.TractionCutOffRelay?.HasActiveBuiltInClosingTimer != true)
+                    continue;
+
+                ScriptedTractionCutOffRelay relay = supply.TractionCutOffRelay;
+                if (!ReferenceEquals(relay, journalRelay) || !relay.UsesBuiltInAutomaticRelay)
+                    throw new InvalidOperationException("A journal baseline requires a settled traction cut-off relay for this consist or train control system.");
+                double? remaining = relay.CaptureJournalTiming().ClosingTimeRemaining;
+                if (!remaining.HasValue || !double.IsFinite(remaining.Value) || relay.State != TractionCutOffRelayState.Closing)
+                    throw new InvalidOperationException("A journal baseline requires a valid diesel relay closing deadline.");
+            }
+        }
+
+        private void ApplyJournalTractionSwitch(TractionSwitchRequest request)
+        {
+            MSTSLocomotive locomotive = journalPlayback.ResolveController(Simulator);
+            if (!CanJournalTractionSwitch(locomotive, FindTractionSwitchTarget(request.Device), request.Device))
+                throw new InvalidDataException("Journal traction switch request does not match the supported player power supply and relay.");
+            ApplyReplayTractionSwitch(request);
         }
 
         private void ApplyReplayTractionSwitch(TractionSwitchRequest request)
         {
-            if (request?.IsValid() != true)
+            if (request?.PayloadValid() != true)
                 throw new InvalidDataException("Invalid replay traction-switch input.");
 
             TractionSwitchAction release = TractionSwitchRequest.ButtonRelease(request.Action);

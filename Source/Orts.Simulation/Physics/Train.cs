@@ -71,6 +71,7 @@ using Orts.Formats.Msts;
 using Orts.Formats.Msts.Models;
 using Orts.Simulation.AIs;
 using Orts.Simulation.Activities;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Multiplayer;
@@ -214,6 +215,7 @@ namespace Orts.Simulation.Physics
         public float MUDynamicBrakePercent { get; internal set; } = -1;         // dynamic brake control for MU'd locomotives, <0 for off
         public float DPDynamicBrakePercent { get; internal set; } = -1;         // Distributed Power async/back group dynamic brake control
         public DistributedPowerMode DistributedPowerMode { get; internal set; } // Distributed Power mode: -1: Brake, 0: Idle, 1: Traction
+        internal bool IndependentDistributedPowerBrake { get; private set; }
 
         public TrainBrakeSystem BrakeSystem { get; private set; }
 
@@ -547,15 +549,26 @@ namespace Orts.Simulation.Physics
 
         // Constructor for uncoupled trains
         // copy path info etc. from original train
-        public Train(Train source)
+        public Train(Train source) : this(source, null)
+        {
+        }
+
+        internal Train(Train source, int? recordedNumber)
         {
             ArgumentNullException.ThrowIfNull(source);
 
             Init();
             BrakeSystem = new TrainBrakeSystem();
-            Number = TotalNumber;
-            Name = $"{source.Name}{TotalNumber}";
-            TotalNumber++;
+            if (recordedNumber.HasValue)
+            {
+                Number = recordedNumber.Value;
+                TotalNumber = Math.Max(TotalNumber, Number + 1);
+            }
+            else
+            {
+                Number = TotalNumber++;
+            }
+            Name = $"{source.Name}{Number}";
             SignalObjectItems = new List<SignalItemInfo>();
 
             AuxActionsContainer = new AuxActionsContainer(this);
@@ -623,12 +636,16 @@ namespace Orts.Simulation.Physics
                 Acceleration = AccelerationMpSpS.SmoothedValue,
                 TrainType = TrainType,
                 MultiUnitDirection = MUDirection,
+                MultiUnitReverser = MUReverserPercent,
                 MultiUnitThrottle = MUThrottlePercent,
                 MultiUnitGearboxIndex = MUGearboxGearIndex,
                 MultiUnitDynamicBrake = MUDynamicBrakePercent,
                 DistributedPowerThrottle = DPThrottlePercent,
                 DistributedPowerMode = DistributedPowerMode,
                 DistributedPowerDynamicBrake = DPDynamicBrakePercent,
+                IndependentDistributedPowerBrake = IndependentDistributedPowerBrake,
+                PhysicsWindSpeed = PhysicsWindSpeedMpS,
+                PhysicsWindDirection = PhysicsWindDirectionDeg,
                 TrainBrakeSaveState = await BrakeSystem.Snapshot().ConfigureAwait(false),
                 TravellerSaveState = await RearTrackTraveller.Snapshot().ConfigureAwait(false),
                 AiBrake = aiBrakePercent,
@@ -712,12 +729,16 @@ namespace Orts.Simulation.Physics
                 ColdStart = true;
 
             MUDirection = saveState.MultiUnitDirection;
+            MUReverserPercent = saveState.MultiUnitReverser ?? MUReverserPercent;
             MUThrottlePercent = saveState.MultiUnitThrottle;
             DPThrottlePercent = saveState.DistributedPowerThrottle;
             MUGearboxGearIndex = saveState.MultiUnitGearboxIndex;
             MUDynamicBrakePercent = saveState.MultiUnitDynamicBrake;
             DPDynamicBrakePercent = saveState.DistributedPowerDynamicBrake;
             DistributedPowerMode = saveState.DistributedPowerMode;
+            IndependentDistributedPowerBrake = saveState.IndependentDistributedPowerBrake;
+            PhysicsWindSpeedMpS = saveState.PhysicsWindSpeed;
+            PhysicsWindDirectionDeg = saveState.PhysicsWindDirection;
             await BrakeSystem.Restore(saveState.TrainBrakeSaveState).ConfigureAwait(false);
             aiBrakePercent = saveState.AiBrake;
             LeadLocomotiveIndex = saveState.LeadLocomotive;
@@ -817,6 +838,7 @@ namespace Orts.Simulation.Physics
 
             ControlMode = saveState.TrainControlMode;
             OutOfControlReason = saveState.OutOfControlReason;
+            ForwardSignalPassedAtDanger = false;
             List<EndAuthority> endAuthorityList = new List<EndAuthority>();
             await endAuthorityList.RestoreCollectionCreateNewItems(saveState.AuthoritySaveStates).ConfigureAwait(false);
             EndAuthorities.FromArray(endAuthorityList.ToArray());
@@ -1190,10 +1212,14 @@ namespace Orts.Simulation.Physics
                 if ((Cars[i] as MSTSLocomotive).DistributedPowerUnitId == idToMove && Cars[i].RemoteControlGroup != RemoteControlGroup.Unconnected)
                 {
                     Cars[i].RemoteControlGroup = RemoteControlGroup.RearGroupAsync;
-                    DPDynamicBrakePercent = dpDynamicBrakePercent;
-                    DPThrottlePercent = dpThrottlePercent;
-                    (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController.NotchIndex = dpDynamicBrakeCurrentNotch;
-                    (LeadLocomotive as MSTSLocomotive).DistributedPowerThrottleController.NotchIndex = dpThrottleCurrentNotch;
+                    // A group change must not replace the active rear brake command with the lead's controls or a TCS override.
+                    if (!IndependentDistributedPowerBrake)
+                    {
+                        DPDynamicBrakePercent = dpDynamicBrakePercent;
+                        DPThrottlePercent = dpThrottlePercent;
+                        (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController.NotchIndex = dpDynamicBrakeCurrentNotch;
+                        (LeadLocomotive as MSTSLocomotive).DistributedPowerThrottleController.NotchIndex = dpThrottleCurrentNotch;
+                    }
                 }
                 else if (idToMove > -1 && Cars[i].RemoteControlGroup == RemoteControlGroup.RearGroupAsync)
                     Cars[i].RemoteControlGroup = RemoteControlGroup.FrontGroupSync;
@@ -1208,6 +1234,7 @@ namespace Orts.Simulation.Physics
             if (LeadLocomotive == null || (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController == null)
                 return;
             DistributedPowerMode = DistributedPowerMode.Traction;
+            IndependentDistributedPowerBrake = false;
             DPDynamicBrakePercent = -1;
             if (DPThrottlePercent == 0)
                 DistributedPowerIncrease();
@@ -1222,6 +1249,7 @@ namespace Orts.Simulation.Physics
             if (!(LeadLocomotive is MSTSLocomotive mstsLocomotive) || mstsLocomotive.DistributedPowerDynamicBrakeController == null)
                 return;
             DistributedPowerMode = DistributedPowerMode.Idle;
+            IndependentDistributedPowerBrake = false;
             if (DPDynamicBrakePercent >= 0)
                 DPDynamicBrakePercent = 0;
             DPThrottlePercent = 0;
@@ -1234,16 +1262,16 @@ namespace Orts.Simulation.Physics
         /// </summary>
         public void DistributedPowerDynamicBrake()
         {
-            if (LeadLocomotive == null || (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController == null)
+            if (LeadLocomotive is not MSTSLocomotive lead || lead.DistributedPowerDynamicBrakeController == null)
                 return;
             DistributedPowerMode = DistributedPowerMode.Brake;
+            IndependentDistributedPowerBrake = true;
             DPThrottlePercent = 0;
-            if (DPDynamicBrakePercent == -1)
-                DPDynamicBrakePercent = 0;
-            if (DPDynamicBrakePercent == 0 && DistributedPowerMode != DistributedPowerMode.Brake)
+            lead.DistributedPowerThrottleController?.SetValue(0);
+            if (DPDynamicBrakePercent is -1 or 0)
             {
-                DistributedPowerMode = DistributedPowerMode.Brake;
-                DistributedPowerIncrease();
+                lead.DistributedPowerDynamicBrakeController.SetValue(0);
+                DPDynamicBrakePercent = DistributedPowerIncrease(lead.DistributedPowerDynamicBrakeController, 0);
             }
             DistributedPowerUpdate();
         }
@@ -1253,12 +1281,16 @@ namespace Orts.Simulation.Physics
         /// </summary>
         public void DistributedPowerIncrease()
         {
-            if (LeadLocomotive == null || (LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController == null)
+            if (LeadLocomotive is not MSTSLocomotive lead || lead.DistributedPowerDynamicBrakeController == null)
                 return;
             if (DistributedPowerMode == DistributedPowerMode.Traction)
-                DPThrottlePercent = DistributedPowerIncrease((LeadLocomotive as MSTSLocomotive).DistributedPowerThrottleController, DPThrottlePercent);
+                DPThrottlePercent = DistributedPowerIncrease(lead.DistributedPowerThrottleController, DPThrottlePercent);
             else if (DistributedPowerMode == DistributedPowerMode.Brake)
-                DPThrottlePercent = DistributedPowerIncrease((LeadLocomotive as MSTSLocomotive).DistributedPowerDynamicBrakeController, DPDynamicBrakePercent);
+            {
+                IndependentDistributedPowerBrake = true;
+                DPThrottlePercent = 0;
+                DPDynamicBrakePercent = DistributedPowerIncrease(lead.DistributedPowerDynamicBrakeController, DPDynamicBrakePercent);
+            }
         }
 
         protected static float DistributedPowerIncrease(RollingStocks.SubSystems.Controllers.MSTSNotchController controller, float percent)
@@ -3428,12 +3460,11 @@ namespace Orts.Simulation.Physics
                 trackTraveller = trackTraveller.Move((car.CarLengthM - bogieSpacing) / 2.0f);  // Move to the front of the car 
 
                 car.UpdatedTraveller(trackTraveller, elapsedTime, distance, SpeedMpS);
-                length += car.CarLengthM;
             }
 
             RearTrackTraveller = trackTraveller.Reverse();
 
-            Length += length;
+            Length += length + car.CarLengthM;
         } // CalculatePositionOfEOT
 
         //================================================================================================//
@@ -3467,12 +3498,11 @@ namespace Orts.Simulation.Physics
                 trackTraveller = trackTraveller.Move(car.CarLengthM);
 
                 car.UpdatedTraveller(trackTraveller, elapsedTime, distance, SpeedMpS);
-                length += car.CarLengthM;
             }
 
             RearTrackTraveller = trackTraveller;
 
-            Length -= length;
+            Length -= length + car.CarLengthM;
         }
 
         /// Update Car speeds
@@ -4439,7 +4469,7 @@ namespace Orts.Simulation.Physics
                         if (signalState == SignalAspectState.Stop && NextSignalObjects[direction].OverridePermission == SignalPermission.Denied)
                         {
                             Trace.TraceWarning($"Train {Name} ({Number}) passing signal {NextSignalObjects[direction].Index} at {DistanceTravelledM:###0.0} at danger at {SpeedMpS:##0.00}");
-                            SetTrainOutOfControl(OutOfControlReason.PassedAtDanger, passedSignalIndex);
+                            SetTrainOutOfControl(OutOfControlReason.PassedAtDanger, passedSignalIndex, direction == Direction.Forward);
                             break;
                         }
                         else if (ControlMode == TrainControlMode.AutoSignal && NextSignalObjects[direction].Signalfound[SignalFunctionType.Normal] < 0) // no next signal
@@ -6952,47 +6982,53 @@ namespace Orts.Simulation.Physics
         }
 
         // Request signal permission in explorer mode
-        private void RequestExplorerSignalPermission(Direction routeDirection, Action onAccepted)
+        private bool TryRequestExplorerSignalPermission(Direction routeDirection, Func<Signal, int, bool> accept)
         {
             // check route for first signal at danger, from present position
 
             Signal reqSignal = null;
-            bool signalFound = false;
+            int signalRouteIndex = -1;
 
             if (ValidRoutes[routeDirection] != null)
             {
-                for (int i = PresentPosition[routeDirection].RouteListIndex; i <= ValidRoutes[routeDirection].Count - 1 && !signalFound; i++)
+                for (int i = Math.Max(0, PresentPosition[routeDirection].RouteListIndex); i < ValidRoutes[routeDirection].Count; i++)
                 {
                     TrackCircuitSection section = ValidRoutes[routeDirection][i].TrackCircuitSection;
                     TrackDirection direction = ValidRoutes[routeDirection][i].Direction;
 
-                    if (section.EndSignals[direction] != null)
+                    Signal candidate = section.EndSignals[direction];
+                    if (candidate?.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop)
                     {
-                        reqSignal = section.EndSignals[direction];
-                        signalFound = reqSignal.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop;
+                        reqSignal = candidate;
+                        signalRouteIndex = i;
+                        break;
                     }
                 }
             }
 
             // if no signal at danger is found - report warning
-            if (!signalFound)
+            if (reqSignal == null)
             {
                 if (TrainType != TrainType.Remote) // As Confirmer may not be created until after a restore.
                     simulator.Confirmer?.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("No signal in train's path"));
-                return;
+                return false;
             }
 
             // signal at danger is found - set PERMISSION REQUESTED, and request clear signal
             // if signal has a route, set PERMISSION REQUESTED, and perform signal update
-            onAccepted?.Invoke();
+            if (!accept(reqSignal, signalRouteIndex))
+                return false;
             reqSignal.OverridePermission = SignalPermission.Requested;
 
-            TrackCircuitPosition tempPos = new TrackCircuitPosition(PresentPosition[Direction.Backward], routeDirection != Direction.Forward);
+            TrackCircuitPosition tempPos = ExplorerSignalRequestPathPosition(routeDirection);
             TrackCircuitPartialPathRoute newRouteR = CheckExplorerPath(routeDirection, tempPos, ValidRoutes[routeDirection], true);
             ValidRoutes[routeDirection] = newRouteR;
             //simulator.SoundNotify = reqSignal.OverridePermission == SignalPermission.Granted ? TrainEvent.PermissionGranted : TrainEvent.PermissionDenied;
             simulator.SoundNotify = TrainEvent.PermissionDenied;
+            return true;
         }
+
+        internal TrackCircuitPosition ExplorerSignalRequestPathPosition(Direction direction) => new TrackCircuitPosition(PresentPosition[Direction.Backward], direction != Direction.Forward);
 
         internal void ProcessRequestExplorerSetSwitch(int reqSwitchIndex)
         {
@@ -7311,10 +7347,13 @@ namespace Orts.Simulation.Physics
             if (ControlMode == TrainControlMode.OutOfControl && previousControlMode == TrainControlMode.Explorer)
             {
                 Trace.TraceWarning("RequestToggleManualMode() is deprecated for explorer mode. Please use ResetOutOfControlMode() instead");
-                if (ValidateOutOfControlReset())
+                if (onAccepted != null && ReferenceEquals(this, simulator.OriginalPlayerTrain) && ReferenceEquals(simulator.PlayerLocomotive, LeadLocomotive)
+                    && simulator.Log != null)
+                    simulator.Log.RequestLegacyExploreReset(onAccepted);
+                else if (ValidateOutOfControlReset())
                 {
                     onAccepted?.Invoke();
-                    ResetOutOfControlMode();
+                    ResetOutOfControlModeWithoutJournal(nameof(RequestToggleManualMode));
                 }
                 return;
             }
@@ -7363,10 +7402,17 @@ namespace Orts.Simulation.Physics
             }
             else
             {
-                onAccepted?.Invoke();
+                AcceptUnjournaledManualModeChange(onAccepted);
                 ToggleToManualMode();
                 simulator.Confirmer?.Confirm(CabControl.SignalMode, CabSetting.Off);
             }
+        }
+
+        private void AcceptUnjournaledManualModeChange(Action onAccepted)
+        {
+            onAccepted?.Invoke();
+            if (ReferenceEquals(this, simulator.OriginalPlayerTrain))
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(RequestToggleManualMode));
         }
 
         /// <summary>
@@ -7449,7 +7495,7 @@ namespace Orts.Simulation.Physics
                 return;
             }
 
-            onAccepted?.Invoke();
+            AcceptUnjournaledManualModeChange(onAccepted);
 
             // breakdown present routes, forward and backward
             Simulator.Instance.SignalEnvironment.BreakDownRouteList(ValidRoutes[Direction.Forward], 0, RoutedForward);
@@ -7679,11 +7725,11 @@ namespace Orts.Simulation.Physics
             }
             if (ControlMode == TrainControlMode.Manual)
             {
-                RequestManualSignalPermission(ValidRoutes[direction], (int)direction, () => AcceptSignalRequest(onAccepted));
+                RequestManualSignalPermission(ValidRoutes[direction], (int)direction, () => AcceptSignalRequest(nameof(RequestSignalPermission), direction, onAccepted));
             }
             else if (ControlMode == TrainControlMode.Explorer)
             {
-                RequestExplorerSignalPermission(direction, () => AcceptSignalRequest(onAccepted));
+                TryApplyExplorerSignalRequest(direction, false, (signal, index) => AcceptExplorerSignalRequest(direction, false, signal, index, onAccepted));
             }
             else
             {
@@ -7694,7 +7740,7 @@ namespace Orts.Simulation.Physics
                 }
                 else if (NextSignalObjects[Direction.Forward] != null)
                 {
-                    AcceptSignalRequest(onAccepted);
+                    AcceptSignalRequest(nameof(RequestSignalPermission), direction, onAccepted);
                     NextSignalObjects[Direction.Forward].OverridePermission = SignalPermission.Requested;
                 }
             }
@@ -7710,24 +7756,54 @@ namespace Orts.Simulation.Physics
             if (MultiPlayerManager.IsMultiPlayer() || ControlMode is not (TrainControlMode.Manual or TrainControlMode.Explorer))
                 return;
 
+            if (ControlMode == TrainControlMode.Explorer)
+                TryApplyExplorerSignalRequest(direction, true, (signal, index) => AcceptExplorerSignalRequest(direction, true, signal, index, onAccepted));
+            else
+                TryResetSignal(direction, (_, _) =>
+                {
+                    AcceptSignalRequest(nameof(RequestResetSignal), direction, onAccepted);
+                    return true;
+                });
+        }
+
+        internal bool TryApplyExplorerSignalRequest(Direction direction, bool reset, Func<Signal, int, bool> accept) =>
+            ControlMode == TrainControlMode.Explorer && (reset ? TryResetSignal(direction, accept) : TryRequestExplorerSignalPermission(direction, accept));
+
+        private bool AcceptExplorerSignalRequest(Direction direction, bool reset, Signal signal, int routeIndex, Action onAccepted)
+        {
+            CommandLog log = simulator.Log;
+            if (log?.ReplayOwnsInput == true)
+            {
+                onAccepted?.Invoke();
+                log.RecordExplorerSignalRequest(this, direction, reset, signal, routeIndex);
+            }
+            else
+            {
+                log?.RecordExplorerSignalRequest(this, direction, reset, signal, routeIndex);
+                onAccepted?.Invoke();
+            }
+            return true;
+        }
+
+        private bool TryResetSignal(Direction direction, Func<Signal, int, bool> accept)
+        {
             Signal signal = NextSignalObjects[direction];
             TrackCircuitPartialPathRoute route = ValidRoutes[direction];
             if (signal == null || route == null || signal.SignalLR(SignalFunctionType.Normal) == SignalAspectState.Stop)
-                return;
+                return false;
 
             int routeIndex = route.GetRouteIndex(signal.TrackCircuitNextIndex, PresentPosition[direction].RouteListIndex);
-            if (routeIndex < 0)
-                return;
-
-            AcceptSignalRequest(onAccepted);
+            if (routeIndex < 0 || !accept(signal, routeIndex))
+                return false;
             Simulator.Instance.SignalEnvironment.BreakDownRouteList(route, routeIndex, RoutedForward);
             route.RemoveRange(routeIndex, route.Count - routeIndex);
             signal.ResetSignal(true);
+            return true;
         }
 
-        private static void AcceptSignalRequest(Action onAccepted)
+        private static void AcceptSignalRequest(string request, Direction direction, Action onAccepted)
         {
-            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, $"{request} ({direction})");
             onAccepted?.Invoke();
         }
 
@@ -7786,10 +7862,13 @@ namespace Orts.Simulation.Physics
         /// Switch train to Out-of-Control
         /// Set mode and apply emergency brake
         internal int? OutOfControlAssetIndex { get; private set; }
+        internal bool ForwardSignalPassedAtDanger { get; private set; }
 
         internal void SetTrainOutOfControl(OutOfControlReason reason) => SetTrainOutOfControl(reason, null);
 
-        private void SetTrainOutOfControl(OutOfControlReason reason, int? assetIndex)
+        private void SetTrainOutOfControl(OutOfControlReason reason, int? assetIndex) => SetTrainOutOfControl(reason, assetIndex, false);
+
+        private void SetTrainOutOfControl(OutOfControlReason reason, int? assetIndex, bool forwardSignalPassedAtDanger)
         {
 
             if (ControlMode == TrainControlMode.OutOfControl) // allready out of control, so exit
@@ -7827,6 +7906,7 @@ namespace Orts.Simulation.Physics
 
                 OutOfControlReason = reason;
                 OutOfControlAssetIndex = assetIndex;
+                ForwardSignalPassedAtDanger = forwardSignalPassedAtDanger;
 
                 StringBuilder report = new StringBuilder($"Train {Number} is out of control and will be stopped. Reason: ");
                 switch (reason)
@@ -7878,7 +7958,27 @@ namespace Orts.Simulation.Physics
         public void ManualResetOutOfControlMode()
         {
             if (ValidateOutOfControlReset())
-                ResetOutOfControlMode();
+                ResetOutOfControlModeWithoutJournal(nameof(ManualResetOutOfControlMode));
+        }
+
+        private void ResetOutOfControlModeWithoutJournal(string command)
+        {
+            if (ReferenceEquals(this, simulator.OriginalPlayerTrain))
+                simulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, command);
+            ResetOutOfControlMode();
+        }
+
+        internal void WriteExplorerResetSpeedAuthority(BinaryWriter writer)
+        {
+            writer.Write(MinCheckDistanceExplorerM);
+            writer.Write(TrainMaxSpeedMpS);
+            writer.Write(AllowedMaxSpeedMpS);
+            writer.Write(AllowedMaxSpeedSignalMpS);
+            writer.Write(AllowedMaxSpeedLimitMpS);
+            writer.Write(allowedMaxTempSpeedLimitMpS);
+            writer.Write(IsFreight);
+            foreach (Direction direction in EnumExtension.GetValues<Direction>())
+                writer.Write(lastSignalsPassed[direction]);
         }
 
         public bool ValidateOutOfControlReset()

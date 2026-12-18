@@ -13,7 +13,7 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets the requested cab value, present only for a direct setting.</summary>
         public float? Value { get; init; }
 
-        internal bool IsValid() => Action switch
+        internal bool PayloadValid() => Action switch
         {
             ThrottleReplayAction.SetValue => Value.HasValue && float.IsFinite(Value.Value),
             ThrottleReplayAction.IncreasePressed or ThrottleReplayAction.IncreaseReleased

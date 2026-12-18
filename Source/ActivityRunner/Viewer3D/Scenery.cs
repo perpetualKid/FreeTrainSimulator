@@ -640,20 +640,7 @@ namespace Orts.ActivityRunner.Viewer3D
         /// Build a w filename from tile X and Z coordinates.
         /// Returns a string eg "w-011283+014482.w"
         /// </summary>
-        public static string WorldFileNameFromTileCoordinates(in Tile tile)
-        {
-            return "w" + FormatTileCoordinate(tile.X) + FormatTileCoordinate(tile.Z) + ".w";
-        }
-
-        /// <summary>
-        /// For building a filename from tile X and Z coordinates.
-        /// Returns the string representation of a coordinate
-        /// eg "+014482"
-        /// </summary>
-        private static string FormatTileCoordinate(int tileCoord)
-        {
-            return $"{(tileCoord < 0 ? "-" : "+")}{Math.Abs(tileCoord):000000}";
-        }
+        public static string WorldFileNameFromTileCoordinates(in Tile tile) => TileHelper.WorldFileName(tile);
     }
 
     public readonly struct BoundingBox

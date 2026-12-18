@@ -31,7 +31,7 @@ namespace Tests.Orts.Commanding
             live.SetMovingTableReplayAnimator((target, _) => ReferenceEquals(target, table));
             live.HandleMovingTableInput(table, true, true, () => { });
             Assert.IsTrue(table.ContinuousMotion);
-            Assert.ThrowsExactly<NotSupportedException>(() => live.CaptureReplaySave("table.replay", live.Simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => live.CaptureReplaySave("table" + FileNameExtensions.ReplayFile, live.Simulator.ClockTime));
             table.Update();
             live.Simulator.ClockTime = 102;
             table.YAngle = -0.2f;
@@ -103,7 +103,7 @@ namespace Tests.Orts.Commanding
             replay.TakeOverReplay();
             Assert.IsFalse(table.ContinuousMotion);
             Assert.AreEqual(Rotation.None, table.RotationDirection);
-            Assert.ThrowsExactly<NotSupportedException>(() => replay.CaptureReplaySave("table.replay", replay.Simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => replay.CaptureReplaySave("table" + FileNameExtensions.ReplayFile, replay.Simulator.ClockTime));
         }
 
         [TestMethod]

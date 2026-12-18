@@ -114,6 +114,7 @@ namespace Orts.Simulation.RollingStocks
         #endregion
 
         private protected static readonly Simulator simulator = Simulator.Instance;
+        private protected readonly Simulator adhesionSimulator = Simulator.Instance;
         #region source files
         public string WagFilePath { get; }
         public string RealWagFilePath { get; internal set; } //we are substituting missing remote cars in MP, so need to remember this
@@ -396,10 +397,10 @@ namespace Orts.Simulation.RollingStocks
                             return 100;
                         }
                     }
-                    return Train.MUDynamicBrakePercent;
+                    return RemoteControlGroup == RemoteControlGroup.RearGroupAsync && Train.IndependentDistributedPowerBrake
+                        ? Train.DPDynamicBrakePercent
+                        : Train.MUDynamicBrakePercent;
                 }
-                else if (RemoteControlGroup == RemoteControlGroup.RearGroupAsync && Train != null)
-                    return Train.DPDynamicBrakePercent;
                 else
                     return LocalDynamicBrakePercent;
             }
@@ -540,6 +541,10 @@ namespace Orts.Simulation.RollingStocks
         // called when it's time to update the MotiveForce and FrictionForce
         public virtual void Update(double elapsedClockSeconds)
         {
+            TileManager physicsTiles = Simulator.Instance.PhysicsTiles;
+            if (physicsTiles != null)
+                CarHeightAboveSeaLevel = physicsTiles.SampleElevation(WorldPosition.WorldLocation);
+
             // Initialise ambient temperatures on first initial loop, then ignore
             if (!ambientTemperatureInitialised)
             {
@@ -588,7 +593,7 @@ namespace Orts.Simulation.RollingStocks
             {
                 AccelerationMpSS = (SpeedMpS - prevSpeedMpS) / (float)elapsedClockSeconds;
 
-                if (simulator.UserSettings.AdvancedAdhesion && !simulator.UserSettings.SimplifiedControls)
+                if (adhesionSimulator.AdvancedAdhesionEnabled && !adhesionSimulator.UserSettings.SimplifiedControls)
                     AccelerationMpSS = (float)accelerationFilter.Filter(AccelerationMpSS, elapsedClockSeconds);
 
                 prevSpeedMpS = SpeedMpS;
@@ -665,7 +670,7 @@ namespace Orts.Simulation.RollingStocks
         {
 
             // Only apply slide, and advanced brake friction, if advanced adhesion is selected, simplecontrolphysics is not set, and it is a Player train
-            if (simulator.UserSettings.AdvancedAdhesion && !simulator.UserSettings.SimplifiedControls && IsPlayerTrain)
+            if (adhesionSimulator.AdvancedAdhesionEnabled && !adhesionSimulator.UserSettings.SimplifiedControls && IsPlayerTrain)
             {
 
                 // Get user defined brake shoe coefficient if defined in WAG file
@@ -1770,6 +1775,7 @@ namespace Orts.Simulation.RollingStocks
                 MotiveForce = MotiveForceN,
                 FrictionForce = FrictionForceN,
                 Speed = SpeedMpS,
+                CachedAbsoluteSpeed = AbsSpeedMpS,
                 CouplerSlack = CouplerSlackM,
                 HeadLightState = Headlight,
                 OriginalConsist = OriginalConsist,
@@ -1794,6 +1800,7 @@ namespace Orts.Simulation.RollingStocks
             MotiveForceN = saveState.MotiveForce;
             FrictionForceN = saveState.FrictionForce;
             SpeedMpS = saveState.Speed;
+            AbsSpeedMpS = saveState.CachedAbsoluteSpeed ?? Math.Abs(SpeedMpS);
             prevSpeedMpS = SpeedMpS;
             CouplerSlackM = saveState.CouplerSlack;
             Headlight = saveState.HeadLightState;
@@ -2104,6 +2111,8 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetUpWheels()
         {
+            if (wheelHasBeenSet)
+                return;
 
 #if DEBUG_WHEELS
             Trace.WriteLine(WagFilePath);
@@ -2116,7 +2125,7 @@ namespace Orts.Simulation.RollingStocks
             wheelHasBeenSet = true;
             // No parts means no bogies (always?), so make sure we've got Parts[0] for the car itself.
             if (Parts.Count == 0)
-                Parts.Add(TrainCarPart.None);
+                Parts.Add(TrainCarPart.CreateEmpty());
             // No axles but we have bogies.
             if (WheelAxles.Count == 0 && Parts.Count > 1)
             {

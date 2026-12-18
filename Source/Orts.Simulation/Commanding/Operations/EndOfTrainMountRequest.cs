@@ -18,7 +18,7 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>The content path relative to the EOT devices folder.</summary>
         public required string StockPath { get; init; }
 
-        internal bool IsValid() => Mount.HasValue && TrainNumber >= 0 && LeadIndex >= 0
+        internal bool PayloadValid() => Mount.HasValue && TrainNumber >= 0 && LeadIndex >= 0
             && ConsistFingerprint?.Length == SHA256.HashSizeInBytes * 2 && ConsistFingerprint.All(char.IsAsciiHexDigitUpper)
             && IsDevicePath(StockPath);
 

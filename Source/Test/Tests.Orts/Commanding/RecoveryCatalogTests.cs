@@ -62,7 +62,7 @@ namespace Tests.Orts.Commanding
             WritePair(gap, "0003", laterWriteUtc);
             WritePair(incompatible, "0001", laterWriteUtc);
             WritePair(incompatible, "0002", laterWriteUtc);
-            File.WriteAllBytes(Path.Combine(incompatible, "0002.baseline"), "FTSBASE1\0\0\0\0"u8.ToArray());
+            File.WriteAllBytes(Path.Combine(incompatible, "0002.baseline"), "FTSBASE3\0\0\0\0"u8.ToArray());
             WritePair(truncated, "0001", laterWriteUtc);
             File.WriteAllBytes(Path.Combine(truncated, "0001.baseline"), RecoveryBaselineHeaderCodec.EncodeWithoutSummary());
             File.WriteAllText(Path.Combine(missing, "0001.journal"), "journal");
@@ -108,6 +108,24 @@ namespace Tests.Orts.Commanding
             RecoveryCandidate updated = RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single();
             Assert.AreNotEqual(original, updated);
             Assert.AreEqual(original.FolderPath, updated.FolderPath);
+        }
+
+        [TestMethod]
+        public void DiscoveryUsesOnlyBoundedLegacyContinuationMetadata()
+        {
+            string folder = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            DateTime rootWriteUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            string journal = WritePair(folder, "0001", rootWriteUtc);
+            string part = journal + ".0000000000000000001.part";
+            File.WriteAllText(part, "not journal data");
+            File.SetLastWriteTimeUtc(part, rootWriteUtc.AddHours(1));
+            string beyondLegacyLimit = journal + ".0000000000000000032.part";
+            File.WriteAllText(beyondLegacyLimit, "not journal data");
+            File.SetLastWriteTimeUtc(beyondLegacyLimit, rootWriteUtc.AddHours(2));
+
+            RecoveryCandidate candidate = RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single();
+            Assert.AreEqual(rootWriteUtc.AddHours(1), candidate.LastWriteUtc);
+            Assert.AreEqual(folder, candidate.FolderPath);
         }
 
         [TestMethod]

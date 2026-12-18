@@ -55,7 +55,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     typeof(CabViewControl).GetProperty(nameof(CabViewControl.ControlType)).SetValue(control, new ControlType("ORTS_TCS7"));
                     CabViewDiscreteRenderer latched = CreateCabPointerControl(viewer, CabViewControlType.Orts_TCS, CabViewControlStyle.OnOff, out CabViewDiscreteControl latchControl);
                     typeof(CabViewControl).GetProperty(nameof(CabViewControl.ControlType)).SetValue(latchControl, new ControlType("ORTS_TCS8"));
-                    string path = Path.Combine(directory.FullName, "manual.replay");
+                    string path = Path.Combine(directory.FullName, "manual" + FileNameExtensions.ReplayFile);
                     double origin = simulator.ClockTime;
 
                     TriggerKey(viewer, UserCommand.ControlTCSGeneric1, KeyEventType.KeyPressed);

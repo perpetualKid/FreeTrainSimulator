@@ -62,6 +62,53 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         public int ControllerId { get; set; }
         public bool MouseInputActive { get; set; }
 
+        internal CruiseControllerPosition CabDetent => currentPosition;
+        internal bool ImmediateIncreaseReturn => positionsList[0].Flag == Simulation.ControllerPosition.SpringLoadedBackwardsImmediately;
+        internal bool ImmediateDecreaseReturn => positionsList[2].Flag == Simulation.ControllerPosition.SpringLoadedForwardsImmediately;
+
+        internal bool InitialJournalDetent => currentPosition == CruiseControllerPosition.Neutral && noKeyPressed
+            && !StateChanged && !checkNeutral && !MouseInputActive && !movedForward && !movedAft;
+
+        internal bool SupportsCabMultiPositionJournal => ControllerBinding == CruiseControllerBinding.SelectedSpeed && !CanControlTrainBrake
+            && positionsList.Count == 3
+            && positionsList[0].Type == CruiseControllerPosition.ThrottleIncrease
+            && positionsList[0].Flag is Simulation.ControllerPosition.SpringLoadedBackwards or Simulation.ControllerPosition.SpringLoadedBackwardsImmediately
+            && positionsList[1].Type == CruiseControllerPosition.Neutral && positionsList[1].Flag == Simulation.ControllerPosition.Default
+            && positionsList[2].Type == CruiseControllerPosition.ThrottleDecrease
+            && positionsList[2].Flag is Simulation.ControllerPosition.SpringLoadedForwards or Simulation.ControllerPosition.SpringLoadedForwardsImmediately;
+
+        internal CabSpringReturnSaveState SnapshotReleasedCabSpring() => noKeyPressed && !StateChanged && checkNeutral && SupportsCabMultiPositionJournal
+            && HasDelayedReturn(currentPosition) ? new CabSpringReturnSaveState
+            {
+                ControllerId = ControllerId,
+                Detent = currentPosition,
+                DisplayedDetent = ControllerPosition,
+                ElapsedSeconds = elapsedSecondsFromLastChange,
+                MovedForward = movedForward,
+                MovedAft = movedAft,
+            } : null;
+
+        internal void RestoreReleasedCabSpring(CabSpringReturnSaveState state)
+        {
+            if (state == null || state.ControllerId != ControllerId || !SupportsCabMultiPositionJournal || !HasDelayedReturn(state.Detent)
+                || state.DisplayedDetent is not (CruiseControllerPosition.Neutral or CruiseControllerPosition.ThrottleIncrease or CruiseControllerPosition.ThrottleDecrease)
+                || !double.IsFinite(state.ElapsedSeconds) || state.ElapsedSeconds < 0 || state.ElapsedSeconds > 0.2)
+                return;
+
+            checkNeutral = true;
+            noKeyPressed = true;
+            StateChanged = false;
+            currentPosition = state.Detent;
+            ControllerPosition = state.DisplayedDetent;
+            elapsedSecondsFromLastChange = state.ElapsedSeconds;
+            movedForward = state.MovedForward;
+            movedAft = state.MovedAft;
+        }
+
+        private bool HasDelayedReturn(CruiseControllerPosition position) =>
+            (position == CruiseControllerPosition.ThrottleIncrease && !ImmediateIncreaseReturn)
+            || (position == CruiseControllerPosition.ThrottleDecrease && !ImmediateDecreaseReturn);
+
         public MultiPositionController(MSTSLocomotive locomotive)
         {
             simulator = Simulator.Instance;
@@ -147,6 +194,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         {
             if (locomotive.CruiseControl != null)
                 haveCruiseControl = true;
+            if (checkNeutral)
+                return; // A released spring return was restored from a save.
             foreach (Position pair in positionsList)
             {
                 if (pair.Flag == Simulation.ControllerPosition.Default)
@@ -623,6 +672,41 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 {
                     locomotive.CruiseControl.SetSpeed(0);
                 }
+            }
+        }
+
+        internal bool CabMovementEnablesAuto(float step)
+        {
+            CruiseControl cruise = locomotive.CruiseControl;
+            return step != 0 && cruise != null && cruise.SelectedMaxAccelerationPercent == 0 && cruise.DisableCruiseControlOnThrottleAndZeroForce
+                && cruise.ForceRegulatorAutoWhenNonZeroSpeedSelectedAndThrottleAtZero && locomotive.ThrottleController.CurrentValue == 0
+                && locomotive.DynamicBrakeController?.CurrentValue == 0 && cruise.SpeedRegulatorMode == SpeedRegulatorMode.Manual;
+        }
+
+        internal bool CabMovementSelectsAutoOn(float step) => step == 1 && ControllerBinding == CruiseControllerBinding.SelectedSpeed
+            && locomotive.CruiseControl?.ForceRegulatorAutoWhenNonZeroSpeedSelected == true;
+
+        internal void ApplyCabMovement(float step, bool dragging)
+        {
+            StateChanged = true;
+            CruiseControl cruise = locomotive.CruiseControl;
+            if (CabMovementEnablesAuto(step))
+                cruise.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
+            if (step == 1)
+            {
+                if (CabMovementSelectsAutoOn(step))
+                {
+                    cruise.SpeedRegulatorMode = SpeedRegulatorMode.Auto;
+                    cruise.SpeedSelectorMode = SpeedSelectorMode.On;
+                }
+                DoMovement(Movement.Forward);
+            }
+            else if (step == -1)
+                DoMovement(Movement.Backward);
+            else if (step == 0 && !dragging)
+            {
+                DoMovement(Movement.Neutral);
+                StateChanged = false;
             }
         }
 

@@ -1,8 +1,8 @@
 using System;
+using System.IO;
 
 using FreeTrainSimulator.Online.Operations;
 
-using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.RollingStocks;
 
 namespace Orts.Simulation.Commanding.Operations
@@ -48,6 +48,11 @@ namespace Orts.Simulation.Commanding.Operations
                     break;
                 case JournalBrakeInputKind.SetValue:
                     locomotive.ApplyTrainBrakeValue(input.Value.Value);
+                    break;
+                case JournalBrakeInputKind.SetPercent:
+                    if (locomotive.TrainBrakeController?.IsValid() != true)
+                        throw new InvalidDataException("Journal train brake percentage requires a valid train brake controller.");
+                    locomotive.SetTrainBrakePercent(input.Value.Value);
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(input));

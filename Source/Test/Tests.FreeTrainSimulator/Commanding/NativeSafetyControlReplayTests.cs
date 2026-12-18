@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Imported.State;
 
@@ -46,7 +47,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     MSTSLocomotive locomotive = simulator.PlayerLocomotive;
                     CabViewDiscreteRenderer reset = CreateCabPointerControl(viewer, CabViewControlType.Reset, CabViewControlStyle.While_Pressed, out _);
                     CabViewDiscreteRenderer emergency = CreateCabPointerControl(viewer, CabViewControlType.Emergency_Brake, CabViewControlStyle.OnOff, out _);
-                    string path = Path.Combine(directory.FullName, "manual.replay");
+                    string path = Path.Combine(directory.FullName, "manual" + FileNameExtensions.ReplayFile);
                     double origin = simulator.ClockTime;
                     TriggerKey(viewer, UserCommand.ControlEmergencyPushButton, KeyEventType.KeyPressed);
                     Assert.IsTrue(locomotive.EmergencyButtonPressed);
@@ -54,7 +55,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     simulator.Update(0.125);
                     TrainCarSaveState latchedSnapshot = await locomotive.Snapshot().ConfigureAwait(false);
                     byte[] latchedBytes = MemoryPackSerializer.Serialize(latchedSnapshot);
-                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "latched.replay"), simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    await log.CaptureReplaySave(Path.Combine(directory.FullName, "latched" + FileNameExtensions.ReplayFile), simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
                     TriggerKey(viewer, UserCommand.ControlAlerter, KeyEventType.KeyPressed);
                     Assert.IsTrue(locomotive.TrainControlSystem.AlerterButtonPressed);
                     Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(path, simulator.ClockTime));

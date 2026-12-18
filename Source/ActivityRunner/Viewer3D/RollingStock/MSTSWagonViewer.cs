@@ -36,7 +36,9 @@ using Microsoft.Xna.Framework;
 using Orts.ActivityRunner.Viewer3D.RollingStock.SubSystems;
 using Orts.ActivityRunner.Viewer3D.Shapes;
 using Orts.ActivityRunner.Viewer3D.Sound;
+using Orts.Formats;
 using Orts.Formats.Msts;
+using Orts.Formats.Msts.Files;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.RollingStocks;
@@ -100,8 +102,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
         // Create viewers for special steam effects on car
         private readonly List<ParticleEmitterViewer> wagonGenerator = new List<ParticleEmitterViewer>();
         private readonly bool hasFirstPanto;
-        private readonly int numBogie1, numBogie2, bogie1Axles, bogie2Axles;
-        private readonly int bogieMatrix1, bogieMatrix2;
         private readonly FreightAnimationsViewer freightAnimations;
 
         public MSTSWagonViewer(Viewer viewer, MSTSWagon car)
@@ -234,7 +234,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             var wagonFolderSlash = Path.GetDirectoryName(car.WagFilePath) + @"\";
 
             trainCarShape = !string.IsNullOrEmpty(car.MainShapeFileName)
-                ? new PoseableShape(wagonFolderSlash + car.MainShapeFileName + '\0' + wagonFolderSlash, car, ShapeOptions.ShadowCaster)
+                ? new PoseableShape(ShapeFile.ResolveWagonShapePath(car.WagFilePath, car.MainShapeFileName) + '\0' + wagonFolderSlash, car, ShapeOptions.ShadowCaster)
                 : new PoseableShape(null, car);
 
             // This insection initialises the MSTS style freight animation - can either be for a coal load, which will adjust with usage, or a static animation, such as additional shape.
@@ -338,62 +338,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                     { hasFirstPanto = true; break; }
                 }
 
-            // Check bogies and wheels to find out what we have.
-            for (var i = 0; i < trainCarShape.Hierarchy.Length; i++)
-            {
-                if (trainCarShape.SharedShape.MatrixNames[i].Equals("BOGIE1", StringComparison.OrdinalIgnoreCase))
-                {
-                    bogieMatrix1 = i;
-                    numBogie1 += 1;
-                }
-                if (trainCarShape.SharedShape.MatrixNames[i].Equals("BOGIE2", StringComparison.OrdinalIgnoreCase))
-                {
-                    bogieMatrix2 = i;
-                    numBogie2 += 1;
-                }
-                if (trainCarShape.SharedShape.MatrixNames[i].Equals("BOGIE", StringComparison.OrdinalIgnoreCase))
-                {
-                    bogieMatrix1 = i;
-                }
-                // For now, the total axle count consisting of axles that are part of the bogie are being counted.
-                if (trainCarShape.SharedShape.MatrixNames[i].Contains("WHEELS", StringComparison.OrdinalIgnoreCase))
-                    if (trainCarShape.SharedShape.MatrixNames[i].Length == 8)
-                    {
-                        var tpmatrix = trainCarShape.SharedShape.GetParentMatrix(i);
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS11", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix1)
-                            bogie1Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS12", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix1)
-                            bogie1Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS13", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix1)
-                            bogie1Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS21", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix1)
-                            bogie1Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS22", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix1)
-                            bogie1Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS23", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix1)
-                            bogie1Axles += 1;
-
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS11", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix2)
-                            bogie2Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS12", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix2)
-                            bogie2Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS13", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix2)
-                            bogie2Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS21", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix2)
-                            bogie2Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS21", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix2)
-                            bogie2Axles += 1;
-                        if (trainCarShape.SharedShape.MatrixNames[i].Equals("WHEELS23", StringComparison.OrdinalIgnoreCase) && tpmatrix == bogieMatrix2)
-                            bogie2Axles += 1;
-                    }
-            }
-
             // Match up all the matrices with their parts.
             for (var i = 0; i < trainCarShape.Hierarchy.Length; i++)
                 if (trainCarShape.Hierarchy[i] == -1)
                     MatchMatrixToPart(car, i, 0);
-
-            car.SetUpWheels();
 
             // If we have two pantographs, 2 is the forwards pantograph, unlike when there's only one.
             if (!(car.Flipped ^ (car.Train.IsActualPlayerTrain && Viewer.PlayerLocomotive.Flipped)) && !pantograph1.Empty() && !pantograph2.Empty())
@@ -418,7 +366,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             string matrixName = trainCarShape.SharedShape.MatrixNames[matrix];
             // Gate all RunningGearPartIndexes on this!
             var matrixAnimated = trainCarShape.SharedShape.Animations != null && trainCarShape.SharedShape.Animations.Count > 0 && trainCarShape.SharedShape.Animations[0].AnimationNodes.Count > matrix && trainCarShape.SharedShape.Animations[0].AnimationNodes[matrix].Controllers.Count > 0;
-            if (matrixName.StartsWith("Wheels", StringComparison.OrdinalIgnoreCase) && (matrixName.Length == 7 || matrixName.Length == 8 || matrixName.Length == 9))
+            if (ShapeFile.IsWheelMatrix(matrixName))
             {
                 // Standard WHEELS length would be 8 to test for WHEELS11. Came across WHEELS tag that used a period(.) between the last 2 numbers, changing max length to 9.
                 // Changing max length to 9 is not a problem since the initial WHEELS test will still be good.
@@ -426,43 +374,23 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                 //someone uses wheel to animate fans, thus check if the wheel is not too high (lower than 3m), will animate it as real wheel
                 if (m.M42 < 3)
                 {
-                    int id = 0;
                     // Model makers are not following the standard rules, For example, one tender uses naming convention of wheels11/12 instead of using Wheels1,2,3 when not part of a bogie.
                     // The next 2 lines will sort out these axles.
                     int tmatrix = trainCarShape.SharedShape.GetParentMatrix(matrix);
                     if (matrixName.Length == 8 && bogieMatrix == 0 && tmatrix == 0) // In this test, both tmatrix and bogieMatrix are 0 since these wheels are not part of a bogie.
                         matrixName = trainCarShape.SharedShape.MatrixNames[matrix].Substring(0, 7); // Changing wheel name so that it reflects its actual use since it is not p
-                    if (matrixName.Length == 8 || matrixName.Length == 9)
-                        _ = int.TryParse(matrixName.AsSpan(6, 1), out id);
                     if (matrixName.Length == 8 || matrixName.Length == 9 || !matrixAnimated)
                         wheelPartIndexes.Add(matrix);
                     else
                         runningGear.AddMatrix(matrix);
-                    int pmatrix = trainCarShape.SharedShape.GetParentMatrix(matrix);
-                    car.AddWheelSet(m.M43, id, pmatrix, matrixName.ToString(), bogie1Axles, bogie2Axles);
                 }
                 // Standard wheels are processed above, but wheels used as animated fans that are greater than 3m are processed here.
                 else
                     runningGear.AddMatrix(matrix);
             }
-            else if (matrixName.StartsWith("Bogie", StringComparison.OrdinalIgnoreCase) && matrixName.Length <= 6) //BOGIE1 is valid, BOGIE11 is not, it is used by some modelers to indicate this is part of bogie1
+            else if (ShapeFile.IsBogieMatrix(matrixName))
             {
-                if (matrixName.Length == 6)
-                {
-                    _ = int.TryParse(matrixName.AsSpan(5), out int id);
-                    Matrix m = trainCarShape.SharedShape.GetMatrixProduct(matrix);
-                    car.AddBogie(m.M43, matrix, id, matrixName.ToString(), numBogie1, numBogie2);
-                    bogieMatrix = matrix; // Bogie matrix needs to be saved for test with axles.
-                }
-                else
-                {
-                    // Since the string content is BOGIE, Int32.TryParse(matrixName.Substring(5), out id) is not needed since its sole purpose is to
-                    //  parse the string number from the string.
-                    int id = 1;
-                    Matrix m = trainCarShape.SharedShape.GetMatrixProduct(matrix);
-                    car.AddBogie(m.M43, matrix, id, matrixName.ToString(), numBogie1, numBogie2);
-                    bogieMatrix = matrix; // Bogie matrix needs to be saved for test with axles.
-                }
+                bogieMatrix = matrix;
                 // Bogies contain wheels!
                 for (var i = 0; i < trainCarShape.Hierarchy.Length; i++)
                     if (trainCarShape.Hierarchy[i] == matrix)
@@ -756,7 +684,7 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
             float AnimationWheelRadiusM = MSTSWagon.WheelRadiusM; // Radius of non driven wheels
             float AnimationDriveWheelRadiusM = MSTSWagon.DriverWheelRadiusM; // Radius of driven wheels
 
-            if (MSTSWagon is MSTSLocomotive mstsLocomotive && Viewer.UserSettings.AdvancedAdhesion && !Viewer.UserSettings.SimplifiedControls)
+            if (MSTSWagon is MSTSLocomotive mstsLocomotive && Viewer.Simulator.AdvancedAdhesionEnabled && !Viewer.UserSettings.SimplifiedControls)
             {
                 //TODO: next code line has been modified to flip trainset physics in order to get viewing direction coincident with loco direction when using rear cab.
                 // To achieve the same result with other means, without flipping trainset physics, the line should be changed as follows:
@@ -816,9 +744,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
 #endif
 
             // truck angle animation
-            foreach (var p in Car.Parts)
+            foreach (TrainCarPart p in Car.Parts)
             {
-                if (p.Matrix <= 0)
+                if (p.Matrix <= 0 || p.Matrix >= trainCarShape.Hierarchy.Length || p.Matrix >= trainCarShape.XNAMatrices.Length ||
+                    !ShapeFile.IsBogieMatrix(trainCarShape.SharedShape.MatrixNames[p.Matrix]))
                     continue;
                 Matrix m = Matrix.Identity;
                 m.Translation = trainCarShape.SharedShape.Matrices[p.Matrix].Translation;
@@ -935,9 +864,6 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock
                     }
                 }
             }
-
-            // Get the current height above "sea level" for the relevant car
-            Car.CarHeightAboveSeaLevel = Viewer.Tiles.GetElevation(Car.WorldPosition.WorldLocation);
 
             // Control visibility of passenger cabin when inside it
             if (Viewer.Camera.AttachedCar == this.MSTSWagon

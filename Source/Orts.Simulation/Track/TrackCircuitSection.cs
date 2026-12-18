@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
@@ -319,19 +320,22 @@ namespace Orts.Simulation.Track
             };
         }
 
-        public async ValueTask Restore(TrackCircuitSectionSaveState saveState)
+        public ValueTask Restore(TrackCircuitSectionSaveState saveState) => Restore(saveState, default);
+
+        internal async ValueTask Restore(TrackCircuitSectionSaveState saveState, ImmutableArray<Direction> occupationDirections)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             ActivePins.FromArray(saveState.ActivePins);
             JunctionSetManual = saveState.JunctionSetManual;
             JunctionLastRoute = saveState.JunctionLastRoute;
-            await CircuitState.Restore(saveState.TrackCircuitState).ConfigureAwait(false);
+            await CircuitState.Restore(saveState.TrackCircuitState, occupationDirections).ConfigureAwait(false);
 
             // if physical junction, throw switch
             if (CircuitType == TrackCircuitType.Junction)
             {
-                signals.SetSwitch(OriginalIndex, JunctionLastRoute, this);
+                // Retained restore evaluates signals after occupations and train references are restored.
+                signals.SetSwitch(OriginalIndex, JunctionLastRoute, this, occupationDirections.IsDefault);
             }
 
             DeadlockTraps = saveState.DeadlockTraps;

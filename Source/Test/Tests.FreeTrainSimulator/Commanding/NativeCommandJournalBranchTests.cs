@@ -1,14 +1,21 @@
 using System;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Input;
+using FreeTrainSimulator.Models.Imported.State;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.RollingStocks.SubSystems.Controllers;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -18,6 +25,89 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task RecoveredJournalBranchesAfterReleasedDiscreteThrottleDecreaseAsync(bool holdDecrease)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoveredJournalBranchesAfterReleasedDiscreteThrottleDecreaseAsync), [holdDecrease], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-throttle-branch-");
+            (string JournalPath, string BaselinePath) source = RetainedPair(directory.FullName, "source");
+            (string JournalPath, string BaselinePath) branch = RetainedPair(directory.FullName, "branch");
+            Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+            Simulation recovered = null;
+            Simulation reopened = null;
+            CommandJournalRecording sourceRecording = null;
+            CommandJournalRecording branchRecording = null;
+            try
+            {
+                MSTSNotchController throttle = live.PlayerLocomotive.ThrottleController;
+                ControllerSaveState state = await throttle.Snapshot().ConfigureAwait(false);
+                state.StepSize = 0.1f;
+                state.NotchStates = new Collection<NotchSaveState>
+                {
+                    new NotchSaveState { CurrentValue = 0, NotchStateType = ControllerState.Dummy },
+                    new NotchSaveState { CurrentValue = 0.5f, NotchStateType = ControllerState.Dummy },
+                    new NotchSaveState { CurrentValue = 1, NotchStateType = ControllerState.Dummy },
+                };
+                await throttle.Restore(state).ConfigureAwait(false);
+                sourceRecording = await live.Log.StartRecoverableCommandJournalRecordingAsync(source.JournalPath, source.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Viewer viewer = CreateDrivingViewer(live);
+                TriggerKey(viewer, UserCommand.ControlThrottleIncrease, KeyEventType.KeyPressed);
+                TriggerKey(viewer, UserCommand.ControlThrottleIncrease, KeyEventType.KeyReleased);
+                TriggerKey(viewer, UserCommand.ControlThrottleDecrease, KeyEventType.KeyPressed);
+                TriggerKey(viewer, UserCommand.ControlThrottleDecrease, KeyEventType.KeyReleased);
+                Assert.AreEqual(0f, throttle.CurrentValue);
+                Assert.AreEqual(0.5f, throttle.IntermediateValue);
+                Assert.AreEqual(0f, throttle.UpdateValue);
+                live.Update(0.25);
+                Assert.IsTrue((await sourceRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                (recovered, _) = await CommandLog.RecoverCommandJournalAsync([source], 0.125,
+                    (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
+                MSTSNotchController recoveredThrottle = recovered.PlayerLocomotive.ThrottleController;
+                Assert.AreEqual(0.5f, recoveredThrottle.IntermediateValue);
+                if (holdDecrease)
+                {
+                    // This stock's discrete keyboard path only steps once; exercise the controller's timed path directly.
+                    recoveredThrottle.SetValue(0.5f);
+                    recoveredThrottle.StartDecrease();
+                    recoveredThrottle.Update(0.125);
+                    Assert.IsGreaterThan(0f, recoveredThrottle.IntermediateValue);
+                    Assert.IsLessThan(0.5f, recoveredThrottle.IntermediateValue);
+                    recoveredThrottle.StopDecrease();
+                }
+                float releasedPosition = recoveredThrottle.IntermediateValue;
+                branchRecording = await recovered.Log.BranchRecoveredCommandJournalAsync(branch.JournalPath, branch.BaselinePath,
+                    Guid.NewGuid(), token).ConfigureAwait(false);
+                recovered.PlayerLocomotive.SetTrainBrakeValue(0.6f);
+                Assert.IsTrue((await branchRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                reopened = await RecoverHandoffPairAsync(live, branch.JournalPath, branch.BaselinePath, token).ConfigureAwait(false);
+                Assert.AreEqual(0f, reopened.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.AreEqual(releasedPosition, reopened.PlayerLocomotive.ThrottleController.IntermediateValue);
+                Assert.AreEqual(0f, reopened.PlayerLocomotive.ThrottleController.UpdateValue);
+                Assert.IsTrue(PlayHandoffBatch(reopened));
+                Assert.AreEqual(0.6f, reopened.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
+            }
+            finally
+            {
+                if (branchRecording != null)
+                    await branchRecording.StopAsync().ConfigureAwait(false);
+                if (sourceRecording != null)
+                    await sourceRecording.StopAsync().ConfigureAwait(false);
+                reopened?.Stop();
+                recovered?.Stop();
+                live.Stop();
+                directory.Delete(true);
+            }
+        }
+
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]

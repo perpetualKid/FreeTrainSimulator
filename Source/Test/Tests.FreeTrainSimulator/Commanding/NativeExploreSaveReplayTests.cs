@@ -11,6 +11,7 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -23,6 +24,7 @@ using Microsoft.Xna.Framework;
 
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
@@ -41,6 +43,127 @@ namespace Tests.FreeTrainSimulator.Commanding
         private const float CheckpointBrake = 0.25f;
         private const float TargetBrake = 0.45f;
         private const float ExploreBrakeTolerance = 0.001f;
+
+        [TestMethod]
+        [DataRow("journal")]
+        [DataRow("fresh-pilot")]
+        [DataRow("disabled")]
+        [DataRow("failed-start")]
+        public async Task ExploreJournalOnlyReplayDoesNotFallBackToPartialHistoryAsync(string mode)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalOnlyReplayDoesNotFallBackToPartialHistoryAsync), [mode], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-journal-only-");
+            (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "0001");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, directory.FullName).ConfigureAwait(false);
+                CommandLog log = live.Log;
+                ProfileSelectionsModel selections = StartupSelections(live);
+                string replayPath = Path.Combine(directory.FullName, "checkpoint" + FileNameExtensions.ReplayFile);
+                log.SetAlerterButton(true);
+                log.SetAlerterButton(false);
+                Assert.HasCount(2, log.ReplayHistory);
+                if (mode == "failed-start")
+                {
+                    await File.WriteAllTextAsync(pair.BaselinePath, "occupied", token).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<IOException>(() => log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                        Guid.NewGuid(), Guid.NewGuid(), selections, true, token)).ConfigureAwait(false);
+                }
+
+                if (mode == "fresh-pilot")
+                {
+                    recording = await log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                        Guid.NewGuid(), Guid.NewGuid(), selections, true, token).ConfigureAwait(false);
+                    Assert.IsTrue(log.JournalOnlyReplay);
+                    log.SetAlerterButton(true);
+                    Guid pilotMarker = Guid.NewGuid();
+                    Assert.IsTrue(log.CaptureJournalSaveMarker(pilotMarker));
+                    Assert.IsEmpty(log.ReplayHistory);
+                    await recording.StopAsync().ConfigureAwait(false);
+                    recording = null;
+
+                    log.SetAlerterButton(false);
+                    Assert.IsEmpty(log.ReplayHistory);
+                    Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                    Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(replayPath, live.ClockTime));
+                    Assert.IsFalse(File.Exists(replayPath));
+
+                    Simulation pilotReplay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], pilotMarker,
+                        (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(pilotReplay, token).ConfigureAwait(false);
+                    Assert.IsTrue(pilotReplay.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
+                    return;
+                }
+
+                if (mode != "journal")
+                {
+                    Assert.IsFalse(log.JournalOnlyReplay);
+                    Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                    await log.CaptureReplaySave(replayPath, live.ClockTime).PublishAsync(token).ConfigureAwait(false);
+                    Assert.IsTrue(File.Exists(replayPath));
+                    await log.LoadReplayHistoryAsync(replayPath, live.ClockTime, token).ConfigureAwait(false);
+                    Assert.HasCount(3, log.ReplayHistory);
+                    return;
+                }
+
+                recording = await log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                Assert.IsFalse(log.JournalOnlyReplay, "Fresh Explore still supports the legacy companion.");
+                Guid takeoverMarker = Guid.NewGuid();
+                Assert.IsTrue(log.CaptureJournalSaveMarker(takeoverMarker));
+                await recording.StopAsync().ConfigureAwait(false);
+                recording = null;
+                Simulation source = live;
+                live = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], takeoverMarker,
+                    (profile, ct) => InitializeRetainedRecoveryAsync(source, profile, ct), token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(live, token).ConfigureAwait(false);
+                log = live.Log;
+                Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                pair = RetainedPair(directory.FullName, "branch");
+                recording = await log.BranchRecoveredCommandJournalAsync(pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), token).ConfigureAwait(false);
+                Assert.IsTrue(log.JournalOnlyReplay);
+                log.SetAlerterButton(true);
+                Guid marker = Guid.NewGuid();
+                Task<bool> markerDurability = log.CaptureDurableJournalSaveMarkerAsync(marker);
+                Assert.IsFalse(markerDurability.IsCompleted);
+                live.Update(0);
+                while (!markerDurability.IsCompleted)
+                {
+                    await Task.Delay(1, token).ConfigureAwait(false);
+                    live.Update(0);
+                }
+                Assert.IsTrue(await markerDurability.ConfigureAwait(false));
+                Assert.IsEmpty(log.ReplayHistory);
+
+                log.SetAlerterButton(false);
+                // Begin a legacy playback: the remaining live run can never regain an origin replay.
+                BeginQueuedReplay(live);
+                Assert.IsTrue(log.ReplayOwnsInput);
+                Assert.IsFalse(await log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
+                log.TakeOverReplay();
+                log.SetAlerterButton(true);
+                log.SetAlerterButton(false);
+                Assert.IsTrue(log.JournalOnlyReplay);
+                Assert.IsEmpty(log.ReplayHistory);
+                Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave(replayPath, live.ClockTime));
+                Assert.IsFalse(File.Exists(replayPath));
+                await recording.StopAsync().ConfigureAwait(false);
+                recording = null;
+
+                Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([pair], marker, (profile, ct) => InitializeRetainedRecoveryAsync(live, profile, ct), token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
+                Assert.IsTrue(replay.PlayerLocomotive.TrainControlSystem.AlerterButtonPressed);
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
 
         [TestMethod]
         [DataRow(false)]
@@ -71,8 +194,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             ProfileSelectionsModel selections = StartupSelections(setup);
             string saveAPath = ExploreSnapshotPath(dataRoot, "explore-A");
             string saveBPath = ExploreSnapshotPath(dataRoot, "explore-B");
-            string replayAPath = Path.ChangeExtension(saveAPath, ".replay");
-            string replayBPath = Path.ChangeExtension(saveBPath, ".replay");
+            string replayAPath = Path.ChangeExtension(saveAPath, FileNameExtensions.ReplayFile);
+            string replayBPath = Path.ChangeExtension(saveBPath, FileNameExtensions.ReplayFile);
 
             Simulation live = await StartExploreReplayScenarioAsync(settings, selections, token).ConfigureAwait(false);
             double origin = live.ClockTime;
@@ -111,8 +234,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(File.Exists(saveBPath));
             Assert.IsTrue(File.Exists(replayAPath));
             Assert.IsTrue(File.Exists(replayBPath));
-            GameSaveState saveA = await GameSaveState.FromFile<GameSaveState>(saveAPath, token).ConfigureAwait(false);
-            GameSaveState saveB = await GameSaveState.FromFile<GameSaveState>(saveBPath, token).ConfigureAwait(false);
+            GameSaveState saveA = await GameSaveFile.ReadAsync(saveAPath, token).ConfigureAwait(false);
+            GameSaveState saveB = await GameSaveFile.ReadAsync(saveBPath, token).ConfigureAwait(false);
             CommandLog historyA = new CommandLog(null);
             await historyA.LoadReplayHistoryAsync(replayAPath, saveA.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
             Assert.AreEqual(omitCameraHistory, historyA.CameraHistoryOmitted, "Save A camera omission flag after reload");
@@ -123,8 +246,32 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Simulation resumed = await RestoreExploreSaveAsync(settings, saveB, token).ConfigureAwait(false);
             await resumed.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            resumed.Log.NoteStandaloneExploreResume(origin);
+            Assert.IsFalse(resumed.Log.JournalOnlyReplay, "An extendable legacy prefix must remain usable after Resume.");
             AssertExploreMarker(resumed.Log.ReplayHistory[^1], "explore-B", clockB);
             AssertExploreControls(resumed, clockB, false, TargetBrake, "Resume B");
+            resumed.Log.SetManualBell(true);
+            string continuedReplay = Path.Combine(dataRoot, "explore-resumed" + FileNameExtensions.ReplayFile);
+            await resumed.Log.CaptureReplaySave(continuedReplay, clockB).PublishAsync(token).ConfigureAwait(false);
+            CommandLog continuedHistory = new CommandLog(null);
+            await continuedHistory.LoadReplayHistoryAsync(continuedReplay, clockB, token).ConfigureAwait(false);
+            AssertExploreMarker(continuedHistory.ReplayHistory[^3], "explore-B", clockB);
+            Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<ManualBellRequest>>(continuedHistory.ReplayHistory[^2]).Payload.Enabled);
+
+            if (!omitCameraHistory)
+            {
+                CommandLog lateCabHistory = new CommandLog(resumed);
+                lateCabHistory.RecordCameraOperation(clockB, new CameraReplayRequest
+                {
+                    Action = CameraReplayAction.EnterCab, X = 0, Y = 0, Z = 0, Duration = 0,
+                });
+                string lateCabReplay = Path.Combine(dataRoot, "explore-late-cab" + FileNameExtensions.ReplayFile);
+                await lateCabHistory.CaptureReplaySave(lateCabReplay, clockB).PublishAsync(token).ConfigureAwait(false);
+                await resumed.Log.LoadReplayHistoryAsync(lateCabReplay, clockB, token).ConfigureAwait(false);
+                Assert.IsFalse(resumed.Log.CameraHistoryOmitted);
+                resumed.Log.NoteStandaloneExploreResume(origin);
+                Assert.IsTrue(resumed.Log.JournalOnlyReplay, "Cab entry at the Resume clock cannot replace origin occupancy.");
+            }
 
             Simulation fromOrigin = await StartExploreReplayScenarioAsync(settings, saveB.ProfileSelections, token).ConfigureAwait(false);
             Assert.IsFalse(fromOrigin.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
@@ -133,6 +280,12 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(omitCameraHistory, fromOrigin.Log.CameraHistoryOmitted, "Save B camera omission flag after reload");
             if (omitCameraHistory)
             {
+                Simulation restrictedResume = await RestoreExploreSaveAsync(settings with { AlerterExternal = true }, saveB, token).ConfigureAwait(false);
+                await restrictedResume.Log.LoadReplayHistoryAsync(replayBPath, clockB, token).ConfigureAwait(false);
+                restrictedResume.Log.NoteStandaloneExploreResume(origin);
+                Assert.IsTrue(restrictedResume.Log.JournalOnlyReplay);
+                Assert.IsEmpty(restrictedResume.Log.ReplayHistory);
+
                 Simulation restrictedOrigin = await StartExploreReplayScenarioAsync(settings with { AlerterExternal = true }, saveB.ProfileSelections, token).ConfigureAwait(false);
                 await restrictedOrigin.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
                 Assert.ThrowsExactly<InvalidDataException>(() => restrictedOrigin.Log.PrepareManualReplay(0));
@@ -188,7 +341,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 int checkpoint = log.FindReplayCheckpoint(marker => File.Exists(ExploreSnapshotPath(dataRoot, marker.FileStem)));
                 Assert.IsGreaterThanOrEqualTo(0, checkpoint, "Replay From Save must find A, not fall back to the origin.");
                 ReplaySaveMarker marker = AssertExploreMarker(log.ReplayHistory[checkpoint], "explore-A", clockA);
-                GameSaveState previous = await GameSaveState.FromFile<GameSaveState>(ExploreSnapshotPath(dataRoot, marker.FileStem), token).ConfigureAwait(false);
+                GameSaveState previous = await GameSaveFile.ReadAsync(ExploreSnapshotPath(dataRoot, marker.FileStem), token).ConfigureAwait(false);
                 Assert.AreEqual(marker.ClockTime, previous.SimulatorSaveState.ClockTime);
                 Simulation fromSave = await RestoreExploreSaveAsync(replaySettings, previous, token).ConfigureAwait(false);
                 AssertExploreControls(fromSave, clockA, true, CheckpointBrake, "Restored checkpoint A");
@@ -249,8 +402,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 },
                 SimulatorSaveState = await simulator.Snapshot().ConfigureAwait(false),
             };
-            PendingReplaySave replay = simulator.Log.CaptureReplaySave(Path.ChangeExtension(path, ".replay"), state.SimulatorSaveState.ClockTime);
-            await GameSaveState.ToFile(path, state, token).ConfigureAwait(false);
+            PendingReplaySave replay = simulator.Log.CaptureReplaySave(Path.ChangeExtension(path, FileNameExtensions.ReplayFile), state.SimulatorSaveState.ClockTime);
+            await GameSaveFile.PublishNewAsync(path, state, token).ConfigureAwait(false);
             await replay.PublishAsync(token).ConfigureAwait(false);
         }
 

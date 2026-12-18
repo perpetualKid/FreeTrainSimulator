@@ -23,6 +23,9 @@ namespace Tests.FreeTrainSimulator.Simulator
     {
         public TestContext TestContext { get; set; }
 
+        private static readonly int[] expectedArray02 = new[] { 0, 2 };
+        private static readonly int[] expectedArray012 = new[] { 0, 1, 2 };
+
         [TestMethod]
         [DataRow(0f, true)]
         [DataRow(0.99f, true)]
@@ -50,10 +53,8 @@ namespace Tests.FreeTrainSimulator.Simulator
 
             Assert.AreEqual(lateralOffset < 1, defaultTraveller.HasValue, "General traveller snapping must retain its 1 m limit.");
             Assert.HasCount(placed ? 3 : 2, environment.Signals);
-            Assert.AreSequenceEqual(placed ? new[] { 0, 1, 2 } : new[] { 0, 2 },
-                environment.Signals.SelectMany(signal => signal.SignalHeads).Select(head => head.TDBIndex).ToArray());
-            Dictionary<int, int> lookup = (Dictionary<int, int>)typeof(SignalEnvironment)
-                .GetProperty("TrackItemSignalIndex", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(environment);
+            Assert.AreSequenceEqual(placed ? expectedArray012 : expectedArray02, environment.Signals.SelectMany(signal => signal.SignalHeads).Select(head => head.TDBIndex).ToArray());
+            Dictionary<int, int> lookup = (Dictionary<int, int>)typeof(SignalEnvironment).GetProperty("TrackItemSignalIndex", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(environment);
             Assert.AreEqual(placed ? 1 : -1, lookup[1]);
             foreach (Signal signal in environment.Signals)
             {
@@ -72,8 +73,7 @@ namespace Tests.FreeTrainSimulator.Simulator
         {
             VectorNode node = new VectorNode(WorldLocation.None, Tile.Zero, WorldLocation.None);
 
-            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => TrackTraveller.InitializeTraveller(
-                WorldLocation.None, node, TrackDirection.Ahead, TrackDataBaseType.Rail, tolerance));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => TrackTraveller.InitializeTraveller(WorldLocation.None, node, TrackDirection.Ahead, TrackDataBaseType.Rail, tolerance));
         }
 
         private static SpeedpostTrackItem Speedpost(int index, float x, float offset)

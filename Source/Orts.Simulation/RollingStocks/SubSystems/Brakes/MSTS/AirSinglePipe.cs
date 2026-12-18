@@ -64,6 +64,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
         private protected float prevCylPressurePSI;
         private protected float prevBrakePipePressurePSI;
         private protected float prevBrakePipePressurePSI_sound;
+
+        internal bool UsesEmergencyBrakePipeDropRate => emergencyValveActuationRatePSIpS > 0;
         private protected bool bailOffOn;
 
         /// <summary>
@@ -228,6 +230,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
                 HoldingValveState = holdingValve,
                 CylinderVolume = cylVolumeM3,
                 BailOffOn = bailOffOn,
+                AirCylinderPressure = cylPressurePSI,
+                PreviousAirBrakePipePressure = prevBrakePipePressurePSI,
             });
         }
 
@@ -254,25 +258,23 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
             holdingValve = saveState.HoldingValveState;
             cylVolumeM3 = saveState.CylinderVolume;
             bailOffOn = saveState.BailOffOn;
+            cylPressurePSI = saveState.AirCylinderPressure ?? Math.Max(autoCylPressurePSI, BrakeLine3PressurePSI);
+            prevBrakePipePressurePSI = saveState.PreviousAirBrakePipePressure ?? BrakeLine1PressurePSI;
+            ApplyConfiguredReservoirVolume();
+            UpdateAuxBrakeLineVolumeRatio();
 
             return ValueTask.CompletedTask;
         }
 
         public override void Initialize(bool handbrakeOn, float maxPressurePSI, float fullServPressurePSI, bool immediateRelease)
         {
-            // reducing size of Emergency Reservoir for short (fake) cars
-            if (Simulator.Instance.UserSettings.ValidateBrakingParams && car.CarLengthM <= 1)
-                emergResVolumeM3 = Math.Min(0.02f, emergResVolumeM3);
+            ApplyConfiguredReservoirVolume();
 
             if (Simulator.Instance.UserSettings.ValidateBrakingParams && (car as MSTSWagon).BrakeValve == BrakeValveType.None)
             {
                 (car as MSTSWagon).BrakeValve = BrakeValveType.TripleValve;
                 Trace.TraceWarning("{0} does not define a brake valve, defaulting to a plain triple valve", (car as MSTSWagon).WagFilePath);
             }
-
-            // In simple brake mode set emergency reservoir volume, override high volume values to allow faster brake release.
-            if (Simulator.Instance.UserSettings.SimplifiedControls && emergResVolumeM3 > 2.0)
-                emergResVolumeM3 = 0.7f;
 
             BrakeLine1PressurePSI = (float)car.Train.BrakeSystem.EqualReservoirPressurePSIorInHg;
             BrakeLine2PressurePSI = (float)car.Train.BrakeSystem.BrakeLine2Pressure;
@@ -294,13 +296,20 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS
                 loco.MainResPressurePSI = loco.MaxMainResPressurePSI;
             }
 
-            if (emergResVolumeM3 > 0 && emergAuxVolumeRatio > 0 && BrakePipeVolumeM3 > 0)
-                auxBrakeLineVolumeRatio = emergResVolumeM3 / emergAuxVolumeRatio / BrakePipeVolumeM3;
-            else
-                auxBrakeLineVolumeRatio = 3.1f;
-
+            UpdateAuxBrakeLineVolumeRatio();
             cylVolumeM3 = emergResVolumeM3 / emergAuxVolumeRatio / auxCylVolumeRatio;
         }
+
+        private void ApplyConfiguredReservoirVolume()
+        {
+            if (Simulator.Instance.UserSettings.ValidateBrakingParams && car.CarLengthM <= 1)
+                emergResVolumeM3 = Math.Min(0.02f, emergResVolumeM3);
+            if (Simulator.Instance.UserSettings.SimplifiedControls && emergResVolumeM3 > 2.0)
+                emergResVolumeM3 = 0.7f;
+        }
+
+        private void UpdateAuxBrakeLineVolumeRatio() => auxBrakeLineVolumeRatio = emergResVolumeM3 > 0 && emergAuxVolumeRatio > 0 && BrakePipeVolumeM3 > 0
+            ? emergResVolumeM3 / emergAuxVolumeRatio / BrakePipeVolumeM3 : 3.1f;
 
         /// <summary>
         /// Used when initial speed > 0

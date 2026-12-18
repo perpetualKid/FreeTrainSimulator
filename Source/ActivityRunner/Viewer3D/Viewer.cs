@@ -57,18 +57,17 @@ using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.ActivityRunner.Viewer3D.Shapes;
 using Orts.ActivityRunner.Viewer3D.Sound;
 using Orts.Formats.Msts.Files;
+using Orts.Formats.Msts.Models;
 using Orts.Simulation;
-using Orts.Simulation.AIs;
 using Orts.Simulation.Activities;
+using Orts.Simulation.AIs;
+using Orts.Simulation.Commanding;
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
-using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
-using Orts.Simulation.Signalling;
-using Orts.Simulation.Track;
 using Orts.Simulation.World;
 
 namespace Orts.ActivityRunner.Viewer3D
@@ -95,9 +94,10 @@ namespace Orts.ActivityRunner.Viewer3D
     {
         private CommandJournalSession commandJournalSession;
         private bool commandJournalStartFailed;
-        private bool recoverySegmentRequested;
-        internal bool CanRequestRecoverySegment => commandJournalSession?.CanStartSuccessor == true;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
+        private bool journalWeatherWarningShown;
+        private bool journalAdhesionWarningShown;
+        private bool journalSlipperyTrackWarningShown;
 
         private bool pauseWindow;
 
@@ -279,8 +279,11 @@ namespace Orts.ActivityRunner.Viewer3D
             Simulator.CameraPresentationRequested += ApplyCameraPresentation;
             if (Log.ReplayActive)
             {
-                double duration = Log.ReplayEndsAt - Simulator.ClockTime;
-                Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, $"Replay started: ending at {FormatStrings.FormatApproximateTime(Log.ReplayEndsAt)} after {FormatStrings.FormatTime(duration)}", 3.0);
+                string duration = FormatStrings.FormatTime(Log.ReplayRemainingSeconds);
+                string message = Log.ReplayEndRouteClockKnown
+                    ? Catalog.GetString("Replay started: ending at {0} after {1}", FormatStrings.FormatApproximateTime(Log.ReplayEndsAt), duration)
+                    : Catalog.GetString("Replay started: {0} remaining", duration);
+                Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, message, 3.0);
             }
 
             static bool IsTracksidePlacement(IReplayEntry entry) => entry is ReplayEntry<CameraReplayRequest> camera
@@ -401,7 +404,7 @@ namespace Orts.ActivityRunner.Viewer3D
         /// to load any static graphics content, background
         /// processes haven't started yet.
         /// </summary>
-        internal void Initialize()
+        internal void Initialize(bool preservePlayerTrainData)
         {
             #region Input Command Controller
             KeyboardInputGameComponent keyboardInputGameComponent = new KeyboardInputGameComponent(Game);
@@ -419,7 +422,8 @@ namespace Orts.ActivityRunner.Viewer3D
 
             PlayerLocomotive ??= Simulator.InitialPlayerLocomotive();
             SelectedTrain = PlayerTrain;
-            PlayerTrain.InitializePlayerTrainData();
+            if (!preservePlayerTrainData)
+                PlayerTrain.InitializePlayerTrainData();
             if (PlayerTrain.TrainType == TrainType.AiPlayerHosting)
             {
                 Simulator.InitializeAiPlayerHosting();
@@ -1102,28 +1106,38 @@ namespace Orts.ActivityRunner.Viewer3D
             World.Load();
         }
 
-        public void Update(RenderFrame frame, double elapsedRealTime)
+        public void Update(RenderFrame frame, double elapsedRealTime, bool advanceSimulation, bool holdPausedSimulation)
         {
+            ArgumentNullException.ThrowIfNull(frame, nameof(frame));
+
             RealTime += elapsedRealTime;
             ElapsedTime elapsedTime = new ElapsedTime(Simulator.GetElapsedClockSeconds(elapsedRealTime), elapsedRealTime);
 
-            HandleUserInput(elapsedTime);
-            StartRequestedRecoverySegment();
-            commandJournalSession?.NotifyFailure();
+            if (advanceSimulation)
+                HandleUserInput(elapsedTime);
+            commandJournalSession?.NotifyRecordingStatus(Simulator.ClockTime);
             // We need to do it also here, because passing from manual to auto a ReverseFormation may be needed
             if (Camera is TrackingCamera && Camera.AttachedCar != null && Camera.AttachedCar.Train != null && Camera.AttachedCar.Train.FormationReversed)
             {
                 Camera.AttachedCar.Train.FormationReversed = false;
                 (Camera as TrackingCamera).SwapCameras();
             }
-            ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
-            elapsedTime = new ElapsedTime(updateResult.ConsumedClockSeconds, elapsedRealTime);
-            Camera.AdvanceCameraReplay(Simulator.ClockTime);
-            if (updateResult.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed && !Simulator.GamePaused)
+            if (advanceSimulation && (!holdPausedSimulation || !Simulator.GamePaused))
             {
-                Simulator.Confirmer.Warning(Catalog.GetString("Replay cannot continue at the current simulation state. Continue playing to take control."));
-                Pause(true);
+                ReplayUpdateResult updateResult = Simulator.Update(Simulator.GetElapsedClockSeconds(elapsedRealTime), ReplayWaitMode.RealTime);
+                WarnAboutJournalFidelityLimitations();
+                if (updateResult.Status == ReplayPlaybackState.Complete && Log.JournalTakeoverReady && !AwaitingCommandJournalTakeover)
+                    PrepareCommandJournalTakeover();
+                elapsedTime = new ElapsedTime(updateResult.ConsumedClockSeconds, elapsedRealTime);
+                Camera.AdvanceCameraReplay(Simulator.ClockTime);
+                if (updateResult.Status is ReplayPlaybackState.Blocked or ReplayPlaybackState.Failed && !Simulator.GamePaused)
+                {
+                    Simulator.Confirmer.Warning(Catalog.GetString("Replay cannot continue at the current simulation state. Continue playing to take control."));
+                    Pause(true);
+                }
             }
+            else
+                elapsedTime = new ElapsedTime(0, elapsedRealTime);
             if (PlayerLocomotive.Train.BrakingTime == -2) // We just had a wagon with stuck brakes
             {
                 LoadDefectCarSound(PlayerLocomotive.Train.Cars[-(int)PlayerLocomotive.Train.ContinuousBrakingTime], "BrakesStuck.sms");
@@ -1150,7 +1164,8 @@ namespace Orts.ActivityRunner.Viewer3D
             }
             if (Log.ReplayComplete)
             {
-                FinishCameraReplayOverride();
+                if (!AwaitingCommandJournalTakeover)
+                    FinishCameraReplayOverride();
                 Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, "Replay complete", 2);
                 Log.ReplayComplete = false;
             }
@@ -1350,10 +1365,33 @@ namespace Orts.ActivityRunner.Viewer3D
                 UpdateLiveCabOccupancy(Camera);
         }
 
+        private void WarnAboutJournalFidelityLimitations()
+        {
+            if (!journalWeatherWarningShown && Log.JournalWeatherLimitationClock.HasValue)
+            {
+                journalWeatherWarningShown = true;
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("Some weather effects could not be replayed. Train motion may differ from the original drive."));
+            }
+            if (!journalAdhesionWarningShown && Log.JournalAdhesionLimitationClock.HasValue)
+            {
+                journalAdhesionWarningShown = true;
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("The adhesion control was replayed, but wheel slip and train motion may differ from the original drive."));
+            }
+            if (!journalSlipperyTrackWarningShown && Log.JournalSlipperyTrackLimitationClock.HasValue)
+            {
+                journalSlipperyTrackWarningShown = true;
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("Some slippery track conditions were not recorded. Train motion may differ from the original drive."));
+            }
+        }
+
         internal void PrepareCommandJournalTakeover()
         {
-            if (!Log.ReplayCutoff)
-                throw new InvalidOperationException("Command journal recovery has not reached its cutoff.");
+            if (!Log.JournalTakeoverReady)
+                throw new InvalidOperationException("Command journal playback has not reached its endpoint.");
+            WarnAboutJournalFidelityLimitations();
             AwaitingCommandJournalTakeover = true;
             Simulator.GamePaused = true;
             Log.PauseState = ReplayPauseState.During;
@@ -1389,9 +1427,12 @@ namespace Orts.ActivityRunner.Viewer3D
                         args.Handled = true;
                 });
             }
-            Trace.TraceInformation(FormattableString.Invariant($"Command journal recovery cutoff: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
+            Trace.TraceInformation(FormattableString.Invariant($"Command journal playback endpoint: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
             Simulator.Confirmer.Message(ConfirmLevel.Information,
-                UserSettings.RecoveryRecording
+                Simulator.ActivityRun?.PendingEvent == true
+                    ? Catalog.GetString("Playback paused at an Activity message. Use Resume in that message to take control.")
+                : !Log.ReplayCutoff ? Catalog.GetString("Checkpoint replay paused. Use the train brake keys or a supported throttle key to take control.")
+                : Log.CanBranchRecoveredCommandJournal && UserSettings.RecoveryRecording
                     ? Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording.")
                     : Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control without recording."));
         }
@@ -1403,11 +1444,18 @@ namespace Orts.ActivityRunner.Viewer3D
             : !UserSettings.RecoveryRecording ? Catalog.GetString("Recovery: recording disabled by profile")
             : Catalog.GetString("Recovery: recording unavailable for this session");
 
-        internal void BeginCommandJournalSession(CommandJournalRecording recording, string sessionFolder)
+        internal Guid? RecoverySessionId => commandJournalSession?.SessionId;
+
+        internal void BeginCommandJournalSession(CommandJournalRecording recording, Guid sessionId, string sessionFolder, FileStream sessionLease)
         {
-            commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionFolder);
-            Game.FinishSessionShutdown = commandJournalSession.DrainOnShutdown;
-            Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Recovery recording started."));
+            commandJournalSession = new CommandJournalSession(recording, Simulator.Confirmer, sessionId, sessionFolder);
+            Game.FinishSessionShutdown = explicitQuit =>
+            {
+                using (sessionLease)
+                {
+                    commandJournalSession.DrainOnShutdown(explicitQuit, Log, Snapshot);
+                }
+            };
         }
 
         internal void NotifyCommandJournalStartFailure()
@@ -1417,58 +1465,48 @@ namespace Orts.ActivityRunner.Viewer3D
                 Catalog.GetString("Recovery recording could not start. You can still save the game manually."));
         }
 
-        internal void RequestRecoverySegment() => recoverySegmentRequested = true;
-
-        private void StartRequestedRecoverySegment()
-        {
-            if (!recoverySegmentRequested)
-                return;
-
-            recoverySegmentRequested = false;
-            if (Game.SessionExitRequested || Game.UpdaterProcess.StopRequested)
-                return;
-
-            QuitWindow pauseMenu = (QuitWindow)windowManager[ViewerWindowType.QuitWindow];
-            if (!pauseMenu.Visible || !Simulator.GamePaused || !CanRequestRecoverySegment || dispatcherThread != null
-                || Game.State is not GameStateViewer3D state || state.SaveInProgress)
-            {
-                Simulator.Confirmer.Message(ConfirmLevel.Warning,
-                    Catalog.GetString("Cannot start a recovery segment now. Keep the pause menu open, close the dispatcher, and wait for any save to finish."));
-            }
-            else
-            {
-                commandJournalSession.StartSuccessor(Log);
-            }
-        }
-
         internal void TakeOverRecoveredCommandJournal()
         {
             AwaitingCommandJournalTakeover = false;
+            Simulator.GamePaused = Simulator.ActivityRun?.PendingEvent == true;
             if (!UserSettings.RecoveryRecording)
             {
-                Log.TakeOverReplay();
+                TakeOverReplay();
                 Simulator.Confirmer.Message(ConfirmLevel.Information,
                     Catalog.GetString("You have control. Recovery recording is disabled in this profile."));
                 return;
             }
+            if (!Log.CanBranchRecoveredCommandJournal)
+            {
+                TakeOverReplay();
+                return;
+            }
 
+            FileStream sessionLease = null;
             try
             {
                 Guid sessionId = Guid.NewGuid();
+                sessionLease = FreeTrainSimulator.Models.Recovery.RecoverySessionLease.AcquireSessionLease(RuntimeInfo.RecoveryFolder, sessionId);
                 string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 // Input and physics share the updater. Complete publication before releasing the triggering input.
                 CommandJournalRecording recording = Log.BranchRecoveredCommandJournalAsync(journalPath,
-                    Path.ChangeExtension(journalPath, ".baseline"), sessionId, CancellationToken.None).GetAwaiter().GetResult();
+                    Path.ChangeExtension(journalPath, ".baseline"), sessionId,
+                    Camera == null ? null : Camera.Style is CameraStyle.Cab or CameraStyle.Cab3D, CancellationToken.None).GetAwaiter().GetResult();
                 Trace.TraceInformation($"Command journal branch started: {journalPath}");
-                BeginCommandJournalSession(recording, sessionFolder);
+                BeginCommandJournalSession(recording, sessionId, sessionFolder, sessionLease);
+                sessionLease = null;
             }
             catch (Exception error) when (CommandJournalSession.IsPublicationFailure(error))
             {
-                Log.TakeOverReplay();
+                TakeOverReplay();
                 Trace.TraceWarning($"Command journal branch could not start: {error}");
                 NotifyCommandJournalStartFailure();
+            }
+            finally
+            {
+                sessionLease?.Dispose();
             }
         }
 
@@ -1477,7 +1515,7 @@ namespace Orts.ActivityRunner.Viewer3D
             if (Simulator.GamePaused)
             {
                 Log.ResumeReplay();
-                Simulator.GamePaused = Log.ReplayCutoff || Simulator.ActivityRun?.PendingEvent == true;
+                Simulator.GamePaused = AwaitingCommandJournalTakeover || Log.ReplayCutoff || Simulator.ActivityRun?.PendingEvent == true;
             }
             else
             {
@@ -1504,14 +1542,7 @@ namespace Orts.ActivityRunner.Viewer3D
             UserCommandController.AddEvent(UserCommand.GameResetOutOfControlMode, KeyEventType.KeyPressed, () => Log.RequestOutOfControlReset(TakeOverReplayForLiveInput));
         }
 
-        internal void ShiftClockForLiveInput(double seconds)
-        {
-            if (seconds != 0)
-            {
-                TakeOverReplayForLiveInput();
-                Simulator.ClockTime += seconds;
-            }
-        }
+        internal void ShiftClockForLiveInput(double seconds) => Log.ShiftRouteClock(seconds, TakeOverReplayForLiveInput);
 
         public void Pause(bool pause)
         {

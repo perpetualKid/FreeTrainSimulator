@@ -66,20 +66,28 @@ namespace Tests.FreeTrainSimulator.Commanding
                     brake.HandleUserInput(GenericButtonEventType.Pressed, Point.Zero, Vector2.Zero);
                     brake.HandleUserInput(GenericButtonEventType.Released, Point.Zero, Vector2.Zero);
                     Assert.AreEqual(DistributedPowerMode.Brake, train.DistributedPowerMode);
+                    float initialBrake = train.DPDynamicBrakePercent;
+                    Assert.IsGreaterThan(0f, initialBrake);
+                    TriggerKey(viewer, UserCommand.ControlDistributedIncrease, KeyEventType.KeyPressed);
+                    float increasedBrake = train.DPDynamicBrakePercent;
+                    Assert.IsGreaterThan(initialBrake, increasedBrake);
+                    Assert.AreEqual(0f, rear.ThrottlePercent);
+                    simulator.Update(0.125);
                     TriggerKey(viewer, UserCommand.ControlDistributedPowerIdle, KeyEventType.KeyPressed);
                     TriggerKey(viewer, UserCommand.ControlDistributedPowerMoveToFront, KeyEventType.KeyPressed);
                     Assert.AreEqual(RemoteControlGroup.FrontGroupSync, rear.RemoteControlGroup);
 
                     simulator.Update(0.125);
                     double end = simulator.ClockTime;
-                    string path = Path.Combine(directory.FullName, "distributed-power.replay");
+                    string path = Path.Combine(directory.FullName, "distributed-power" + FileNameExtensions.ReplayFile);
                     CommandLog log = simulator.Log;
                     await log.CaptureReplaySave(path, end).PublishAsync(token).ConfigureAwait(false);
                     await log.LoadReplayHistoryAsync(path, end, token).ConfigureAwait(false);
                     Assert.AreSequenceEqual(new[]
                     {
                         DistributedPowerAction.MoveToBack, DistributedPowerAction.Traction, DistributedPowerAction.Increase,
-                        DistributedPowerAction.Decrease, DistributedPowerAction.DynamicBrake, DistributedPowerAction.Idle, DistributedPowerAction.MoveToFront,
+                        DistributedPowerAction.Decrease, DistributedPowerAction.DynamicBrake, DistributedPowerAction.Increase,
+                        DistributedPowerAction.Idle, DistributedPowerAction.MoveToFront,
                     }, log.ReplayHistory.OfType<ReplayEntry<DistributedPowerRequest>>().Select(entry => entry.Payload.Action).ToArray());
                     Assert.AreEqual(-1, log.FindReplayCheckpoint(_ => true));
                     Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(1));
@@ -95,6 +103,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                     playback.Update(0.0625);
                     Assert.AreEqual(RemoteControlGroup.RearGroupAsync, playbackRear.RemoteControlGroup);
                     Assert.AreEqual(firstStep, playbackTrain.DPThrottlePercent, 0.01f);
+                    playback.Update(0.125);
+                    Assert.AreEqual(DistributedPowerMode.Brake, playbackTrain.DistributedPowerMode);
+                    Assert.AreEqual(increasedBrake, playbackRear.DynamicBrakePercent);
+                    Assert.AreEqual(0f, playbackRear.ThrottlePercent);
                     Assert.AreEqual(ReplayPlaybackState.Complete, playback.Update(0.1875).Status);
                     Assert.AreEqual(DistributedPowerMode.Idle, playbackTrain.DistributedPowerMode);
                     Assert.AreEqual(RemoteControlGroup.FrontGroupSync, playbackRear.RemoteControlGroup);
@@ -127,7 +139,10 @@ namespace Tests.FreeTrainSimulator.Commanding
         private Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, CancellationToken token) =>
             CreateDistributedPowerExploreAsync(contentRoot, string.Empty, token);
 
-        private async Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, string batteryDefinition, CancellationToken token)
+        private Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, string batteryDefinition, CancellationToken token) =>
+            CreateDistributedPowerExploreAsync(contentRoot, batteryDefinition, false, token);
+
+        private async Task<Simulation> CreateDistributedPowerExploreAsync(string contentRoot, string batteryDefinition, bool vacuumTrailer, CancellationToken token)
         {
             SyntheticPathFixture fixture = new(TestContext, contentRoot);
             string enginePath = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", "BridgeEngine", "BridgeEngine.eng");
@@ -142,10 +157,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Brake_Dynamic ( 0 1 0.1 0 NumNotches ( 4 Notch ( 0 0 Dummy ) Notch ( 0.25 0 Dummy ) Notch ( 0.5 0 Dummy ) Notch ( 1 0 Dummy ) ) )
                 )
                 """, StringComparison.Ordinal).Replace("Emergency_brake_reservoir\"", "Emergency_brake_reservoir, Handbrake\"", StringComparison.Ordinal), token).ConfigureAwait(false);
+            string rearEngine = vacuumTrailer ? "VacuumEngine" : "BridgeEngine";
+            if (vacuumTrailer)
+            {
+                string stockFolder = Path.Combine(fixture.ContentRoot, "Trains", "Trainset", rearEngine);
+                Directory.CreateDirectory(stockFolder);
+                string rearDefinition = (await File.ReadAllTextAsync(enginePath, token).ConfigureAwait(false))
+                    .Replace("BridgeEngine", rearEngine, StringComparison.Ordinal)
+                    .Replace("Air_single_pipe", "Vacuum_single_pipe", StringComparison.Ordinal);
+                await File.WriteAllTextAsync(Path.Combine(stockFolder, rearEngine + ".eng"), rearDefinition, token).ConfigureAwait(false);
+            }
             string consist = await File.ReadAllTextAsync(fixture.ConsistFile, token).ConfigureAwait(false);
-            await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", """
+            await File.WriteAllTextAsync(fixture.ConsistFile, consist.Replace("EngineData ( BridgeEngine BridgeEngine ) )", $$"""
                 EngineData ( BridgeEngine BridgeEngine ) )
-                Engine ( UiD ( 1 ) EngineData ( BridgeEngine BridgeEngine ) )
+                Engine ( UiD ( 1 ) EngineData ( {{rearEngine}} {{rearEngine}} ) )
                 """, StringComparison.Ordinal), token).ConfigureAwait(false);
 
             Simulation simulator = await fixture.CreateSimulator(false, token).ConfigureAwait(false);

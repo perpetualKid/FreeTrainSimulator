@@ -23,7 +23,7 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Exact pickup and controller for a hold; absent for immediate refill.</summary>
         public required RefillPickupState Pickup { get; init; }
 
-        internal bool IsValid() => TrainNumber >= 0 && PlayerIndex >= 0
+        internal bool PayloadValid() => TrainNumber >= 0 && PlayerIndex >= 0
             && ConsistFingerprint?.Length == 64 && ConsistFingerprint.All(char.IsAsciiHexDigitUpper)
             && (Pressed.HasValue ? Pickup?.IsValid() == true : Pickup == null);
     }

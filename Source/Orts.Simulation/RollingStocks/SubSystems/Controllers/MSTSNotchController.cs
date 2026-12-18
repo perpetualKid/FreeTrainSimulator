@@ -231,6 +231,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
 
         public float CurrentValue { get; set; }
         public float IntermediateValue { get; private set; }
+
+        // A released discrete notch can retain its intermediate position toward the next notch.
+        internal bool HasRestorableReleasedThrottlePosition => UpdateValue == 0 && float.IsFinite(CurrentValue)
+            && (CurrentValue == IntermediateValue || (NotchIndex >= 0 && NotchIndex < Notches.Count - 1
+                && !Notches[NotchIndex].Smooth && CurrentValue == Notches[NotchIndex].Value
+                && float.IsFinite(IntermediateValue) && IntermediateValue > CurrentValue
+                && IntermediateValue <= Notches[NotchIndex + 1].Value));
         public float MinimumValue { get; private set; }
         public float MaximumValue { get; private set; } = 1;
 
@@ -390,6 +397,16 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
             return current != CurrentValue || intermediate != IntermediateValue || notch != NotchIndex;
         }
 
+        internal bool ValueWouldChangeOrNotify(float value)
+        {
+            (float current, float intermediate, int notch) = ResolveSetValue(value);
+            return current != CurrentValue || intermediate != IntermediateValue || ReportedValueChange(current, notch, NotchIndex) != 0;
+        }
+
+        private int ReportedValueChange(float current, int notch, int oldNotch) =>
+            notch > oldNotch || current > previousValue + 0.1f || current == 1 && previousValue < 1
+                ? 1 : notch < oldNotch || current < previousValue - 0.1f || current == 0 && previousValue > 0 ? -1 : 0;
+
         private (float Current, float Intermediate, int Notch) ResolveSetValue(float value)
         {
             float intermediate = MathHelper.Clamp(value, MinimumValue, MaximumValue);
@@ -412,11 +429,10 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         /// Sign is indicating the direction of change, being displayed by confirmer text.</returns>
         public int SetValue(float value)
         {
-            var oldNotch = NotchIndex;
+            int oldNotch = NotchIndex;
             (CurrentValue, IntermediateValue, NotchIndex) = ResolveSetValue(value);
 
-            var change = NotchIndex > oldNotch || CurrentValue > previousValue + 0.1f || CurrentValue == 1 && previousValue < 1
-                ? 1 : NotchIndex < oldNotch || CurrentValue < previousValue - 0.1f || CurrentValue == 0 && previousValue > 0 ? -1 : 0;
+            int change = ReportedValueChange(CurrentValue, NotchIndex, oldNotch);
             if (change != 0)
                 previousValue = CurrentValue;
 
@@ -701,6 +717,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 StepSize = StepSize,
                 NotchIndex = NotchIndex,
                 NotchStates = await Notches.Cast<MSTSNotch>().SnapshotCollection<NotchSaveState, MSTSNotch>().ConfigureAwait(false),
+                PreviousNotchValue = previousValue,
             };
         }
 
@@ -708,11 +725,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            IntermediateValue = CurrentValue = saveState.CurrentValue;
+            CurrentValue = saveState.CurrentValue;
+            IntermediateValue = saveState.IntermediateValue ?? CurrentValue;
             MinimumValue = saveState.MinimumValue;
             MaximumValue = saveState.MaximumValue;
             StepSize = saveState.StepSize;
             NotchIndex = saveState.NotchIndex;
+            previousValue = saveState.PreviousNotchValue;
 
             UpdateValue = 0;
             Notches.Clear();

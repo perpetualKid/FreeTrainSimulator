@@ -416,6 +416,10 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         /// Actual change rate of the engine's RPM - useful for exhaust effects
         /// </summary>
         public float EngineRPMchangeRPMpS { get { return dRPM; } }
+
+        // The native snapshot stores RPM, but not the rate reused when actual and demanded RPM are equal.
+        internal bool AtRestForJournalBaseline => RealRPM == IdleRPM && dRPM == 0;
+
         /// <summary>
         /// Actual RPM of the engine
         /// </summary>
@@ -498,6 +502,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         public float DemandedRPM { get; set; }
         private float demandedThrottlePercent;
         private float throttleAcclerationFactor = 1.0f;
+        private bool restoredBeforeInitialization;
 
         /// <summary>
         /// Demanded throttle percent, usually token from parent locomotive
@@ -911,14 +916,20 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
 
         public void Initialize()
         {
-            if (Simulator.Instance.UserSettings.DieselEngineRun && !Locomotive.gearSaved)
+            // Train restore loads each car before calling Initialize for its content-derived setup.
+            bool restored = restoredBeforeInitialization;
+            restoredBeforeInitialization = false;
+            if (!restored)
             {
-                RealRPM = IdleRPM;
-                State = DieselEngineState.Running;
-            }
-            else if (Locomotive.gearSaved)
-            {
-                State = (DieselEngineState)Locomotive.DieselEngineRestoreState;
+                if (Simulator.Instance.UserSettings.DieselEngineRun && !Locomotive.gearSaved)
+                {
+                    RealRPM = IdleRPM;
+                    State = DieselEngineState.Running;
+                }
+                else if (Locomotive.gearSaved)
+                {
+                    State = (DieselEngineState)Locomotive.DieselEngineRestoreState;
+                }
             }
 
             RPMRange = MaxRPM - IdleRPM;
@@ -927,7 +938,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
             ExhaustSteadyColor = new Color(ExhaustSteadyColor, 10);
             ExhaustDecelColor = new Color(ExhaustDecelColor, 10);
 
-            if (GearBoxParams.IsInitialized)
+            if (!restored && GearBoxParams.IsInitialized)
             {
                 GearBox = new GearBox(this);
                 GearBox.Initialize();
@@ -1531,11 +1542,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
             OutputPowerW = saveState.OutputPower;
             DieselTemperatureDeg = saveState.DieselTemperature;
             GovernorEnabled = saveState.GovernorEnabled;
+            restoredBeforeInitialization = true;
 
             Locomotive.gearSaved = saveState.GearboxSaveState != null;
             if (Locomotive.gearSaved)
             {
                 GearBox = new GearBox(this);
+                GearBox.Initialize();
                 await GearBox.Restore(saveState.GearboxSaveState).ConfigureAwait(false);
             }
         }

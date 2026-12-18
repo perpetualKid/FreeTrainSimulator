@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
-using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Online.Operations;
@@ -57,8 +57,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
-                string earlierPath = Path.Combine(directory.FullName, "earlier.replay");
-                string laterPath = Path.Combine(directory.FullName, "later.replay");
+                string earlierPath = Path.Combine(directory.FullName, "earlier" + FileNameExtensions.ReplayFile);
+                string laterPath = Path.Combine(directory.FullName, "later" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 log.RecordAppliedTrainBrakeValue(0.25f);
                 PendingReplaySave frozen = log.CaptureReplaySave(earlierPath, 100);
@@ -95,7 +95,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "current.replay");
+                string path = Path.Combine(directory.FullName, "current" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 log.RecordAppliedTrainBrakeValue(0.35f);
                 log.ReplayHistory.Add(new ReplaySaveMarker(99, "previous"));
@@ -135,12 +135,12 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
-                string savePath = Path.Combine(directory.FullName, "snapshot.save");
-                string replayPath = Path.ChangeExtension(savePath, ".replay");
-                string reportPath = Path.ChangeExtension(savePath, ".txt");
-                string packPath = Path.ChangeExtension(savePath, ".ORSavePack");
+                string savePath = Path.Combine(directory.FullName, "snapshot" + FileNameExtensions.SaveFile);
+                string replayPath = Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile);
+                string reportPath = Path.ChangeExtension(savePath, FileNameExtensions.TextReport);
+                string packPath = Path.ChangeExtension(savePath, FileNameExtensions.SavePackFile);
                 GameSaveState snapshot = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 100 } };
-                await GameSaveState.ToFile(savePath, snapshot, token).ConfigureAwait(false);
+                await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
                 CommandLog log = CreateLog();
                 log.RecordAppliedTrainBrakeValue(0.35f);
                 await log.CaptureReplaySave(replayPath, 100).PublishAsync(token).ConfigureAwait(false);
@@ -149,22 +149,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 new Random(0).NextBytes(report);
 #pragma warning restore CA5394 // Do not use insecure randomness
                 await File.WriteAllBytesAsync(reportPath, report, token).ConfigureAwait(false);
-                SavePackFile.Export(packPath, savePath);
+                await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
                 long originalPackLength = new FileInfo(packPath).Length;
                 File.Delete(reportPath);
 
-                SavePackFile.Export(packPath, savePath);
+                await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
                 Assert.IsLessThan(originalPackLength, new FileInfo(packPath).Length);
                 byte[] saveBytes = await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false);
                 byte[] replayBytes = await File.ReadAllBytesAsync(replayPath, token).ConfigureAwait(false);
                 File.Delete(savePath);
                 File.Delete(replayPath);
-                SavePackFile.Import(packPath, directory.FullName);
+                await SavePackFile.ImportAsync(packPath, directory.FullName, token).ConfigureAwait(false);
 
                 Assert.HasCount(3, directory.GetFiles());
                 Assert.AreSequenceEqual(saveBytes, await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(replayBytes, await File.ReadAllBytesAsync(replayPath, token).ConfigureAwait(false));
-                GameSaveState imported = await GameSaveState.FromFile<GameSaveState>(savePath, token).ConfigureAwait(false);
+                GameSaveState imported = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
                 Assert.IsTrue(imported.Valid);
                 Assert.AreEqual(100d, imported.SimulatorSaveState.ClockTime);
                 CommandLog replay = new CommandLog(null);
@@ -178,21 +178,22 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public void FailedSavePackExportKeepsExistingPackAndRemovesTemporaryFile()
+        public async Task FailedSavePackExportKeepsExistingPackAndRemovesTemporaryFileAsync()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-pack-");
             try
             {
-                string savePath = Path.Combine(directory.FullName, "snapshot.save");
-                string packPath = Path.ChangeExtension(savePath, ".ORSavePack");
-                File.WriteAllBytes(savePath, [1, 2, 3]);
-                SavePackFile.Export(packPath, savePath);
-                byte[] original = File.ReadAllBytes(packPath);
+                string savePath = Path.Combine(directory.FullName, "snapshot" + FileNameExtensions.SaveFile);
+                string packPath = Path.ChangeExtension(savePath, FileNameExtensions.SavePackFile);
+                CancellationToken token = TestContext.CancellationToken;
+                await File.WriteAllBytesAsync(savePath, new byte[] { 1, 2, 3 }, token).ConfigureAwait(false);
+                await SavePackFile.ExportAsync(packPath, savePath, token).ConfigureAwait(false);
+                byte[] original = await File.ReadAllBytesAsync(packPath, token).ConfigureAwait(false);
                 File.Delete(savePath);
 
-                Assert.ThrowsExactly<FileNotFoundException>(() => SavePackFile.Export(packPath, savePath));
+                await Assert.ThrowsExactlyAsync<FileNotFoundException>(() => SavePackFile.ExportAsync(packPath, savePath, token)).ConfigureAwait(false);
 
-                Assert.AreSequenceEqual(original, File.ReadAllBytes(packPath));
+                Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(packPath, token).ConfigureAwait(false));
                 Assert.HasCount(1, directory.GetFiles());
             }
             finally
@@ -207,7 +208,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "current.replay");
+                string path = Path.Combine(directory.FullName, "current" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 await log.CaptureReplaySave(path, 100).PublishAsync(CancellationToken.None).ConfigureAwait(false);
                 byte[] original = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
@@ -236,7 +237,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "current.replay");
+                string path = Path.Combine(directory.FullName, "current" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 await log.CaptureReplaySave(path, 100).PublishAsync(CancellationToken.None).ConfigureAwait(false);
                 byte[] original = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
@@ -266,7 +267,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "current.replay");
+                string path = Path.Combine(directory.FullName, "current" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 await log.CaptureReplaySave(path, 100).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
                 byte[] original = await File.ReadAllBytesAsync(path, TestContext.CancellationToken).ConfigureAwait(false);
@@ -378,7 +379,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-camera-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "tracking.replay");
+                string path = Path.Combine(directory.FullName, "tracking" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 log.ReplayHistory.Add(new ReplayEntry<CameraReplayRequest>(96.5, new CameraReplayRequest
                 {
@@ -417,7 +418,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-camera-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "current.replay");
+                string path = Path.Combine(directory.FullName, "current" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(log.Simulator, new ProfileUserSettingsModel { Alerter = alerter, AlerterExternal = alerterExternal });
                 log.RecordCameraActivity();
@@ -444,7 +445,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
                         .SetValue(resumed.Simulator, log.Simulator.UserSettings);
                     resumed.LoadReplayHistory(path, 100);
-                    string continuation = Path.Combine(directory.FullName, "continuation.replay");
+                    string continuation = Path.Combine(directory.FullName, "continuation" + FileNameExtensions.ReplayFile);
                     resumed.CaptureReplaySave(continuation, 100).Publish();
 
                     log.Simulator.UserSettings.Alerter = true;
@@ -477,7 +478,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-camera-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "unrestricted.replay");
+                string path = Path.Combine(directory.FullName, "unrestricted" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 typeof(Simulation).GetField("<UserSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)
                     .SetValue(log.Simulator, new ProfileUserSettingsModel { Alerter = true, AlerterExternal = true });
@@ -501,7 +502,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "current.replay");
+                string path = Path.Combine(directory.FullName, "current" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 log.CaptureReplaySave(path, 100).Publish();
                 byte[] original = File.ReadAllBytes(path);
@@ -559,6 +560,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("cab scroll outside supported range")]
         [DataRow("trackside pan with unexpected axis")]
         [DataRow("trackside elevation outside supported range")]
+        [DataRow("camera ends after save marker")]
         [DataRow("default traction device")]
         [DataRow("unknown traction action")]
         [DataRow("orphan traction release")]
@@ -600,10 +602,12 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow("trailing")]
         public void InvalidReplayDoesNotReplaceLoadedHistory(string corruption)
         {
+            ArgumentNullException.ThrowIfNull(corruption);
+
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "current.replay");
+                string path = Path.Combine(directory.FullName, "current" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 log.CaptureReplaySave(path, 100).Publish();
                 IReplayEntry published = log.ReplayHistory[0];
@@ -655,6 +659,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     case "cab scroll outside supported range":
                     case "trackside pan with unexpected axis":
                     case "trackside elevation outside supported range":
+                    case "camera ends after save marker":
                     case "default traction device":
                     case "unknown traction action":
                     case "orphan traction release":
@@ -734,6 +739,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                             "cab scroll outside supported range" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.Cab2DScroll, X = float.MaxValue, Y = 0, Z = 0, Duration = 0 }))),
                             "trackside pan with unexpected axis" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.TracksidePan, X = 1, Y = 1, Z = 0, Duration = 0 }))),
                             "trackside elevation outside supported range" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(100, new CameraReplayRequest { Action = CameraReplayAction.TracksideElevation, X = float.MaxValue, Y = 0, Z = 0, Duration = 0 }))),
+                            "camera ends after save marker" => ((byte)30, MemoryPackSerializer.Serialize(new ReplayEntry<CameraReplayRequest>(96.5, new CameraReplayRequest { Action = CameraReplayAction.TrackY, X = 1, Y = 0, Z = 0, Duration = 4.5 }))),
                             "default headlight action" => ((byte)15, MemoryPackSerializer.Serialize(new ReplayEntry<HeadlightRequest>(100, new HeadlightRequest { Action = default }))),
                             "default odometer edge" => ((byte)16, MemoryPackSerializer.Serialize(new ReplayEntry<OdometerResetRequest>(100, new OdometerResetRequest { Edge = default }))),
                             "missing bell value" => ((byte)17, MemoryPackSerializer.Serialize(new ReplayEntry<ManualBellRequest>(100, new ManualBellRequest { Enabled = null }))),
@@ -809,6 +815,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.Contains("invalid train door request", failure.Message);
                 if (corruption is "missing steam valve position" or "default steam valve")
                     Assert.Contains("invalid steam valve request", failure.Message);
+                if (corruption == "camera ends after save marker")
+                    Assert.Contains("invalid camera request", failure.Message);
                 if (corruption is "default traction device" or "unknown traction action")
                     Assert.Contains("invalid traction-switch request", failure.Message);
                 if (corruption == "orphan traction release")
@@ -896,7 +904,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-replay-");
             try
             {
-                string path = Path.Combine(directory.FullName, "current.replay");
+                string path = Path.Combine(directory.FullName, "current" + FileNameExtensions.ReplayFile);
                 CommandLog log = CreateLog();
                 log.CaptureReplaySave(path, 100).Publish();
                 byte[] bytes = File.ReadAllBytes(path);
@@ -1228,7 +1236,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Assert.IsTrue(brake.AngleCockAOpen);
             Assert.IsEmpty(log.ReplayHistory);
-            Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave("unsupported.replay", log.Simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave("unsupported" + FileNameExtensions.ReplayFile, log.Simulator.ClockTime));
             Assert.IsEmpty(log.Simulator.PendingReplayEntries);
             Assert.IsFalse(log.ReplayActive);
             Assert.AreEqual(expectedPause, log.Simulator.GamePaused);
@@ -1327,7 +1335,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreSequenceEqual(new IReplayEntry[] { camera }, log.ReplayHistory);
             log.RecordCameraActivity();
             log.RecordCameraOperation(100, new CameraReplayRequest { Action = CameraReplayAction.Rear, X = 0, Y = 0, Z = 0, Duration = 0 });
-            Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave("active.replay", log.Simulator.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => log.CaptureReplaySave("active" + FileNameExtensions.ReplayFile, log.Simulator.ClockTime));
             Assert.IsTrue(log.ReplayActive);
             Assert.HasCount(1, log.Simulator.PendingReplayEntries);
             Assert.HasCount(1, log.ReplayHistory, "A live visual request cannot rewrite active replay history.");

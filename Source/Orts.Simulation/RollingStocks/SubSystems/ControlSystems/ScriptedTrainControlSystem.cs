@@ -62,7 +62,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
 
         private bool activated;
         private readonly MSTSLocomotive Locomotive;
-        protected static readonly Simulator Simulator = Simulator.Instance;
+        private readonly Simulator Simulator = Simulator.Instance;
         private float ItemSpeedLimit;
         private TrackMonitorSignalAspect ItemAspect;
         private float ItemDistance;
@@ -80,6 +80,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
         private string parametersFileName;
         private TrainControlSystem script;
         private string trainParametersFileName;
+        private BuiltInVigilanceSaveState pendingVigilanceState;
 
         private bool simulatorEmergencyBraking;
         public bool SimulatorEmergencyBraking
@@ -95,6 +96,9 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
             }
         }
         public bool AlerterButtonPressed { get; private set; }
+        internal bool BuiltInVigilance => script is MSTSTrainControlSystem;
+        internal bool HasOverspeedMonitor => OverspeedMonitor != null;
+        internal bool VigilanceRestoreRejected { get; private set; }
         public bool PowerAuthorization { get; private set; }
         public bool CircuitBreakerClosingOrder { get; private set; }
         public bool CircuitBreakerOpeningOrder { get; private set; }
@@ -194,7 +198,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
 
                 if (Locomotive.Train.TcsParametersFileName != null)
                 {
-                    trainParametersFileName = Path.Combine(Simulator.Instance.RouteFolder.ContentFolder.ConsistsFolder, "Script", Locomotive.Train.TcsParametersFileName);
+                    trainParametersFileName = Path.Combine(Simulator.RouteFolder.ContentFolder.ConsistsFolder, "Script", Locomotive.Train.TcsParametersFileName);
                 }
 
                 script ??= new MSTSTrainControlSystem(VigilanceMonitor, OverspeedMonitor, EmergencyStopMonitor, AWSMonitor, Locomotive.EmergencyCausesThrottleDown, Locomotive.EmergencyEngagesHorn);
@@ -472,6 +476,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
 
                 script.Initialize();
                 activated = true;
+                ApplyPendingVigilanceState();
             }
         }
 
@@ -852,8 +857,21 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
             return customizedCabviewControlNames.TryGetValue(commandIndex - 1, out string name) ? name : "ORTS_TCS" + commandIndex;
         }
 
+        public BuiltInVigilanceSaveState CaptureBuiltInVigilance()
+        {
+            BuiltInVigilanceSaveState vigilance = (script as MSTSTrainControlSystem)?.SnapshotVigilance(VigilanceAlarm, VigilanceEmergency);
+            return pendingVigilanceState ?? (vigilance == null ? null : vigilance with
+            {
+                PenaltyApplication = PenaltyApplication,
+                Horn = Locomotive.TCSHorn,
+                PowerAuthorization = PowerAuthorization,
+                TractionAuthorization = TractionAuthorization,
+            });
+        }
+
         public async ValueTask<ScriptedTrainControlSystemSaveState> Snapshot()
         {
+            BuiltInVigilanceSaveState vigilance = CaptureBuiltInVigilance();
             return new ScriptedTrainControlSystemSaveState()
             {
                 ScriptName = scriptName,
@@ -861,6 +879,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
                 IndexedSwitches = TCSCommandSwitchOn.Count == 0 ? null : TCSCommandSwitchOn.ToImmutableDictionary(),
                 IndexedLatchedButtons = TCSCommandButtonDown.Count == 0 ? null
                     : TCSCommandButtonDown.Where(button => !indexedMomentaryButtons.Contains(button.Key)).ToImmutableDictionary(),
+                BuiltInVigilance = vigilance,
             };
         }
 
@@ -881,10 +900,38 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
                     TCSCommandButtonDown.Add(state.Key, state.Value);
             }
             scriptName = saveState.ScriptName;
-            if (!string.IsNullOrEmpty(scriptName))
+            VigilanceRestoreRejected = false;
+            pendingVigilanceState = saveState.BuiltInVigilance;
+            if (pendingVigilanceState != null)
+            {
+                // Train restore can run before the locomotive initializes its TCS and timers.
+                if (activated)
+                    ApplyPendingVigilanceState();
+            }
+            else if (!string.IsNullOrEmpty(scriptName))
             {
                 Initialize();
                 await script.Restore(saveState.ScriptState).ConfigureAwait(false);
+            }
+        }
+
+        private void ApplyPendingVigilanceState()
+        {
+            BuiltInVigilanceSaveState state = pendingVigilanceState;
+            pendingVigilanceState = null;
+            if (state == null)
+                return;
+            VigilanceRestoreRejected = script is not MSTSTrainControlSystem builtIn || !builtIn.RestoreVigilance(state);
+            if (!VigilanceRestoreRejected)
+            {
+                // Restore outputs without running another monitor tick or emitting an alarm transition.
+                VigilanceAlarm = state.AlarmDisplay;
+                VigilanceEmergency = state.EmergencyDisplay;
+                Locomotive.AlerterSnd = state.AlarmSound;
+                PenaltyApplication = state.PenaltyApplication ?? PenaltyApplication;
+                Locomotive.TCSHorn = state.Horn ?? Locomotive.TCSHorn;
+                PowerAuthorization = state.PowerAuthorization ?? PowerAuthorization;
+                TractionAuthorization = state.TractionAuthorization ?? TractionAuthorization;
             }
         }
     }

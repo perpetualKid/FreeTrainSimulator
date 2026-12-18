@@ -50,6 +50,7 @@ Some problems remain (see comments in the code):
 
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -61,6 +62,7 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -78,6 +80,8 @@ namespace FreeTrainSimulator.Menu
         private readonly ActivityModelHeader activity;
         private readonly TimetableModel timeTable;
         private ImmutableArray<SavePointModel> savePoints;
+        private ImmutableDictionary<string, string> localReplayProfiles = ImmutableDictionary<string, string>.Empty;
+        private ImmutableHashSet<string> localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
         private CancellationTokenSource ctsLoader;
         private readonly SemaphoreSlim semaphoreSlim = new SemaphoreSlim(1);
 
@@ -87,12 +91,25 @@ namespace FreeTrainSimulator.Menu
         private readonly bool manualSavesAvailable;
 
         private readonly Catalog catalog;
+        private readonly DeletedSaveStore deletedSaves;
+
+        public ResumeForm()
+        {
+            InitializeComponent();
+        }
 
         internal ResumeForm(ProfileUserSettingsModel userSettings, ProfileSelectionsModel profileSelections, RouteModelHeader route, ActivityModelHeader activity, TimetableModel timeTable, string profileName, bool multiplayer)
+            : this()
         {
             catalog = CatalogManager.Catalog;
-            InitializeComponent();  // Needed so that setting StartPosition = CenterParent is respected.
+            deletedSaves = new DeletedSaveStore(RuntimeInfo.UserDataFolder, Path.Combine(RuntimeInfo.UserDataFolder, "Save Trash"));
             Localizer.Localize(this, catalog);
+            checkBoxReplayPauseBeforeEnd.Text = catalog.GetString("Pause manual replay at end");
+            useManualReplay.Text = catalog.GetString("Use manual replay for this save");
+            string replayHint = catalog.GetString("When both histories exist, right-click or press Shift+F10 to choose manual replay.");
+            toolTip.SetToolTip(buttonReplayFromStart, replayHint);
+            toolTip.SetToolTip(buttonReplayFromPreviousSave, replayHint);
+            toolTip.SetToolTip(buttonUndelete, catalog.GetString("Restores deleted saves to their original folders without replacing existing files."));
 
             this.userSettings = userSettings;
             this.profileSelectionsModel = profileSelections;
@@ -123,8 +140,8 @@ namespace FreeTrainSimulator.Menu
             {
                 Text += $" - {catalog.GetString("Multiplayer")} ";
                 resumeTabs.Hide();
-                Padding = new Padding(12, 11, 12, 11);
-                Controls.Add(tableLayoutPanel);
+                multiplayerSavesPanel.Controls.Add(tableLayoutPanel);
+                multiplayerSavesPanel.Show();
             }
             else
                 ConfigureRecoveryTab(profileName);
@@ -132,6 +149,17 @@ namespace FreeTrainSimulator.Menu
 
         private async void ResumeForm_Shown(object sender, EventArgs e)
         {
+            if (deletedSaves == null)
+                return;
+
+            try
+            {
+                deletedSaves.RecoverInterruptedMoves();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not check for interrupted save moves: {error.Message}");
+            }
             if (manualSavesAvailable)
                 await LoadSavePointsAsync().ConfigureAwait(true);
         }
@@ -213,14 +241,21 @@ namespace FreeTrainSimulator.Menu
                 // If so, add it with a warning.
                 Where(s => globalRoutes.Any(route => string.Equals(s.Route, route.Id, StringComparison.OrdinalIgnoreCase))).
                 OrderByDescending(s => s.RealTime).
+                ThenBy(s => s.SourceFile(), StringComparer.OrdinalIgnoreCase).
                 ToImmutableArray();
+            localReplayProfiles = ImmutableDictionary<string, string>.Empty;
+            localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
             saveBindingSource.DataSource = savePoints;
+            foreach (DataGridViewRow row in gridSaves.Rows)
+            {
+                if (row.DataBoundItem is SavePointModel savePoint)
+                    row.Cells[realTimeDataGridViewTextBoxColumn.Index].ToolTipText = savePoint.SourceFile();
+            }
 
             GridSaves_SelectionChanged(null, null);
+            if (!multiplayer && profileSelectionsModel.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity or ActivityType.Activity)
+                await LoadLocalCheckpointReplayAsync(token).ConfigureAwait(true);
             // Show warning after the list has been updated as this is more useful.
-
-            if (savePoints.Length == 0)
-                gridSaves.Rows.Clear();
 
             int invalidCount = 0;
             foreach (SavePointModel item in savePoints)
@@ -238,6 +273,57 @@ namespace FreeTrainSimulator.Menu
                      "To prevent crashes and unexpected behaviour, saved states from older versions may be invalid and fail to restore.\n") +
                      catalog.GetString("{0} of {1} saves for this route can not be validated.", invalidCount, savePoints.Length);
                 MessageBox.Show(warnings.ToString(), $"{RuntimeInfo.ProductName} {VersionInfo.Version}");
+            }
+            else
+            {
+                labelInvalidSaves.Text = string.Empty;
+            }
+        }
+
+        private int localReplayCatalogVersion;
+        private bool loadingLocalReplayCatalog;
+
+        private async Task LoadLocalCheckpointReplayAsync(CancellationToken token)
+        {
+            int version = ++localReplayCatalogVersion;
+            loadingLocalReplayCatalog = true;
+            localReplayProfiles = ImmutableDictionary<string, string>.Empty;
+            localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
+            if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel current)
+                UpdateSaveReplayActions(current);
+            ImmutableArray<string> candidates = [.. savePoints.Where(save => save.ValidState != false)
+                .Select(save => save.SourceFile())];
+            try
+            {
+                ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)> discovered =
+                    await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync(candidates, RuntimeInfo.RecoveryFolder, profileSelectionsModel.ActivityType, token).ConfigureAwait(true);
+                if (discovered.IsEmpty)
+                    return;
+                ImmutableArray<ProfileModel> profiles = await ((ProfileModel)null).GetProfiles(token).ConfigureAwait(true);
+                token.ThrowIfCancellationRequested();
+                if (IsDisposed || Disposing || version != localReplayCatalogVersion)
+                    return;
+                discovered = discovered.RemoveRange(discovered.Where(pair => !string.Equals(pair.Value.ProfileName, userSettings.Name, StringComparison.OrdinalIgnoreCase)
+                    && profiles.GetByName(pair.Value.ProfileName) == null).Select(pair => pair.Key));
+                localReplayProfiles = discovered.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.ProfileName, StringComparer.OrdinalIgnoreCase);
+                // Only ActivityRunner can tell which marker came first, including same-clock saves.
+                if (profileSelectionsModel.ActivityType != ActivityType.Activity)
+                    localPreviousReplaySaves = discovered.GroupBy(pair => pair.Value.SessionId)
+                        .Where(group => group.Select(pair => pair.Value.CheckpointId).Distinct().Skip(1).Any())
+                        .SelectMany(group => group.Select(pair => pair.Key)).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Trace.TraceWarning($"Could not list local checkpoint replay profiles: {error.Message}");
+            }
+            finally
+            {
+                if (!IsDisposed && !Disposing && version == localReplayCatalogVersion)
+                {
+                    loadingLocalReplayCatalog = false;
+                    if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
+                        UpdateSaveReplayActions(savePoint);
+                }
             }
         }
 
@@ -268,6 +354,10 @@ namespace FreeTrainSimulator.Menu
 
         private void GridSaves_SelectionChanged(object sender, EventArgs e)
         {
+            if (deletedSaves == null)
+                return;
+
+            useManualReplay.Checked = false;
             // Clean up old thumbnail.
             if (pictureBoxScreenshot.Image != null)
             {
@@ -276,32 +366,35 @@ namespace FreeTrainSimulator.Menu
             }
 
             // Load new thumbnail.
-            if (gridSaves.SelectedRows.Count > 0)
+            if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
             {
-                if (saveBindingSource.Current is SavePointModel savePoint)
+                string thumbFileName = Path.ChangeExtension(savePoint.SourceFile(), "png");
+                if (File.Exists(thumbFileName))
                 {
-                    string thumbFileName = Path.ChangeExtension(savePoint.SourceFile(), "png");
-                    if (File.Exists(thumbFileName))
-                        pictureBoxScreenshot.Image = new Bitmap(thumbFileName);
+                    using (Bitmap thumbnail = new Bitmap(thumbFileName))
+                        pictureBoxScreenshot.Image = new Bitmap(thumbnail);
+                }
 
-                    buttonDelete.Enabled = true;
-                    buttonResume.Enabled = (savePoint.ValidState != false); // I.e. either true or null
-                    string replayFileName = Path.ChangeExtension(savePoint.SourceFile(), "replay");
-                    buttonReplayFromPreviousSave.Enabled = (savePoint.ValidState != false) && File.Exists(replayFileName) && !multiplayer;
-                    buttonReplayFromStart.Enabled = File.Exists(replayFileName) && !multiplayer; // can Replay From Start even if SavePoint is invalid.
-                }
-                else
-                {
-                    buttonDelete.Enabled = buttonResume.Enabled = buttonReplayFromStart.Enabled = buttonReplayFromPreviousSave.Enabled = false;
-                }
+                buttonDelete.Enabled = true;
+                buttonResume.Enabled = savePoint.ValidState != false;
+                UpdateSaveReplayActions(savePoint);
             }
             else
             {
-                buttonDelete.Enabled = buttonResume.Enabled = buttonReplayFromStart.Enabled = buttonReplayFromPreviousSave.Enabled = false;
+                buttonDelete.Enabled = buttonResume.Enabled = false;
+                UpdateSaveReplayActions(null);
             }
 
             buttonDeleteInvalid.Enabled = true; // Always enabled because there may be Saves to be deleted for other activities not just this one.
-            buttonUndelete.Enabled = Directory.Exists(RuntimeInfo.DeletedSaveFolder) && Directory.GetFiles(RuntimeInfo.DeletedSaveFolder).Length > 0;
+            try
+            {
+                buttonUndelete.Enabled = deletedSaves.EnumerateDeletedSaves().Any();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not list deleted saves: {error.Message}");
+                buttonUndelete.Enabled = false;
+            }
         }
 
         private void GridSaves_DoubleClick(object sender, EventArgs e)
@@ -321,82 +414,135 @@ namespace FreeTrainSimulator.Menu
 
         private async void ButtonDelete_Click(object sender, EventArgs e)
         {
-            DataGridViewSelectedRowCollection selectedRows = gridSaves.SelectedRows;
-            if (selectedRows.Count > 0)
+            ImmutableArray<string> selectedPaths = [.. gridSaves.SelectedRows.Cast<DataGridViewRow>()
+                .Select(row => row.DataBoundItem).OfType<SavePointModel>().Select(save => save.SourceFile())];
+            if (!selectedPaths.IsEmpty)
             {
                 gridSaves.ClearSelection();
-
-                for (int i = 0; i < selectedRows.Count; i++)
-                {
-                    DeleteSavePoint(selectedRows[i].DataBoundItem as SavePointModel);
-                }
-                await LoadSavePointsAsync().ConfigureAwait(true);
+                MoveSaveGroups(selectedPaths, restore: false);
+                await RefreshAfterSaveMovesAsync().ConfigureAwait(true);
             }
         }
 
-        private static void DeleteSavePoint(SavePointModel savePoint)
+        private void MoveSaveGroups(ImmutableArray<string> savePaths, bool restore)
         {
-            if (null != savePoint)
+            bool failed = false;
+            foreach (string savePath in savePaths)
             {
-                if (!Directory.Exists(RuntimeInfo.DeletedSaveFolder))
-                    Directory.CreateDirectory(RuntimeInfo.DeletedSaveFolder);
-
-                foreach (string fileName in Directory.EnumerateFiles(Path.GetDirectoryName(savePoint.SourceFile()), savePoint.Name + ".*"))
+                try
                 {
-                    try
-                    {
-                        File.Move(fileName, Path.Combine(RuntimeInfo.DeletedSaveFolder, Path.GetFileName(fileName)));
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is FileNotFoundException || ex is UnauthorizedAccessException)
-                    { }
+                    if (restore)
+                        deletedSaves.Restore(savePath);
+                    else
+                        deletedSaves.Delete(savePath);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    Trace.TraceWarning($"Could not {(restore ? "restore" : "delete")} save '{savePath}': {error.Message}");
+                    failed = true;
                 }
             }
+            if (failed)
+                MessageBox.Show(this, restore
+                    ? catalog.GetString("Some deleted saves could not be restored. Existing files were not replaced. Check the log for details.")
+                    : catalog.GetString("Some saves could not be deleted. Existing files were not replaced. Check the log for details."), Text);
         }
 
         private async void ButtonUndelete_Click(object sender, EventArgs e)
         {
-            if (Directory.Exists(RuntimeInfo.DeletedSaveFolder))
+            try
             {
-                foreach (string filePath in Directory.EnumerateFiles(RuntimeInfo.DeletedSaveFolder))
-                {
-                    try
-                    {
-                        File.Move(filePath, Path.Combine(RuntimeInfo.UserDataFolder, Path.GetFileName(filePath)));
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is FileNotFoundException || ex is UnauthorizedAccessException)
-                    { }
-                }
-                Directory.Delete(RuntimeInfo.DeletedSaveFolder);
+                MoveSaveGroups([.. deletedSaves.EnumerateDeletedSaves()], restore: true);
             }
-            await LoadSavePointsAsync().ConfigureAwait(true);
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not list deleted saves: {error.Message}");
+                MessageBox.Show(this, catalog.GetString("Could not read the deleted saves. Check the log for details."), Text);
+            }
+            await RefreshAfterSaveMovesAsync().ConfigureAwait(true);
         }
 
         private async void ButtonDeleteInvalid_Click(object sender, EventArgs e)
         {
             gridSaves.ClearSelection();
-            int deleted = 0;
-            foreach (SavePointModel savePoint in savePoints)
-            {
-                if (savePoint.ValidState == false)
-                {
-                    DeleteSavePoint(savePoint);
-                    deleted++;
-                }
-            }
-            MessageBox.Show(catalog.GetString($"{deleted} invalid saves have been deleted."), $"{RuntimeInfo.ProductName} {VersionInfo.Version}");
+            MoveSaveGroups([.. savePoints.Where(save => save.ValidState == false).Select(save => save.SourceFile())], restore: false);
+            await RefreshAfterSaveMovesAsync().ConfigureAwait(true);
+        }
+
+        private async Task RefreshAfterSaveMovesAsync()
+        {
             await LoadSavePointsAsync().ConfigureAwait(true);
+            if (recoveryLoaded && !IsDisposed)
+                await RefreshLinkedCheckpointsAsync(ctsLoader?.Token ?? CancellationToken.None).ConfigureAwait(true);
         }
 
-        private void ButtonReplayFromStart_Click(object sender, EventArgs e)
+        private enum SaveReplaySource { None, LocalJournal, PortableJournal, Manual }
+
+        private SaveReplaySource SelectReplaySource(SavePointModel savePoint, bool fromPrevious)
         {
-            SelectedAction = GamePlayAction.SingleplayerReplay;
-            InitiateReplay(true);
+            if (multiplayer || savePoint == null || savePoint.ValidState == false)
+                return SaveReplaySource.None;
+
+            string path = savePoint.SourceFile();
+            if (useManualReplay?.Checked == true && HasLegacyReplay(savePoint))
+                return SaveReplaySource.Manual;
+            bool portable = HasPortableReplay(savePoint);
+            if (portable && !fromPrevious)
+                return SaveReplaySource.PortableJournal;
+            if (loadingLocalReplayCatalog)
+                return SaveReplaySource.None;
+            if (localReplayProfiles.ContainsKey(path) && (!fromPrevious || localPreviousReplaySaves.Contains(path)))
+                return SaveReplaySource.LocalJournal;
+            return HasLegacyReplay(savePoint) ? SaveReplaySource.Manual : SaveReplaySource.None;
         }
 
-        private void ButtonReplayFromPreviousSave_Click(object sender, EventArgs e)
+        private void ButtonReplayFromStart_Click(object sender, EventArgs e) => SelectSaveReplay(false);
+
+        private void UseManualReplay_Click(object sender, EventArgs e) => UpdateSaveReplayActions(saveBindingSource.Current as SavePointModel);
+
+        private void UpdateSaveReplayActions(SavePointModel savePoint)
         {
-            SelectedAction = GamePlayAction.SingleplayerReplayFromSave;
-            InitiateReplay(false);
+            SaveReplaySource previous = SelectReplaySource(savePoint, true);
+            SaveReplaySource origin = SelectReplaySource(savePoint, false);
+            if (useManualReplay != null)
+                useManualReplay.Enabled = savePoint != null && !multiplayer && savePoint.ValidState != false && HasLegacyReplay(savePoint)
+                    && (localReplayProfiles.ContainsKey(savePoint.SourceFile()) || HasPortableReplay(savePoint));
+            buttonReplayFromPreviousSave.Enabled = previous != SaveReplaySource.None;
+            buttonReplayFromStart.Enabled = origin != SaveReplaySource.None;
+            checkBoxReplayPauseBeforeEnd.Enabled = numericReplayPauseBeforeEnd.Enabled = label1.Enabled =
+                previous == SaveReplaySource.Manual || origin == SaveReplaySource.Manual;
+        }
+
+        private static bool HasLegacyReplay(SavePointModel savePoint) =>
+            File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.ReplayFile));
+
+        private bool HasPortableReplay(SavePointModel savePoint) =>
+            profileSelectionsModel.ActivityType != ActivityType.Activity
+            && File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.JournalReplayFile))
+            && File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.TimelineFile));
+
+        private void ButtonReplayFromPreviousSave_Click(object sender, EventArgs e) => SelectSaveReplay(true);
+
+        private void SelectSaveReplay(bool fromPrevious)
+        {
+            if (saveBindingSource.Current is not SavePointModel savePoint)
+                return;
+            SaveReplaySource source = SelectReplaySource(savePoint, fromPrevious);
+            if (source == SaveReplaySource.None)
+                return;
+            if (source == SaveReplaySource.Manual)
+            {
+                SelectedAction = fromPrevious ? GamePlayAction.SingleplayerReplayFromSave : GamePlayAction.SingleplayerReplay;
+                InitiateReplay(!fromPrevious);
+                return;
+            }
+
+            if (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint))
+                return;
+            SelectedReplayCheckpointPath = savePoint.SourceFile();
+            SelectedRecoveryProfile = source == SaveReplaySource.LocalJournal ? localReplayProfiles[SelectedReplayCheckpointPath] : null;
+            SelectedCheckpointPlayback = fromPrevious ? CheckpointPlayback.FromPrevious : CheckpointPlayback.FromOrigin;
+            DialogResult = DialogResult.OK;
         }
 
         private void InitiateReplay(bool fromStart)
@@ -418,7 +564,7 @@ namespace FreeTrainSimulator.Menu
         private async void ButtonImportExportSaves_Click(object sender, EventArgs e)
         {
             SavePointModel savePoint = saveBindingSource.Current as SavePointModel;
-            using (ImportExportSaveForm form = new ImportExportSaveForm(savePoint, catalog))
+            using (ImportExportSaveForm form = new ImportExportSaveForm(savePoint, profileSelectionsModel.ActivityType, catalog))
             {
                 form.ShowDialog();
             }

@@ -14,6 +14,8 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Gets the direction selected by the step.</summary>
         public MidpointDirection Direction { get; }
 
+        public override bool PayloadValid() => true;
+
         public ReverserStepInput(double clockTime, MidpointDirection direction) : base(clockTime)
         {
             if (direction is not (MidpointDirection.Reverse or MidpointDirection.N or MidpointDirection.Forward))

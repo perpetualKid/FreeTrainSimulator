@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.CommandLine;
 using System.IO;
 
@@ -24,9 +25,8 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
 
             Assert.IsEmpty(commandLine.Result.Errors);
             Assert.IsNull(commandLine.ValidationError);
-            Assert.AreEqual(@"C:\Recovery Folder\session", commandLine.RecoveryFolder);
+            AssertJournalLaunch(commandLine, ActivityLaunchRequest.JournalMode.Recover, @"C:\Recovery Folder\session");
             Assert.AreEqual("Driver Profile", commandLine.ProfileName);
-            Assert.IsEmpty(commandLine.GameplayArguments);
             Assert.IsNull(commandLine.Result.Action);
         }
 
@@ -39,14 +39,180 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
 
             Assert.IsEmpty(commandLine.Result.Errors);
             Assert.IsNull(commandLine.ValidationError);
-            Assert.AreEqual(sessionFolder, commandLine.RecoveryFolder);
+            AssertJournalLaunch(commandLine, ActivityLaunchRequest.JournalMode.Recover, sessionFolder);
             Assert.AreEqual(profileName, commandLine.ProfileName);
-            Assert.IsEmpty(commandLine.GameplayArguments);
+        }
+
+        [TestMethod]
+        public void ReadsRecoveryWithoutAnExplicitProfile()
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--recover=session");
+
+            AssertJournalLaunch(commandLine, ActivityLaunchRequest.JournalMode.Recover, "session");
+            Assert.IsNull(commandLine.ProfileName);
+        }
+
+        [TestMethod]
+        public void PreservesAuthoredActivityGameplayArgumentsWithoutPilotSwitch()
+        {
+            string[] arguments = ["-SingleplayerNewGame", "/Activity", "Folder", "Route", "Authored scenario"];
+            ActivityRunnerCommandLine commandLine = Parse(arguments);
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.AreSequenceEqual(arguments, GameplayArguments(commandLine));
+        }
+
+        [TestMethod]
+        public void ReadsExactContinueArgumentsProducedForMenu()
+        {
+            const string profile = "-Night Shift";
+            const string folder = @"C:\Recovery Folder\session";
+            ActivityRunnerCommandLine commandLine = Parse([.. ActivityRunnerLaunchArguments.CreateContinueArguments(profile, folder)]);
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            AssertJournalLaunch(commandLine, ActivityLaunchRequest.JournalMode.Continue, folder);
+            Assert.AreEqual(profile, commandLine.ProfileName);
+        }
+
+        [TestMethod]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        public void OriginPlaybackIsDistinctFromSeekingToLocalOrPortableMarker(bool portable, bool visible)
+        {
+            string[] arguments = portable ? ["--replay-portable-checkpoint=bound.save"] : ["--profile=Driver", "--replay-checkpoint=bound.save"];
+            ActivityRunnerCommandLine commandLine = Parse(visible ? [.. ActivityRunnerLaunchArguments.CreateOriginReplayArguments(portable ? null : "Driver", "bound.save")] : arguments);
+            Assert.IsNull(commandLine.ValidationError);
+            AssertJournalLaunch(commandLine, portable ? ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint : ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, "bound.save");
+            Assert.AreEqual(visible, ((ActivityLaunchRequest.Journal)commandLine.LaunchRequest).PlayFromOrigin);
+        }
+
+        [TestMethod]
+        [DataRow()]
+        [DataRow("--recover=session")]
+        [DataRow("--continue=session")]
+        public void OriginPlaybackRequiresCheckpoint(params string[] options)
+        {
+            ActivityRunnerCommandLine commandLine = Parse([ActivityRunnerLaunchArguments.PlayFromOriginOption, .. options]);
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--multiplayer-client=false")]
+        [DataRow("--replay-checkpoint=local.save")]
+        [DataRow("--journal-only-explore")]
+        [DataRow("--short-journal-rollover")]
+        [DataRow("-SingleplayerResume")]
+        public void ExactContinueRejectsOtherLaunchModes(string conflictingArgument)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--continue=session", conflictingArgument);
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void ReadsCheckpointReplayArgumentsProducedForMenu(bool fromPrevious)
+        {
+            const string profile = "-Night Shift";
+            const string savePath = @"C:\Save Folder\Two Trains.save";
+            ActivityRunnerCommandLine commandLine = Parse(fromPrevious
+                ? [.. ActivityRunnerLaunchArguments.CreatePreviousCheckpointReplayArguments(profile, savePath)]
+                : [.. ActivityRunnerLaunchArguments.CreateCheckpointReplayArguments(profile, savePath)]);
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            AssertJournalLaunch(commandLine, fromPrevious ? ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave
+                : ActivityLaunchRequest.JournalMode.ReplayLocalCheckpoint, savePath);
+            Assert.AreEqual(profile, commandLine.ProfileName);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--multiplayer-client=false")]
+        [DataRow("-SingleplayerResume")]
+        public void CheckpointReplayRejectsOtherLaunchModes(string conflictingArgument)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--profile=Driver", "--replay-checkpoint=run.save", conflictingArgument);
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--multiplayer-client=false")]
+        [DataRow("--replay-checkpoint=local.save")]
+        [DataRow("--replay-portable-checkpoint=portable.save")]
+        [DataRow("--play-from-origin")]
+        [DataRow("-SingleplayerResume")]
+        public void PreviousCheckpointReplayRejectsOtherLaunchModes(string conflictingArgument)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--profile=Driver", "--replay-previous-checkpoint=run.save", conflictingArgument);
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
+        public void ReadsPortableCheckpointWithoutSelectingAnExplicitProfile()
+        {
+            const string savePath = @"C:\Save Folder\Two Trains.save";
+            ActivityRunnerCommandLine commandLine = Parse($"{ActivityRunnerLaunchArguments.ReplayPortableCheckpointOption}={savePath}");
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            AssertJournalLaunch(commandLine, ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, savePath);
+            Assert.IsNull(commandLine.ProfileName);
+        }
+
+        [TestMethod]
+        [DataRow("--recover=session")]
+        [DataRow("--multiplayer-client=false")]
+        [DataRow("--replay-checkpoint=local.save")]
+        [DataRow("--profile=Other")]
+        [DataRow("-SingleplayerResume")]
+        public void PortableCheckpointRejectsOtherLaunchModes(string conflictingArgument)
+        {
+            ActivityRunnerCommandLine commandLine = Parse("--replay-portable-checkpoint=run.save", conflictingArgument);
+            Assert.IsNotNull(commandLine.ValidationError);
+            Assert.IsNull(commandLine.LaunchRequest);
+        }
+
+        [TestMethod]
+        public void ReadsLinkedCheckpointResumeArgumentsProducedForMenu()
+        {
+            const string profile = "-Night Shift";
+            const string savePath = @"C:\Save Folder\Two Trains" + FileNameExtensions.SaveFile;
+            ActivityRunnerCommandLine commandLine = Parse([.. ActivityRunnerLaunchArguments.CreateResumeArguments(profile, savePath)]);
+
+            Assert.IsEmpty(commandLine.Result.Errors);
+            Assert.IsNull(commandLine.ValidationError);
+            Assert.AreEqual(profile, commandLine.ProfileName);
+            Assert.AreSequenceEqual(new[] { "-SingleplayerResume", savePath }, GameplayArguments(commandLine));
         }
 
         private static readonly string[] expectedArraySinglePlayerResume = new[] { "-SingleplayerResume", "false" };
         private static readonly string[] expectedArraySingleplayerNewGame = new[] { "-SingleplayerNewGame", "/Explorer", @"Folder\Route\Path\Train", "12:01", "Summer", "Clear" };
         private static readonly string[] expectedArraySingleplayerResumeSave = new[] { "-SingleplayerResume", "@existing-save" };
+
+        [TestMethod]
+        public void ShortJournalRolloverIsOptInAndPreservesLaunchMode()
+        {
+            Assert.IsFalse(Parse().ShortJournalRollover);
+            ActivityRunnerCommandLine gameplay = Parse(["--profile=Driver", "--short-journal-rollover", .. expectedArraySingleplayerNewGame]);
+            Assert.IsEmpty(gameplay.Result.Errors);
+            Assert.IsNull(gameplay.ValidationError);
+            Assert.IsTrue(gameplay.ShortJournalRollover);
+            Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, GameplayArguments(gameplay));
+
+            ActivityRunnerCommandLine recovery = Parse("--recover=session", "--short-journal-rollover");
+            Assert.IsEmpty(recovery.Result.Errors);
+            Assert.IsNull(recovery.ValidationError);
+            Assert.IsTrue(recovery.ShortJournalRollover);
+            AssertJournalLaunch(recovery, ActivityLaunchRequest.JournalMode.Recover, "session");
+        }
 
         [TestMethod]
         [DataRow("-MultiplayerClient", true)]
@@ -58,7 +224,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             Assert.IsEmpty(commandLine.Result.Errors);
             Assert.IsNull(commandLine.ValidationError);
             Assert.AreEqual(enabled, commandLine.MultiplayerClient);
-            Assert.AreSequenceEqual(expectedArraySinglePlayerResume, commandLine.GameplayArguments);
+            Assert.AreSequenceEqual(expectedArraySinglePlayerResume, GameplayArguments(commandLine));
         }
 
         [TestMethod]
@@ -68,7 +234,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
 
             Assert.IsEmpty(commandLine.Result.Errors);
             Assert.IsNull(commandLine.ValidationError);
-            Assert.AreEqual(@"C:\Recovery Folder\session", commandLine.RecoveryFolder);
+            AssertJournalLaunch(commandLine, ActivityLaunchRequest.JournalMode.Recover, @"C:\Recovery Folder\session");
             Assert.AreEqual("Driver Profile", commandLine.ProfileName);
         }
 
@@ -80,7 +246,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             Assert.IsEmpty(commandLine.Result.Errors);
             Assert.IsNull(commandLine.ValidationError);
             Assert.IsTrue(commandLine.MultiplayerClient);
-            Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, commandLine.GameplayArguments);
+            Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, GameplayArguments(commandLine));
         }
 
         [TestMethod]
@@ -90,13 +256,12 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             Assert.IsEmpty(defaultLaunch.Result.Errors);
             Assert.IsNull(defaultLaunch.ValidationError);
             Assert.IsNull(defaultLaunch.ProfileName);
-            Assert.IsNull(defaultLaunch.RecoveryFolder);
-            Assert.IsEmpty(defaultLaunch.GameplayArguments);
+            Assert.IsEmpty(GameplayArguments(defaultLaunch));
             Assert.IsFalse(defaultLaunch.MultiplayerClient);
 
             ActivityRunnerCommandLine commandLine = Parse("-SingleplayerResume", "@existing-save");
             Assert.IsEmpty(commandLine.Result.Errors);
-            Assert.AreSequenceEqual(expectedArraySingleplayerResumeSave, commandLine.GameplayArguments);
+            Assert.AreSequenceEqual(expectedArraySingleplayerResumeSave, GameplayArguments(commandLine));
         }
 
         [TestMethod]
@@ -112,11 +277,14 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [DataRow("--recover=session", "--multiplayer-client=false")]
         [DataRow("--recover=session", "--", "-SingleplayerResume")]
         [DataRow("--profile", "-SingleplayerResume")]
+        [DataRow("--replay-checkpoint=run.save")]
+        [DataRow("--replay-previous-checkpoint=run.save")]
         public void RejectsInvalidStartupArguments(params string[] args)
         {
             ActivityRunnerCommandLine commandLine = Parse(args);
 
             Assert.IsTrue(commandLine.Result.Errors.Count != 0 || commandLine.ValidationError != null);
+            Assert.IsNull(commandLine.LaunchRequest);
         }
 
         [TestMethod]
@@ -126,6 +294,8 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [DataRow("-rcj=session")]
         [DataRow("--command-journal")]
         [DataRow("--journal")]
+        [DataRow("--journal-only-explore")]
+        [DataRow("--activity-recovery")]
         [DataRow("-CommandJournal")]
         [DataRow("/CommandJournal")]
         [DataRow("-cj")]
@@ -133,25 +303,43 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         {
             ActivityRunnerCommandLine commandLine = Parse(option);
 
-            Assert.IsNull(commandLine.RecoveryFolder);
-            Assert.AreSequenceEqual(new[] { option }, commandLine.GameplayArguments);
+            Assert.AreSequenceEqual(new[] { option }, GameplayArguments(commandLine));
         }
 
         [TestMethod]
-        public void HelpListsRecoveryWithoutRecordingSwitch()
+        public void HelpListsRecoveryButNotRetiredJournalSwitches()
         {
             ActivityRunnerCommandLine commandLine = Parse("--help");
             using (StringWriter output = new StringWriter())
             {
                 Assert.IsEmpty(commandLine.Result.Errors);
                 Assert.IsNotNull(commandLine.Result.Action);
+                Assert.IsNull(commandLine.LaunchRequest);
                 Assert.AreEqual(0, commandLine.Result.Invoke(new InvocationConfiguration { Output = output }));
                 string help = output.ToString();
                 Assert.Contains("--recover <folder>", help);
-                Assert.DoesNotContain("--journal", help);
+                Assert.DoesNotContain("--journal-only-explore", help);
+                Assert.DoesNotContain("--activity-recovery", help);
+                Assert.Contains("--short-journal-rollover", help);
+                Assert.Contains("--interim-journal-checkpoints", help);
+                Assert.DoesNotContain("--journal ", help);
                 Assert.DoesNotContain("--command-journal", help);
                 Assert.DoesNotContain("-cj", help);
             }
+        }
+
+        private static void AssertJournalLaunch(ActivityRunnerCommandLine commandLine, ActivityLaunchRequest.JournalMode mode, string path)
+        {
+            Assert.IsInstanceOfType<ActivityLaunchRequest.Journal>(commandLine.LaunchRequest);
+            ActivityLaunchRequest.Journal journal = (ActivityLaunchRequest.Journal)commandLine.LaunchRequest;
+            Assert.AreEqual(mode, journal.Mode);
+            Assert.AreEqual(path, journal.Path);
+        }
+
+        private static ImmutableArray<string> GameplayArguments(ActivityRunnerCommandLine commandLine)
+        {
+            Assert.IsInstanceOfType<ActivityLaunchRequest.Gameplay>(commandLine.LaunchRequest);
+            return ((ActivityLaunchRequest.Gameplay)commandLine.LaunchRequest).Arguments;
         }
 
         private static ActivityRunnerCommandLine Parse(params string[] args) => new ActivityRunnerCommandLine(args, CatalogManager.Catalog);

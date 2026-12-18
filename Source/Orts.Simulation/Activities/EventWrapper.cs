@@ -65,7 +65,8 @@ namespace Orts.Simulation.Activities
             return ValueTask.FromResult(new ActivityEventSaveState() 
             { 
                 TimesTriggered = TimesTriggered,
-                Enabled = Enabled
+                Enabled = Enabled,
+                ActivationLevel = ActivityEvent.ActivationLevel,
             });
         }
 

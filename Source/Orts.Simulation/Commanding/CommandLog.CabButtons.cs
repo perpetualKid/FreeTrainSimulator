@@ -5,9 +5,11 @@ using System.Linq;
 
 using FreeTrainSimulator.Common;
 
+using Orts.Formats.Msts;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 
 namespace Orts.Simulation.Commanding
 {
@@ -22,7 +24,7 @@ namespace Orts.Simulation.Commanding
         {
             ArgumentNullException.ThrowIfNull(beforeApply);
             CabButtonRequest request = new CabButtonRequest() { Button = button, Pressed = pressed };
-            if (!request.IsValid() || !Enum.IsDefined(source))
+            if (!request.PayloadValid() || !Enum.IsDefined(source))
                 throw new ArgumentOutOfRangeException(nameof(button), request, "Invalid cab button input.");
 
             (CabButton button, CabButtonSource source) input = (button, source);
@@ -44,14 +46,54 @@ namespace Orts.Simulation.Commanding
             }
 
             beforeApply();
-            PrepareManualOnlyInput();
+            if (button == CabButton.Horn)
+                CaptureVigilanceButton(target, VigilanceButton.Horn, pressed);
+            else
+                CaptureBrakeButton(target, button, pressed);
             ApplyCabButton(target, button, pressed);
             RecordAppliedReplayEntry(new ReplayEntry<CabButtonRequest>(Simulator.ClockTime, request));
         }
 
+        private void CaptureBrakeButton(MSTSLocomotive target, CabButton button, bool pressed)
+        {
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+            bool supported = CanJournalBrakeButton(target, button);
+            double clock = Simulator.ClockTime;
+            bool valid = double.IsFinite(clock);
+            CapturePeriodicCabInput(target, supported, valid,
+                supported && valid && PeriodicCommandJournalAcceptingInputs ? new BrakeButtonInput(clock) { Button = button, Pressed = pressed } : null,
+                $"{button} ({(pressed ? "press" : "release")})");
+        }
+
+        private bool CanJournalBrakeButton(MSTSLocomotive target, CabButton button)
+        {
+            if (!IsOriginalDrivingJournalLocomotive(target) || target.TrainBrakeController?.TrainBrakeCaptureSupported != true
+                || button is not (CabButton.BailOff or CabButton.QuickRelease or CabButton.Overcharge))
+                return false;
+
+            // Keyboard and RailDriver bail-off need no cab rendering; use the fitted brake system.
+            // Keep existing Explore journals readable, including their more permissive button scope.
+            return IsOriginalExploreLocomotive(target) || (target.TrainBrakeController.IsValid() && (button switch
+            {
+                CabButton.BailOff => target.BrakeSystem is AirSinglePipe and not SingleTransferPipe && target.EngineType != EngineType.Control,
+                CabButton.QuickRelease => target.BrakeSystem is (AirSinglePipe and not SingleTransferPipe) or VacuumSinglePipe,
+                CabButton.Overcharge => target.BrakeSystem is AirSinglePipe and not SingleTransferPipe,
+                _ => false,
+            }));
+        }
+
+        private void ApplyJournalBrakeButton(BrakeButtonInput input)
+        {
+            MSTSLocomotive target = journalPlayback.ResolveController(Simulator);
+            if (!CanJournalBrakeButton(target, input.Button))
+                throw new InvalidDataException("Journal brake button requires matching built-in brake equipment on the original player lead.");
+            ApplyReplayCabButton(new CabButtonRequest { Button = input.Button, Pressed = input.Pressed });
+        }
+
         private void ApplyReplayCabButton(CabButtonRequest request)
         {
-            if (request?.IsValid() != true)
+            if (request?.PayloadValid() != true)
                 throw new InvalidDataException("Invalid replay cab button input.");
 
             if (request.Pressed == false)
@@ -118,7 +160,7 @@ namespace Orts.Simulation.Commanding
                     }
                     break;
                 case CabButton.BailOff:
-                    target.SetBailOff(pressed);
+                    target.ApplyCabBailOff(pressed);
                     break;
                 case CabButton.QuickRelease:
                     target.TrainBrakeController.QuickReleaseButtonPressed = pressed;

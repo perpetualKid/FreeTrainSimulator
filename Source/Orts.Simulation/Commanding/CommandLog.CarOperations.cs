@@ -3,9 +3,13 @@ using System.IO;
 
 using FreeTrainSimulator.Common;
 
+using MemoryPack;
+
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
+using Orts.Simulation.RollingStocks.SubSystems.Brakes.MSTS;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.RollingStocks;
 
@@ -19,14 +23,19 @@ namespace Orts.Simulation.Commanding
             if (!SupportsCarOperation(car, operation))
                 throw new InvalidOperationException($"The selected car does not support {operation}.");
 
-            PrepareManualOnlyInput();
             if (CarOperationIsNativeNoOp(car, operation))
                 return;
 
-            Train train = Simulator.PlayerLocomotive?.Train;
-            if (!resumedFromSnapshot && train?.Cars != null && ReferenceEquals(car.Train, train))
+            if (ReplayOwnsInput)
+                TakeOverReplay();
+
+            MSTSLocomotive locomotive = Simulator.PlayerLocomotive;
+            Train train = locomotive?.Train;
+            bool journalSupported = PeriodicCommandJournalAcceptingInputs && IsOriginalExploreLocomotive(locomotive) && CanJournalCarOperation(car, operation, enabled);
+            CarOperationRequest request = null;
+            if ((!resumedFromSnapshot || journalSupported) && train != null && ReferenceEquals(car.Train, train))
             {
-                CarOperationRequest request = new CarOperationRequest()
+                request = new CarOperationRequest()
                 {
                     Operation = operation,
                     Enabled = enabled,
@@ -35,23 +44,27 @@ namespace Orts.Simulation.Commanding
                     StockPath = GetReplayStockPath(car),
                     Flipped = car.Flipped,
                 };
-                if (ReferenceEquals(ResolveCarOperationTarget(request), car))
-                {
-                    double clock = Simulator.ClockTime;
-                    ApplyCarOperation(car, operation, enabled);
-                    RecordAppliedReplayEntry(new ReplayEntry<CarOperationRequest>(clock, request));
-                    return;
-                }
+                if (!ReferenceEquals(ResolveCarOperationTarget(request), car))
+                    request = null;
             }
 
-            MarkReplayHistoryUnavailable();
+            double clock = Simulator.ClockTime;
+            bool supported = journalSupported && request != null;
+            bool valid = double.IsFinite(clock);
+            CarOperationInput input = supported && valid ? new CarOperationInput(clock) { Request = request } : null;
+            valid = valid && (input == null || MemoryPackSerializer.Serialize(input).Length < JournalFile.MaxInputBytes);
+            CapturePeriodicCabInput(locomotive, supported, valid, valid ? input : null, operation.ToString());
             ApplyCarOperation(car, operation, enabled);
+            if (!resumedFromSnapshot && request != null)
+                RecordAppliedReplayEntry(new ReplayEntry<CarOperationRequest>(clock, request));
+            else
+                MarkManualHistoryIncomplete();
         }
 
         private MSTSWagon ResolveCarOperationTarget(CarOperationRequest request)
         {
             Train train = Simulator.PlayerLocomotive?.Train;
-            if (request?.IsValid() != true || train?.Cars == null
+            if (request?.PayloadValid() != true || train?.Cars == null
                 || request.CarIndex.Value >= train.Cars.Count || train.Cars[request.CarIndex.Value] is not MSTSWagon car
                 || !ReferenceEquals(car.Train, train) || !MatchesCarOperationIdentity(car, request))
                 return null;
@@ -78,6 +91,40 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("Per-car replay does not match the recorded player car and equipment.");
 
             ApplyCarOperation(car, request.Operation, request.Enabled.Value);
+        }
+
+        private void ApplyJournalCarOperation(CarOperationRequest request)
+        {
+            MSTSLocomotive locomotive = journalPlayback.ResolveController(Simulator);
+            MSTSWagon car = ResolveCarOperationTarget(request);
+            if (!IsOriginalExploreLocomotive(locomotive) || car == null || !CanJournalCarOperation(car, request.Operation, request.Enabled.Value) || CarOperationIsNativeNoOp(car, request.Operation))
+                throw new InvalidDataException("Journal car operation does not match the recorded player car and equipment.");
+
+            ApplyCarOperation(car, request.Operation, request.Enabled.Value);
+        }
+
+        private bool CanJournalCarOperation(MSTSWagon car, CarOperation operation, bool enabled)
+        {
+            if (Simulator.UserSettings.ValidateBrakingParams
+                || car.Train == null || car.BrakeSystem?.GetType() != typeof(AirSinglePipe)
+                || !CarOperationInput.SupportsOperation(operation))
+                return false;
+
+            // Rate-sensitive emergency valves still need a native replay proof; the wheel-slide lockout is not saved.
+            foreach (TrainCar vehicle in car.Train.Cars)
+                if (vehicle.WheelBrakeSlideProtectionFitted || vehicle is MSTSWagon wagon && wagon.BrakeSystemConvertedForSimplifiedControls
+                    || vehicle.BrakeSystem is AirSinglePipe airBrake && airBrake.UsesEmergencyBrakePipeDropRate)
+                    return false;
+            if (operation == CarOperation.MultipleUnitConnection)
+                return car is MSTSDieselLocomotive diesel && ReferenceEquals(car, Simulator.PlayerLocomotive)
+                    && car.Train.Cars.Count == 1 && car.Train.ControlMode == TrainControlMode.Explorer && car.Train.SpeedMpS == 0
+                    && car.Train.MUDirection == MidpointDirection.N && diesel.DynamicBrakeController == null
+                    && diesel.DieselTransmissionType == DieselTransmissionType.Legacy && diesel.DieselEngines.Count == 1
+                    && !diesel.DieselEngines[0].HasGearBox && diesel.StandaloneJournalThrottleAvailable
+                    && GetJournalTransferRelay(diesel)?.UsesBuiltInAutomaticRelay == true
+                    && (enabled ? car.RemoteControlGroup == RemoteControlGroup.Unconnected
+                        : car.RemoteControlGroup == RemoteControlGroup.FrontGroupSync && car.LocalThrottlePercent == 0 && car.Train.MUThrottlePercent == 0);
+            return true;
         }
 
         private static bool SupportsCarOperation(MSTSWagon car, CarOperation operation) => operation switch

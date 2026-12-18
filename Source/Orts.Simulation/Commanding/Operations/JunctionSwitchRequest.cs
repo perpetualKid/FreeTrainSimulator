@@ -31,7 +31,7 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>The native route position requested by the toggle.</summary>
         public required int? TargetRoute { get; init; }
 
-        internal bool IsValid() => JunctionNodeIndex > 0 && CircuitIndex > 0 && TrainNumber.HasValue
+        internal bool PayloadValid() => JunctionNodeIndex > 0 && CircuitIndex > 0 && TrainNumber.HasValue
             && ControlMode.HasValue && Enum.IsDefined(ControlMode.Value)
             && (RelativeDirection == null || ((RelativeDirection is Direction.Forward or Direction.Backward)
                 && (ControlMode is TrainControlMode.Explorer or TrainControlMode.Manual)))

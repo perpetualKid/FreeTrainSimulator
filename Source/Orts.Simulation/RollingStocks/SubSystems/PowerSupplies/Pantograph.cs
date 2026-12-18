@@ -382,7 +382,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
                         }
 
                         if (!simulator.RouteModel.RouteConditions.Electrified)
-                            simulator.Confirmer.Information(Simulator.Catalog.GetString("Pantograph raised even though this route is not electrified"));
+                            simulator.Confirmer?.Information(Simulator.Catalog.GetString("Pantograph raised even though this route is not electrified"));
                     }
                     break;
             }

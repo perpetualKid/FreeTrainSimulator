@@ -20,6 +20,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -62,6 +63,7 @@ namespace Orts.Simulation.Signalling
         public List<Signal> Signals { get; private set; }
 
         private readonly TrackDatabase trackDatabase;
+        internal bool UsesScriptedSignals { get; }
 
         public SignalConfigurationModel SignalConfig { get; }
 
@@ -204,6 +206,7 @@ namespace Orts.Simulation.Signalling
                 $"is already cleaned up by CreateTrackCircuits).");
 
             updateStep = (Signals.Count / 20) + 1;
+            UsesScriptedSignals = Signals.Exists(signal => signal.HasJournalUnsupportedScript);
 
             DeadlockInfoList = new Dictionary<int, DeadlockInfo>();
             DeadlockReference = new Dictionary<int, int>();
@@ -213,7 +216,9 @@ namespace Orts.Simulation.Signalling
         /// Restore Train links
         /// Train links must be restored separately as Trains is restored later as Signals
         /// </summary>
-        public void RestoreTrains(List<Train> trains)
+        public void RestoreTrains(List<Train> trains) => RestoreTrains(trains, default, true);
+
+        internal void RestoreTrains(List<Train> trains, ImmutableArray<Direction?> signalOwnerDirections, bool recalculateAspects)
         {
             ArgumentNullException.ThrowIfNull(trains);
 
@@ -226,17 +231,33 @@ namespace Orts.Simulation.Signalling
             // restore train information       
             if (Signals != null)
             {
-                foreach (Signal signal in Signals)
+                for (int i = 0; i < Signals.Count; i++)
                 {
-                    signal.RestoreTrains(trains);
+                    Signals[i].RestoreTrains(trains, signalOwnerDirections.IsDefault ? null : signalOwnerDirections[i]);
                 }
 
                 // restore correct aspects
-                foreach (Signal signal in Signals)
-                {
-                    signal.RestoreAspect();
-                }
+                if (recalculateAspects)
+                    foreach (Signal signal in Signals)
+                        signal.RestoreAspect();
             }
+        }
+
+        internal JournalSignalCheckpoint CaptureJournalSignalCheckpoint() => Signals.Count == 0 || UsesScriptedSignals ? null : new JournalSignalCheckpoint
+        {
+            TopologyDigest = JournalSignalTopology.Capture(this).ToImmutableArray(),
+            OwnerDirections = Signals.Select(signal => signal.EnabledTrain?.Direction).ToImmutableArray(),
+            RuntimeStates = Signals.Select(signal => signal.CaptureJournalRuntimeState()).ToImmutableArray(),
+            UpdateCursor = updateStart,
+        };
+
+        internal void RestoreJournalSignalState(ImmutableArray<JournalSignalRuntimeState> states, int cursor)
+        {
+            if (cursor < 0 || cursor >= Math.Max(1, Signals.Count) || states.Length != Signals.Count)
+                throw new InvalidDataException("Journal signal runtime state does not match the signal update cursor.");
+            for (int i = 0; i < Signals.Count; i++)
+                Signals[i].RestoreJournalRuntimeState(states[i]);
+            updateStart = cursor;
         }
 
         public async ValueTask<SignalEnvironmentSaveState> Snapshot()
@@ -253,9 +274,40 @@ namespace Orts.Simulation.Signalling
             };
         }
 
-        public async ValueTask Restore(SignalEnvironmentSaveState saveState)
+        internal static ImmutableArray<ImmutableArray<Direction>> CaptureJournalOccupationDirections(SignalEnvironmentSaveState snapshot)
+        {
+            List<TrackCircuitSection> sections = TrackCircuitSection.TrackCircuitList;
+            if (sections.Count != snapshot.TrackCircuitSections.Count)
+                throw new InvalidOperationException("Track circuits changed while capturing the journal baseline.");
+
+            ImmutableArray<ImmutableArray<Direction>>.Builder result = ImmutableArray.CreateBuilder<ImmutableArray<Direction>>(sections.Count);
+            for (int i = 0; i < sections.Count; i++)
+            {
+                TrackCircuitSectionSaveState section = snapshot.TrackCircuitSections[i];
+                if (sections[i].Index != section.Index)
+                    throw new InvalidOperationException("Track circuit order changed while capturing the journal baseline.");
+                result.Add(sections[i].CircuitState.CaptureJournalOccupationDirections(section.TrackCircuitState));
+            }
+            return result.MoveToImmutable();
+        }
+
+        public ValueTask Restore(SignalEnvironmentSaveState saveState) => Restore(saveState, default);
+
+        internal async ValueTask Restore(SignalEnvironmentSaveState saveState, ImmutableArray<ImmutableArray<Direction>> occupationDirections)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
+
+            List<TrackCircuitSection> sections = TrackCircuitSection.TrackCircuitList;
+            if (sections.Count != (saveState.TrackCircuitSections?.Count ?? 0))
+                throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuits do not match.");
+            if (!occupationDirections.IsDefault)
+            {
+                for (int i = 0; i < sections.Count; i++)
+                {
+                    if (sections[i].Index != saveState.TrackCircuitSections[i].Index)
+                        throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuit order does not match.");
+                }
+            }
 
             // Snapshot omits the collection for routes with no signals.
             if (Signals != null && Signals.Count == (saveState.Signals?.Count ?? 0))
@@ -269,14 +321,13 @@ namespace Orts.Simulation.Signalling
 
             }
 
-            if (TrackCircuitSection.TrackCircuitList != null && TrackCircuitSection.TrackCircuitList.Count == (saveState.TrackCircuitSections?.Count ?? 0))
+            if (sections.Count > 0)
             {
-                if (TrackCircuitSection.TrackCircuitList.Count > 0)
-                    await TrackCircuitSection.TrackCircuitList.RestoreCollectionOnExistingInstances(saveState.TrackCircuitSections).ConfigureAwait(false);
-            }
-            else
-            {
-                throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuits do not match.");
+                if (occupationDirections.IsDefault)
+                    await sections.RestoreCollectionOnExistingInstances(saveState.TrackCircuitSections).ConfigureAwait(false);
+                else
+                    for (int i = 0; i < sections.Count; i++)
+                        await sections[i].Restore(saveState.TrackCircuitSections[i], occupationDirections[i]).ConfigureAwait(false);
             }
             UseLocationPassingPaths = saveState.LocationPassingPathsEnabled;
             DeadlockReference = new Dictionary<int, int>(saveState.DeadlockReferences);
@@ -1941,6 +1992,9 @@ namespace Orts.Simulation.Signalling
         /// Set physical switch
         /// </summary>
         public void SetSwitch(int nodeIndex, int switchPos, TrackCircuitSection section)
+            => SetSwitch(nodeIndex, switchPos, section, true);
+
+        internal void SetSwitch(int nodeIndex, int switchPos, TrackCircuitSection section, bool updateLinkedSignals)
         {
             ArgumentNullException.ThrowIfNull(section);
 
@@ -1948,6 +2002,9 @@ namespace Orts.Simulation.Signalling
                 return;
             RuntimeDataResolver.Instance.TrackWorld.SwitchStates[nodeIndex] = switchPos;
             section.JunctionLastRoute = switchPos;
+
+            if (!updateLinkedSignals)
+                return;
 
             // update any linked signals - perform state update only (to avoid problems with route setting)
             foreach (int i in section.LinkedSignals ?? Enumerable.Empty<int>())
@@ -3763,7 +3820,7 @@ namespace Orts.Simulation.Signalling
             if (train.ControlMode != TrainControlMode.Manual && train.ControlMode != TrainControlMode.Explorer)
                 return false;
 
-            Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+            Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(RequestSetSwitch));
             return train.TryToggleRelativeSwitch(direction, static _ => true);
         }
 
@@ -3783,7 +3840,7 @@ namespace Orts.Simulation.Signalling
             TrackCircuitSection switchSection = TrackCircuitSection.TrackCircuitList[trackCircuitIndex];
             TryToggleDirectSwitch(switchSection, static _ =>
             {
-                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(RequestSetSwitch));
                 return true;
             });
         }
@@ -3830,7 +3887,7 @@ namespace Orts.Simulation.Signalling
 
             if (!switchSection.CircuitState.Occupied())
             {
-                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand);
+                Simulator.Instance?.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(RequestSetSwitch));
                 if (!MultiPlayerManager.IsMultiPlayer())
                     Simulator.Instance?.Log?.MarkReplayHistoryUnavailable();
                 switchSection.JunctionSetManual = targetState == SwitchState.SideRoute ? 1 - switchSection.JunctionDefaultRoute : switchSection.JunctionDefaultRoute;

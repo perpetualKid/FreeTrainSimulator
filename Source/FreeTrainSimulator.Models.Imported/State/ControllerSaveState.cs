@@ -8,7 +8,7 @@ using MemoryPack;
 namespace FreeTrainSimulator.Models.Imported.State
 {
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class NotchSaveState : SaveStateBase
     {
         public float CurrentValue { get; set; }
@@ -16,7 +16,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public ControllerState NotchStateType { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class ControllerSaveState : SaveStateBase
     {
         public ControllerType ControllerType { get; set; }
@@ -41,5 +41,8 @@ namespace FreeTrainSimulator.Models.Imported.State
         public bool TcsFullServiceBrake { get; set; }
         /// <summary>Gets or sets bounded built-in train-brake capture; absent in older snapshots.</summary>
         public TrainBrakeCaptureState TrainBrakeCapture { get; set; }
+        public float PreviousNotchValue { get; set; }
+        /// <summary>Gets or sets the unsnapped selector position when it must survive a restore.</summary>
+        public float? IntermediateValue { get; set; }
     }
 }

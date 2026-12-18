@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 
 using Orts.Simulation.Commanding.Replay;
 
@@ -7,33 +8,51 @@ namespace Orts.Simulation.Commanding.Journaling
 {
     public static class CommandJournalRecovery
     {
-        public const int MaximumUpdates = 1_000_000;
         public const double StepSeconds = 0.125;
         public const double DefaultMarginSeconds = 10;
 
-        internal const int MaxRetainedBatches = 1024;
-        internal const int MaxRetainedInputs = 16_384;
+        internal const int MaxLegacyBatches = 1024;
+        internal const int MaxLegacyInputs = 16_384;
+        internal const int MaxLegacySteps = 1_048_576;
 
-        /// <summary>Advances a staged recovery through the simulator's bounded update path, stopping at the exclusive cutoff.</summary>
-        public static void AdvanceToCutoff(Simulator simulator, CancellationToken cancellationToken)
+        /// <summary>Advances staged recovery without blocking on the next verified batch.</summary>
+        public static Task AdvanceToCutoffAsync(Simulator simulator, CancellationToken cancellationToken) => AdvanceToBoundaryAsync(simulator, ReplayPlaybackState.Cutoff, cancellationToken);
+
+        /// <summary>Advances a staged exact replay without blocking on the next verified batch.</summary>
+        public static Task AdvanceToMarkerAsync(Simulator simulator, CancellationToken cancellationToken) => AdvanceToBoundaryAsync(simulator, ReplayPlaybackState.Complete, cancellationToken);
+
+        private static async Task AdvanceToBoundaryAsync(Simulator simulator, ReplayPlaybackState boundary, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(simulator);
-            cancellationToken.ThrowIfCancellationRequested();
-            for (int update = 0; update < MaximumUpdates && !simulator.Log.ReplayCutoff; update++)
+            try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                double step = simulator.Log.PendingReplayWork ? 0 : StepSeconds;
-                ReplayUpdateResult result = simulator.Update(step, ReplayWaitMode.Accelerated);
-                if (result.Status == ReplayPlaybackState.Cutoff)
-                    return;
-                if (result.Status != ReplayPlaybackState.Running)
-                    throw new InvalidOperationException(FormattableString.Invariant($"Replay stopped before cutoff at clock {simulator.ClockTime:R}: {result.Status}."));
-                if (result.ConsumedClockSeconds <= 0 && !result.WorkBudgetPending)
-                    throw new InvalidOperationException(FormattableString.Invariant($"Replay made no progress at clock {simulator.ClockTime:R}."));
-            }
+                while (simulator.Log.Status != boundary)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    bool draining = simulator.Log.PendingReplayWork;
+                    double step = draining ? 0 : simulator.Log.HasRecordedJournalCadence
+                        ? Math.BitIncrement(simulator.Log.ReplayRemainingSeconds) : StepSeconds;
+                    long progress = simulator.Log.JournalPlaybackProgress;
+                    ReplayUpdateResult result = simulator.Update(step, ReplayWaitMode.Accelerated);
 
-            if (!simulator.Log.ReplayCutoff)
-                throw new InvalidOperationException(FormattableString.Invariant($"Replay exceeded the update limit before cutoff at clock {simulator.ClockTime:R}."));
+                    if (result.Status == boundary)
+                        return;
+
+                    if (result.Status != ReplayPlaybackState.Running)
+                        throw new InvalidOperationException(FormattableString.Invariant($"Replay stopped before {boundary} at clock {simulator.ClockTime:R}: {result.Status}."));
+
+                    if (simulator.Log.HasPendingJournalPlaybackRead)
+                        await simulator.Log.WaitForPendingJournalPlaybackDataAsync(cancellationToken).ConfigureAwait(false);
+                    else if (result.ConsumedClockSeconds <= 0 && progress == simulator.Log.JournalPlaybackProgress)
+                        throw new InvalidOperationException(FormattableString.Invariant($"Replay made no progress at clock {simulator.ClockTime:R}."));
+                }
+            }
+            catch
+            {
+                simulator.Log.AbortJournalPlayback();
+                throw;
+            }
         }
     }
 }

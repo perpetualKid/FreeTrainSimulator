@@ -32,7 +32,7 @@ namespace Orts.Simulation.Commanding.Operations
         public required int? ForwardTarget { get; init; }
         public required int? RearTarget { get; init; }
 
-        internal bool IsValid() => !string.IsNullOrWhiteSpace(WorldFile) && Uid >= 0
+        internal bool PayloadValid() => !string.IsNullOrWhiteSpace(WorldFile) && Uid >= 0
             && Kind is MovingTableReplayKind.Turntable or MovingTableReplayKind.TransferTable
             && Pressed.HasValue && Clockwise.HasValue && Pose.HasValue && float.IsFinite(Pose.Value)
             && (Kind != MovingTableReplayKind.Turntable || Math.Abs(Pose.Value) <= MathF.PI)

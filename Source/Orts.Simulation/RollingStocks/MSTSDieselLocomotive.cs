@@ -128,6 +128,10 @@ namespace Orts.Simulation.RollingStocks
         /// </summary>        
         private float partialFuelConsumption;
 
+        internal float PendingFuelConsumption => partialFuelConsumption;
+
+        internal void RestorePendingFuelConsumption(float pendingFuelConsumption) => partialFuelConsumption = pendingFuelConsumption;
+
         private const float GearBoxControllerBoost = 1; // Slow boost to enable easy single gear up/down commands
 
         public DetailInfoBase DistributedPowerInformation => distributedPowerStatus;
@@ -486,7 +490,7 @@ namespace Orts.Simulation.RollingStocks
 
             if (DieselEngines[0].GearBox != null)
             {
-                GearBoxController = new MSTSNotchController(DieselEngines[0].GearBox.NumOfGears + 1);
+                GearBoxController ??= new MSTSNotchController(DieselEngines[0].GearBox.NumOfGears + 1);
             }
 
             base.Initialize();
@@ -532,7 +536,6 @@ namespace Orts.Simulation.RollingStocks
             {
                 DieselEngines[0].GearBox.NextGearIndex = currentnextGearRestore;
                 DieselEngines[0].GearBox.CurrentGearIndex = currentGearIndexRestore;
-                GearBoxController.SetValue((float)DieselEngines[0].GearBox.CurrentGearIndex);
             }
 
             if (simulator.UserSettings.ConfigurationMessages)
@@ -565,10 +568,13 @@ namespace Orts.Simulation.RollingStocks
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
+            ControllerSaveState gearSelector = GearBoxController == null ? null : await GearBoxController.Snapshot().ConfigureAwait(false);
+            gearSelector?.IntermediateValue = GearBoxController.IntermediateValue;
+
             saveState.LocomotiveSaveState.DieselLocomotiveSaveState = new DieselLocomotiveSaveState()
             {
                 DieselLevel = DieselLevelL,
-                GearboxControllerSaveState = GearBoxController == null ? null : await GearBoxController.Snapshot().ConfigureAwait(false),
+                GearboxControllerSaveState = gearSelector,
                 EngineSaveStates = await DieselEngines.SnapshotCollection<DieselEngineSaveState, DieselEngine>().ConfigureAwait(false),
             };
 

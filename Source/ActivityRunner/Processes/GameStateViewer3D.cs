@@ -18,13 +18,16 @@
 // This file is the responsibility of the 3D & Environment Team. 
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Forms;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 
 using Microsoft.Xna.Framework;
@@ -43,11 +46,17 @@ namespace Orts.ActivityRunner.Processes
     {
         internal readonly Viewer Viewer;
         private readonly Lock saveRequestLock = new Lock();
+        private readonly List<Task> pendingTimelinePublications = [];
         private TaskCompletionSource<Task> pendingSave;
         private bool saveRequestsClosed;
         private Task activeSave = Task.CompletedTask;
         internal bool SaveInProgress => !Volatile.Read(ref activeSave).IsCompleted;
         private bool firstFrame = true;
+        private readonly bool visibleCheckpointPlayback;
+        private bool holdExactContinue;
+        private RenderFrame checkpointStartFrame;
+        private volatile bool checkpointStartRendered;
+        internal bool CanUpdateInputComponents => !visibleCheckpointPlayback || checkpointStartRendered;
         private int profileFrames;
 
         private double lastLoadRealTime;
@@ -57,17 +66,26 @@ namespace Orts.ActivityRunner.Processes
 
 
         public GameStateViewer3D(Viewer viewer)
-            : this(viewer, false)
+            : this(viewer, false, false)
         {
         }
 
-        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal)
+        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool visibleCheckpointPlayback)
+            : this(viewer, recoveredCommandJournal, visibleCheckpointPlayback, false)
+        {
+        }
+
+        internal GameStateViewer3D(Viewer viewer, bool recoveredCommandJournal, bool visibleCheckpointPlayback, bool exactContinue)
         {
             Viewer = viewer ?? throw new ArgumentNullException(nameof(viewer));
-            if (recoveredCommandJournal)
+            this.visibleCheckpointPlayback = visibleCheckpointPlayback;
+            holdExactContinue = exactContinue;
+            if (visibleCheckpointPlayback)
+                Viewer.InitReplay();
+            else if (recoveredCommandJournal)
                 Viewer.PrepareCommandJournalTakeover();
             else
-                Viewer.Pause(viewer.UserSettings.PauseAtStart);
+                Viewer.Pause(exactContinue || viewer.UserSettings.PauseAtStart);
         }
 
         internal override void BeginRender(RenderFrame frame)
@@ -97,6 +115,8 @@ namespace Orts.ActivityRunner.Processes
         internal override void EndRender(RenderFrame frame)
         {
             Viewer.EndRender(frame);
+            if (ReferenceEquals(frame, Volatile.Read(ref checkpointStartFrame)))
+                checkpointStartRendered = true;
         }
 
         internal override void Update(RenderFrame frame, GameTime gameTime)
@@ -139,7 +159,24 @@ namespace Orts.ActivityRunner.Processes
                     elapsedRealTime += averageElapsedRealTime[i] / averageElapsedRealTime.Length;
             }
 
-            Viewer.Update(frame, elapsedRealTime);
+            bool advanceSimulation = CanUpdateInputComponents;
+            try
+            {
+                Viewer.Update(frame, elapsedRealTime, advanceSimulation, holdExactContinue);
+                holdExactContinue &= Viewer.Simulator.GamePaused;
+            }
+            catch (Exception error) when (visibleCheckpointPlayback && Viewer.Log.Status == ReplayPlaybackState.Failed
+                && error is IOException or InvalidDataException or InvalidOperationException)
+            {
+                Trace.TraceError($"Command journal replay failed during playback: {error}");
+                if (Game.UserSettings.ErrorDialogEnabled)
+                    MessageBox.Show(Viewer.Catalog.GetString("Replay stopped before the selected save. You can still resume a valid game save."), $"{RuntimeInfo.ProductName} {VersionInfo.Version}", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Environment.ExitCode = -1;
+                Game.RequestSessionExit();
+                return;
+            }
+            if (!advanceSimulation)
+                Interlocked.CompareExchange(ref checkpointStartFrame, frame, null);
             StartPendingSave();
         }
 
@@ -168,6 +205,8 @@ namespace Orts.ActivityRunner.Processes
                 try
                 {
                     saveToFinish.GetAwaiter().GetResult();
+                    // GameHost has already drained the journal before removing this state.
+                    Task.WhenAll(pendingTimelinePublications).GetAwaiter().GetResult();
                 }
                 finally
                 {
@@ -226,19 +265,27 @@ namespace Orts.ActivityRunner.Processes
             // that are likely to match the previously chosen route and activity.
             // Append the current date and time, so that each file is unique.
             // This is the "sortable" date format, ISO 8601, but with "." in place of the ":" which are not valid in filenames.
-            string fileStem = $"{simulator.SavePointName()} {Guid.NewGuid():N}";
+            Guid checkpointId = Guid.NewGuid();
+            string fileStem = $"{simulator.SavePointName()} {checkpointId:N}";
+            string savePath = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile);
 
             Viewer.PrepareSave(fileStem);
-            // Snapshot providers must not require the updater to resume; the updater holds this boundary until both captures finish.
+            // Keep the updater at this native boundary through snapshot and marker capture, even if a provider yields.
             GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
+            Task<bool> markerDurability = simulator.Log.CaptureDurableJournalSaveMarkerAsync(checkpointId);
+            Guid? recoverySessionId = Viewer.RecoverySessionId;
+            bool journalOnlyReplay = simulator.Log.JournalOnlyReplay;
 
             PendingReplaySave replaySave = null;
             Exception replayError = null;
             try
             {
-                if (Viewer.Camera.HasActiveCameraGesture)
-                    throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
-                replaySave = simulator.Log.CaptureReplaySave(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + ".replay"), saveState.SimulatorSaveState.ClockTime);
+                if (!journalOnlyReplay)
+                {
+                    if (Viewer.Camera.HasActiveCameraGesture)
+                        throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
+                    replaySave = simulator.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime);
+                }
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
             {
@@ -246,9 +293,14 @@ namespace Orts.ActivityRunner.Processes
             }
 
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            Task<bool> timelinePublication = Task.FromResult(false);
             try
             {
-                await GameSaveState.ToFile(Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile), saveState, CancellationToken.None).ConfigureAwait(false);
+                if (recoverySessionId.HasValue)
+                    timelinePublication = await GameSaveFile.PublishNewWithTimelineAsync(savePath, saveState, recoverySessionId.Value, checkpointId,
+                        markerDurability, CancellationToken.None).ConfigureAwait(false);
+                else
+                    await GameSaveFile.PublishNewAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -267,10 +319,9 @@ namespace Orts.ActivityRunner.Processes
                 replayError = error;
             }
             if (replayError != null)
-            {
                 Trace.TraceWarning($"Replay not saved for {fileStem}: {replayError}");
-                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game saved, but replay is unavailable for this save."));
-            }
+            pendingTimelinePublications.RemoveAll(static task => task.IsCompletedSuccessfully);
+            pendingTimelinePublications.Add(ReportReplayAvailabilityAsync());
 
             // Copy the logfile to the save folder
             string logName = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.TextReport);
@@ -290,6 +341,13 @@ namespace Orts.ActivityRunner.Processes
                 {
                     Trace.TraceWarning($"Could not copy the log for save {fileStem}: {error}");
                 }
+            }
+
+            async Task ReportReplayAvailabilityAsync()
+            {
+                bool markerLinked = await timelinePublication.ConfigureAwait(false);
+                if ((journalOnlyReplay || replayError != null) && !markerLinked)
+                    simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game saved, but replay is unavailable for this save."));
             }
         }
 

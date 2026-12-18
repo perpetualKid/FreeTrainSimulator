@@ -1,7 +1,7 @@
 namespace Orts.Simulation.Commanding.Replay
 {
     /// <summary>The actual native advancement and retained scheduler work from one update.</summary>
-    public readonly record struct ReplayUpdateResult
+    public sealed record ReplayUpdateResult
     {
         /// <summary>The actual increase in Simulator.GameTime, including terminal debt drainage.</summary>
         public double ConsumedClockSeconds { get; init; }

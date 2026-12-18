@@ -17,7 +17,6 @@ using MemoryPack;
 using NuGet.Versioning;
 
 using Orts.Simulation.Commanding.Operations;
-using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 
 namespace Orts.Simulation.Commanding.Replay
 {
@@ -96,7 +95,7 @@ namespace Orts.Simulation.Commanding.Replay
         {
             cancellationToken.ThrowIfCancellationRequested();
             string destination = Path.GetFullPath(filePath);
-            string temporary = Path.Combine(Path.GetDirectoryName(destination), $"{Guid.NewGuid():N}.replay.tmp");
+            string temporary = Path.Combine(Path.GetDirectoryName(destination), $"{Guid.NewGuid():N}{FileNameExtensions.ReplayFile}.tmp");
             bool created = false;
             try
             {
@@ -107,7 +106,11 @@ namespace Orts.Simulation.Commanding.Replay
                     byte[] prefix = new byte[FrameHeaderBytes];
                     // Older readers reject a negative count rather than replaying without the camera restriction.
                     int storedCount = cameraHistoryOmitted ? -entries.Count : entries.Count;
-                    byte[] header = MemoryPackSerializer.Serialize(new ReplayFileHeader(VersionInfo.Version, storedCount));
+                    byte[] header = MemoryPackSerializer.Serialize(new ReplayFileHeader
+                    {
+                        Version = VersionInfo.Version,
+                        EntryCount = storedCount,
+                    });
                     await WriteFrameAsync(stream, prefix.AsMemory(1), header, cancellationToken).ConfigureAwait(false);
                     foreach (IReplayEntry entry in entries)
                     {
@@ -378,84 +381,75 @@ namespace Orts.Simulation.Commanding.Replay
             {
                 if (entry == null || !double.IsFinite(entry.ClockTime) || entry.ClockTime > terminal.ClockTime)
                     throw new InvalidDataException("Replay entry has an invalid clock or occurs after the terminal save marker.");
-                if (entry is ReplayEntry<ReverserRequest> reverser && reverser.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<ReverserRequest> reverser && reverser.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid manual reverser request.");
-                if (entry is ReplayEntry<HeadlightRequest> headlight
-                    && (headlight.Payload == null || headlight.Payload.Action == HeadlightAction.None || !Enum.IsDefined(headlight.Payload.Action)))
+                if (entry is ReplayEntry<HeadlightRequest> headlight && headlight.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid headlight request.");
-                if (entry is ReplayEntry<OdometerResetRequest> reset
-                    && (reset.Payload == null || reset.Payload.Edge == OdometerResetEdge.None || !Enum.IsDefined(reset.Payload.Edge)))
+                if (entry is ReplayEntry<OdometerResetRequest> reset && reset.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid odometer reset request.");
-                if (entry is ReplayEntry<ManualBellRequest> bell && (bell.Payload == null || !bell.Payload.Enabled.HasValue))
+                if (entry is ReplayEntry<ManualBellRequest> bell && bell.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid manual bell request.");
-                if (entry is ReplayEntry<WaterScoopRequest> scoop && (scoop.Payload == null || !scoop.Payload.Lowered.HasValue))
+                if (entry is ReplayEntry<WaterScoopRequest> scoop && scoop.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid water scoop request.");
-                if (entry is ReplayEntry<SanderRequest> sander && (sander.Payload == null || !sander.Payload.Enabled.HasValue))
+                if (entry is ReplayEntry<SanderRequest> sander && sander.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid sander request.");
-                if (entry is ReplayEntry<VacuumExhausterRequest> exhauster && (exhauster.Payload == null || !exhauster.Payload.Enabled.HasValue))
+                if (entry is ReplayEntry<VacuumExhausterRequest> exhauster && exhauster.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid vacuum exhauster request.");
-                if (entry is ReplayEntry<PantographRequest> pantograph && (pantograph.Payload == null || !pantograph.Payload.Raised.HasValue
-                    || pantograph.Payload.Number < 1 || pantograph.Payload.Number > Pantographs.MaxPantoID))
+                if (entry is ReplayEntry<PantographRequest> pantograph && pantograph.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid pantograph request.");
-                if (entry is ReplayEntry<TrainBrakeEquipmentRequest> equipment
-                    && (equipment.Payload == null || equipment.Payload.Action == TrainBrakeEquipmentAction.None || !Enum.IsDefined(equipment.Payload.Action)))
+                if (entry is ReplayEntry<TrainBrakeEquipmentRequest> equipment && equipment.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid train brake equipment request.");
-                if (entry is ReplayEntry<TrainDoorRequest> doors
-                    && (doors.Payload == null || doors.Payload.Side is not (DoorSide.Left or DoorSide.Right) || !doors.Payload.Open.HasValue))
+                if (entry is ReplayEntry<TrainDoorRequest> doors && doors.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid train door request.");
                 if (entry is ReplayEntry<BrakeInitializationRequest> initialization && initialization.Payload == null)
                     throw new InvalidDataException("Replay contains an invalid brake initialization request.");
-                if (entry is ReplayEntry<SteamValveRequest> valve && (valve.Payload == null || !valve.Payload.Open.HasValue
-                    || valve.Payload.Valve == SteamValve.None || !Enum.IsDefined(valve.Payload.Valve)))
+                if (entry is ReplayEntry<SteamValveRequest> valve && valve.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid steam valve request.");
-                if (entry is ReplayEntry<SteamFiringRequest> firing && (firing.Payload == null || !firing.Payload.Enabled.HasValue
-                    || firing.Payload.Control == SteamFiringControl.None || !Enum.IsDefined(firing.Payload.Control)))
+                if (entry is ReplayEntry<SteamFiringRequest> firing && firing.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid steam firing request.");
-                if (entry is ReplayEntry<SteamFiremanRequest> fireman && (fireman.Payload == null
-                    || fireman.Payload.Action == SteamFiremanAction.None || !Enum.IsDefined(fireman.Payload.Action)))
+                if (entry is ReplayEntry<SteamFiremanRequest> fireman && fireman.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid steam fireman request.");
-                if (entry is ReplayEntry<SteamGearRequest> gear && (gear.Payload == null
-                    || !gear.Payload.Position.HasValue || !Enum.IsDefined(gear.Payload.Position.Value)))
+                if (entry is ReplayEntry<SteamGearRequest> gear && gear.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid steam gear request.");
-                if (entry is ReplayEntry<SteamHandleRequest> handle && (handle.Payload == null || !handle.Payload.IsValid()))
+                if (entry is ReplayEntry<SteamHandleRequest> handle && handle.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid steam handle request.");
-                if (entry is ReplayEntry<TractionSwitchRequest> traction && traction.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<TractionSwitchRequest> traction && traction.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid traction-switch request.");
-                if (entry is ReplayEntry<PlayerPowerRequest> power && power.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<PlayerPowerRequest> power && power.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid player power request.");
-                if (entry is ReplayEntry<CabButtonRequest> cabButton && cabButton.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<CabButtonRequest> cabButton && cabButton.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid cab button request.");
-                if (entry is ReplayEntry<ThrottleReplayRequest> throttle && throttle.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<ThrottleReplayRequest> throttle && throttle.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid throttle request.");
-                if (entry is ReplayEntry<BrakeHandleRequest> brakeHandle && brakeHandle.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<BrakeHandleRequest> brakeHandle && brakeHandle.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid brake handle request.");
-                if (entry is ReplayEntry<SafetyControlRequest> safetyControl && safetyControl.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<SafetyControlRequest> safetyControl && safetyControl.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid safety control request.");
-                if (entry is ReplayEntry<TcsControlRequest> tcsControl && tcsControl.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<TcsControlRequest> tcsControl && tcsControl.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid indexed TCS request.");
-                if (entry is ReplayEntry<DistributedPowerRequest> distributedPower && distributedPower.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<DistributedPowerRequest> distributedPower && distributedPower.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid distributed-power request.");
-                if (entry is ReplayEntry<OutOfControlResetRequest> outOfControlReset && outOfControlReset.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<OutOfControlResetRequest> outOfControlReset && outOfControlReset.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid out-of-control reset request.");
-                if (entry is ReplayEntry<JunctionSwitchRequest> junction && junction.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<JunctionSwitchRequest> junction && junction.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid junction switch request.");
-                if (entry is ReplayEntry<MovingTableReplayRequest> movingTable && movingTable.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<MovingTableReplayRequest> movingTable && movingTable.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid moving-table request.");
-                if (entry is ReplayEntry<RefillRequest> refill && refill.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<RefillRequest> refill && refill.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid refill request.");
-                if (entry is ReplayEntry<ActivityAcknowledgementRequest> activity && activity.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<ActivityAcknowledgementRequest> activity && activity.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid activity acknowledgement.");
-                if (entry is ReplayEntry<CabChangeRequest> cabChange && cabChange.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<CabChangeRequest> cabChange && cabChange.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid cab change request.");
-                if (entry is ReplayEntry<UncoupleRequest> uncouple && uncouple.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<UncoupleRequest> uncouple && uncouple.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid uncouple request.");
-                if (entry is ReplayEntry<EndOfTrainMountRequest> mount && mount.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<EndOfTrainMountRequest> mount && mount.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid EOT mount request.");
-                if (entry is ReplayEntry<CarOperationRequest> carOperation && carOperation.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<CarOperationRequest> carOperation && carOperation.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid per-car operation request.");
-                if (entry is ReplayEntry<EndOfTrainControlRequest> endOfTrain && endOfTrain.Payload?.IsValid() != true)
+                if (entry is ReplayEntry<EndOfTrainControlRequest> endOfTrain && endOfTrain.Payload?.PayloadValid() != true)
                     throw new InvalidDataException("Replay contains an invalid EOT control request.");
-                if (entry is ReplayEntry<CameraReplayRequest> camera && (camera.Payload == null || !camera.Payload.IsValid(camera.ClockTime)
+                if (entry is ReplayEntry<CameraReplayRequest> camera && (camera.Payload?.PayloadValid() != true
                     || camera.ClockTime + camera.Payload.Duration > terminal.ClockTime))
                     throw new InvalidDataException("Replay contains an invalid camera request.");
             }

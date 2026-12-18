@@ -25,6 +25,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
@@ -123,7 +124,7 @@ namespace Orts.SimulatorTester
             if (!double.IsFinite(snapshotClock) || snapshotClock < simulator.ClockTime)
                 throw new InvalidDataException("The saved replay clock is invalid.");
 
-            await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(files[0], "replay"), snapshotClock, CancellationToken.None).ConfigureAwait(false);
+            await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(files[0], FileNameExtensions.ReplayFile), snapshotClock, CancellationToken.None).ConfigureAwait(false);
             simulator.Log.PrepareManualReplay(0);
             simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
             simulator.Log.BeginReplay(false, 0);

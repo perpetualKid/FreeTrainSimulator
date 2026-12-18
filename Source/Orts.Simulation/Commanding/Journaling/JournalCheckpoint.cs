@@ -8,7 +8,7 @@ namespace Orts.Simulation.Commanding.Journaling
 {
     /// <summary>Identity and brake observation of the journal boundary in a native recovery snapshot.</summary>
     [MemoryPackable]
-    internal sealed partial class JournalCheckpoint
+    internal sealed partial record JournalCheckpoint
     {
         /// <summary>Gets the identity of the journal session.</summary>
         public Guid SessionId { get; }

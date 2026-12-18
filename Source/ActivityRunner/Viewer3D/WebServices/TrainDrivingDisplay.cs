@@ -251,7 +251,7 @@ namespace Orts.ActivityRunner.Viewer3D.WebServices
                 AddLabel(new ListLabel
                 {
                     FirstCol = Viewer.Catalog.GetString("Replay"),
-                    LastCol = FormatStrings.FormatTime(viewer.Log.ReplayEndsAt - viewer.Simulator.ClockTime),
+                    LastCol = FormatStrings.FormatTime(viewer.Log.ReplayRemainingSeconds),
                 });
             }
 

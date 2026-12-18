@@ -8,7 +8,7 @@ namespace Orts.Simulation.Commanding.Operations
         public required TractionSwitchDevice Device { get; init; }
         public required TractionSwitchAction Action { get; init; }
 
-        internal bool IsValid() => Device is TractionSwitchDevice.CircuitBreaker or TractionSwitchDevice.TractionCutOffRelay
+        internal bool PayloadValid() => Device is TractionSwitchDevice.CircuitBreaker or TractionSwitchDevice.TractionCutOffRelay
             && Action is >= TractionSwitchAction.CloseOrder and <= TractionSwitchAction.RemoveClosingAuthorization;
 
         internal static TractionSwitchAction ButtonRelease(TractionSwitchAction action) => action switch

@@ -1,3 +1,5 @@
+using System;
+
 using MemoryPack;
 
 namespace Orts.Simulation.Commanding.Operations
@@ -7,5 +9,7 @@ namespace Orts.Simulation.Commanding.Operations
     {
         public required SteamFiringControl Control { get; init; }
         public required bool? Enabled { get; init; }
+
+        internal bool PayloadValid() => Enabled.HasValue && Control != SteamFiringControl.None && Enum.IsDefined(Control);
     }
 }

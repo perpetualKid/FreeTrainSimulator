@@ -22,6 +22,15 @@ namespace Orts.Scripting.Api
         public void Start() { endValue = CurrentValue() + AlarmValue; Started = true; }
         public void Stop() { Started = false; }
         public bool Triggered { get { return Started && CurrentValue() >= endValue; } }
+
+        /// <summary>Restores a signed offset from the current value without changing the configured alarm value.</summary>
+        /// <param name="offset">The offset to the active deadline, or null for a stopped counter.</param>
+        public void RestoreRemainingValue(double? offset)
+        {
+            if (offset.HasValue)
+                endValue = CurrentValue() + offset.Value;
+            Started = offset.HasValue;
+        }
     }
 
     public class Timer : Counter
@@ -44,6 +53,12 @@ namespace Orts.Scripting.Api
         {
             ArgumentNullException.ThrowIfNull(script, nameof(script));
             CurrentValue = script.DistanceM;
+        }
+
+        public Odometer(Func<double> distance)
+        {
+            ArgumentNullException.ThrowIfNull(distance);
+            CurrentValue = distance;
         }
 
         public Odometer(dynamic car)//TODO 20210923 refactor use of dynamic

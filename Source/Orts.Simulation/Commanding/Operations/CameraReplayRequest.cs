@@ -19,11 +19,11 @@ namespace Orts.Simulation.Commanding.Operations
         public WorldLocation? Location { get; init; }
         public WorldLocation? TracksideAnchor { get; init; }
 
-        internal bool IsValid(double clockTime)
+        internal bool PayloadValid()
         {
             if (!Enum.IsDefined(Action) || Action == CameraReplayAction.None
                 || !float.IsFinite(X) || !float.IsFinite(Y) || !float.IsFinite(Z)
-                || !double.IsFinite(Duration) || Duration < 0 || !double.IsFinite(clockTime + Duration))
+                || !double.IsFinite(Duration) || Duration < 0)
                 return false;
 
             if (Action == CameraReplayAction.TracksidePlacement)

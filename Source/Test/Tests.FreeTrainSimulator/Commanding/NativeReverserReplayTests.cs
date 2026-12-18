@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -12,6 +12,8 @@ using Microsoft.Xna.Framework;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.ActivityRunner.Viewer3D.RollingStock.CabView;
 using Orts.Formats.Msts;
+using Orts.Simulation.Commanding;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Physics;
@@ -25,6 +27,71 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task AnalogReverserReplaysAbsolutePositionAtSameClockAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(AnalogReverserReplaysAbsolutePositionAtSameClockAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-analog-reverser-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) successor = RetainedPair(directory.FullName, "0002");
+            (string JournalPath, string BaselinePath) reverseCheckpoint = RetainedPair(directory.FullName, "0003");
+            (string JournalPath, string BaselinePath) neutralCheckpoint = RetainedPair(directory.FullName, "0004");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+                Viewer viewer = CreateDrivingViewer(live);
+                live.PlayerLocomotive.SetDirection(MidpointDirection.N);
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                TriggerAnalog(viewer, AnalogUserCommand.Direction, Percentage(100));
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
+                Guid forward = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(forward));
+                Assert.AreEqual(MidpointDirection.Forward, live.PlayerLocomotive.Direction);
+                TriggerAnalog(viewer, AnalogUserCommand.Direction, Percentage(-100));
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, reverseCheckpoint.JournalPath, reverseCheckpoint.BaselinePath, token).ConfigureAwait(false);
+                Guid reverse = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(reverse));
+                Assert.AreEqual(MidpointDirection.Reverse, live.PlayerLocomotive.Direction);
+                CabViewDiscreteRenderer cab = CreateCabPointerControl(viewer, CabViewControlType.Direction, CabViewControlStyle.None, out _);
+                cab.HandleUserInput(GenericButtonEventType.Down, Point.Zero, new Vector2(60, 0));
+                recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, neutralCheckpoint.JournalPath, neutralCheckpoint.BaselinePath, token).ConfigureAwait(false);
+                Guid neutral = Guid.NewGuid();
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(neutral));
+                Assert.AreEqual(MidpointDirection.N, live.PlayerLocomotive.Direction);
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                for (int segment = 1; segment <= 2; segment++)
+                {
+                    await AssertMarkerAsync(forward, segment, MidpointDirection.Forward, 100).ConfigureAwait(false);
+                    await AssertMarkerAsync(reverse, segment, MidpointDirection.Reverse, -100).ConfigureAwait(false);
+                    await AssertMarkerAsync(neutral, segment, MidpointDirection.N, -100).ConfigureAwait(false);
+                }
+                await AssertMarkerAsync(reverse, 3, MidpointDirection.Reverse, -100).ConfigureAwait(false);
+                await AssertMarkerAsync(neutral, 4, MidpointDirection.N, -100).ConfigureAwait(false);
+
+                async Task AssertMarkerAsync(Guid marker, int segment, MidpointDirection expected, float muReverser)
+                {
+                    Simulation playback = await CommandLog.ReplayCommandJournalToMarkerAsync([root, successor, reverseCheckpoint, neutralCheckpoint], marker, null, segment,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(playback, token).ConfigureAwait(false);
+                    Assert.AreEqual(expected, playback.PlayerLocomotive.Direction);
+                    Assert.AreEqual(muReverser, playback.PlayerLocomotive.Train.MUReverserPercent);
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(recursive: true);
+            }
+        }
+
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
@@ -54,7 +121,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(Assert.IsInstanceOfType<ReplayEntry<ReverserRequest>>(live.Log.ReplayHistory[0]).Payload.Forward);
 
             double clock = live.ClockTime;
-            string path = Path.Combine("TestResults", $"reverser-{Guid.NewGuid():N}.replay");
+            string path = Path.Combine("TestResults", $"reverser-{Guid.NewGuid():N}{FileNameExtensions.ReplayFile}");
             try
             {
                 await live.Log.CaptureReplaySave(path, clock).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
@@ -99,7 +166,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Viewer viewer = CreateDrivingViewer(live);
             MSTSLocomotive lead = live.PlayerLocomotive;
             lead.SetDirection(MidpointDirection.N);
-            string path = Path.Combine("TestResults", "analog-reverser.replay");
+            string path = Path.Combine("TestResults", "analog-reverser" + FileNameExtensions.ReplayFile);
 
             TriggerAnalog(viewer, AnalogUserCommand.Direction, Percentage(0));
             lead.ThrottlePercent = 10;
@@ -133,7 +200,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             TriggerKey(viewer, UserCommand.ControlReverserBackward, KeyEventType.KeyPressed);
             Assert.AreEqual(MidpointDirection.N, lead.Direction);
             Assert.IsEmpty(live.Log.ReplayHistory);
-            Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave("unsupported-reverser.replay", live.ClockTime));
+            Assert.ThrowsExactly<NotSupportedException>(() => live.Log.CaptureReplaySave("unsupported-reverser" + FileNameExtensions.ReplayFile, live.ClockTime));
         }
 
         [TestMethod]

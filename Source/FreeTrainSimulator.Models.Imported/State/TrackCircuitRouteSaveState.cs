@@ -7,14 +7,14 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrackCircuitRouteElementAlternativePathSaveState : SaveStateBase
     {
         public int PathIndex { get; set; }
         public int TrackCircuitSectionIndex { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrackCircuitRouteElementSaveState : SaveStateBase
     {
         public int TrackCircuitSectionIndex { get; set; }
@@ -29,7 +29,7 @@ namespace FreeTrainSimulator.Models.Imported.State
         public int MovingTableApproachPath { get; set; }
     }
 
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class TrackCircuitPartialPathRouteSaveState : SaveStateBase
     {
 #pragma warning disable CA2227 // Collection properties should be read only

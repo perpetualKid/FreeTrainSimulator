@@ -8,7 +8,7 @@ using MemoryPack;
 namespace Orts.Simulation.Commanding.Journaling
 {
     [MemoryPackable]
-    internal sealed partial class JournalRecoverySnapshot
+    internal sealed partial record JournalRecoverySnapshot
     {
         /// <summary>Gets the committed journal boundary associated with the snapshot.</summary>
         public JournalCheckpoint Checkpoint { get; }

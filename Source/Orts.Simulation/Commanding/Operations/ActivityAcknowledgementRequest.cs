@@ -20,6 +20,6 @@ namespace Orts.Simulation.Commanding.Operations
         /// <summary>Elapsed wall time in the live activity popup before acknowledgement.</summary>
         public required double? PauseDurationSeconds { get; init; }
 
-        internal bool IsValid() => EventIndex >= 0 && EventId.HasValue && TriggerCount > 0 && PauseDurationSeconds.HasValue && double.IsFinite(PauseDurationSeconds.Value) && PauseDurationSeconds.Value >= 0;
+        internal bool PayloadValid() => EventIndex >= 0 && EventId.HasValue && TriggerCount > 0 && PauseDurationSeconds.HasValue && double.IsFinite(PauseDurationSeconds.Value) && PauseDurationSeconds.Value >= 0;
     }
 }

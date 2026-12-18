@@ -4,6 +4,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Models.Recovery;
+
 namespace FreeTrainSimulator.SimulatorVerifier
 {
     internal static class VerifierCommandLine
@@ -62,6 +64,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
             root.Subcommands.Add(CreateSaveCommand(json));
             root.Subcommands.Add(CreateJournalCommand(json, true));
             root.Subcommands.Add(CreateJournalCommand(json, false));
+            root.Subcommands.Add(CreateMarkerCommand(json));
             return root;
         }
 
@@ -172,6 +175,81 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     return Task.FromResult(WriteInvalidValue(VerificationCommand.VerifyJournal, "--expect-brake must be finite.", jsonOutput));
                 return JournalVerification.VerifyAsync(path, recoveryMargin, clock, brake,
                     parseResult.GetValue(expectedTornTail), profileName, jsonOutput, cancellationToken);
+            });
+            return command;
+        }
+
+        private static Command CreateMarkerCommand(Option<bool> json)
+        {
+            Argument<string> journalPath = new Argument<string>("journal-path-or-session-id")
+            {
+                Description = "Inactive journal file, session folder, 32-digit recovery session ID, or bound .save file.",
+            };
+            Option<Guid> checkpoint = new Option<Guid>("--checkpoint")
+            {
+                Description = "Checkpoint ID of the committed save marker.",
+            };
+            Option<int> startSegment = new Option<int>("--from-segment")
+            {
+                Description = "Start at a retained baseline, numbered from one. Defaults to the origin.",
+            };
+            Option<int?> trustedSegment = new Option<int?>("--from-trusted-segment")
+            {
+                Description = "Trust this local handoff (segment 2 or later) and validate only the journal from there to the marker batch.",
+            };
+            Option<string> startSave = new Option<string>("--from-save")
+            {
+                Description = "Restore a marker-bound .save at an exact retained handoff before the destination marker.",
+            };
+            Option<bool> useInterimCheckpoints = new Option<bool>("--use-interim-checkpoints")
+            {
+                Description = "Verify the full journal prefix and start from a usable local interim checkpoint, or replay from the origin if none is usable.",
+            };
+            Option<string> profile = new Option<string>("--profile")
+            {
+                Description = "Profile containing local content and verifier settings. Defaults to the current profile.",
+            };
+            Command command = new Command("inspect-marker", "Replay an inactive journal to a committed save marker and report its state.")
+            {
+                journalPath,
+                checkpoint,
+                startSegment,
+                trustedSegment,
+                startSave,
+                useInterimCheckpoints,
+                profile,
+            };
+            command.SetAction((parseResult, cancellationToken) =>
+            {
+                string path = parseResult.GetRequiredValue(journalPath);
+                Guid checkpointId = parseResult.GetValue(checkpoint);
+                bool segmentSpecified = parseResult.GetResult("--from-segment") != null;
+                int segment = segmentSpecified ? parseResult.GetValue(startSegment) : 1;
+                int? trusted = parseResult.GetValue(trustedSegment);
+                string save = parseResult.GetValue(startSave);
+                bool interimCheckpointsEnabled = parseResult.GetValue(useInterimCheckpoints);
+                string profileName = parseResult.GetValue(profile);
+                bool jsonOutput = parseResult.GetValue(json);
+
+                if (string.IsNullOrWhiteSpace(path))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "A journal path or recovery session ID is required.", jsonOutput));
+                if (checkpointId == Guid.Empty && !JournalVerification.IsSavePath(path))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--checkpoint requires a nonempty checkpoint ID.", jsonOutput));
+                if (profileName != null && (string.IsNullOrWhiteSpace(profileName) || profileName.StartsWith('-')))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--profile requires a non-option profile name.", jsonOutput));
+                if (segment < 1)
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-segment requires a positive segment number.", jsonOutput));
+                if (save != null && (string.IsNullOrWhiteSpace(save) || !JournalVerification.IsSavePath(save)))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-save requires a .save path.", jsonOutput));
+                if (save != null && segmentSpecified)
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-save and --from-segment cannot be combined.", jsonOutput));
+                if (trusted is < 2 or > RecoveryCatalog.MaxRetainedPairs)
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-trusted-segment requires a retained handoff number, starting at 2.", jsonOutput));
+                if (trusted.HasValue && (segmentSpecified || save != null))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--from-trusted-segment cannot be combined with --from-segment or --from-save.", jsonOutput));
+                if (interimCheckpointsEnabled && (segmentSpecified || save != null || trusted.HasValue))
+                    return Task.FromResult(WriteInvalidValue(VerificationCommand.InspectMarker, "--use-interim-checkpoints cannot be combined with --from-segment, --from-save, or --from-trusted-segment.", jsonOutput));
+                return JournalVerification.InspectMarkerAsync(path, checkpointId, segment, save, trusted, interimCheckpointsEnabled, profileName, jsonOutput, cancellationToken);
             });
             return command;
         }

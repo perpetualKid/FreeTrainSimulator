@@ -2,7 +2,9 @@ using System;
 
 using MemoryPack;
 
-namespace Orts.Simulation.Commanding.Replay
+using Orts.Simulation.Commanding.Replay;
+
+namespace Orts.Simulation.Commanding.Operations
 {
     /// <summary>Analog throttle input in a manual origin replay.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]

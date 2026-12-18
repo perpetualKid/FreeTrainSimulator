@@ -11,7 +11,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Imported.State
 {
-    [MemoryPackable]
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial class GameSaveState : SaveStateBase
     {
         private const string HeaderEofMarker = "9zZi9WX51VvAH25Lgi0t";
