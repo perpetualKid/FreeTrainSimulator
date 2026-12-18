@@ -27,12 +27,20 @@ namespace Orts.Simulation.Commanding.Operations
         public required SpeedRegulatorMode ResultRegulatorMode { get; init; }
         /// <summary>Selector mode resolved by the native configuration.</summary>
         public required SpeedSelectorMode ResultSelectorMode { get; init; }
+        /// <summary>Prior force hold for a throttle-key edge; null for a dedicated cruise control.</summary>
+        public bool? ThrottleForceHeldBefore { get; init; }
+
+        internal static bool IsForceKeyAction(CruiseControlAction action) => action is CruiseControlAction.IncreaseForcePressed
+            or CruiseControlAction.IncreaseForceReleased or CruiseControlAction.DecreaseForcePressed or CruiseControlAction.DecreaseForceReleased;
 
         public bool PayloadValid() => double.IsFinite(ClockTime) && Enum.IsDefined(Action)
             && RegulatorMode is SpeedRegulatorMode.Manual or SpeedRegulatorMode.Auto
             && ResultRegulatorMode is SpeedRegulatorMode.Manual or SpeedRegulatorMode.Auto
             && Enum.IsDefined(SelectorMode) && Enum.IsDefined(ResultSelectorMode)
             && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0
-            && float.IsFinite(SelectedForcePercent) && SelectedForcePercent >= 0;
+            && float.IsFinite(SelectedForcePercent) && SelectedForcePercent >= 0
+            && (!ThrottleForceHeldBefore.HasValue || IsForceKeyAction(Action) && RegulatorMode == SpeedRegulatorMode.Auto
+                && ResultRegulatorMode == RegulatorMode && SelectorMode == SpeedSelectorMode.Neutral && ResultSelectorMode == SelectorMode
+                && SelectedSpeedMpS == 0 && SelectedForcePercent <= 100);
     }
 }

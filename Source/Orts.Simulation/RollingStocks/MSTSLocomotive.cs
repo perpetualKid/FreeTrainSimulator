@@ -3534,6 +3534,8 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleIncrease()
         {
+            if (cabControlSimulator.Log?.TryApplyCabThrottleForceKey(this, true, true, null) == true)
+                return;
             if (cabControlSimulator.Log?.SupportsRecordedThrottle(this) == true)
             {
                 AcceptStandaloneThrottleKey(true, true, null);
@@ -3614,12 +3616,15 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopThrottleIncrease()
         {
+            if (cabControlSimulator.Log?.TryApplyCabThrottleForceKey(this, true, false, null) == true)
+                return;
             if (simulator.Log?.SupportsRecordedThrottle(this) == true)
             {
                 AcceptStandaloneThrottleKey(true, false, null);
                 return;
             }
 
+            InvalidateUnsupportedForceKeyRelease();
             StopFallbackThrottleIncrease();
         }
 
@@ -3687,6 +3692,8 @@ namespace Orts.Simulation.RollingStocks
 
         public void StartThrottleDecrease()
         {
+            if (cabControlSimulator.Log?.TryApplyCabThrottleForceKey(this, false, true, null) == true)
+                return;
             if (simulator.Log?.SupportsRecordedThrottle(this) == true)
             {
                 AcceptStandaloneThrottleKey(false, true, null);
@@ -3755,13 +3762,22 @@ namespace Orts.Simulation.RollingStocks
 
         public void StopThrottleDecrease()
         {
+            if (cabControlSimulator.Log?.TryApplyCabThrottleForceKey(this, false, false, null) == true)
+                return;
             if (simulator.Log?.SupportsRecordedThrottle(this) == true)
             {
                 AcceptStandaloneThrottleKey(false, false, null);
                 return;
             }
 
+            InvalidateUnsupportedForceKeyRelease();
             StopFallbackThrottleDecrease();
+        }
+
+        private void InvalidateUnsupportedForceKeyRelease()
+        {
+            if (CabThrottleForceJournalEquipment && CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto)
+                cabControlSimulator.Log?.InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, nameof(InvalidateUnsupportedForceKeyRelease));
         }
 
         private void StopFallbackThrottleDecrease()
@@ -3814,6 +3830,8 @@ namespace Orts.Simulation.RollingStocks
         {
             ArgumentNullException.ThrowIfNull(beforeChange);
 
+            if (cabControlSimulator.Log?.TryApplyCabThrottleForceKey(this, increase, pressed, beforeChange) == true)
+                return;
             if (cabControlSimulator.Log?.SupportsRecordedThrottle(this) == true)
             {
                 AcceptStandaloneThrottleKey(increase, pressed, beforeChange);
@@ -3866,6 +3884,8 @@ namespace Orts.Simulation.RollingStocks
         public void HandleRecoveryThrottlePress(bool increase, Action beforeChange)
         {
             ArgumentNullException.ThrowIfNull(beforeChange);
+            if (cabControlSimulator.Log?.TryApplyCabThrottleForceKey(this, increase, true, beforeChange) == true)
+                return;
             if (cabControlSimulator.Log?.SupportsRecordedThrottle(this) == true)
                 AcceptStandaloneThrottleKey(increase, true, beforeChange);
         }
@@ -4117,6 +4137,32 @@ namespace Orts.Simulation.RollingStocks
         internal bool CabThrottleForceJournalEquipment => CruiseCabThrottleEquipmentAvailable && CombinedControlType == CombinedControl.None
             && CruiseControl.CabThrottleForceJournalEquipment && (ThrottleController.Notches.Count == 0
                 || ThrottleController.Notches.Count == 1 && ThrottleController.Notches[0].Smooth && ThrottleController.Notches[0].Value == 0);
+
+        internal bool CanJournalCabThrottleForceKey(bool increase, bool pressed) => CabThrottleForceJournalEquipment && CruiseControl.CabThrottleForceKeyJournalReady
+            && AbsSpeedMpS == 0 && AbsWheelSpeedMpS == 0 && ThrottleController.UpdateValue == 0
+            && ThrottleController.CurrentValue == ThrottleController.IntermediateValue && ThrottleController.CurrentValue is >= 0 and <= 1
+            && (!pressed || !CabThrottleLockedByCruise && (increase || !CruiseControl.DynamicBrakeCommandHasPriorityOverCruiseControl
+                || CruiseControl.SelectedMaxAccelerationPercent > 0));
+
+        internal bool CabThrottleForceReleaseIsNoOp(bool increase) => CruiseControl.SpeedRegulatorMode == SpeedRegulatorMode.Auto
+            && !CruiseControl.CabThrottleForceKeyHeld(increase)
+            && (increase ? !CruiseControl.UseThrottleInCombinedControl || !CruiseControl.DynamicBrakePriority
+                : !CruiseControl.UseThrottleAsSpeedSelector && CruiseControl.SelectedMaxAccelerationPercent > 0);
+
+        internal void ApplyCabThrottleForceKey(bool increase, bool pressed)
+        {
+            if (!pressed)
+            {
+                if (increase)
+                    StopFallbackThrottleIncrease();
+                else
+                    StopFallbackThrottleDecrease();
+            }
+            else if (increase)
+                CruiseControl.SpeedRegulatorMaxForceStartIncrease();
+            else
+                CruiseControl.SpeedRegulatorMaxForceStartDecrease();
+        }
 
         internal bool CanReplayCabThrottleForceSelection(float value) => value is >= 0 and <= 1 && CabThrottleForceJournalEquipment
             && CruiseControl.CabThrottleForceJournalReady && !CabThrottleLockedByCruise && !CabThrottlePreparesCruise

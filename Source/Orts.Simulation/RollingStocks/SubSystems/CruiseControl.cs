@@ -84,18 +84,25 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
         internal bool CruiseInputJournalEquipment => !speedRegulatorOptions.Contains("engageforceonnonzerospeed") && !UseThrottleAsSpeedSelector && !UseThrottleAsForceSelector && !forceResetRequiredAfterBraking;
 
-        private bool CabThrottleCruiseIdle => !selectedSpeedIncreasing && !SelectedSpeedDecreasing && !maxForceIncreasing && !maxForceDecreasing && !restrictedRegionOdometer.Started
+        private bool CabThrottleCruiseIdle => !selectedSpeedIncreasing && !SelectedSpeedDecreasing && !restrictedRegionOdometer.Started
             && !cruiseControlActive && !UsingTrainBrake && TrainBrakePercent == 0 && !TrainBrakePriority && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0;
 
-        internal bool CabThrottleJournalStateSettled => CabThrottleCruiseIdle
+        internal bool CabThrottleJournalStateSettled => CabThrottleCruiseIdle && !maxForceIncreasing && !maxForceDecreasing
             && (SpeedRegulatorMode == SpeedRegulatorMode.Manual || SpeedRegulatorMode == SpeedRegulatorMode.Auto && SelectedMaxAccelerationPercent == 0 && SpeedSelectorMode != SpeedSelectorMode.Parking
                 && !speedRegulatorOptions.Contains("engageforceonnonzerospeed"));
 
         internal bool CabThrottleForceJournalEquipment => UseThrottleAsForceSelector && speedRegulatorMaxForcePercentUnits && throttleNeutralPosition && !forceResetRequiredAfterBraking;
 
-        internal bool CabThrottleForceJournalReady => CabThrottleForceJournalEquipment && CabThrottleCruiseIdle && CruiseCabSpeedButtonsReleased
+        internal bool CabThrottleForceJournalReady => CabThrottleForceJournalState && !maxForceIncreasing && !maxForceDecreasing;
+
+        private bool CabThrottleForceJournalState => CabThrottleForceJournalEquipment && CabThrottleCruiseIdle && CruiseCabSpeedButtonsReleased
             && SpeedRegulatorMode == SpeedRegulatorMode.Auto && SpeedSelectorMode == SpeedSelectorMode.Neutral && SelectedSpeedMpS == 0
             && SelectedMaxAccelerationPercent is >= 0 and <= 100 && !EngineBrakePriority && !DynamicBrakePriority;
+
+        internal bool CabThrottleForceKeyJournalReady => CabThrottleForceJournalState && !UseThrottleAsSpeedSelector
+            && !DisableCruiseControlOnThrottleAndZeroForce && !DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed;
+
+        internal bool CabThrottleForceKeyHeld(bool increase) => increase ? maxForceIncreasing : maxForceDecreasing;
 
         private float speedRegulatorMaxForceSteps;
         private float selectedMaxAccelerationStep;

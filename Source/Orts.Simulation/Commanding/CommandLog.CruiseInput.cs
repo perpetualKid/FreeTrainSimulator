@@ -14,6 +14,48 @@ namespace Orts.Simulation.Commanding
         private CruiseControl replayCruiseInput;
         private bool replayCruiseSelectorStart;
 
+        internal bool TryApplyCabThrottleForceKey(MSTSLocomotive locomotive, bool increase, bool pressed, Action beforeApply)
+        {
+            if (locomotive.CabThrottleForceJournalEquipment && (pressed ? locomotive.CabThrottleLockedByCruise : locomotive.CabThrottleForceReleaseIsNoOp(increase)))
+                return true;
+            if (!pressed && ReplayOwnsInput && locomotive.CruiseControl != null && ReferenceEquals(replayCruiseInput, locomotive.CruiseControl))
+                return true;
+            if (!CanReplayCabThrottleForceKey(locomotive, increase, pressed))
+                return false;
+            if (!pressed && ReplayOwnsInput)
+                return true;
+
+            beforeApply?.Invoke();
+            if (ReplayOwnsInput)
+                return true;
+            if (!CanReplayCabThrottleForceKey(locomotive, increase, pressed))
+                return false;
+
+            CruiseControl cruise = locomotive.CruiseControl;
+            bool supported = cruiseCabThrottleBaselineReady;
+            CruiseControlInput input = supported && PeriodicCommandJournalAcceptingInputs ? new CruiseControlInput
+            {
+                ClockTime = Simulator.ClockTime,
+                Action = increase
+                    ? (pressed ? CruiseControlAction.IncreaseForcePressed : CruiseControlAction.IncreaseForceReleased)
+                    : (pressed ? CruiseControlAction.DecreaseForcePressed : CruiseControlAction.DecreaseForceReleased),
+                RegulatorMode = cruise.SpeedRegulatorMode,
+                SelectorMode = cruise.SpeedSelectorMode,
+                SelectedSpeedMpS = cruise.SelectedSpeedMpS,
+                SelectedForcePercent = cruise.SelectedMaxAccelerationPercent,
+                ResultRegulatorMode = cruise.SpeedRegulatorMode,
+                ResultSelectorMode = cruise.SpeedSelectorMode,
+                ThrottleForceHeldBefore = cruise.CabThrottleForceKeyHeld(increase),
+            } : null;
+            MarkManualHistoryIncomplete();
+            CapturePeriodicCabInput(locomotive, supported, input?.PayloadValid() == true, input, nameof(TryApplyCabThrottleForceKey));
+            locomotive.ApplyCabThrottleForceKey(increase, pressed);
+            return true;
+        }
+
+        private bool CanReplayCabThrottleForceKey(MSTSLocomotive locomotive, bool increase, bool pressed) => IsOriginalExploreLocomotive(locomotive)
+            && locomotive.Train.Cars.Count == 1 && locomotive.CanJournalCabThrottleForceKey(increase, pressed);
+
         /// <summary>Applies a native cruise edge, claiming live input only for an accepted action or legacy fallback.</summary>
         public void SetCruiseControlInput(MSTSLocomotive locomotive, CruiseControlAction action, Action beforeApply)
         {
@@ -85,6 +127,18 @@ namespace Orts.Simulation.Commanding
         {
             MSTSLocomotive locomotive = journalPlayback.ResolveController(Simulator);
             CruiseControl cruise = locomotive.CruiseControl;
+            if (input.ThrottleForceHeldBefore.HasValue)
+            {
+                bool increase = input.Action is CruiseControlAction.IncreaseForcePressed or CruiseControlAction.IncreaseForceReleased;
+                bool pressed = input.Action is CruiseControlAction.IncreaseForcePressed or CruiseControlAction.DecreaseForcePressed;
+                if (!input.PayloadValid() || !CanReplayCabThrottleForceKey(locomotive, increase, pressed)
+                    || cruise.SelectedMaxAccelerationPercent != input.SelectedForcePercent || cruise.CabThrottleForceKeyHeld(increase) != input.ThrottleForceHeldBefore)
+                    throw new InvalidDataException("Journal cruise input does not match the recorded cruise state.");
+
+                locomotive.ApplyCabThrottleForceKey(increase, pressed);
+                replayCruiseInput = cruise;
+                return;
+            }
             if (!input.PayloadValid() || !CanReplayCruiseInput(locomotive)
                 || cruise.SpeedRegulatorMode != input.RegulatorMode || cruise.SpeedSelectorMode != input.SelectorMode
                 || cruise.SelectedSpeedMpS != input.SelectedSpeedMpS || cruise.SelectedMaxAccelerationPercent != input.SelectedForcePercent

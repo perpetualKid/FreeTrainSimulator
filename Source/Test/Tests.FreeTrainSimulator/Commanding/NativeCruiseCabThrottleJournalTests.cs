@@ -23,6 +23,119 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
+        public async Task CruiseCabThrottleReplaysAutoForceKeyEdgesAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CruiseCabThrottleReplaysAutoForceKeyEdgesAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-cruise-force-key-");
+            (string journalPath, string baselinePath) = RetainedPair(directory.FullName, "root");
+            CommandJournalRecording recording = null;
+            try
+            {
+                Simulation live = await CreateBrakeJournalExploreAsync(false, false, false, false, """
+
+                    ORTSCruiseControl (
+                        MaxForcePercentUnits ( 1 )
+                        StartInAutoMode ( 1 )
+                        UseThrottleAsForceSelector ( 1 )
+                        ThrottleNeutralPosition ( 1 )
+                    )
+                    """, string.Empty, token).ConfigureAwait(false);
+                MSTSLocomotive cab = live.PlayerLocomotive;
+                Guid session = Guid.NewGuid();
+                recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
+                    session, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+
+                cab.HandleLiveThrottleKey(true, true, () => { });
+                Guid held = Mark();
+                live.Update(0.5);
+                float raised = cab.CruiseControl.SelectedMaxAccelerationPercent;
+                Assert.IsTrue(raised > 0 && raised < 100);
+                cab.HandleLiveThrottleKey(true, true, () => { });
+                live.Update(0.125);
+                cab.StopThrottleIncrease();
+                float releasedForce = cab.CruiseControl.SelectedMaxAccelerationPercent;
+                Guid released = Mark();
+                live.Update(0.5);
+                Assert.AreEqual(releasedForce, cab.CruiseControl.SelectedMaxAccelerationPercent);
+
+                cab.StartThrottleDecrease();
+                live.Update(0.125);
+                Assert.AreEqual(100f, cab.CruiseControl.SelectedMaxAccelerationPercent);
+                cab.StopThrottleDecrease();
+                Guid lowered = Mark();
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+
+                Simulation replay = await ReplayAsync(held).ConfigureAwait(false);
+                MSTSLocomotive replayCab = replay.PlayerLocomotive;
+                Assert.AreEqual(0f, replayCab.CruiseControl.SelectedMaxAccelerationPercent);
+                Assert.IsTrue((await replayCab.CruiseControl.Snapshot().ConfigureAwait(false)).MaxForceIncreasing);
+                replayCab.HandleLiveThrottleKey(true, false, () => Assert.Fail("A live release must not take over a replay hold."));
+                Assert.IsTrue((await replayCab.CruiseControl.Snapshot().ConfigureAwait(false)).MaxForceIncreasing);
+                replay.Log.TakeOverReplay();
+                replay.Update(0.5);
+                Assert.AreEqual(0f, replayCab.CruiseControl.SelectedMaxAccelerationPercent);
+
+                Simulation afterRelease = await ReplayAsync(released).ConfigureAwait(false);
+                Assert.AreEqual(releasedForce, afterRelease.PlayerLocomotive.CruiseControl.SelectedMaxAccelerationPercent);
+                Assert.IsFalse((await afterRelease.PlayerLocomotive.CruiseControl.Snapshot().ConfigureAwait(false)).MaxForceIncreasing);
+                afterRelease.PlayerLocomotive.CruiseControl.HasIndependentThrottleDynamicBrakeLever = true;
+                afterRelease.PlayerLocomotive.HandleLiveThrottleKey(true, true, () => Assert.Fail("A locked press must not claim playback."));
+                Assert.IsTrue(afterRelease.Log.ReplayOwnsInput);
+
+                Simulation afterDecrease = await ReplayAsync(lowered).ConfigureAwait(false);
+                Assert.AreEqual(100f, afterDecrease.PlayerLocomotive.CruiseControl.SelectedMaxAccelerationPercent);
+                Assert.IsFalse((await afterDecrease.PlayerLocomotive.CruiseControl.Snapshot().ConfigureAwait(false)).MaxForceDecreasing);
+                Assert.AreEqual(0f, afterDecrease.PlayerLocomotive.ThrottleController.CurrentValue);
+                Assert.AreEqual(0f, afterDecrease.PlayerLocomotive.Train.MUThrottlePercent);
+
+                Simulation recovered = await ReplayAsync(held).ConfigureAwait(false);
+                (string branchJournal, string branchBaseline) = RetainedPair(directory.FullName, "branch");
+                Guid branchSession = Guid.NewGuid();
+                int takeovers = 0;
+                recovered.PlayerLocomotive.HandleRecoveryThrottlePress(true, () =>
+                {
+                    takeovers++;
+                    recording = recovered.Log.BranchRecoveredCommandJournalAsync(branchJournal, branchBaseline, branchSession, token).GetAwaiter().GetResult();
+                });
+                Assert.AreEqual(1, takeovers);
+                Assert.IsFalse(recovered.Log.ReplayOwnsInput);
+                Guid branchMarker = Guid.NewGuid();
+                Assert.IsTrue(recovered.Log.CaptureJournalSaveMarker(branchMarker));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                recording = null;
+                Simulation branch = await CommandLog.ReplayCommandJournalToMarkerAsync([(branchJournal, branchBaseline)], branchMarker, branchSession, 1,
+                    (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(branch, token).ConfigureAwait(false);
+                Assert.IsTrue((await branch.PlayerLocomotive.CruiseControl.Snapshot().ConfigureAwait(false)).MaxForceIncreasing);
+
+                Guid Mark()
+                {
+                    Guid checkpoint = Guid.NewGuid();
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(checkpoint));
+                    return checkpoint;
+                }
+
+                async Task<Simulation> ReplayAsync(Guid marker)
+                {
+                    Simulation simulator = await CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker, session, 1,
+                        (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
+                    await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, token).ConfigureAwait(false);
+                    return simulator;
+                }
+            }
+            finally
+            {
+                if (recording != null)
+                    await recording.StopAsync().ConfigureAwait(false);
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
         public async Task CruiseCabThrottleReplaysAutoForceSelectionAsync(bool movesThrottle)
@@ -58,6 +171,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Select(0.255f);
                 float handle = movesThrottle ? 0.255f : 0;
                 AssertState(live, 26, handle, 0);
+                live.PlayerLocomotive.StopThrottleIncrease();
                 Guid immediate = Mark();
                 live.Update(0.125);
                 float mu = movesThrottle ? 25.5f : 0;
