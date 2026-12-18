@@ -45,5 +45,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
         WeatherFidelity,
         [JsonStringEnumMemberName("adhesionFidelity")]
         AdhesionFidelity,
+        [JsonStringEnumMemberName("slipperyTrackFidelity")]
+        SlipperyTrackFidelity,
     }
 }

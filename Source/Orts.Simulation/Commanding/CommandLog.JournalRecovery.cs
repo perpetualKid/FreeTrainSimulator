@@ -364,10 +364,17 @@ namespace Orts.Simulation.Commanding
                 // The selected baseline may only be known at the tip. Retain the file, not its decoded snapshot.
                 baselineLocks.Add(File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read));
                 JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+                if (origin != null && baseline.CapturesSlipperyTrackDraws != origin.CapturesSlipperyTrackDraws)
+                    throw new InvalidDataException("Slippery-track capture must remain consistent across retained segments.");
                 if (baseline.ProfileSelections.ActivityType == ActivityType.Activity
                     && (pairCount != 1 || trustedHandoff || startMarker.HasValue || previousSaves != null || encodePortableTerminal || requirePortableEnd || cleanClose != null))
                     throw new InvalidDataException("Authored Activity journals support only one local root segment.");
                 historyRequiresFullReplay |= baseline.Snapshot.Weather != WeatherType.Clear || baseline.Snapshot.AdvancedAdhesionEnabled == true;
+                // A missing draw cannot be detected from the journal bytes alone.
+                if (baseline.CapturesSlipperyTrackDraws || (baseline.ProfileSelections.ActivityType == ActivityType.Explorer
+                    && baseline.Snapshot.Trains?.Any(train => train.TrainCars?.Count == 1
+                        && train.TrainCars[0].LocomotiveSaveState?.DieselLocomotiveSaveState != null) == true))
+                    historyRequiresFullReplay = true;
                 if (historyHash != null)
                     historyHash.AppendData(await SHA256.HashDataAsync(baselineLocks[^1], cancellationToken).ConfigureAwait(false));
                 double? segmentGameTime = baseline.GameTime;
@@ -400,6 +407,8 @@ namespace Orts.Simulation.Commanding
                     {
                         IJournalInput input = batch.Inputs[inputIndex];
                         int step = hasSteps ? batch.InputStepPositions[inputIndex] : 0;
+                        if (input is JournalSlipperyTrackDraw && (!hasSteps || !baseline.CapturesSlipperyTrackDraws))
+                            throw new InvalidDataException("Slippery-track draws require a capture-capable journal segment with recorded steps.");
                         if (splitTimeline)
                         {
                             while (advancedSteps < step)
@@ -460,7 +469,8 @@ namespace Orts.Simulation.Commanding
                         };
                     }
                     if (spool != null)
-                        await spool.AppendAsync(previousClock, splitTimeline ? batch.StartRouteClock : null, frame, cancellationToken).ConfigureAwait(false);
+                        await spool.AppendAsync(previousClock, splitTimeline ? batch.StartRouteClock : null, baseline.CapturesSlipperyTrackDraws,
+                            frame, cancellationToken).ConfigureAwait(false);
                     if (interimDigest != null && hasSteps && destination == null)
                     {
                         interimDigest = JournalInterimCheckpoint.ExtendDigest(interimDigest, frame.Span[^SHA256.HashSizeInBytes..]);
@@ -470,7 +480,8 @@ namespace Orts.Simulation.Commanding
                             {
                                 interimStarts.Add(anchor with { Offset = spool.Position, SegmentBaseline = baseline.BaselineId, Session = baseline.SessionId,
                                     Clock = batch.EndRouteClock, GameTime = segmentGameTime, ExternalVigilance = baseline.ExternalVigilance,
-                                    Route = baseline.RouteHierarchy, PathId = baseline.ProfileSelections.PathId, SignalCheckpointRequired = baseline.SignalCheckpoint != null });
+                                    Route = baseline.RouteHierarchy, PathId = baseline.ProfileSelections.PathId, SignalCheckpointRequired = baseline.SignalCheckpoint != null,
+                                    CapturesSlipperyTrackDraws = baseline.CapturesSlipperyTrackDraws });
                                 if (splitTimeline)
                                     (interimJournalTimes ??= [])[spool.Position] = batch.ClockTime;
                             }
@@ -514,6 +525,8 @@ namespace Orts.Simulation.Commanding
 
                 if (header.SessionId != baseline.SessionId || header.BaselineId != baseline.BaselineId || header.ClockTime != baseline.ClockTime)
                     throw new InvalidDataException("A retained journal header does not match its startup baseline.");
+                if (baseline.CapturesSlipperyTrackDraws && !recordsSteps)
+                    throw new InvalidDataException("Slippery-track capture requires recorded native steps.");
                 if (recordsSteps && (!baseline.ExternalVigilance.HasValue || (origin != null && baseline.ExternalVigilance != origin.ExternalVigilance)))
                     throw new InvalidDataException("A retained journal does not have consistent external-vigilance settings.");
                 if (recordsSteps && index != 0 && baseline.GameTime != elapsedGameTime)

@@ -231,6 +231,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
 
         public float CurrentValue { get; set; }
         public float IntermediateValue { get; private set; }
+
+        // A released discrete notch can retain its intermediate position toward the next notch.
+        internal bool HasRestorableReleasedThrottlePosition => UpdateValue == 0 && float.IsFinite(CurrentValue)
+            && (CurrentValue == IntermediateValue || (NotchIndex >= 0 && NotchIndex < Notches.Count - 1
+                && !Notches[NotchIndex].Smooth && CurrentValue == Notches[NotchIndex].Value
+                && float.IsFinite(IntermediateValue) && IntermediateValue > CurrentValue
+                && IntermediateValue <= Notches[NotchIndex + 1].Value));
         public float MinimumValue { get; private set; }
         public float MaximumValue { get; private set; } = 1;
 

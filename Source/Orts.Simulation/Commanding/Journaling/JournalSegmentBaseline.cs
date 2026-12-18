@@ -58,6 +58,8 @@ namespace Orts.Simulation.Commanding.Journaling
         public ImmutableArray<byte> AuthoredActivityDigest { get; init; }
         /// <summary>Effective startup weather for plain Explore; absent in earlier journals and other modes.</summary>
         public ExploreWeatherState? ExploreWeather { get; init; }
+        /// <summary>Whether this segment captures native slippery-track redraws in the supported driving scope.</summary>
+        public bool CapturesSlipperyTrackDraws { get; init; }
 
         public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy,
             ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, double? gameTime)
@@ -169,6 +171,8 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal void ValidateCheckpointState()
         {
+            if (CapturesSlipperyTrackDraws && (ProfileSelections.ActivityType != ActivityType.Explorer || !GameTime.HasValue))
+                throw new InvalidDataException("Invalid slippery-track journal capability.");
             if (ExploreWeather.HasValue && (ProfileSelections.ActivityType != ActivityType.Explorer || !string.IsNullOrEmpty(Snapshot.WeatherFile) || !ExploreWeather.Value.Valid()
                 || ExploreWeather.Value.Type != Snapshot.Weather))
                 throw new InvalidDataException("Invalid Explore weather baseline.");

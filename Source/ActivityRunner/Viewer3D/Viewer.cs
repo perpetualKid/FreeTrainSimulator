@@ -99,6 +99,7 @@ namespace Orts.ActivityRunner.Viewer3D
         internal bool AwaitingCommandJournalTakeover { get; private set; }
         private bool journalWeatherWarningShown;
         private bool journalAdhesionWarningShown;
+        private bool journalSlipperyTrackWarningShown;
 
         private bool pauseWindow;
 
@@ -1380,6 +1381,12 @@ namespace Orts.ActivityRunner.Viewer3D
                 journalAdhesionWarningShown = true;
                 Simulator.Confirmer.Message(ConfirmLevel.Warning,
                     Catalog.GetString("The adhesion control was replayed, but wheel slip and train motion may differ from the original drive."));
+            }
+            if (!journalSlipperyTrackWarningShown && Log.JournalSlipperyTrackLimitationClock.HasValue)
+            {
+                journalSlipperyTrackWarningShown = true;
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("Some slippery track conditions were not recorded. Train motion may differ from the original drive."));
             }
         }
 

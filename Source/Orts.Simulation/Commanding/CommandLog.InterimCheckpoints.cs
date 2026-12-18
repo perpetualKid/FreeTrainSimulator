@@ -38,6 +38,7 @@ namespace Orts.Simulation.Commanding
             public string Route { get; init; }
             public string PathId { get; init; }
             public bool SignalCheckpointRequired { get; init; }
+            public bool CapturesSlipperyTrackDraws { get; init; }
         }
 
         /// <summary>Validates the entire required prefix, then skips simulation up to the latest usable interim checkpoint.</summary>
@@ -82,6 +83,7 @@ namespace Orts.Simulation.Commanding
                         || baseline.SessionId != anchor.Session || baseline.BaselineId != anchor.SegmentBaseline || baseline.ClockTime != anchor.Clock
                         || !anchor.GameTime.HasValue || baseline.GameTime != anchor.GameTime || baseline.ExternalVigilance != anchor.ExternalVigilance
                         || (anchor.SignalCheckpointRequired && baseline.SignalCheckpoint == null)
+                        || baseline.CapturesSlipperyTrackDraws != anchor.CapturesSlipperyTrackDraws
                         || !string.Equals(baseline.RouteHierarchy, anchor.Route, StringComparison.OrdinalIgnoreCase)
                         || !string.Equals(baseline.ProfileSelections.PathId, anchor.PathId, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Interim snapshot does not match its validated journal boundary.");

@@ -1338,6 +1338,10 @@ namespace Orts.Simulation.RollingStocks
         public override async ValueTask<TrainCarSaveState> Snapshot()
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
+            ControllerSaveState throttleState = ThrottleController == null ? null : await ThrottleController.Snapshot().ConfigureAwait(false);
+            if (StandaloneJournalThrottleAvailable && ThrottleController.HasRestorableReleasedThrottlePosition
+                && ThrottleController.IntermediateValue != ThrottleController.CurrentValue)
+                throttleState.IntermediateValue = ThrottleController.IntermediateValue;
             ControllerSaveState dynamicBrakeState = DynamicBrakeController == null ? null : await DynamicBrakeController.Snapshot().ConfigureAwait(false);
             bool saveCombinedDynamicBrake = CombinedDynamicBrakeJournalEquipment && CombinedDynamicBrakePhaseRestorable;
             if (NotchedJournalDynamicBrakeController || saveCombinedDynamicBrake)
@@ -1366,7 +1370,7 @@ namespace Orts.Simulation.RollingStocks
                 CabLight = CabLightOn,
                 RearCab = UsingRearCab,
                 CalculatedCarHeaterSteamUsage = CalculatedCarHeaterSteamUsageLBpS,
-                ThrottleController = ThrottleController == null ? null : await ThrottleController.Snapshot().ConfigureAwait(false),
+                ThrottleController = throttleState,
                 TrainBrakeController = TrainBrakeController == null ? null : await TrainBrakeController.Snapshot().ConfigureAwait(false),
                 EngineBrakeController = EngineBrakeController == null ? null : await EngineBrakeController.Snapshot().ConfigureAwait(false),
                 BrakemanBrakeController = BrakemanBrakeController == null ? null : await BrakemanBrakeController.Snapshot().ConfigureAwait(false),
@@ -2832,6 +2836,20 @@ namespace Orts.Simulation.RollingStocks
 
         }
 
+        private void RedrawSlipperyTrack(SlipperyTrackDrawSite site)
+        {
+            if (adhesionSimulator.Log.TryReplaySlipperyTrackDraw(this, site, out float lengthM, out float distanceM))
+            {
+                Train.SlipperySpotLengthM = lengthM;
+                Train.SlipperySpotDistanceM = distanceM;
+                return;
+            }
+
+            Train.SlipperySpotLengthM = 10 + 40 * (float)StaticRandom.NextDouble();
+            Train.SlipperySpotDistanceM = Train.SlipperySpotLengthM + 2000 * (float)StaticRandom.NextDouble();
+            adhesionSimulator.Log.CaptureSlipperyTrackDraw(this, site, Train.SlipperySpotLengthM, Train.SlipperySpotDistanceM);
+        }
+
         public void SimpleAdhesion()
         {
 
@@ -2852,16 +2870,13 @@ namespace Orts.Simulation.RollingStocks
             float max0 = DrvWheelWeightKg * 9.81f * uMax;  //Ahesion limit in [N]
             float max1;
 
-            if (simulator.WeatherType == WeatherType.Rain || simulator.WeatherType == WeatherType.Snow)
+            if (adhesionSimulator.WeatherType == WeatherType.Rain || adhesionSimulator.WeatherType == WeatherType.Snow)
             {
                 if (Train.SlipperySpotDistanceM < 0)
-                {
-                    Train.SlipperySpotLengthM = 10 + 40 * (float)StaticRandom.NextDouble();
-                    Train.SlipperySpotDistanceM = Train.SlipperySpotLengthM + 2000 * (float)StaticRandom.NextDouble();
-                }
+                    RedrawSlipperyTrack(SlipperyTrackDrawSite.SimpleAdhesion);
                 if (Train.SlipperySpotDistanceM < Train.SlipperySpotLengthM)
                     max0 *= 0.8f;
-                if (simulator.WeatherType == WeatherType.Rain)
+                if (adhesionSimulator.WeatherType == WeatherType.Rain)
                     max0 *= 0.8f;
                 else
                     max0 *= 0.7f;
@@ -2875,7 +2890,7 @@ namespace Orts.Simulation.RollingStocks
                 {
                     if ((Sander) && (AbsSpeedMpS < SanderSpeedEffectUpToMpS))
                     {
-                        switch (simulator.WeatherType)
+                        switch (adhesionSimulator.WeatherType)
                         {
                             case WeatherType.Clear:
                                 max0 *= (1.0f - 0.5f / SanderSpeedEffectUpToMpS * AbsSpeedMpS) * 1.2f;
@@ -2892,7 +2907,7 @@ namespace Orts.Simulation.RollingStocks
                 else
                     if (Sander)
                 {
-                    switch (simulator.WeatherType)
+                    switch (adhesionSimulator.WeatherType)
                     {
                         case WeatherType.Clear:
                             max0 *= 1.2f;
@@ -3131,11 +3146,11 @@ namespace Orts.Simulation.RollingStocks
 
             // Adjust clear weather for precipitation presence, ie base value between 60% and 80% 
             // note lowest friction will be for drizzle (light) rain; friction will increase for precipitation higher than drizzle rail
-            if (!simulator.GamePaused)
+            if (!adhesionSimulator.GamePaused)
             {
                 var fogBaseFrictionCoefficientFactor = 1.0f;
                 var pricBaseFrictionCoefficientFactor = 1.0f;
-                float pric = simulator.Weather.PrecipitationIntensity * 1000;
+                float pric = adhesionSimulator.Weather.PrecipitationIntensity * 1000;
                 // precipitation will calculate a base coefficient value between 60% (light rain) and 90% (heavy rain) - this will be a factor that is used to adjust the base value 
                 // assume linear value between upper and lower precipitation values. Limits are set in the weather module, ie Rain = 0.01ppm (10) and Snow = 0.005ppm (5)
                 float precGrad = (0.2f - 0) / (10f - 5f);
@@ -3151,7 +3166,7 @@ namespace Orts.Simulation.RollingStocks
                 }
 
                 // Adjust adhesion for impact of fog - default = 20000m = 20km
-                float fog = simulator.Weather.FogVisibilityDistance;
+                float fog = adhesionSimulator.Weather.FogVisibilityDistance;
                 if (fog < 20000) // as fog thickens then decrease adhesion
                 {
                     fogBaseFrictionCoefficientFactor = Math.Min((fog * 2.75e-4f + 0.6f), 1.0f); // If fog is less then 2km then it will impact friction, decrease adhesion to 60% (same as light rain transition)
@@ -3162,10 +3177,7 @@ namespace Orts.Simulation.RollingStocks
 
             // Random slippery track
             if (Train.SlipperySpotDistanceM < 0)
-            {
-                Train.SlipperySpotLengthM = 10 + 40 * (float)StaticRandom.NextDouble();
-                Train.SlipperySpotDistanceM = Train.SlipperySpotLengthM + 2000 * (float)StaticRandom.NextDouble();
-            }
+                RedrawSlipperyTrack(SlipperyTrackDrawSite.AdvancedAdhesion);
             if (Train.SlipperySpotDistanceM < Train.SlipperySpotLengthM)
             {
                 if (BaseFrictionCoefficientFactor > 0.6 && BaseFrictionCoefficientFactor < 0.8)
@@ -3182,7 +3194,7 @@ namespace Orts.Simulation.RollingStocks
 
             float SandingFrictionCoefficientFactor;
             // Snow covered track
-            if (simulator.WeatherType == WeatherType.Snow)
+            if (adhesionSimulator.WeatherType == WeatherType.Snow)
             {
                 if (AbsSpeedMpS < SanderSpeedOfMpS && CurrentTrackSandBoxCapacityM3 > 0.0 && MainResPressurePSI > 80.0 && (AbsSpeedMpS > 0))
                 {
@@ -3210,7 +3222,7 @@ namespace Orts.Simulation.RollingStocks
                     BaseFrictionCoefficientFactor *= SandingFrictionCoefficientFactor; // Sanding track adds approx 150% adhesion (best case)
                 }
             }
-            else if (simulator.WeatherType == WeatherType.Rain)
+            else if (adhesionSimulator.WeatherType == WeatherType.Rain)
             {
                 if (AbsSpeedMpS < SanderSpeedOfMpS && CurrentTrackSandBoxCapacityM3 > 0.0 && MainResPressurePSI > 80.0 && (AbsSpeedMpS > 0))
                 {
@@ -3276,14 +3288,14 @@ namespace Orts.Simulation.RollingStocks
             Train.WagonCoefficientFriction = WagonBaseuMax * BaseFrictionCoefficientFactor;  // Find friction coefficient factor for wagons based upon environmental conditions
             WagonCoefficientFrictionHUD = Train.WagonCoefficientFriction; // Save value for HUD display
 
-            if (EngineType == EngineType.Steam && SteamDrvWheelWeightLbs < 10000 && simulator.WeatherType == WeatherType.Clear)
+            if (EngineType == EngineType.Steam && SteamDrvWheelWeightLbs < 10000 && adhesionSimulator.WeatherType == WeatherType.Clear)
             {
                 BaseFrictionCoefficientFactor *= 0.75f;  // Dry track - static friction for vehicles with wheel weights less then 10,000lbs - u = 0.25
 
             }
 
-            var AdhesionMultiplier = simulator.UserSettings.AdhesionFactor / 100.0f; // Convert to a factor where 100% = no change to adhesion
-            var AdhesionRandom = (float)(simulator.UserSettings.AdhesionFactorChange * 0.01f * 2f * (StaticRandom.NextDouble() - 0.5f));
+            float AdhesionMultiplier = adhesionSimulator.UserSettings.AdhesionFactor / 100.0f; // Convert to a factor where 100% = no change to adhesion
+            float AdhesionRandom = (float)(adhesionSimulator.UserSettings.AdhesionFactorChange * 0.01f * 2f * (StaticRandom.NextDouble() - 0.5f));
 
             Train.LocomotiveCoefficientFriction = BaseuMax * BaseFrictionCoefficientFactor * AdhesionMultiplier;  // Find friction coefficient factor for locomotive
             Train.LocomotiveCoefficientFriction = MathHelper.Clamp(Train.LocomotiveCoefficientFriction, 0.05f, 0.8f); // Ensure friction coefficient never exceeds a "reasonable" value

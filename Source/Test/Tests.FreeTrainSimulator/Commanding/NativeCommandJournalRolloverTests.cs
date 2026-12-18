@@ -43,9 +43,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(true, false, 0d)]
         [DataRow(false, true, 0d)]
         [DataRow(false, false, 21600d)]
-        public async Task RecoverUsesEligibleF2InterimAnchorBeforeExclusiveCutoffAsync(bool weatherLimited, bool wetSuffix, double routeShift)
+        public async Task ExploreDrawCaptureReplaysFullHistoryBeforeExclusiveCutoffAsync(bool weatherLimited, bool wetSuffix, double routeShift)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoverUsesEligibleF2InterimAnchorBeforeExclusiveCutoffAsync), [weatherLimited, wetSuffix, routeShift], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreDrawCaptureReplaysFullHistoryBeforeExclusiveCutoffAsync), [weatherLimited, wetSuffix, routeShift], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -86,10 +86,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
 
                 string interimPath = pair.JournalPath + ".interim0";
-                Assert.IsTrue(File.Exists(interimPath), "F2 forced a checkpoint before the 600-second periodic interval.");
+                Assert.IsFalse(File.Exists(interimPath), "Draw capture must not publish an interim shortcut.");
                 (Simulation anchored, bool incompleteTail) = await RecoverAsync(step).ConfigureAwait(false);
                 Assert.IsFalse(incompleteTail);
-                Assert.AreEqual(!weatherLimited && !wetSuffix, anchored.Log.Status == ReplayPlaybackState.Cutoff, "Only a clear reconstruction without a prior limitation may use the anchor.");
+                Assert.AreNotEqual(ReplayPlaybackState.Cutoff, anchored.Log.Status);
                 await CommandJournalRecovery.AdvanceToCutoffAsync(anchored, token).ConfigureAwait(false);
                 Assert.AreEqual(anchorClock + 2 * step, anchored.ClockTime);
                 Assert.AreEqual(limitationClock, anchored.Log.JournalWeatherLimitationClock);
@@ -101,17 +101,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandJournalRecovery.AdvanceToCutoffAsync(atAnchorClock, token).ConfigureAwait(false);
                 Assert.AreEqual(anchorClock, atAnchorClock.ClockTime);
                 Assert.IsFalse(atAnchorClock.PlayerLocomotive.Wiper, "The same-clock F2 anchor includes an input at the exclusive cutoff.");
-
-                byte[] damagedAnchor = await File.ReadAllBytesAsync(interimPath, token).ConfigureAwait(false);
-                damagedAnchor[^1] ^= 1;
-                await File.WriteAllBytesAsync(interimPath, damagedAnchor, token).ConfigureAwait(false);
-                (Simulation fallback, _) = await RecoverAsync(step).ConfigureAwait(false);
-                Assert.AreNotEqual(ReplayPlaybackState.Cutoff, fallback.Log.Status);
-                await CommandJournalRecovery.AdvanceToCutoffAsync(fallback, token).ConfigureAwait(false);
-                Assert.AreEqual(anchored.ClockTime, fallback.ClockTime);
-                Assert.AreEqual(limitationClock, fallback.Log.JournalWeatherLimitationClock);
-                Assert.IsTrue(fallback.PlayerLocomotive.Wiper);
-                Assert.AreEqual(0.65f, fallback.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
 
                 Task<(Simulation Simulator, bool IncompleteTail)> RecoverAsync(double margin) => CommandLog.RecoverCommandJournalAsync([pair], margin,
                     (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token);
@@ -133,9 +122,11 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-native-interim-");
             try
             {
-                Simulation live = await CreateExploreAsync(true, false, false, Path.Combine(directory.FullName, "Content")).ConfigureAwait(false);
+                Simulation live = await CreateExploreActivityAsync().ConfigureAwait(false);
                 const double step = RolloverRecoveryStep;
                 live.UserSettings.AdvancedAdhesion = false;
+                live.UserSettings.ActivityRandomizationLevel = 0;
+                live.UserSettings.WeatherRandomizationLevel = 0;
                 live.InterimCheckpointIntervalSeconds = step;
                 live.PlayerLocomotive.SetDirection(MidpointDirection.N);
                 Guid session = Guid.NewGuid();
@@ -143,7 +134,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Guid destination = Guid.NewGuid();
                 (string JournalPath, string BaselinePath) pair = RetainedPair(directory.FullName, "0001");
                 CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
-                    session, Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                    session, Guid.NewGuid(), StartupSelections(live) with { ActivityType = ActivityType.ExploreActivity }, token).ConfigureAwait(false);
                 try
                 {
                     Assert.IsTrue(live.Log.CaptureJournalSaveMarker(firstBatchMarker));
@@ -171,7 +162,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (Simulation replay, int? segment, long? batch, long frames, long spool) = await ReplayAsync().ConfigureAwait(false);
                 Assert.AreEqual(1, segment);
                 Assert.AreEqual(2L, batch);
-                Assert.AreEqual(frames + 4 * 2 * sizeof(double), spool);
+                Assert.AreEqual(frames + 4 * (2 * sizeof(double) + sizeof(byte)), spool);
                 await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 double markerClock = origin.ClockTime;
                 Assert.AreEqual(markerClock, replay.ClockTime);
@@ -218,7 +209,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(markerClock, fallback.ClockTime);
                 Assert.IsTrue(fallback.PlayerLocomotive.Wiper);
 
-                Task<Simulation> InitializeAsync(ProfileSelectionsModel selections, CancellationToken cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation);
+                async Task<Simulation> InitializeAsync(ProfileSelectionsModel selections, CancellationToken cancellation)
+                {
+                    Simulation fresh = await Simulation.CreateAsync(live.UserSettings, live.RouteModel, cancellation).ConfigureAwait(false);
+                    fresh.SetExploreThroughActivity(live.PlayerPath, fresh.RouteFolder.ContentFolder.ConsistFile(selections.WagonSetId),
+                        selections.StartTime.ToTimeSpan(), selections.Season, selections.Weather);
+                    fresh.GamePaused = false;
+                    return fresh;
+                }
                 Task<(Simulation, int?, long?, long, long)> ReplayAsync() =>
                     CommandLog.ReplayJournalUsingInterimCheckpointAsync(pairs, destination, session, InitializeAsync, token);
 
@@ -669,7 +667,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         RecoveryCatalog.DiscoverSessionPrefixPairs(sessionRoot, 2), destination, sessionId,
                         (selections, cancellation) => InitializeRetainedRecoveryAsync(live, selections, cancellation), token).ConfigureAwait(false);
                     Assert.IsTrue(frameBytes > 0 && frameBytes < suffixFileBytes);
-                Assert.AreEqual(frameBytes + (2 * RolloverBatchesPerFile + 1) * 2 * sizeof(double), spoolBytes);
+                Assert.AreEqual(frameBytes + (2 * RolloverBatchesPerFile + 1) * (2 * sizeof(double) + sizeof(byte)), spoolBytes);
                     await CommandJournalRecovery.AdvanceToMarkerAsync(fast, token).ConfigureAwait(false);
                     Assert.AreEqual(markerClock, fast.ClockTime);
                     Assert.IsTrue(fast.PlayerLocomotive.Wiper);

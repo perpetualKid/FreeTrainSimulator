@@ -5,6 +5,9 @@ namespace Orts.Simulation.Commanding.Journaling
 {
     internal sealed record JournalBatch
     {
+        /// <summary>Capability of the owning baseline, attached by the playback spool.</summary>
+        internal bool CapturesSlipperyTrackDraws { get; init; }
+
         /// <summary>Gets the one-based commit identity within the session.</summary>
         public required long Number { get; init; }
         /// <summary>Gets the one-based sequence of the first input, or of the next input for an empty batch.</summary>

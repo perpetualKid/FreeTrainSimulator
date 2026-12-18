@@ -115,7 +115,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 int dieselStateBytes = 2 * MemoryPackSerializer.Serialize<float?>(0f).Length + MemoryPackSerializer.Serialize<TractionCutOffRelayState?>(null).Length + MemoryPackSerializer.Serialize<double?>(null).Length + 1;
                 int authoredActivityDigestBytes = MemoryPackSerializer.Serialize(default(ImmutableArray<byte>)).Length;
                 int weatherBytes = ExploreWeatherBaselineMemberSize();
-                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes - authoredActivityDigestBytes - weatherBytes;
+                const int slipperyTrackCapabilityBytes = sizeof(bool);
+                int clockOffset = digestOffset - tipOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes - authoredActivityDigestBytes - weatherBytes - slipperyTrackCapabilityBytes;
                 Assert.IsTrue(inconsistentBaseline.AsSpan(clockOffset, originalClock.Length).SequenceEqual(originalClock));
                 MemoryPackSerializer.Serialize<double?>(handoffGameTime + 1).CopyTo(inconsistentBaseline, clockOffset);
                 int headerLength = RecoveryBaselineHeaderCodec.EncodeWithoutSummary().Length;
@@ -132,8 +133,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     rootHeaderLength = checked((int)baseline.Position);
                 }
                 byte[] currentRoot = await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false);
-                Assert.AreEqual((byte)20, currentRoot[rootHeaderLength]);
-                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes - authoredActivityDigestBytes - weatherBytes];
+                Assert.AreEqual((byte)21, currentRoot[rootHeaderLength]);
+                byte[] legacyRoot = new byte[currentRoot.Length - rootOccupationBytes - originalClock.Length - emptySignalCheckpointBytes - dieselStateBytes - authoredActivityDigestBytes - weatherBytes - slipperyTrackCapabilityBytes];
                 int legacyDigestOffset = legacyRoot.Length - SHA256.HashSizeInBytes;
                 currentRoot.AsSpan(0, legacyDigestOffset).CopyTo(legacyRoot);
                 legacyRoot[rootHeaderLength] = 10;

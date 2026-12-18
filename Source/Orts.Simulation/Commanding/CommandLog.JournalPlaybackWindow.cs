@@ -32,6 +32,7 @@ namespace Orts.Simulation.Commanding
 
         private void ReleaseJournalPlaybackData()
         {
+            ClearStagedSlipperyTrackDraws();
             if (journalWindowReader != null)
             {
                 journalWindowReader.AbandonRead();
@@ -69,8 +70,8 @@ namespace Orts.Simulation.Commanding
                 return false;
             }
             framesRemaining--;
-            journalWindowReader.LoadChunk(out replayCommands, out ImmutableArray<double> steps, out ImmutableArray<int> positions);
-            recordedJournalPlayback?.SetChunk(steps, positions);
+            journalWindowReader.LoadChunk(out replayCommands, out ImmutableArray<double> steps, out ImmutableArray<int> positions, out bool capturesSlipperyTrackDraws);
+            recordedJournalPlayback?.SetChunk(steps, positions, capturesSlipperyTrackDraws);
             JournalPlaybackProgress++;
             return true;
         }
@@ -102,16 +103,18 @@ namespace Orts.Simulation.Commanding
                     PendingRead = spool.ReadAsync(position.Offset, recordsSteps, CancellationToken.None);
             }
 
-            internal void LoadChunk(out ReplayEntryBuffer entries, out ImmutableArray<double> steps, out ImmutableArray<int> positions)
+            internal void LoadChunk(out ReplayEntryBuffer entries, out ImmutableArray<double> steps, out ImmutableArray<int> positions, out bool capturesSlipperyTrackDraws)
             {
                 entries = new ReplayEntryBuffer();
                 steps = [];
+                capturesSlipperyTrackDraws = false;
                 ImmutableArray<int>.Builder inputPositions = ImmutableArray.CreateBuilder<int>();
                 bool terminal = PendingRead == null;
                 if (!terminal)
                 {
                     // The scheduler checks completion first; a failed check must surface rather than look like EOF.
                     (JournalBatch batch, long nextOffset) = PendingRead.GetAwaiter().GetResult();
+                    capturesSlipperyTrackDraws = batch.CapturesSlipperyTrackDraws;
                     PendingRead = null;
                     bool endFrame = position.Offset == window.End.Offset;
                     int lastInput = endFrame ? window.End.Input : batch.Inputs.Length;

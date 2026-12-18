@@ -226,7 +226,9 @@ namespace Orts.Simulation.Commanding.Journaling
                 pendingPositions.Add(pendingSteps.Count);
         }
 
-        internal void RecordStep(double duration)
+        internal void RecordStep(double duration) => RecordStepWithSlipperyTrackDraws(duration, null);
+
+        internal void RecordStepWithSlipperyTrackDraws(double duration, List<JournalSlipperyTrackDraw> draws)
         {
             lock (submissionGate)
             {
@@ -236,10 +238,18 @@ namespace Orts.Simulation.Commanding.Journaling
                 if (failure != 0)
                     return;
                 int bufferedSteps = pendingSteps.Count + (frozenSteps?.Count ?? 0);
-                if (bufferedSteps >= JournalFile.MaxStepsPerBatch)
+                int bufferedInputs = pending.Count + (frozen?.Count ?? 0);
+                if (bufferedSteps >= JournalFile.MaxStepsPerBatch || (draws?.Count ?? 0) > JournalFile.MaxInputsPerBatch - bufferedInputs)
                     Invalidate(CommandJournalStopReason.Overflow);
                 else
+                {
+                    if (draws != null)
+                    {
+                        foreach (JournalSlipperyTrackDraw draw in draws)
+                            AddInput(draw);
+                    }
                     pendingSteps.Add(duration);
+                }
             }
         }
 

@@ -1054,10 +1054,13 @@ namespace Orts.Simulation.Commanding
                 executingReplay = true;
                 try
                 {
+                    if (journalPlayback != null)
+                        slipperyTrackReplayMode = SlipperyTrackReplayMode.Legacy;
                     nativeStep(step);
                 }
                 finally
                 {
+                    ClearStagedSlipperyTrackDraws();
                     executingReplay = false;
                 }
                 double consumed = Simulator.GameTime - beforeGameTime;
@@ -1492,6 +1495,11 @@ namespace Orts.Simulation.Commanding
                             break;
                         case JournalPlaybackBoundary:
                             _ = journalPlayback.ResolveController(Simulator);
+                            break;
+                        case JournalSlipperyTrackDraw draw:
+                            if (recordedJournalPlayback?.CapturesSlipperyTrackDraws != true || !recordedJournalPlayback.HasNextStep)
+                                throw new InvalidDataException("Slippery-track draw does not have a capture-capable native step.");
+                            stagedSlipperyTrackDraws.Add(draw);
                             break;
                         case ExploreWeatherInput weather:
                             ApplyRecordedExploreWeather(weather);

@@ -75,7 +75,13 @@ namespace Orts.Simulation.Commanding
                 executingReplay = true;
                 try
                 {
+                    // The draw tests the incoming distance, which clipping this update does not change.
+                    slipperyTrackReplayMode = playback.CapturesSlipperyTrackDraws
+                        ? SlipperyTrackReplayMode.Captured
+                        : SlipperyTrackReplayMode.Legacy;
                     nativeStep(duration);
+                    if (slipperyTrackReplayMode == SlipperyTrackReplayMode.Captured && slipperyTrackDrawIndex != stagedSlipperyTrackDraws.Count)
+                        throw new InvalidDataException(FormattableString.Invariant($"Native update at clock {beforeClock:R} left an unconsumed slippery-track draw (remaining spot distance {Simulator.PlayerLocomotive.Train.SlipperySpotDistanceM:R} m)."));
                     _ = journalPlayback.ResolveController(Simulator);
                     if (!double.IsFinite(expectedGameTime) || Simulator.ClockTime != expectedClock || Simulator.GameTime != expectedGameTime)
                         throw new InvalidDataException("Native update did not reach its recorded journal boundary.");
@@ -85,6 +91,7 @@ namespace Orts.Simulation.Commanding
                 }
                 finally
                 {
+                    ClearStagedSlipperyTrackDraws();
                     executingReplay = false;
                 }
             }
@@ -102,22 +109,24 @@ namespace Orts.Simulation.Commanding
             internal double? JournalTime { get; private set; }
             internal double? EndJournalTime { get; }
             internal bool UsesJournalTime => JournalTime.HasValue;
+            internal bool CapturesSlipperyTrackDraws { get; private set; }
             internal bool HasNextStep => stepIndex < steps.Length;
             internal double NextStep => steps[stepIndex];
             internal bool InputDue => inputIndex < inputPositions.Length && inputPositions[inputIndex] == stepIndex;
 
             internal RecordedJournalPlayback(ImmutableArray<double> steps, ImmutableArray<int> inputPositions, double clock, double? journalTime, double? endJournalTime)
             {
-                SetChunk(steps, inputPositions);
+                SetChunk(steps, inputPositions, false);
                 JournalTime = journalTime;
                 EndJournalTime = endJournalTime;
                 RequestedClock = journalTime ?? clock;
             }
 
-            internal void SetChunk(ImmutableArray<double> steps, ImmutableArray<int> inputPositions)
+            internal void SetChunk(ImmutableArray<double> steps, ImmutableArray<int> inputPositions, bool capturesSlipperyTrackDraws)
             {
                 this.steps = steps;
                 this.inputPositions = inputPositions;
+                CapturesSlipperyTrackDraws = capturesSlipperyTrackDraws;
                 stepIndex = 0;
                 inputIndex = 0;
             }

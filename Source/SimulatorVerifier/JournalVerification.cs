@@ -45,6 +45,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
             MarkerResult.ReplayDiagnostics diagnostics = null;
             double? weatherLimitationClock = null;
             double? adhesionLimitationClock = null;
+            double? slipperyTrackLimitationClock = null;
             try
             {
                 Guid? expectedSession = null;
@@ -116,6 +117,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 await CommandJournalRecovery.AdvanceToMarkerAsync(simulator, cancellationToken).ConfigureAwait(false);
                 weatherLimitationClock = simulator.Log.JournalWeatherLimitationClock;
                 adhesionLimitationClock = simulator.Log.JournalAdhesionLimitationClock;
+                slipperyTrackLimitationClock = simulator.Log.JournalSlipperyTrackLimitationClock;
 
                 double clock = simulator.ClockTime;
                 if (savedClock.HasValue && savedClock.Value != clock)
@@ -140,10 +142,12 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
             int WriteResult(VerificationOutcome outcome, MarkerActual actual, string message)
             {
-                MarkerResult result = new MarkerResult(outcome, actual, message + WeatherLimitationMessage(weatherLimitationClock) + AdhesionLimitationMessage(adhesionLimitationClock), diagnostics)
+                MarkerResult result = new MarkerResult(outcome, actual, message + WeatherLimitationMessage(weatherLimitationClock)
+                    + AdhesionLimitationMessage(adhesionLimitationClock) + SlipperyTrackLimitationMessage(slipperyTrackLimitationClock), diagnostics)
                 {
                     WeatherLimitationClock = weatherLimitationClock,
                     AdhesionLimitationClock = adhesionLimitationClock,
+                    SlipperyTrackLimitationClock = slipperyTrackLimitationClock,
                 };
                 VerificationResultWriter.Write(result, json);
                 return result.ExitCode;
@@ -154,6 +158,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
         {
             double? weatherLimitationClock = null;
             double? adhesionLimitationClock = null;
+            double? slipperyTrackLimitationClock = null;
             try
             {
                 ImmutableArray<(string JournalPath, string BaselinePath)> pairs = ResolveJournalPairs(pathText, exactMarker: false);
@@ -162,6 +167,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 await CommandJournalRecovery.AdvanceToCutoffAsync(simulator, cancellationToken).ConfigureAwait(false);
                 weatherLimitationClock = simulator.Log.JournalWeatherLimitationClock;
                 adhesionLimitationClock = simulator.Log.JournalAdhesionLimitationClock;
+                slipperyTrackLimitationClock = simulator.Log.JournalSlipperyTrackLimitationClock;
 
                 double clock = simulator.ClockTime;
                 float brake = simulator.PlayerLocomotive.TrainBrakeController.CurrentValue;
@@ -184,6 +190,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     mismatchedFields.Add(JournalMismatchField.WeatherFidelity);
                 if (adhesionLimitationClock.HasValue)
                     mismatchedFields.Add(JournalMismatchField.AdhesionFidelity);
+                if (slipperyTrackLimitationClock.HasValue)
+                    mismatchedFields.Add(JournalMismatchField.SlipperyTrackFidelity);
 
                 ImmutableArray<JournalMismatchField> mismatches = mismatchedFields.ToImmutable();
                 bool passed = mismatches.IsEmpty;
@@ -202,10 +210,12 @@ namespace FreeTrainSimulator.SimulatorVerifier
             int WriteResult(VerificationOutcome outcome, JournalActual actual, ImmutableArray<JournalMismatchField>? mismatchedFields, string message)
             {
                 JournalDiagnostics diagnostics = new JournalDiagnostics(margin, mismatchedFields);
-                JournalResult verificationResult = new JournalResult(command, outcome, actual, expected, message + WeatherLimitationMessage(weatherLimitationClock) + AdhesionLimitationMessage(adhesionLimitationClock), diagnostics)
+                JournalResult verificationResult = new JournalResult(command, outcome, actual, expected, message + WeatherLimitationMessage(weatherLimitationClock)
+                    + AdhesionLimitationMessage(adhesionLimitationClock) + SlipperyTrackLimitationMessage(slipperyTrackLimitationClock), diagnostics)
                 {
                     WeatherLimitationClock = weatherLimitationClock,
                     AdhesionLimitationClock = adhesionLimitationClock,
+                    SlipperyTrackLimitationClock = slipperyTrackLimitationClock,
                 };
                 VerificationResultWriter.Write(verificationResult, json);
                 return verificationResult.ExitCode;
@@ -217,6 +227,9 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
         private static string AdhesionLimitationMessage(double? clock) => clock.HasValue
             ? FormattableString.Invariant($" Advanced adhesion was enabled at simulation clock {clock.Value:R}; wheel slip and train motion may differ.") : string.Empty;
+
+        private static string SlipperyTrackLimitationMessage(double? clock) => clock.HasValue
+            ? FormattableString.Invariant($" A slippery track spot was generated without a recorded outcome at simulation clock {clock.Value:R}; train motion may differ.") : string.Empty;
 
         private static ImmutableArray<(string JournalPath, string BaselinePath)> ResolveJournalPairs(string pathText, bool exactMarker)
         {

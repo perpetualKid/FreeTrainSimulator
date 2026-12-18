@@ -549,11 +549,22 @@ namespace Orts.Simulation.Commanding.Journaling
             int inputIndex = 0;
             for (int position = 0; position <= steps.Count; position++)
             {
+                bool sawDraw = false;
                 while (inputIndex < inputs.Count && inputStepPositions[inputIndex] == position)
                 {
                     IJournalInput input = inputs[inputIndex++];
                     if (input == null || input.ClockTime != routeClock)
                         throw new InvalidDataException("Journal input clock must match the route clock at its step position.");
+                    if (input is JournalSlipperyTrackDraw draw)
+                    {
+                        if (position == steps.Count || !draw.PayloadValid())
+                            throw new InvalidDataException("A slippery-track draw must be paired with a native journal step.");
+                        sawDraw = true;
+                    }
+                    else if (sawDraw)
+                    {
+                        throw new InvalidDataException("Slippery-track draws must follow all other inputs at their native step.");
+                    }
                     if (input is RouteClockShiftInput shift)
                     {
                         if (!previousRouteClock.HasValue || !shift.PayloadValid())
@@ -588,7 +599,7 @@ namespace Orts.Simulation.Commanding.Journaling
 
         private static void ValidateInputClock(IJournalInput input, double previousClock, double horizon)
         {
-            if (input == null || input is RouteClockShiftInput || !double.IsFinite(input.ClockTime) || input.ClockTime < previousClock || input.ClockTime > horizon)
+            if (input == null || input is RouteClockShiftInput or JournalSlipperyTrackDraw || !double.IsFinite(input.ClockTime) || input.ClockTime < previousClock || input.ClockTime > horizon)
                 throw new InvalidDataException("Journal input is missing or outside its ordered commit boundary.");
         }
 

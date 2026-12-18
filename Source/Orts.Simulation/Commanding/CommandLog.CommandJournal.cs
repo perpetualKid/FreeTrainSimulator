@@ -318,7 +318,7 @@ namespace Orts.Simulation.Commanding
                 }
                 PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, baselineId, clock, predecessor, priorUsage,
                     baseline != null, Simulator.ShortJournalRollover, TimeProvider.System, journalTime, cancellationToken).ConfigureAwait(false);
-                if (baseline != null && !authoredActivity && predecessor == null && Simulator.InterimCheckpointIntervalSeconds > 0)
+                if (baseline != null && !baseline.CapturesSlipperyTrackDraws && !authoredActivity && predecessor == null && Simulator.InterimCheckpointIntervalSeconds > 0)
                 {
                     try
                     {
@@ -337,6 +337,7 @@ namespace Orts.Simulation.Commanding
                 cruiseCabThrottleBaselineReady = baseline != null && Simulator.PlayerLocomotive.CruiseCabThrottleEquipmentAvailable && Simulator.PlayerLocomotive.CruiseCabThrottleReadyForBaseline;
                 periodicCommandClock = clock;
                 periodicJournalTime = journalTime;
+                recordsSlipperyTrackDraws = baseline?.CapturesSlipperyTrackDraws == true;
                 periodicCommandJournal = journal;
                 commandJournalRecording = recording;
                 commandJournalSelections = profileSelections;
@@ -418,6 +419,7 @@ namespace Orts.Simulation.Commanding
                 {
                     AuthoredActivityDigest = authoredActivity ? Simulator.AuthoredActivityDigest : default,
                     ExploreWeather = exploreWeather,
+                    CapturesSlipperyTrackDraws = interim || successor ? recordsSlipperyTrackDraws : SupportsSlipperyTrackDraws(diesel),
                     PathName = Simulator.PathName,
                     InitialLocation = Simulator.InitialLocation,
                     EngineBrakeMotion = engineBrakeMotion,
@@ -731,9 +733,7 @@ namespace Orts.Simulation.Commanding
             if (locomotive is MSTSDieselLocomotive diesel && SupportsJournalDieselEngineToggle(diesel, diesel.LocomotivePowerSupply)
                 && diesel.DieselEngines[0].State is DieselEngineState.Starting or DieselEngineState.Stopping)
                 throw new InvalidOperationException("A journal baseline requires a settled diesel engine.");
-            if (locomotive.StandaloneJournalThrottleAvailable && (locomotive.ThrottleController.UpdateValue != 0
-                || !float.IsFinite(locomotive.ThrottleController.CurrentValue)
-                || locomotive.ThrottleController.CurrentValue != locomotive.ThrottleController.IntermediateValue))
+            if (locomotive.StandaloneJournalThrottleAvailable && !locomotive.ThrottleController.HasRestorableReleasedThrottlePosition)
                 throw new InvalidOperationException("A journal baseline requires a settled standalone throttle controller.");
             if (locomotive.EngineBrakeController is ScriptedBrakeController engineBrake && engineBrake.BuiltInEngineBrake
                 && (engineBrake.UpdateValue != 0 || !float.IsFinite(engineBrake.CurrentValue) || !float.IsFinite(engineBrake.IntermediateValue)))
@@ -776,6 +776,8 @@ namespace Orts.Simulation.Commanding
             {
                 if (PeriodicCommandJournalAcceptingInputs && LiveMovingTableStateUnsupported)
                     InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedSimulationState);
+                if (recordsSlipperyTrackDraws && PeriodicCommandJournalAcceptingInputs)
+                    slipperyTrackRecordingClock = Simulator.ClockTime;
                 nativeStep(elapsedClockSeconds);
                 ObservePeriodicCommandBoundary(expectedClock);
                 if (!double.IsFinite(expectedGameTime) || Simulator.GameTime != expectedGameTime)
@@ -784,7 +786,10 @@ namespace Orts.Simulation.Commanding
                 {
                     if (periodicJournalTime.HasValue)
                         periodicJournalTime += elapsedClockSeconds;
-                    periodicCommandJournal.RecordStep(elapsedClockSeconds);
+                    if (recordedSlipperyTrackDraws == null)
+                        periodicCommandJournal.RecordStep(elapsedClockSeconds);
+                    else
+                        periodicCommandJournal.RecordStepWithSlipperyTrackDraws(elapsedClockSeconds, recordedSlipperyTrackDraws);
                 }
             }
             catch
@@ -794,6 +799,8 @@ namespace Orts.Simulation.Commanding
             }
             finally
             {
+                slipperyTrackRecordingClock = null;
+                recordedSlipperyTrackDraws = null;
                 periodicNativeClock = null;
             }
         }

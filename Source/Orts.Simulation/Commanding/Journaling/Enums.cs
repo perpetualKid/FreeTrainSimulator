@@ -73,5 +73,12 @@ namespace Orts.Simulation.Commanding.Journaling
         Adhesion = 54,
         CabMultiPosition = 55,
         RouteClockShift = 56,
+        SlipperyTrackDraw = 57,
+    }
+
+    internal enum SlipperyTrackDrawSite : byte
+    {
+        SimpleAdhesion = 1,
+        AdvancedAdhesion = 2,
     }
 }
