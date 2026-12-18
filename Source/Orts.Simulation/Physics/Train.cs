@@ -644,6 +644,8 @@ namespace Orts.Simulation.Physics
                 DistributedPowerMode = DistributedPowerMode,
                 DistributedPowerDynamicBrake = DPDynamicBrakePercent,
                 IndependentDistributedPowerBrake = IndependentDistributedPowerBrake,
+                PhysicsWindSpeed = PhysicsWindSpeedMpS,
+                PhysicsWindDirection = PhysicsWindDirectionDeg,
                 TrainBrakeSaveState = await BrakeSystem.Snapshot().ConfigureAwait(false),
                 TravellerSaveState = await RearTrackTraveller.Snapshot().ConfigureAwait(false),
                 AiBrake = aiBrakePercent,
@@ -735,6 +737,8 @@ namespace Orts.Simulation.Physics
             DPDynamicBrakePercent = saveState.DistributedPowerDynamicBrake;
             DistributedPowerMode = saveState.DistributedPowerMode;
             IndependentDistributedPowerBrake = saveState.IndependentDistributedPowerBrake;
+            PhysicsWindSpeedMpS = saveState.PhysicsWindSpeed;
+            PhysicsWindDirectionDeg = saveState.PhysicsWindDirection;
             await BrakeSystem.Restore(saveState.TrainBrakeSaveState).ConfigureAwait(false);
             aiBrakePercent = saveState.AiBrake;
             LeadLocomotiveIndex = saveState.LeadLocomotive;

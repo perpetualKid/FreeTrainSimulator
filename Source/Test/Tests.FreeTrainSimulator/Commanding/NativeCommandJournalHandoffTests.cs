@@ -25,6 +25,71 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
+        public async Task MovingJournalHandoffPreservesTractionSpeedOnFirstUpdateAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(MovingJournalHandoffPreservesTractionSpeedOnFirstUpdateAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("moving-handoff-");
+            (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
+            (string JournalPath, string BaselinePath) tip = RetainedPair(directory.FullName, "0002");
+            Simulation live = await CreateExploreAsync().ConfigureAwait(false);
+            CommandJournalRecording first = null;
+            CommandJournalRecording second = null;
+            try
+            {
+                first = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
+                    Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                Assert.IsTrue(live.PlayerLocomotive.TryHandleRecordedReverserKey(true, () => { }));
+                live.PlayerLocomotive.SetTrainBrakeValue(0);
+                live.PlayerLocomotive.SetThrottlePercentWithSound(80);
+                live.Weather.WindSpeed = new Microsoft.Xna.Framework.Vector2(3, 4);
+                live.Weather.WindDirection = 0.5f;
+                for (int step = 0; step < 32; step++)
+                    live.Update(0.25);
+
+                float cachedSpeed = live.PlayerLocomotive.AbsSpeedMpS;
+                float windSpeed = live.PlayerLocomotive.Train.PhysicsWindSpeedMpS;
+                float windDirection = live.PlayerLocomotive.Train.PhysicsWindDirectionDeg;
+                Assert.AreEqual(5f, windSpeed);
+                Assert.IsGreaterThan(0f, windDirection);
+                Assert.IsGreaterThan(0.05f, cachedSpeed);
+                Assert.AreNotEqual(Math.Abs(live.PlayerLocomotive.SpeedMpS), cachedSpeed, "The cached input must lag the current speed.");
+                second = await live.Log.HandoffCommandJournalRecordingAsync(first, tip.JournalPath, tip.BaselinePath, token).ConfigureAwait(false);
+                live.Update(0.125);
+                Assert.IsTrue((await second.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+
+                Simulation restored = await RecoverHandoffPairAsync(live, tip.JournalPath, tip.BaselinePath, token).ConfigureAwait(false);
+                try
+                {
+                    Assert.AreEqual(cachedSpeed, restored.PlayerLocomotive.AbsSpeedMpS);
+                    Assert.AreEqual(windSpeed, restored.PlayerLocomotive.Train.PhysicsWindSpeedMpS);
+                    Assert.AreEqual(windDirection, restored.PlayerLocomotive.Train.PhysicsWindDirectionDeg);
+                    restored.Log.TakeOverReplay();
+                    restored.Update(0.125);
+                    Assert.AreEqual(live.PlayerLocomotive.AbsTractionSpeedMpS, restored.PlayerLocomotive.AbsTractionSpeedMpS);
+                    Assert.AreEqual(live.PlayerLocomotive.MotiveForceN, restored.PlayerLocomotive.MotiveForceN);
+                    Assert.AreEqual(live.PlayerLocomotive.WindForceN, restored.PlayerLocomotive.WindForceN);
+                    Assert.AreEqual(live.PlayerLocomotive.Train.SpeedMpS, restored.PlayerLocomotive.Train.SpeedMpS, 0.00001f);
+                }
+                finally
+                {
+                    restored.Stop();
+                }
+            }
+            finally
+            {
+                if (second != null)
+                    await second.StopAsync().ConfigureAwait(false);
+                if (first != null)
+                    await first.StopAsync().ConfigureAwait(false);
+                live.Stop();
+                directory.Delete(true);
+            }
+        }
+
+        [TestMethod]
         public async Task CommandJournalHandoffSeparatesEqualClockInputsAndRetainsEarlierBoundaryAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(CommandJournalHandoffSeparatesEqualClockInputsAndRetainsEarlierBoundaryAsync), [], TestContext).ConfigureAwait(false))

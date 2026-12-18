@@ -1771,6 +1771,7 @@ namespace Orts.Simulation.RollingStocks
                 MotiveForce = MotiveForceN,
                 FrictionForce = FrictionForceN,
                 Speed = SpeedMpS,
+                CachedAbsoluteSpeed = AbsSpeedMpS,
                 CouplerSlack = CouplerSlackM,
                 HeadLightState = Headlight,
                 OriginalConsist = OriginalConsist,
@@ -1795,6 +1796,7 @@ namespace Orts.Simulation.RollingStocks
             MotiveForceN = saveState.MotiveForce;
             FrictionForceN = saveState.FrictionForce;
             SpeedMpS = saveState.Speed;
+            AbsSpeedMpS = saveState.CachedAbsoluteSpeed ?? Math.Abs(SpeedMpS);
             prevSpeedMpS = SpeedMpS;
             CouplerSlackM = saveState.CouplerSlack;
             Headlight = saveState.HeadLightState;

@@ -91,6 +91,10 @@ namespace FreeTrainSimulator.Models.Imported.State
         public TimetableTrainSaveState TimetableTrainSaveState { get; set; }
         public float? MultiUnitReverser { get; set; }
         public bool IndependentDistributedPowerBrake { get; set; }
+        /// <summary>Wind speed in metres per second sampled for the next wagon update.</summary>
+        public float PhysicsWindSpeed { get; set; }
+        /// <summary>Wind direction in degrees sampled for the next wagon update.</summary>
+        public float PhysicsWindDirection { get; set; }
     }
 
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
