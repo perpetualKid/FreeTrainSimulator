@@ -28,6 +28,15 @@ namespace Orts.Simulation.Commanding
         private ProfileSelectionsModel recoveryBranchSelections;
         public bool JournalTakeoverReady => recoveryBranchSelections != null && journalPlayback != null && (ReplayCutoff || Status == ReplayPlaybackState.Complete);
 
+        /// <summary>Whether the journal still owns acknowledgement of authored Activity popups.</summary>
+        public bool AuthoredActivityJournalOwnsPopup => journalPlayback != null && Simulator.ActivityType == ActivityType.Activity;
+
+        /// <summary>Whether the playback endpoint admits an independent recording after live takeover.</summary>
+        public bool CanBranchRecoveredCommandJournal => JournalTakeoverReady
+            && (JournalSegmentBaseline.IsExploreMode(recoveryBranchSelections.ActivityType)
+                || (recoveryBranchSelections.ActivityType == ActivityType.Activity && ReplayCutoff
+                    && Simulator.ActivityRun?.AuthoredJournalStateRestorable == true));
+
         private sealed class ValidatedJournalPrefix : IDisposable
         {
             public JournalPlaybackSpool Spool { get; set; }
@@ -118,9 +127,11 @@ namespace Orts.Simulation.Commanding
             IEnumerable<string> previousSaveLinks, bool export, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
+            bool authoredActivity = snapshot.ProfileSelections?.ActivityType == ActivityType.Activity;
             if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections == null
-                || !JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType))
-                throw new InvalidDataException("A checkpoint replay requires a single-player Explore save.");
+                || !(JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType)
+                    || (authoredActivity && !portable && !export && previousSaveLinks == null)))
+                throw new InvalidDataException("This save mode does not support the requested checkpoint replay.");
 
             string sessionFolder = Path.Combine(recoveryRoot, sessionId.ToString("N"));
             using FileStream sessionLease = portable || export ? null : RecoverySessionTrash.AcquireSessionReadLease(recoveryRoot, sessionId);
@@ -128,6 +139,8 @@ namespace Orts.Simulation.Commanding
 
             if (string.IsNullOrWhiteSpace(summary?.ProfileName) || (requireProfile && !string.Equals(summary.ProfileName, profileName, StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("Checkpoint replay requires the original recording profile.");
+            if (authoredActivity != (summary.Mode == ActivityType.Activity))
+                throw new InvalidDataException("The checkpoint and journal do not use the same Activity mode.");
             
             Dictionary<Guid, List<string>> savePaths = null;
             if (previousSaveLinks != null)
@@ -161,6 +174,12 @@ namespace Orts.Simulation.Commanding
             {
                 prefix.Dispose();
                 throw new InvalidDataException("The committed marker clock does not match the bound save.");
+            }
+            if (authoredActivity && (!JournalSegmentBaseline.SameAuthoredActivity(snapshot.ProfileSelections, prefix.Baseline.ProfileSelections)
+                || !JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.SimulatorSaveState.Activity, prefix.Baseline.Snapshot.Activity.Events.Count)))
+            {
+                prefix.Dispose();
+                throw new InvalidDataException("The bound checkpoint is not a restorable save for the recorded authored Activity.");
             }
             return prefix;
         }
@@ -345,11 +364,15 @@ namespace Orts.Simulation.Commanding
                 // The selected baseline may only be known at the tip. Retain the file, not its decoded snapshot.
                 baselineLocks.Add(File.Open(baselinePath, FileMode.Open, FileAccess.Read, FileShare.Read));
                 JournalSegmentBaseline baseline = await JournalSegmentBaseline.ReadAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+                if (baseline.ProfileSelections.ActivityType == ActivityType.Activity
+                    && (pairCount != 1 || trustedHandoff || startMarker.HasValue || previousSaves != null || encodePortableTerminal || requirePortableEnd || cleanClose != null))
+                    throw new InvalidDataException("Authored Activity journals support only one local root segment.");
                 historyRequiresFullReplay |= baseline.Snapshot.Weather != WeatherType.Clear || baseline.Snapshot.AdvancedAdhesionEnabled == true;
                 if (historyHash != null)
                     historyHash.AppendData(await SHA256.HashDataAsync(baselineLocks[^1], cancellationToken).ConfigureAwait(false));
                 double? segmentGameTime = baseline.GameTime;
-                List<InterimReplayStart> anchors = interimStarts == null || index != 0 ? null : await ReadInterimAnchorsAsync(journalPath, index + 1, cancellationToken).ConfigureAwait(false);
+                List<InterimReplayStart> anchors = interimStarts == null || index != 0 || baseline.ProfileSelections.ActivityType == ActivityType.Activity
+                    ? null : await ReadInterimAnchorsAsync(journalPath, index + 1, cancellationToken).ConfigureAwait(false);
                 byte[] interimDigest = anchors?.Count > 0 ? await JournalInterimCheckpoint.HashBaselineAsync(baselinePath, cancellationToken).ConfigureAwait(false) : null;
                 JournalBatch finalBatch = null;
                 int maxFileExtents = encodePortableTerminal ? PortableReplayEntryLimit - portableFiles.Count - 1 : 0;
@@ -666,6 +689,8 @@ namespace Orts.Simulation.Commanding
                 JournalSegmentBaseline baseline = interimBaseline ?? prefix.Baseline;
                 Simulator simulator = restored ?? await RestoreJournalSegmentBaselineAsync(baseline, snapshot, initializeSimulator, cancellationToken).ConfigureAwait(false);
                 CommandLog log = simulator.Log;
+                if (baseline.ProfileSelections.ActivityType == ActivityType.Activity)
+                    log.UseJournalOnlyReplay(); // Journal playback does not reconstruct a manual replay prefix.
                 JournalWindowReader interimReader = null;
                 try
                 {

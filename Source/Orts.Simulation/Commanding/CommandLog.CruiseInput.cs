@@ -14,7 +14,52 @@ namespace Orts.Simulation.Commanding
         private CruiseControl replayCruiseInput;
         private bool replayCruiseSelectorStart;
 
-        internal bool TryApplyCabThrottleForceKey(MSTSLocomotive locomotive, bool increase, bool pressed, Action beforeApply)
+        internal bool TryApplyCabThrottleSelectorKey(MSTSLocomotive locomotive, bool increase, bool pressed, Action beforeApply)
+        {
+            if (!locomotive.CabThrottleSpeedKeyEquipment)
+                return TryApplyCabThrottleForceKey(locomotive, increase, pressed, beforeApply);
+            if (pressed && !increase && CanReplayCabThrottleSpeedKey(locomotive, increase, false)
+                && locomotive.CruiseControl.SelectedSpeedMpS == 0 && locomotive.ThrottleController.CurrentValue == locomotive.ThrottleController.MinimumValue)
+                return true;
+            if (!pressed && ReplayOwnsInput && (ReferenceEquals(replayCruiseInput, locomotive.CruiseControl)
+                || CanReplayCabThrottleSpeedKey(locomotive, increase, pressed)))
+                return true;
+            if (!CanReplayCabThrottleSpeedKey(locomotive, increase, pressed))
+                return false;
+
+            beforeApply?.Invoke();
+            if (ReplayOwnsInput)
+                return true;
+            if (!CanReplayCabThrottleSpeedKey(locomotive, increase, pressed))
+                return false;
+
+            CruiseControl cruise = locomotive.CruiseControl;
+            bool supported = cruiseCabThrottleBaselineReady;
+            CruiseControlInput input = supported && PeriodicCommandJournalAcceptingInputs ? new CruiseControlInput
+            {
+                ClockTime = Simulator.ClockTime,
+                Action = increase
+                    ? (pressed ? CruiseControlAction.IncreaseSpeedPressed : CruiseControlAction.IncreaseSpeedReleased)
+                    : (pressed ? CruiseControlAction.DecreaseSpeedPressed : CruiseControlAction.DecreaseSpeedReleased),
+                RegulatorMode = cruise.SpeedRegulatorMode,
+                SelectorMode = cruise.SpeedSelectorMode,
+                SelectedSpeedMpS = cruise.SelectedSpeedMpS,
+                SelectedForcePercent = cruise.SelectedMaxAccelerationPercent,
+                ResultRegulatorMode = cruise.SpeedRegulatorMode,
+                ResultSelectorMode = cruise.SpeedSelectorMode,
+                ThrottleSpeedHandleBefore = locomotive.ThrottleController.CurrentValue,
+                ThrottleSpeedHeldBefore = cruise.CabThrottleSpeedKeyHeld(increase),
+            } : null;
+            MarkManualHistoryIncomplete();
+            CapturePeriodicCabInput(locomotive, supported, input?.PayloadValid() == true, input, nameof(TryApplyCabThrottleSelectorKey));
+            locomotive.ApplyCabThrottleSpeedKey(increase, pressed);
+            return true;
+        }
+
+        private bool CanReplayCabThrottleSpeedKey(MSTSLocomotive locomotive, bool increase, bool pressed) => IsOriginalExploreLocomotive(locomotive)
+            && locomotive.Train.Cars.Count == 1 && locomotive.CanJournalCabThrottleSpeedKey(increase, pressed);
+
+        private bool TryApplyCabThrottleForceKey(MSTSLocomotive locomotive, bool increase, bool pressed, Action beforeApply)
         {
             if (locomotive.CabThrottleForceJournalEquipment && (pressed ? locomotive.CabThrottleLockedByCruise : locomotive.CabThrottleForceReleaseIsNoOp(increase)))
                 return true;
@@ -127,6 +172,19 @@ namespace Orts.Simulation.Commanding
         {
             MSTSLocomotive locomotive = journalPlayback.ResolveController(Simulator);
             CruiseControl cruise = locomotive.CruiseControl;
+            if (input.ThrottleSpeedHeldBefore.HasValue)
+            {
+                bool increase = input.Action is CruiseControlAction.IncreaseSpeedPressed or CruiseControlAction.IncreaseSpeedReleased;
+                bool pressed = input.Action is CruiseControlAction.IncreaseSpeedPressed or CruiseControlAction.DecreaseSpeedPressed;
+                if (!input.PayloadValid() || !CanReplayCabThrottleSpeedKey(locomotive, increase, pressed)
+                    || cruise.SelectedSpeedMpS != input.SelectedSpeedMpS || locomotive.ThrottleController.CurrentValue != input.ThrottleSpeedHandleBefore
+                    || cruise.CabThrottleSpeedKeyHeld(increase) != input.ThrottleSpeedHeldBefore)
+                    throw new InvalidDataException("Journal cruise input does not match the recorded cruise state.");
+
+                locomotive.ApplyCabThrottleSpeedKey(increase, pressed);
+                replayCruiseInput = cruise;
+                return;
+            }
             if (input.ThrottleForceHeldBefore.HasValue)
             {
                 bool increase = input.Action is CruiseControlAction.IncreaseForcePressed or CruiseControlAction.IncreaseForceReleased;

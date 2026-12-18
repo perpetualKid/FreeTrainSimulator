@@ -132,6 +132,18 @@ namespace Orts.Simulation.Commanding.Journaling
             && string.Equals(simulator.RouteModel.Id, selections.RouteId, StringComparison.OrdinalIgnoreCase)
             && string.Equals(simulator.ActivityModel?.Id, selections.ActivityId, StringComparison.OrdinalIgnoreCase);
 
+        internal static bool SameAuthoredActivity(ProfileSelectionsModel left, ProfileSelectionsModel right) =>
+            left.ActivityType == ActivityType.Activity && right.ActivityType == ActivityType.Activity
+            && string.Equals(left.FolderName, right.FolderName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(left.RouteId, right.RouteId, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(left.ActivityId, right.ActivityId, StringComparison.OrdinalIgnoreCase);
+
+        internal static bool ValidAuthoredActivitySnapshot(ActivitySaveState snapshot, int eventCount) =>
+            snapshot?.Events != null && snapshot.Events.Count == eventCount && snapshot.Tasks?.Count == 0
+            && snapshot.TriggeredEvent >= -1 && snapshot.TriggeredEvent < eventCount
+            && (!snapshot.DeferredCompletionEvent.HasValue
+                || (snapshot.DeferredCompletionEvent.Value >= 0 && snapshot.DeferredCompletionEvent.Value < eventCount));
+
         internal static string ResolvePath(string path)
         {
             string fullPath = Path.GetFullPath(path);

@@ -19,11 +19,12 @@ namespace FreeTrainSimulator.Menu
     public partial class ImportExportSaveForm : Form
     {
         private readonly SavePointModel savePoint;
+        private readonly ActivityType saveMode;
 
         private readonly ICatalog catalog;
         private bool transferInProgress;
 
-        internal ImportExportSaveForm(SavePointModel savePoint, ICatalog catalog)
+        internal ImportExportSaveForm(SavePointModel savePoint, ActivityType saveMode, ICatalog catalog)
         {
             this.catalog = catalog;
             InitializeComponent();  // Needed so that setting StartPosition = CenterParent is respected.
@@ -31,6 +32,7 @@ namespace FreeTrainSimulator.Menu
             Localizer.Localize(this, catalog);
 
             this.savePoint = savePoint;
+            this.saveMode = saveMode;
             if (!Directory.Exists(RuntimeInfo.SavePackFolder))
                 Directory.CreateDirectory(RuntimeInfo.SavePackFolder);
             UpdateFileList(null);
@@ -65,8 +67,8 @@ namespace FreeTrainSimulator.Menu
 
         private async Task<bool> ExportSavePackAsync(string packPath, string savePath)
         {
-            if (File.Exists(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile))
-                || File.Exists(Path.ChangeExtension(savePath, FileNameExtensions.JournalReplayFile)))
+            if (saveMode != ActivityType.Activity && (File.Exists(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile))
+                || File.Exists(Path.ChangeExtension(savePath, FileNameExtensions.JournalReplayFile))))
             {
                 ProcessStartInfo start = new ProcessStartInfo(RuntimeInfo.ActivityRunnerPath)
                 {

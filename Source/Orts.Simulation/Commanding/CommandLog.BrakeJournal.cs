@@ -234,7 +234,9 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidOperationException("Startup recovery requires a fresh single-player simulator in the recorded mode.");
 
             if (!(authoredActivity ? JournalSegmentBaseline.MatchesActivitySelections(simulator, baseline.ProfileSelections) && baseline.AuthoredActivityDigest.AsSpan().SequenceEqual(simulator.AuthoredActivityDigest.AsSpan())
-                    && snapshot.Activity?.Events?.Count == simulator.ActivityRun.EventList.Count : JournalSegmentBaseline.MatchesExploreSelections(simulator, baseline.ProfileSelections))
+                    && simulator.ActivityFile.Activity.Traffic == null && simulator.ActivityRun.Tasks.Count == 0
+                    && JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.Activity, simulator.ActivityRun.EventList.Count)
+                    : JournalSegmentBaseline.MatchesExploreSelections(simulator, baseline.ProfileSelections))
                 || !string.Equals(simulator.RouteModel.Hierarchy(), baseline.RouteHierarchy, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("The initialized route, path, or authored Activity definition does not match the startup baseline.");
             if (baseline.ExternalVigilance.HasValue && baseline.ExternalVigilance.Value != simulator.Log.CameraAffectsAlerter)

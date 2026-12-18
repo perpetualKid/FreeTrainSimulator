@@ -253,8 +253,7 @@ namespace FreeTrainSimulator.Menu
             }
 
             GridSaves_SelectionChanged(null, null);
-            bool exploreMode = profileSelectionsModel.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity;
-            if (!multiplayer && exploreMode)
+            if (!multiplayer && profileSelectionsModel.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity or ActivityType.Activity)
                 await LoadLocalCheckpointReplayAsync(token).ConfigureAwait(true);
             // Show warning after the list has been updated as this is more useful.
 
@@ -297,7 +296,7 @@ namespace FreeTrainSimulator.Menu
             try
             {
                 ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)> discovered =
-                    await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync(candidates, RuntimeInfo.RecoveryFolder, token).ConfigureAwait(true);
+                    await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync(candidates, RuntimeInfo.RecoveryFolder, profileSelectionsModel.ActivityType, token).ConfigureAwait(true);
                 if (discovered.IsEmpty)
                     return;
                 ImmutableArray<ProfileModel> profiles = await ((ProfileModel)null).GetProfiles(token).ConfigureAwait(true);
@@ -308,9 +307,10 @@ namespace FreeTrainSimulator.Menu
                     && profiles.GetByName(pair.Value.ProfileName) == null).Select(pair => pair.Key));
                 localReplayProfiles = discovered.ToImmutableDictionary(pair => pair.Key, pair => pair.Value.ProfileName, StringComparer.OrdinalIgnoreCase);
                 // Only ActivityRunner can tell which marker came first, including same-clock saves.
-                localPreviousReplaySaves = discovered.GroupBy(pair => pair.Value.SessionId)
-                    .Where(group => group.Select(pair => pair.Value.CheckpointId).Distinct().Skip(1).Any())
-                    .SelectMany(group => group.Select(pair => pair.Key)).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase);
+                if (profileSelectionsModel.ActivityType != ActivityType.Activity)
+                    localPreviousReplaySaves = discovered.GroupBy(pair => pair.Value.SessionId)
+                        .Where(group => group.Select(pair => pair.Value.CheckpointId).Distinct().Skip(1).Any())
+                        .SelectMany(group => group.Select(pair => pair.Key)).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -516,8 +516,9 @@ namespace FreeTrainSimulator.Menu
         private static bool HasLegacyReplay(SavePointModel savePoint) =>
             File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.ReplayFile));
 
-        private static bool HasPortableReplay(SavePointModel savePoint) =>
-            File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.JournalReplayFile))
+        private bool HasPortableReplay(SavePointModel savePoint) =>
+            profileSelectionsModel.ActivityType != ActivityType.Activity
+            && File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.JournalReplayFile))
             && File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.TimelineFile));
 
         private void ButtonReplayFromPreviousSave_Click(object sender, EventArgs e) => SelectSaveReplay(true);
@@ -563,7 +564,7 @@ namespace FreeTrainSimulator.Menu
         private async void ButtonImportExportSaves_Click(object sender, EventArgs e)
         {
             SavePointModel savePoint = saveBindingSource.Current as SavePointModel;
-            using (ImportExportSaveForm form = new ImportExportSaveForm(savePoint, catalog))
+            using (ImportExportSaveForm form = new ImportExportSaveForm(savePoint, profileSelectionsModel.ActivityType, catalog))
             {
                 form.ShowDialog();
             }

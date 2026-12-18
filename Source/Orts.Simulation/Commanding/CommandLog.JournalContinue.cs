@@ -41,7 +41,7 @@ namespace Orts.Simulation.Commanding
 
             (JournalPredecessor boundary, _) = journal.GetDrainedBoundary(PeriodicCommitClock);
             int segmentCount = RecoveryCatalog.DiscoverSessionPairs(folder).Length;
-            (JournalSegmentBaseline baseline, _) = await CaptureJournalBaselineAsync(sessionId, boundary.BaselineId, commandJournalSelections, true, false).ConfigureAwait(false);
+            (JournalSegmentBaseline baseline, _) = await CaptureJournalBaselineAsync(sessionId, boundary.BaselineId, commandJournalSelections, true, false, false).ConfigureAwait(false);
             ViewerSaveState viewer = await captureViewer().ConfigureAwait(false);
             if (viewer == null || baseline.ClockTime != clock || Simulator.ClockTime != clock || Simulator.GameTime != baseline.GameTime)
                 throw new InvalidOperationException("The final viewer and simulator snapshots were not captured at the drained boundary.");
@@ -72,7 +72,8 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("Continue requires a recovery session folder.");
 
             RecoverySummary summary = await RecoveryCatalog.ReadSessionSummaryAsync(folder, cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(summary?.ProfileName) || !string.Equals(summary.ProfileName, profileName, StringComparison.OrdinalIgnoreCase))
+            if (summary?.Mode is not (ActivityType.Explorer or ActivityType.ExploreActivity) || string.IsNullOrWhiteSpace(summary.ProfileName)
+                || !string.Equals(summary.ProfileName, profileName, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Continue requires the original recording profile.");
 
             byte[] digest = RecoveryCatalog.ReadCleanCloseDigest(folder);

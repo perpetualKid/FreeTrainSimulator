@@ -60,7 +60,7 @@ namespace Orts.Simulation.Commanding
         /// <summary>Starts command journal recording while the simulation is idle.</summary>
         /// <remarks>Serialize recording lifecycle calls and await startup before handing the simulator to the updater.</remarks>
         public Task<CommandJournalRecording> StartCommandJournalRecordingAsync(string journalPath, Guid sessionId, Guid baselineId, CancellationToken cancellationToken) =>
-            StartCommandJournalRecordingCoreAsync(journalPath, null, sessionId, baselineId, null, null, RetainedJournalUsage.Empty, cancellationToken);
+            StartCommandJournalRecordingCoreAsync(journalPath, null, sessionId, baselineId, null, null, RetainedJournalUsage.Empty, false, cancellationToken);
 
         /// <summary>Publishes a native Explore startup baseline and starts recording from that boundary.</summary>
         /// <remarks>Call after starting the simulator, and await completion before any live input or updates. Serialize lifecycle calls.</remarks>
@@ -76,7 +76,7 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidOperationException("The authored Activity pilot retains manual replay capture.");
             (string fullJournalPath, string fullBaselinePath) = ResolveCommandJournalPair(journalPath, baselinePath);
             CommandJournalRecording recording = await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, baselineId,
-                JournalSegmentBaseline.DetachSelections(profileSelections), null, RetainedJournalUsage.Empty, cancellationToken).ConfigureAwait(false);
+                JournalSegmentBaseline.DetachSelections(profileSelections), null, RetainedJournalUsage.Empty, false, cancellationToken).ConfigureAwait(false);
             if (journalOnlyReplay)
                 UseJournalOnlyReplay();
             return recording;
@@ -231,7 +231,7 @@ namespace Orts.Simulation.Commanding
             return Simulator.ClockTime != clock
                 ? throw new InvalidOperationException("The simulation moved while the previous journal was being drained.")
                 : await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, previous.SessionId, Guid.NewGuid(),
-                commandJournalSelections, predecessor, usage, cancellationToken).ConfigureAwait(false);
+                commandJournalSelections, predecessor, usage, false, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>Ends recovery playback and starts an independent recording at the recovered boundary.</summary>
@@ -247,8 +247,8 @@ namespace Orts.Simulation.Commanding
         public async Task<CommandJournalRecording> BranchRecoveredCommandJournalAsync(string journalPath, string baselinePath, Guid sessionId, bool? insideCab, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!JournalTakeoverReady || recoveryBranchSelections == null || !JournalSegmentBaseline.IsExploreMode(recoveryBranchSelections.ActivityType))
-                throw new InvalidOperationException("Branch recording requires Explore journal playback at its endpoint.");
+            if (!CanBranchRecoveredCommandJournal)
+                throw new InvalidOperationException("Branch recording requires a supported journal playback endpoint.");
 
             RequireAdhesionJournalCutReady();
             RequireCabMultiPositionCutReady(Simulator.PlayerLocomotive);
@@ -258,7 +258,7 @@ namespace Orts.Simulation.Commanding
             if (insideCab.HasValue)
                 SetLiveCabOccupancy(insideCab.Value);
             CommandJournalRecording recording = await StartCommandJournalRecordingCoreAsync(fullJournalPath, fullBaselinePath, sessionId, Guid.NewGuid(),
-                selections, null, RetainedJournalUsage.Empty, cancellationToken).ConfigureAwait(false);
+                selections, null, RetainedJournalUsage.Empty, true, cancellationToken).ConfigureAwait(false);
             // Journal playback has no legacy origin history to continue.
             UseJournalOnlyReplay();
             return recording;
@@ -274,7 +274,7 @@ namespace Orts.Simulation.Commanding
         }
 
         private async Task<CommandJournalRecording> StartCommandJournalRecordingCoreAsync(string journalPath, string baselinePath, Guid sessionId, Guid baselineId, 
-            ProfileSelectionsModel profileSelections, JournalPredecessor predecessor, RetainedJournalUsage priorUsage, CancellationToken cancellationToken)
+            ProfileSelectionsModel profileSelections, JournalPredecessor predecessor, RetainedJournalUsage priorUsage, bool recoveredBranch, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             bool authoredActivity = profileSelections?.ActivityType == ActivityType.Activity;
@@ -290,7 +290,7 @@ namespace Orts.Simulation.Commanding
             MSTSDieselLocomotive distributedPowerRemote = null;
             if (baselinePath != null)
             {
-                (baseline, distributedPowerRemote) = await CaptureJournalBaselineAsync(sessionId, baselineId, profileSelections, predecessor != null, false).ConfigureAwait(false);
+                (baseline, distributedPowerRemote) = await CaptureJournalBaselineAsync(sessionId, baselineId, profileSelections, predecessor != null, false, recoveredBranch).ConfigureAwait(false);
                 ConfirmStartupBoundary();
             }
 
@@ -378,7 +378,7 @@ namespace Orts.Simulation.Commanding
         }
 
         private async ValueTask<(JournalSegmentBaseline Baseline, MSTSDieselLocomotive Remote)> CaptureJournalBaselineAsync(
-            Guid sessionId, Guid baselineId, ProfileSelectionsModel profileSelections, bool successor, bool interim)
+            Guid sessionId, Guid baselineId, ProfileSelectionsModel profileSelections, bool successor, bool interim, bool recoveredBranch)
         {
             double clock = Simulator.ClockTime;
             double gameTime = Simulator.GameTime;
@@ -391,7 +391,8 @@ namespace Orts.Simulation.Commanding
                 bool activityRunExpected = profileSelections.ActivityType is ActivityType.Activity or ActivityType.ExploreActivity;
                 bool launchStateMatches = authoredActivity
                     ? JournalSegmentBaseline.MatchesActivitySelections(Simulator, profileSelections)
-                        && !Simulator.AuthoredActivityDigest.IsDefaultOrEmpty && Simulator.GameTime == 0 && !Simulator.ActivityRun.PendingEvent
+                        && !Simulator.AuthoredActivityDigest.IsDefaultOrEmpty && Simulator.ActivityRun.AuthoredJournalStateRestorable
+                        && (recoveredBranch || Simulator.GameTime == 0 && !Simulator.ActivityRun.PendingEvent)
                         && Simulator.ActivityFile.Activity.Traffic == null && Simulator.ActivityRun.Tasks.Count == 0
                     : JournalSegmentBaseline.MatchesExploreSelections(Simulator, profileSelections);
                 if (!launchStateMatches || activityRunExpected && (Simulator.UserSettings.ActivityRandomizationLevel != 0
@@ -507,7 +508,10 @@ namespace Orts.Simulation.Commanding
         private bool CanCaptureJournalSaveMarker()
         {
             if (!PeriodicCommandJournalAcceptingInputs || commandJournalSelections == null
-                || !JournalSegmentBaseline.IsExploreMode(commandJournalSelections.ActivityType) || ReplayOwnsInput || periodicNativeClock.HasValue)
+                || ReplayOwnsInput || periodicNativeClock.HasValue)
+                return false;
+            if (!JournalSegmentBaseline.IsExploreMode(commandJournalSelections.ActivityType)
+                && (commandJournalSelections.ActivityType != ActivityType.Activity || Simulator.ActivityRun?.AuthoredJournalStateRestorable != true))
                 return false;
             ObservePeriodicJournalInputBoundary();
             return PeriodicCommandJournalAcceptingInputs;
@@ -754,8 +758,9 @@ namespace Orts.Simulation.Commanding
         }
 
         private static bool CruiseJournalCutReady(MSTSLocomotive locomotive) =>
-            !(HasCruiseInputJournalEquipment(locomotive) || locomotive.CabThrottleForceJournalEquipment)
-            || locomotive.CruiseControl.CruiseInputJournalCutReady;
+            (!(HasCruiseInputJournalEquipment(locomotive) || locomotive.CabThrottleForceJournalEquipment)
+                || locomotive.CruiseControl.CruiseInputJournalCutReady)
+            && (!locomotive.CabThrottleSpeedKeyEquipment || locomotive.CruiseControl.CruiseInputJournalCutReady && locomotive.CruiseCabThrottleReadyForBaseline);
 
         private void AdvancePeriodicJournalStep(double elapsedClockSeconds, double expectedClock, Action<double> nativeStep)
         {

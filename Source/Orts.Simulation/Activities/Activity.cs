@@ -67,6 +67,9 @@ namespace Orts.Simulation.Activities
         /// <summary>Whether a native activity event still owns the simulator pause.</summary>
         public bool PendingEvent => triggeredEvent != null;
 
+        // Generated wrappers are not reconstructed by the native Activity snapshot.
+        internal bool AuthoredJournalStateRestorable => !EventList.Exists(static item => item is EventCategorySystemWrapper);
+
         /// <summary>Tests the identity of the actual pending event without acknowledging it.</summary>
         public bool IsPendingEvent(EventWrapper activityEvent) => activityEvent != null && ReferenceEquals(triggeredEvent, activityEvent);
 

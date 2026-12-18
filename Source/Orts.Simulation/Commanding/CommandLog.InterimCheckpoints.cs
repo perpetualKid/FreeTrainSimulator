@@ -155,7 +155,7 @@ namespace Orts.Simulation.Commanding
                 RequireSnapshotReadyJournalCabControls(locomotive);
                 long start = Stopwatch.GetTimestamp();
                 JournalSegmentBaseline snapshot = CaptureJournalBaselineAsync(periodicCommandJournal.SessionId, periodicCommandJournal.BaselineId,
-                    commandJournalSelections, true, interim: true).AsTask().GetAwaiter().GetResult().Baseline;
+                    commandJournalSelections, true, interim: true, recoveredBranch: false).AsTask().GetAwaiter().GetResult().Baseline;
                 byte[] bytes = JournalSnapshotFile.Freeze(snapshot);
                 nextInterimCheckpoint = gameTime + Simulator.InterimCheckpointIntervalSeconds;
                 Trace.TraceInformation(FormattableString.Invariant($"Interim journal checkpoint captured: {bytes.Length} bytes in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F1} ms."));

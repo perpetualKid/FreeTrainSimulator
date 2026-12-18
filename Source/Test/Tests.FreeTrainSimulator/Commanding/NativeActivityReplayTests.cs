@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -10,6 +11,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
+using FreeTrainSimulator.Models.Imported.Persistence;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
@@ -463,33 +465,61 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ActivityId = activityId,
                 GamePlayAction = GamePlayAction.SingleplayerNewGame,
             };
-            ProfileUserSettingsModel settings = setup.UserSettings with { PauseAtStart = false };
+            ProfileUserSettingsModel settings = setup.UserSettings with { Name = "AuthoredActivityReplay", PauseAtStart = false };
             Simulation live = await ScenarioSimulatorFactory.CreateAsync(settings, selections, token).ConfigureAwait(false);
             live.Start(token);
             if (journal)
             {
-                string journalPath = Path.Combine(RuntimeInfo.UserDataFolder, "0001.journal");
-                string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
                 Guid sessionId = Guid.NewGuid();
+                string recoveryRoot = Path.Combine(RuntimeInfo.UserDataFolder, "Recovery");
+                string journalPath = CreateSessionJournalPath(sessionId);
+                string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
+                string popupSavePath = Path.Combine(RuntimeInfo.UserDataFolder, "authored-popup" + FileNameExtensions.SaveFile);
+                string generatedSavePath = Path.Combine(RuntimeInfo.UserDataFolder, "generated-popup" + FileNameExtensions.SaveFile);
                 CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
                     sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
                 MidpointDirection initialDirection = live.PlayerLocomotive.Direction;
+                Task<bool> popupLink;
+                float brakeAtPopupSave;
                 try
                 {
                     live.PlayerLocomotive.HandleReverserKey(initialDirection != MidpointDirection.Forward, () => { });
                     Assert.AreNotEqual(initialDirection, live.PlayerLocomotive.Direction);
                     live.Update(1);
                     live.Update(0);
+                    brakeAtPopupSave = live.PlayerLocomotive.TrainBrakeController.CurrentValue;
+                    popupLink = await PublishSaveAsync(live, popupSavePath, sessionId).ConfigureAwait(false);
                     live.PlayerLocomotive.SetTrainBrakeValue(0.7f);
                     Assert.IsTrue(live.Log.AcknowledgeActivity(live.ActivityRun.EventList[0], 0));
                     live.Update(1);
                     Assert.IsTrue(live.ActivityRun.IsPendingEvent(live.ActivityRun.EventList[2]));
+                    Assert.IsFalse(await (await PublishSaveAsync(live, generatedSavePath, sessionId).ConfigureAwait(false)).ConfigureAwait(false));
+                    Assert.IsTrue(File.Exists(generatedSavePath));
                     Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 }
                 finally
                 {
                     await recording.StopAsync().ConfigureAwait(false);
                 }
+                Assert.IsTrue(await popupLink.ConfigureAwait(false));
+                ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)> checkpoints =
+                    await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync([popupSavePath, generatedSavePath], recoveryRoot,
+                    ActivityType.Activity, token).ConfigureAwait(false);
+                Assert.IsTrue(checkpoints.TryGetValue(popupSavePath, out (Guid SessionId, Guid CheckpointId, string ProfileName) checkpoint));
+                Assert.AreEqual(settings.Name, checkpoint.ProfileName);
+                Assert.IsFalse(checkpoints.ContainsKey(generatedSavePath));
+
+                Simulation exact = await CommandLog.ReplayBoundJournalMarkerAsync(popupSavePath, recoveryRoot, settings.Name, InitializeAsync, token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(exact, token).ConfigureAwait(false);
+                Assert.AreEqual(39601d, exact.ClockTime);
+                Assert.AreEqual(brakeAtPopupSave, exact.PlayerLocomotive.TrainBrakeController.CurrentValue);
+                Assert.IsTrue(exact.ActivityRun.IsPendingEvent(exact.ActivityRun.EventList[0]));
+                Assert.IsTrue(exact.GamePaused);
+                Assert.IsFalse(exact.Log.CanBranchRecoveredCommandJournal);
+                exact.Log.TakeOverReplay();
+                Assert.IsTrue(exact.Log.JournalOnlyReplay);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(popupSavePath,
+                    RuntimeInfo.UserDataFolder, recoveryRoot, settings.Name, InitializeAsync, token)).ConfigureAwait(false);
 
                 using (FileStream baseline = File.OpenRead(baselinePath))
                 {
@@ -503,12 +533,42 @@ namespace Tests.FreeTrainSimulator.Commanding
                     (profile, ct) => ScenarioSimulatorFactory.CreateAsync(settings, profile, ct), token).ConfigureAwait(false);
                 await CommandJournalRecovery.AdvanceToCutoffAsync(atPopup, token).ConfigureAwait(false);
                 Assert.AreEqual(39601d, atPopup.ClockTime);
+                Assert.AreEqual(brakeAtPopupSave, atPopup.PlayerLocomotive.TrainBrakeController.CurrentValue);
                 Assert.AreEqual(live.PlayerLocomotive.Direction, atPopup.PlayerLocomotive.Direction);
                 Assert.HasCount(2, atPopup.ActivityRun.EventList);
                 Assert.IsTrue(atPopup.ActivityRun.IsPendingEvent(atPopup.ActivityRun.EventList[0]));
-                atPopup.Log.TakeOverReplay();
-                Assert.IsTrue(atPopup.GamePaused);
-                Assert.IsTrue(atPopup.Log.AcknowledgeActivity(atPopup.ActivityRun.EventList[0], 0));
+                Assert.IsTrue(atPopup.Log.CanBranchRecoveredCommandJournal);
+                Guid branchSessionId = Guid.NewGuid();
+                string branchJournal = CreateSessionJournalPath(branchSessionId);
+                string branchSave = Path.Combine(RuntimeInfo.UserDataFolder, "branch-popup" + FileNameExtensions.SaveFile);
+                CommandJournalRecording branch = await atPopup.Log.BranchRecoveredCommandJournalAsync(branchJournal,
+                    Path.ChangeExtension(branchJournal, ".baseline"), branchSessionId, token).ConfigureAwait(false);
+                Task<bool> branchLink;
+                try
+                {
+                    Assert.IsTrue(atPopup.GamePaused);
+                    Assert.IsFalse(atPopup.Log.ReplayCutoff);
+                    Assert.IsFalse(atPopup.Log.CanBranchRecoveredCommandJournal);
+                    branchLink = await PublishSaveAsync(atPopup, branchSave, branchSessionId).ConfigureAwait(false);
+                    Assert.IsTrue(atPopup.Log.AcknowledgeActivity(atPopup.ActivityRun.EventList[0], 0));
+                    atPopup.Update(1);
+                    Assert.IsTrue(atPopup.ActivityRun.IsPendingEvent(atPopup.ActivityRun.EventList[2]));
+                    Assert.IsTrue((await branch.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
+                finally
+                {
+                    await branch.StopAsync().ConfigureAwait(false);
+                }
+                Assert.IsTrue(await branchLink.ConfigureAwait(false));
+                Simulation branchReplay = await CommandLog.ReplayBoundJournalMarkerAsync(branchSave, recoveryRoot, settings.Name, InitializeAsync, token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(branchReplay, token).ConfigureAwait(false);
+                Assert.AreEqual(39601d, branchReplay.ClockTime);
+                Assert.AreEqual(1d, branchReplay.GameTime);
+                Assert.IsTrue(branchReplay.ActivityRun.Completed);
+                Assert.IsTrue(branchReplay.ActivityRun.Succeeded);
+                Assert.IsTrue(branchReplay.GamePaused);
+                Assert.IsTrue(branchReplay.ActivityRun.IsPendingEvent(branchReplay.ActivityRun.EventList[0]));
+                branchReplay.Log.TakeOverReplay();
 
                 (Simulation afterAcknowledgement, _) = await CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 0,
                     (profile, ct) => ScenarioSimulatorFactory.CreateAsync(settings, profile, ct), token).ConfigureAwait(false);
@@ -517,6 +577,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(live.PlayerLocomotive.TrainBrakeController.CurrentValue, afterAcknowledgement.PlayerLocomotive.TrainBrakeController.CurrentValue);
                 Assert.HasCount(3, afterAcknowledgement.ActivityRun.EventList);
                 Assert.IsTrue(afterAcknowledgement.ActivityRun.IsPendingEvent(afterAcknowledgement.ActivityRun.EventList[2]));
+                Assert.IsFalse(afterAcknowledgement.Log.CanBranchRecoveredCommandJournal);
+                Guid rejectedSessionId = Guid.NewGuid();
+                string rejectedJournal = CreateSessionJournalPath(rejectedSessionId);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => afterAcknowledgement.Log.BranchRecoveredCommandJournalAsync(rejectedJournal,
+                    Path.ChangeExtension(rejectedJournal, ".baseline"), rejectedSessionId, token)).ConfigureAwait(false);
+                Assert.IsFalse(File.Exists(rejectedJournal));
+                Assert.IsTrue(afterAcknowledgement.Log.ReplayCutoff);
+                afterAcknowledgement.Log.TakeOverReplay();
 
                 ProfileUserSettingsModel randomized = settings with { WeatherRandomizationLevel = 1 };
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 0,
@@ -527,6 +595,24 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.RecoverCommandJournalAsync([(journalPath, baselinePath)], 0,
                     (profile, ct) => ScenarioSimulatorFactory.CreateAsync(settings, profile, ct), token)).ConfigureAwait(false);
                 return;
+
+                Task<Simulation> InitializeAsync(ProfileSelectionsModel profile, CancellationToken ct) => ScenarioSimulatorFactory.CreateAsync(settings, profile, ct);
+
+                string CreateSessionJournalPath(Guid id) => Path.Combine(Directory.CreateDirectory(Path.Combine(recoveryRoot, id.ToString("N"))).FullName, "0001.journal");
+
+                async Task<Task<bool>> PublishSaveAsync(Simulation simulator, string path, Guid id)
+                {
+                    Guid marker = Guid.NewGuid();
+                    GameSaveState snapshot = new GameSaveState
+                    {
+                        ProfileSelections = selections,
+                        GameTime = simulator.GameTime,
+                        ViewerSaveState = new ViewerSaveState(),
+                        SimulatorSaveState = await simulator.Snapshot().ConfigureAwait(false),
+                    };
+                    return await GameSaveFile.PublishNewWithTimelineAsync(path, snapshot, id, marker,
+                        simulator.Log.CaptureDurableJournalSaveMarkerAsync(marker), token).ConfigureAwait(false);
+                }
             }
             live.Update(1);
             Assert.AreEqual(activityId, live.ActivityModel.Id);

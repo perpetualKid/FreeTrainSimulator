@@ -1424,10 +1424,10 @@ namespace Orts.ActivityRunner.Viewer3D
             }
             Trace.TraceInformation(FormattableString.Invariant($"Command journal playback endpoint: clock={Simulator.ClockTime:R}, brake={Simulator.PlayerLocomotive.TrainBrakeController.CurrentValue:R}."));
             Simulator.Confirmer.Message(ConfirmLevel.Information,
-                !Log.ReplayCutoff ? Catalog.GetString("Checkpoint replay paused. Use the train brake keys or a supported throttle key to take control.")
-                : Simulator.ActivityRun?.PendingEvent == true
-                    ? Catalog.GetString("Recovery paused at an Activity message. Use Resume in that message to take control without starting a new recording.")
-                : Simulator.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity && UserSettings.RecoveryRecording
+                Simulator.ActivityRun?.PendingEvent == true
+                    ? Catalog.GetString("Playback paused at an Activity message. Use Resume in that message to take control.")
+                : !Log.ReplayCutoff ? Catalog.GetString("Checkpoint replay paused. Use the train brake keys or a supported throttle key to take control.")
+                : Log.CanBranchRecoveredCommandJournal && UserSettings.RecoveryRecording
                     ? Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control and start a new recording.")
                     : Catalog.GetString("Recovery paused. Use the train brake keys or a supported throttle key to take control without recording."));
         }
@@ -1489,16 +1489,16 @@ namespace Orts.ActivityRunner.Viewer3D
         {
             AwaitingCommandJournalTakeover = false;
             Simulator.GamePaused = Simulator.ActivityRun?.PendingEvent == true;
-            if (Simulator.ActivityType == ActivityType.Activity)
-            {
-                TakeOverReplay();
-                return;
-            }
             if (!UserSettings.RecoveryRecording)
             {
                 TakeOverReplay();
                 Simulator.Confirmer.Message(ConfirmLevel.Information,
                     Catalog.GetString("You have control. Recovery recording is disabled in this profile."));
+                return;
+            }
+            if (!Log.CanBranchRecoveredCommandJournal)
+            {
+                TakeOverReplay();
                 return;
             }
 

@@ -29,6 +29,9 @@ namespace Orts.Simulation.Commanding.Operations
         public required SpeedSelectorMode ResultSelectorMode { get; init; }
         /// <summary>Prior force hold for a throttle-key edge; null for a dedicated cruise control.</summary>
         public bool? ThrottleForceHeldBefore { get; init; }
+        /// <summary>Prior native throttle position; present only for speed-selector throttle keys.</summary>
+        public float? ThrottleSpeedHandleBefore { get; init; }
+        public bool? ThrottleSpeedHeldBefore { get; init; }
 
         internal static bool IsForceKeyAction(CruiseControlAction action) => action is CruiseControlAction.IncreaseForcePressed
             or CruiseControlAction.IncreaseForceReleased or CruiseControlAction.DecreaseForcePressed or CruiseControlAction.DecreaseForceReleased;
@@ -41,6 +44,12 @@ namespace Orts.Simulation.Commanding.Operations
             && float.IsFinite(SelectedForcePercent) && SelectedForcePercent >= 0
             && (!ThrottleForceHeldBefore.HasValue || IsForceKeyAction(Action) && RegulatorMode == SpeedRegulatorMode.Auto
                 && ResultRegulatorMode == RegulatorMode && SelectorMode == SpeedSelectorMode.Neutral && ResultSelectorMode == SelectorMode
-                && SelectedSpeedMpS == 0 && SelectedForcePercent <= 100);
+                && SelectedSpeedMpS == 0 && SelectedForcePercent <= 100)
+            && (!(ThrottleSpeedHandleBefore.HasValue || ThrottleSpeedHeldBefore.HasValue)
+                || !ThrottleForceHeldBefore.HasValue && ThrottleSpeedHandleBefore is >= 0 and <= 1 && ThrottleSpeedHeldBefore.HasValue
+                && Action is (CruiseControlAction.IncreaseSpeedPressed or CruiseControlAction.IncreaseSpeedReleased
+                    or CruiseControlAction.DecreaseSpeedPressed or CruiseControlAction.DecreaseSpeedReleased)
+                && RegulatorMode == SpeedRegulatorMode.Auto && ResultRegulatorMode == RegulatorMode
+                && SelectorMode == SpeedSelectorMode.Neutral && ResultSelectorMode == SelectorMode && SelectedForcePercent == 0);
     }
 }

@@ -434,7 +434,8 @@ namespace FreeTrainSimulator.Menu
             bool liveSelection = !showRecoveryTrash.Checked && !movingRecoverySession;
             moveRecoverySession.Enabled = candidate != null && recoveryLoader == null && !movingRecoverySession;
             recoverSession.Enabled = liveSelection && candidate?.RecoverAvailable == true && recoverySummaries.ContainsKey(candidate.FolderPath);
-            continueSession.Enabled = liveSelection && ResolveRecordingProfile(recoveryCurrentProfile) != null && RecoveryCatalog.ContinueAvailable(candidate);
+            continueSession.Enabled = liveSelection && summary?.Mode is ActivityType.Explorer or ActivityType.ExploreActivity
+                && ResolveRecordingProfile(recoveryCurrentProfile) != null && RecoveryCatalog.ContinueAvailable(candidate);
             if (candidate == null)
                 recoveryDetails.Text = string.Empty;
             else if (summary == null)

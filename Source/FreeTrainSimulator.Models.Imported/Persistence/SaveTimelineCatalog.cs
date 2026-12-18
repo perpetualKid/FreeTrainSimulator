@@ -16,7 +16,11 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
     public static class SaveTimelineCatalog
     {
         /// <summary>Finds recording profile names for exact links with a local origin, without reading save or journal payloads.</summary>
-        public static async Task<ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)>> DiscoverLocalReplayCheckpointsAsync(ImmutableArray<string> savePaths, string recoveryFolder, CancellationToken cancellationToken)
+        public static Task<ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)>> DiscoverLocalReplayCheckpointsAsync(ImmutableArray<string> savePaths, string recoveryFolder, CancellationToken cancellationToken) =>
+            DiscoverLocalReplayCheckpointsAsync(savePaths, recoveryFolder, null, cancellationToken);
+
+        /// <summary>Finds exact local links whose origin summary matches the selected save mode.</summary>
+        public static async Task<ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)>> DiscoverLocalReplayCheckpointsAsync(ImmutableArray<string> savePaths, string recoveryFolder, ActivityType? mode, CancellationToken cancellationToken)
         {
             ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)>.Builder checkpoints =
                 ImmutableDictionary.CreateBuilder<string, (Guid, Guid, string)>(StringComparer.OrdinalIgnoreCase);
@@ -40,7 +44,8 @@ namespace FreeTrainSimulator.Models.Imported.Persistence
                         if (File.Exists(Path.Combine(folder, "0001.journal")))
                         {
                             RecoverySummary summary = await RecoveryCatalog.ReadOriginSummaryAsync(folder, cancellationToken).ConfigureAwait(false);
-                            profileName = summary?.ProfileName;
+                            if (!mode.HasValue || summary?.Mode == mode.Value)
+                                profileName = summary?.ProfileName;
                         }
                         recordingProfiles.Add(sessionId, profileName);
                     }

@@ -130,16 +130,25 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
             if (result)
             {
                 userCommandController.AddEvent(UserCommand.GamePause, KeyEventType.KeyPressed, CloseAction, true);
+                userCommandController.AddEvent(UserCommand.GameSave, KeyEventType.KeyPressed, SaveAction, true);
             }
             return result;
         }
 
         public override bool Close()
         {
-            if (viewer.AwaitingCommandJournalTakeover && currentEvent != null && Simulator.Instance.ActivityRun?.IsPendingEvent(currentEvent) == true)
-                viewer.TakeOverRecoveredCommandJournal();
+            bool takingOver = false;
+            if (currentEvent != null && Simulator.Instance.ActivityRun?.IsPendingEvent(currentEvent) == true)
+            {
+                takingOver = viewer.AwaitingCommandJournalTakeover;
+                if (takingOver)
+                    viewer.TakeOverRecoveredCommandJournal();
+                else if (viewer.Log.AuthoredActivityJournalOwnsPopup)
+                    return false;
+            }
             bool replaying = Simulator.Instance.IsReplaying;
-            if (currentEvent != null && viewer.Log.AcknowledgeActivity(currentEvent, Stopwatch.GetElapsedTime(openTime).TotalSeconds) && replaying)
+            // Time spent parked at the old endpoint is not part of the new branch.
+            if (currentEvent != null && viewer.Log.AcknowledgeActivity(currentEvent, takingOver ? 0 : Stopwatch.GetElapsedTime(openTime).TotalSeconds) && replaying)
                 Simulator.Instance.Confirmer.Confirm(CabControl.Activity, CabSetting.On);
             return DismissWindow();
         }
@@ -148,7 +157,14 @@ namespace Orts.ActivityRunner.Viewer3D.PopupWindows
         {
             currentEvent = null;
             userCommandController.RemoveEvent(UserCommand.GamePause, KeyEventType.KeyPressed, CloseAction);
+            userCommandController.RemoveEvent(UserCommand.GameSave, KeyEventType.KeyPressed, SaveAction);
             return base.Close();
+        }
+
+        private async void SaveAction(UserCommandArgs args)
+        {
+            args.Handled = true;
+            await viewer.Game.State.Save().ConfigureAwait(false);
         }
 
         private void CloseAction(UserCommandArgs args)

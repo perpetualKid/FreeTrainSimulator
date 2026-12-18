@@ -104,6 +104,21 @@ namespace Orts.Simulation.RollingStocks.SubSystems
 
         internal bool CabThrottleForceKeyHeld(bool increase) => increase ? maxForceIncreasing : maxForceDecreasing;
 
+        internal bool CabThrottleSpeedKeyEquipment => UseThrottleAsSpeedSelector && !UseThrottleAsForceSelector && !UseThrottleInCombinedControl
+            && !DisableCruiseControlOnThrottleAndZeroForce && !DisableCruiseControlOnThrottleAndZeroForceAndZeroSpeed
+            && !DisableCruiseControlOnThrottleAndZeroSpeed && !ForceRegulatorAutoWhenNonZeroSpeedSelected
+            && !speedRegulatorOptions.Contains("engageforceonnonzerospeed");
+
+        internal bool CabThrottleSpeedKeyState => CabThrottleSpeedKeyEquipment && SpeedRegulatorMode == SpeedRegulatorMode.Auto
+            && SpeedSelectorMode == SpeedSelectorMode.Neutral && SelectedMaxAccelerationPercent == 0
+            && float.IsFinite(SelectedSpeedMpS) && SelectedSpeedMpS >= 0;
+
+        internal bool CabThrottleSpeedKeyReady => CabThrottleSpeedKeyState && !maxForceIncreasing && !maxForceDecreasing
+            && !restrictedRegionOdometer.Started && !cruiseControlActive && !UsingTrainBrake && TrainBrakePercent == 0
+            && !TrainBrakePriority && !DynamicBrakePriority && !EngineBrakePriority && CruiseCabSpeedButtonsReleased;
+
+        internal bool CabThrottleSpeedKeyHeld(bool increase) => increase ? selectedSpeedIncreasing : SelectedSpeedDecreasing;
+
         private float speedRegulatorMaxForceSteps;
         private float selectedMaxAccelerationStep;
         private float selectedMaxAccelerationPercent;

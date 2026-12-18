@@ -1142,7 +1142,7 @@ namespace Orts.Simulation.Commanding
                 bool recordedJournalInput = recordedJournalPlayback != null && command is IJournalInput;
                 bool skippedCamera = CameraReplaySuspended && command is ReplayEntry<CameraReplayRequest> presentation
                     && presentation.Payload?.Action is CameraReplayAction action && action is not (CameraReplayAction.EnterCab or CameraReplayAction.LeaveCab);
-                if (Simulator.GamePaused && !nativeResume && !recordedJournalInput && !skippedCamera)
+                if (Simulator.GamePaused && !nativeResume && !recordedJournalInput && !skippedCamera && command is not JournalPlaybackBoundary)
                 {
                     Status = ReplayPlaybackState.Blocked;
                     return false;
