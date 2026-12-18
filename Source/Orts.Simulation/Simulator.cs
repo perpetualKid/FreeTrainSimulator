@@ -176,6 +176,8 @@ namespace Orts.Simulation
         public List<int> StartReference { get; } = new List<int>();
 #pragma warning restore CA1002 // Do not expose generic lists
         public Weather Weather { get; } = new Weather();
+        internal WagonWheelGeometry WheelGeometry { get; } = new WagonWheelGeometry();
+        internal TileManager PhysicsTiles { get; }
 
         // reset updated variable once it is fetched
         private EnvironmentalCondition weatherConditionUpdate;
@@ -323,6 +325,8 @@ namespace Orts.Simulation
 
             RouteModel = routeModel ?? throw new ArgumentNullException(nameof(routeModel));
             RouteFolder = routeModel.MstsRouteFolder();
+            if (Directory.Exists(RouteFolder.TilesFolder))
+                PhysicsTiles = new TileManager(RouteFolder.TilesFolder, false);
 
             // TODO 2025-01-29 refactor to use route specific configuration settings
             if (RouteModel.Settings.TryGetValue("OpenComputerTrainDoors", out string trainDoorsSetting) && bool.TryParse(trainDoorsSetting, out bool openComputerTrainDoors))

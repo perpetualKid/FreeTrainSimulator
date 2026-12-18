@@ -295,6 +295,7 @@ namespace Orts.Simulation.Commanding
             {
                 device.CarID = $"{train.Number} - EOT";
                 train.Cars.Add(device);
+                Simulator.Instance.WheelGeometry.Initialize(device);
                 train.EndOfTrainDevice = device;
                 train.CalculatePositionOfEOT();
             }

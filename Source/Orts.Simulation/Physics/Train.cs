@@ -3460,12 +3460,11 @@ namespace Orts.Simulation.Physics
                 trackTraveller = trackTraveller.Move((car.CarLengthM - bogieSpacing) / 2.0f);  // Move to the front of the car 
 
                 car.UpdatedTraveller(trackTraveller, elapsedTime, distance, SpeedMpS);
-                length += car.CarLengthM;
             }
 
             RearTrackTraveller = trackTraveller.Reverse();
 
-            Length += length;
+            Length += length + car.CarLengthM;
         } // CalculatePositionOfEOT
 
         //================================================================================================//
@@ -3499,12 +3498,11 @@ namespace Orts.Simulation.Physics
                 trackTraveller = trackTraveller.Move(car.CarLengthM);
 
                 car.UpdatedTraveller(trackTraveller, elapsedTime, distance, SpeedMpS);
-                length += car.CarLengthM;
             }
 
             RearTrackTraveller = trackTraveller;
 
-            Length -= length;
+            Length -= length + car.CarLengthM;
         }
 
         /// Update Car speeds

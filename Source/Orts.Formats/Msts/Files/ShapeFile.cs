@@ -16,6 +16,7 @@
 // along with Open Rails.  If not, see <http://www.gnu.org/licenses/>.
 
 using System.Diagnostics;
+using System.IO;
 
 using Orts.Formats.Msts.Models;
 using Orts.Formats.Msts.Parsers;
@@ -25,6 +26,12 @@ namespace Orts.Formats.Msts.Files
     public class ShapeFile
     {
         public Shape Shape { get; private set; }
+
+        public static string ResolveWagonShapePath(string wagonFile, string shapeName) => Path.Combine(Path.GetDirectoryName(wagonFile), shapeName);
+
+        public static bool IsWheelMatrix(string name) => name.Length is 7 or 8 or 9 && name.StartsWith("Wheels", System.StringComparison.OrdinalIgnoreCase);
+
+        public static bool IsBogieMatrix(string name) => name.Length <= 6 && name.StartsWith("Bogie", System.StringComparison.OrdinalIgnoreCase);
 
         private void Validate(string fileName)
         {

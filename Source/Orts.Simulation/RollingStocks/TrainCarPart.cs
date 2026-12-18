@@ -25,6 +25,8 @@ namespace Orts.Simulation.RollingStocks
 
         public static TrainCarPart None { get; } = new TrainCarPart();
 
+        internal static TrainCarPart CreateEmpty() => new TrainCarPart();
+
         private TrainCarPart()
         { }
 
@@ -128,7 +130,7 @@ namespace Orts.Simulation.RollingStocks
             if (index >= list.Count)
             {
                 while (index > list.Count)
-                    Add(TrainCarPart.None);
+                    Add(TrainCarPart.CreateEmpty());
                 Add(item);
             }
             else

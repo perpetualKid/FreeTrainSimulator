@@ -541,6 +541,10 @@ namespace Orts.Simulation.RollingStocks
         // called when it's time to update the MotiveForce and FrictionForce
         public virtual void Update(double elapsedClockSeconds)
         {
+            TileManager physicsTiles = Simulator.Instance.PhysicsTiles;
+            if (physicsTiles != null)
+                CarHeightAboveSeaLevel = physicsTiles.SampleElevation(WorldPosition.WorldLocation);
+
             // Initialise ambient temperatures on first initial loop, then ignore
             if (!ambientTemperatureInitialised)
             {
@@ -2107,6 +2111,8 @@ namespace Orts.Simulation.RollingStocks
 
         public void SetUpWheels()
         {
+            if (wheelHasBeenSet)
+                return;
 
 #if DEBUG_WHEELS
             Trace.WriteLine(WagFilePath);
@@ -2119,7 +2125,7 @@ namespace Orts.Simulation.RollingStocks
             wheelHasBeenSet = true;
             // No parts means no bogies (always?), so make sure we've got Parts[0] for the car itself.
             if (Parts.Count == 0)
-                Parts.Add(TrainCarPart.None);
+                Parts.Add(TrainCarPart.CreateEmpty());
             // No axles but we have bogies.
             if (WheelAxles.Count == 0 && Parts.Count > 1)
             {

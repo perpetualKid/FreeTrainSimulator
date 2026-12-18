@@ -47,6 +47,8 @@ namespace Orts.Simulation.RollingStocks
 
                     car.Train = train;
                     train.Cars.Add(car);
+                    if (car is MSTSWagon customWagon)
+                        Simulator.Instance.WheelGeometry.Initialize(customWagon);
 
                     return car;
                 }
@@ -96,6 +98,7 @@ namespace Orts.Simulation.RollingStocks
 
             // Loading is complete, the car can be added to the train
             train.Cars.Add(car);
+            Simulator.Instance.WheelGeometry.Initialize(wagon);
 
             return car;
         }
