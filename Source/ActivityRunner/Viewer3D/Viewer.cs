@@ -94,8 +94,6 @@ namespace Orts.ActivityRunner.Viewer3D
     {
         private CommandJournalSession commandJournalSession;
         private bool commandJournalStartFailed;
-        private bool recoverySegmentRequested;
-        internal bool CanRequestRecoverySegment => Simulator.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity && commandJournalSession?.CanStartSuccessor == true;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
         private bool journalWeatherWarningShown;
         private bool journalAdhesionWarningShown;
@@ -1117,7 +1115,6 @@ namespace Orts.ActivityRunner.Viewer3D
 
             if (advanceSimulation)
                 HandleUserInput(elapsedTime);
-            StartRequestedRecoverySegment();
             commandJournalSession?.NotifyRecordingStatus(Simulator.ClockTime);
             // We need to do it also here, because passing from manual to auto a ReverseFormation may be needed
             if (Camera is TrackingCamera && Camera.AttachedCar != null && Camera.AttachedCar.Train != null && Camera.AttachedCar.Train.FormationReversed)
@@ -1459,7 +1456,6 @@ namespace Orts.ActivityRunner.Viewer3D
                     commandJournalSession.DrainOnShutdown(explicitQuit, Log, Snapshot);
                 }
             };
-            Simulator.Confirmer.Message(ConfirmLevel.Information, Catalog.GetString("Recovery recording started."));
         }
 
         internal void NotifyCommandJournalStartFailure()
@@ -1467,30 +1463,6 @@ namespace Orts.ActivityRunner.Viewer3D
             commandJournalStartFailed = true;
             Simulator.Confirmer.Message(ConfirmLevel.Warning,
                 Catalog.GetString("Recovery recording could not start. You can still save the game manually."));
-        }
-
-        internal void RequestRecoverySegment() => recoverySegmentRequested = true;
-
-        private void StartRequestedRecoverySegment()
-        {
-            if (!recoverySegmentRequested)
-                return;
-
-            recoverySegmentRequested = false;
-            if (Game.SessionExitRequested || Game.UpdaterProcess.StopRequested)
-                return;
-
-            QuitWindow pauseMenu = (QuitWindow)windowManager[ViewerWindowType.QuitWindow];
-            if (!pauseMenu.Visible || !Simulator.GamePaused || !CanRequestRecoverySegment || dispatcherThread != null
-                || Game.State is not GameStateViewer3D state || state.SaveInProgress)
-            {
-                Simulator.Confirmer.Message(ConfirmLevel.Warning,
-                    Catalog.GetString("Cannot start a recovery segment now. Keep the pause menu open, close the dispatcher, and wait for any save to finish."));
-            }
-            else
-            {
-                commandJournalSession.StartSuccessor(Log);
-            }
         }
 
         internal void TakeOverRecoveredCommandJournal()

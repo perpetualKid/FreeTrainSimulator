@@ -138,9 +138,7 @@ namespace Orts.Simulation.RollingStocks
                     {
                         if (name.Length == 8 && node.Bogie == 0 && hierarchy[index] == 0)
                             name = name[..7];
-                        int id = 0;
-                        if (name.Length > 7)
-                            int.TryParse(name.AsSpan(6, 1), out id);
+                        int id = name.Length > 7 && int.TryParse(name.AsSpan(6, 1), out int parsedId) ? parsedId : 0;
                         operations.Add(car => car.AddWheelSet(offsets[index], id, hierarchy[index], name, axles1, axles2));
                     }
                     continue;
@@ -151,7 +149,7 @@ namespace Orts.Simulation.RollingStocks
                 {
                     int id = 1;
                     if (name.Length == 6)
-                        int.TryParse(name.AsSpan(5), out id);
+                        id = int.TryParse(name.AsSpan(5), out int parsedId) ? parsedId : 0;
                     operations.Add(car => car.AddBogie(offsets[index], index, id, name, bogies1, bogies2));
                     bogie = index;
                 }

@@ -24,6 +24,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        private static readonly int[] expectedWheelBogieMatrices = [1, 1, 4, 4];
+
         [TestMethod]
         [DataRow("valid")]
         [DataRow("missing")]
@@ -137,7 +139,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Assert.IsTrue(car.WheelAxlesLoaded);
                 CollectionAssert.AreEqual(new[] { -5f, -3f, 3f, 6f }, car.WheelAxles.Select(axle => axle.OffsetM).ToArray());
-                CollectionAssert.AreEqual(new[] { 1, 1, 4, 4 }, car.WheelAxles.Select(axle => axle.BogieMatrix).ToArray());
+                CollectionAssert.AreEqual(expectedWheelBogieMatrices, car.WheelAxles.Select(axle => axle.BogieMatrix).ToArray());
                 Assert.AreEqual(1, car.Parts[1].Matrix);
                 Assert.AreEqual(4, car.Parts[2].Matrix);
             }

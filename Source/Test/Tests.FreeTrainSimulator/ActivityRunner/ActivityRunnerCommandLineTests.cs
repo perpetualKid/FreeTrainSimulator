@@ -66,7 +66,6 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [TestMethod]
         [DataRow("--recover=session")]
         [DataRow("--continue=session")]
-        [DataRow("--journal-only-explore")]
         [DataRow("--interim-journal-checkpoints")]
         [DataRow("--multiplayer-client")]
         public void ActivityRecoveryPilotRejectsConflictingModes(string option)
@@ -220,40 +219,12 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
             Assert.IsNull(gameplay.ValidationError);
             Assert.IsTrue(gameplay.ShortJournalRollover);
             Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, GameplayArguments(gameplay));
-            Assert.IsFalse(Assert.IsInstanceOfType<ActivityLaunchRequest.Gameplay>(gameplay.LaunchRequest).JournalOnlyExplore);
 
             ActivityRunnerCommandLine recovery = Parse("--recover=session", "--short-journal-rollover");
             Assert.IsEmpty(recovery.Result.Errors);
             Assert.IsNull(recovery.ValidationError);
             Assert.IsTrue(recovery.ShortJournalRollover);
             AssertJournalLaunch(recovery, ActivityLaunchRequest.JournalMode.Recover, "session");
-        }
-
-        [TestMethod]
-        public void JournalOnlyPilotPreservesGameplaySelection()
-        {
-            ActivityRunnerCommandLine commandLine = Parse(["--journal-only-explore", "--profile=Driver", .. expectedArraySingleplayerNewGame]);
-
-            Assert.IsEmpty(commandLine.Result.Errors);
-            Assert.IsNull(commandLine.ValidationError);
-            Assert.AreEqual("Driver", commandLine.ProfileName);
-            Assert.AreSequenceEqual(expectedArraySingleplayerNewGame, GameplayArguments(commandLine));
-            Assert.IsTrue(((ActivityLaunchRequest.Gameplay)commandLine.LaunchRequest).JournalOnlyExplore);
-            Assert.IsFalse(Assert.IsInstanceOfType<ActivityLaunchRequest.Gameplay>(Parse().LaunchRequest).JournalOnlyExplore);
-        }
-
-        [TestMethod]
-        [DataRow("--recover=session")]
-        [DataRow("--replay-checkpoint=local.save")]
-        [DataRow("--replay-previous-checkpoint=local.save")]
-        [DataRow("--replay-portable-checkpoint=portable.save")]
-        [DataRow("--multiplayer-client")]
-        public void JournalOnlyPilotRejectsConflictingStartupOptions(string conflictingArgument)
-        {
-            ActivityRunnerCommandLine commandLine = Parse("--journal-only-explore", conflictingArgument);
-
-            Assert.IsNotNull(commandLine.ValidationError);
-            Assert.IsNull(commandLine.LaunchRequest);
         }
 
         [TestMethod]
@@ -336,6 +307,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         [DataRow("-rcj=session")]
         [DataRow("--command-journal")]
         [DataRow("--journal")]
+        [DataRow("--journal-only-explore")]
         [DataRow("-CommandJournal")]
         [DataRow("/CommandJournal")]
         [DataRow("-cj")]
@@ -347,7 +319,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
         }
 
         [TestMethod]
-        public void HelpListsRecoveryAndPilotButNotObsoleteSwitches()
+        public void HelpListsRecoveryButNotTheRetiredExplorePilotSwitch()
         {
             ActivityRunnerCommandLine commandLine = Parse("--help");
             using (StringWriter output = new StringWriter())
@@ -358,7 +330,7 @@ namespace Tests.FreeTrainSimulator.ActivityRunner
                 Assert.AreEqual(0, commandLine.Result.Invoke(new InvocationConfiguration { Output = output }));
                 string help = output.ToString();
                 Assert.Contains("--recover <folder>", help);
-                Assert.Contains("--journal-only-explore", help);
+                Assert.DoesNotContain("--journal-only-explore", help);
                 Assert.Contains("--short-journal-rollover", help);
                 Assert.Contains("--interim-journal-checkpoints", help);
                 Assert.DoesNotContain("--journal ", help);

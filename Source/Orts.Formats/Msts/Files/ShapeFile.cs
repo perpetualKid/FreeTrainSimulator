@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with Open Rails.  If not, see <http://www.gnu.org/licenses/>.
 
+using System;
 using System.Diagnostics;
 using System.IO;
 
@@ -29,9 +30,17 @@ namespace Orts.Formats.Msts.Files
 
         public static string ResolveWagonShapePath(string wagonFile, string shapeName) => Path.Combine(Path.GetDirectoryName(wagonFile), shapeName);
 
-        public static bool IsWheelMatrix(string name) => name.Length is 7 or 8 or 9 && name.StartsWith("Wheels", System.StringComparison.OrdinalIgnoreCase);
+        public static bool IsWheelMatrix(string name)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            return name.Length is 7 or 8 or 9 && name.StartsWith("Wheels", StringComparison.OrdinalIgnoreCase);
+        }
 
-        public static bool IsBogieMatrix(string name) => name.Length <= 6 && name.StartsWith("Bogie", System.StringComparison.OrdinalIgnoreCase);
+        public static bool IsBogieMatrix(string name)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            return name.Length <= 6 && name.StartsWith("Bogie", StringComparison.OrdinalIgnoreCase);
+        }
 
         private void Validate(string fileName)
         {

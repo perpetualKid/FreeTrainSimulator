@@ -709,6 +709,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CancellationToken token = TestContext.CancellationToken;
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-native-long-rollover-");
             Guid sessionId = Guid.NewGuid();
+            Guid earlyMarker = Guid.NewGuid();
             Guid destination = Guid.NewGuid();
             const string profileName = "Long Rollover Explore";
             string recoveryRoot = Path.Combine(directory.FullName, "Recovery");
@@ -727,6 +728,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 GameSaveState checkpoint;
                 try
                 {
+                    await CommitMarkerAsync(earlyMarker).ConfigureAwait(false);
                     for (int rollover = 1; rollover <= rolloverCount; rollover++)
                         await CommitThroughNextSplitAsync(rollover).ConfigureAwait(false);
                     Assert.HasCount(rolloverCount, Directory.GetFiles(sessionRoot, "*.part"), "The driven batches must roll over exactly the expected number of times.");
@@ -862,11 +864,27 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(destinationClock, replayAfterCrash.ClockTime, "Replay from Start must reach the destination marker even after a torn write that follows it.");
                 Assert.IsTrue(replayAfterCrash.PlayerLocomotive.Wiper);
 
+                string missingPart = Path.Combine(interruptedSessionRoot, Path.GetFileName(parts[parts.Length / 2]));
+                File.Move(missingPart, missingPart + ".held");
+                Simulation earlyReplay = await CommandLog.ReplayCommandJournalToMarkerAsync(interruptedPairs, earlyMarker, InitializeAsync, token).ConfigureAwait(false);
+                await CommandJournalRecovery.AdvanceToMarkerAsync(earlyReplay, token).ConfigureAwait(false);
+                Assert.AreEqual(ReplayPlaybackState.Complete, earlyReplay.Log.Status);
+                Assert.AreEqual(originClock, earlyReplay.ClockTime);
+                Assert.IsFalse(earlyReplay.PlayerLocomotive.Wiper, "A gap after the requested marker must not invalidate its intact prefix.");
+
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, interruptedRecoveryRoot, profileName, false, RejectRestoreAsync, token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.RecoverCommandJournalAsync(interruptedPairs, 0, RejectRestoreAsync, token)).ConfigureAwait(false);
+
+                string rejectedPackPath = Path.Combine(directory.FullName, "Rejected.savepack");
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ExportCheckpointSavePackAsync(checkpointPath, rejectedPackPath, interruptedRecoveryRoot, token)).ConfigureAwait(false);
+                Assert.IsFalse(File.Exists(rejectedPackPath), "A gap must not publish a save pack that promises portable replay.");
+
+                static Task<Simulation> RejectRestoreAsync(ProfileSelectionsModel selections, CancellationToken cancellationToken)
+                    => throw new AssertFailedException("A required continuation gap must be rejected before the simulator is restored.");
+
                 async Task CommitThroughNextSplitAsync(int expectedPartCount)
                 {
-                    // The very first physical rollover needs one extra batch beyond the nominal threshold: the root
-                    // part starts at batch 1, so the rotation check (current batch - first batch in part >= threshold)
-                    // first trips on batch 33, not 32. Later rollovers reset that baseline and need exactly the threshold.
+                    // The root first rolls on batch 33; later parts roll after 32 additional batches.
                     for (int batch = 0; batch <= RolloverBatchesPerFile; batch++)
                     {
                         await CommitMarkerAsync(Guid.NewGuid()).ConfigureAwait(false);

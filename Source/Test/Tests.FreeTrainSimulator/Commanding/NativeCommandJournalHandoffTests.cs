@@ -385,10 +385,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 Simulation live = await CreateExploreAsync(false, false, false, directory.FullName).ConfigureAwait(false);
                 TurnTable table = await AddJournalTestTableAsync(live, directory.FullName, token).ConfigureAwait(false);
-                live.ActiveMovingTable = table;
                 string path = Path.Combine(directory.FullName, "origin.journal");
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(path, Path.ChangeExtension(path, ".baseline"),
                     Guid.NewGuid(), Guid.NewGuid(), StartupSelections(live), token).ConfigureAwait(false);
+                TrainOnMovingTable occupant = new TrainOnMovingTable(live.PlayerLocomotive.Train.Number, true, false, live.PlayerLocomotive.Train);
+                table.TrainsOnMovingTable.Add(occupant);
+                live.Log.HandleMovingTableInput(table, true, true, static () => { });
+                Assert.IsFalse(table.ContinuousMotion);
+                Assert.IsNull(live.ActiveMovingTable, "A rejected press must not activate an occupied table.");
+
                 Task<bool> markerDurability = live.Log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid());
                 while (!markerDurability.IsCompleted)
                 {
@@ -397,7 +402,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
                 Assert.IsTrue(await markerDurability.ConfigureAwait(false));
 
-                table.TrainsOnMovingTable.Add(new TrainOnMovingTable(live.PlayerLocomotive.Train.Number, true, false, live.PlayerLocomotive.Train));
+                live.ActiveMovingTable = table;
                 if (updateBeforeSave)
                 {
                     live.Update(0);
