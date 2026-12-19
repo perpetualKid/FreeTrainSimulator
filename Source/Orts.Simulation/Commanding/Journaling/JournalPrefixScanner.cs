@@ -39,33 +39,29 @@ namespace Orts.Simulation.Commanding.Journaling
         {
             cancellationToken.ThrowIfCancellationRequested();
             List<FileStream> baselineLocks = [];
-            JournalPlaybackSpool spool;
-
-            using (spool = encodePortableTerminal ? null : new JournalPlaybackSpool())
+            JournalPlaybackSpool spool = encodePortableTerminal ? null : new JournalPlaybackSpool();
+            try
             {
                 try
                 {
-                    try
-                    {
-                        ValidatedJournalPrefix prefix = await ScanPrefixAsync(retainedPairs, resolvePair, recoveryMarginSeconds, checkpointId, expectedSessionId,
-                            startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts,
-                            cleanClose: null, historyHash: null, cancellationToken).ConfigureAwait(false);
-                        if (spool != null)
-                            await spool.SealAsync(cancellationToken).ConfigureAwait(false);
-                        // The returned prefix owns the spool until staging either transfers or disposes it.
-                        return prefix;
-                    }
-                    finally
-                    {
-                        foreach (FileStream baselineLock in baselineLocks)
-                            await baselineLock.DisposeAsync().ConfigureAwait(false);
-                    }
+                    ValidatedJournalPrefix prefix = await ScanPrefixAsync(retainedPairs, resolvePair, recoveryMarginSeconds, checkpointId, expectedSessionId,
+                        startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts,
+                        cleanClose: null, historyHash: null, cancellationToken).ConfigureAwait(false);
+                    if (spool != null)
+                        await spool.SealAsync(cancellationToken).ConfigureAwait(false);
+                    // The returned prefix owns the spool until staging either transfers or disposes it.
+                    return prefix;
                 }
-                catch
+                finally
                 {
-                    spool?.Dispose();
-                    throw;
+                    foreach (FileStream baselineLock in baselineLocks)
+                        await baselineLock.DisposeAsync().ConfigureAwait(false);
                 }
+            }
+            catch
+            {
+                spool?.Dispose();
+                throw;
             }
         }
 
