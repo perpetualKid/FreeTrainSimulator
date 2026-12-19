@@ -283,7 +283,7 @@ namespace Orts.ActivityRunner.Processes
                 {
                     if (Viewer.Camera.HasActiveCameraGesture)
                         throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
-                    replaySave = simulator.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime);
+                    replaySave = simulator.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), saveState.Payload.Simulator.ClockTime);
                 }
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
@@ -301,7 +301,7 @@ namespace Orts.ActivityRunner.Processes
                 else
                     await GameSaveFile.PublishNewAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 Trace.TraceWarning($"Game save failed for {fileStem}: {error}");
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Could not save the game."));
@@ -353,8 +353,9 @@ namespace Orts.ActivityRunner.Processes
         public override async ValueTask<GameSaveState> Snapshot()
         {
             Simulator simulator = Simulator.Instance;
+            ActivityEvaluationState evaluation = await ActivityEvaluation.Instance.Snapshot().ConfigureAwait(false);
 
-            return new GameSaveState()
+            GameSaveHeader metadata = new GameSaveHeader
             {
                 GameVersion = VersionInfo.Version,
                 Route = simulator.RouteModel.Id,
@@ -364,12 +365,16 @@ namespace Orts.ActivityRunner.Processes
                 MultiplayerGame = MultiPlayerManager.IsMultiPlayer(),
                 InitialLocation = simulator.InitialLocation,
                 PlayerLocation = simulator.Trains[0].FrontLocation,
-                ProfileSelections = profileSelections,
-
-                ActivityEvaluationState = await ActivityEvaluation.Instance.Snapshot().ConfigureAwait(false),
-                ViewerSaveState = await Viewer.Snapshot().ConfigureAwait(false),
-                SimulatorSaveState = await Simulator.Instance.Snapshot().ConfigureAwait(false),
+                DebriefEvaluation = evaluation != null,
             };
+            GameSavePayload payload = new GameSavePayload
+            {
+                ProfileSelections = profileSelections,
+                Evaluation = evaluation,
+                Viewer = await Viewer.Snapshot().ConfigureAwait(false),
+                Simulator = await simulator.Snapshot().ConfigureAwait(false),
+            };
+            return new GameSaveState { Metadata = metadata, Payload = payload };
         }
     }
 }

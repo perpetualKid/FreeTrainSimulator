@@ -120,11 +120,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 File.Delete(successor.JournalPath);
                 GameSaveState saved = await GameSaveFile.ReadAsync(backwardSave, token).ConfigureAwait(false);
                 Simulation resumed = await InitializeAsync(selections, token).ConfigureAwait(false);
-                resumed.BeforeRestore(saved.Path, saved.InitialLocation);
-                await resumed.Restore(saved.SimulatorSaveState).ConfigureAwait(false);
-                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.ViewerSaveState.PlayerTrainIndex].Cars[saved.ViewerSaveState.PlayerLocomotiveIndex];
+                resumed.BeforeRestore(saved.Metadata.Path, saved.Metadata.InitialLocation);
+                await resumed.Restore(saved.Payload.Simulator).ConfigureAwait(false);
+                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.Payload.Viewer.PlayerTrainIndex].Cars[saved.Payload.Viewer.PlayerLocomotiveIndex];
                 Assert.AreEqual(backwardsClock, resumed.ClockTime);
-                Assert.AreEqual(startGameTime + 0.25, saved.GameTime);
+                Assert.AreEqual(startGameTime + 0.25, saved.Metadata.GameTime);
 
                 Guid Mark()
                 {
@@ -138,12 +138,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                     string path = Path.Combine(directory.FullName, name + FileNameExtensions.SaveFile);
                     GameSaveState state = new GameSaveState
                     {
-                        Path = live.PathName,
-                        InitialLocation = live.InitialLocation,
-                        ProfileSelections = selections,
-                        GameTime = live.GameTime,
-                        SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                        ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(live.PlayerLocomotive.Train), PlayerLocomotiveIndex = 0 },
+                        Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                        Payload = new GameSavePayload
+                        {
+                            ProfileSelections = selections,
+                            Simulator = await live.Snapshot().ConfigureAwait(false),
+                            Viewer = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(live.PlayerLocomotive.Train), PlayerLocomotiveIndex = 0 },
+                        },
                     };
                     byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(path, state, token).ConfigureAwait(false);
                     await GameSaveFile.PublishMarkerTimelineLinkAsync(path, session, marker, digest, token).ConfigureAwait(false);

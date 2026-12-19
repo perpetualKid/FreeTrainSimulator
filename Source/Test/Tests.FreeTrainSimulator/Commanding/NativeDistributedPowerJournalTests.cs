@@ -436,14 +436,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string savePath = Path.Combine(directory.FullName, "dp-braking" + FileNameExtensions.SaveFile);
                 await GameSaveFile.PublishNewAsync(savePath, new GameSaveState
                 {
-                    Route = live.RouteModel.Id,
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    PlayerLocation = train.FrontLocation,
-                    GameTime = live.GameTime,
-                    ProfileSelections = StartupSelections(live),
-                    ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(train), PlayerLocomotiveIndex = 0 },
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                    Metadata = new GameSaveHeader
+                    {
+                        Route = live.RouteModel.Id,
+                        Path = live.PathName,
+                        InitialLocation = live.InitialLocation,
+                        PlayerLocation = train.FrontLocation,
+                        GameTime = live.GameTime,
+                    },
+                    Payload = new GameSavePayload
+                    {
+                        ProfileSelections = StartupSelections(live),
+                        Viewer = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(train), PlayerLocomotiveIndex = 0 },
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                    },
                 }, token).ConfigureAwait(false);
                 live.Log.ChangeDistributedPower(DistributedPowerAction.Decrease);
                 Assert.AreEqual(firstBrakeStep, train.DPDynamicBrakePercent);
@@ -463,10 +469,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 File.Delete(pair.JournalPath);
                 File.Delete(pair.BaselinePath);
                 GameSaveState savedBraking = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
-                Simulation resumed = await InitializeRetainedRecoveryAsync(live, savedBraking.ProfileSelections, token).ConfigureAwait(false);
-                resumed.BeforeRestore(savedBraking.Path, savedBraking.InitialLocation);
-                await resumed.Restore(savedBraking.SimulatorSaveState).ConfigureAwait(false);
-                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[savedBraking.ViewerSaveState.PlayerTrainIndex].Cars[0];
+                Simulation resumed = await InitializeRetainedRecoveryAsync(live, savedBraking.Payload.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(savedBraking.Metadata.Path, savedBraking.Metadata.InitialLocation);
+                await resumed.Restore(savedBraking.Payload.Simulator).ConfigureAwait(false);
+                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[savedBraking.Payload.Viewer.PlayerTrainIndex].Cars[0];
                 Train resumedTrain = resumed.PlayerLocomotive.Train;
                 Assert.AreEqual(DistributedPowerMode.Brake, resumedTrain.DistributedPowerMode);
                 Assert.AreEqual(increasedBrake, resumedTrain.Cars[2].DynamicBrakePercent);

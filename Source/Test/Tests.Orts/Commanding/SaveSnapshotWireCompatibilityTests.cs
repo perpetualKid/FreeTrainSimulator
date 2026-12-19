@@ -90,23 +90,11 @@ namespace Tests.Orts.Commanding
                     },
                 },
             };
-            GameSaveState game = new GameSaveState
-            {
-                GameVersion = "fixture-v1",
-                Route = "Fixture Route",
-                Path = "Fixture Path",
-                GameTime = 42.75,
-                RealSaveTime = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc),
-                InitialLocation = initialLocation,
-                PlayerLocation = new WorldLocation(4, -4, -5.5f, 2.25f, 7.75f),
-                SimulatorSaveState = simulator,
-                ProfileSelections = selections,
-            };
             Guid sessionId = new Guid("00112233-4455-6677-8899-aabbccddeeff");
             Guid baselineId = new Guid("12345678-1234-5678-9abc-def012345678");
-            JournalSegmentBaseline baseline = new JournalSegmentBaseline(sessionId, baselineId, Clock, "fixture-folder/fixture-route", selections, simulator, game.GameTime)
+            JournalSegmentBaseline baseline = new JournalSegmentBaseline(sessionId, baselineId, Clock, "fixture-folder/fixture-route", selections, simulator, 42.75)
             {
-                PathName = game.Path,
+                PathName = "Fixture Path",
                 InitialLocation = initialLocation,
             };
             Guid interaction = new Guid("87654321-4321-8765-cba9-876543210fed");
@@ -119,7 +107,6 @@ namespace Tests.Orts.Commanding
             JournalRecoverySnapshot recovery = new JournalRecoverySnapshot(checkpoint, baseline.RouteHierarchy, baseline.PathName, initialLocation, simulator);
 
             // Produced with the legacy DTOs on development at f2f24c55a. Journal hashes cover the embedded payload, not file framing.
-            Assert.AreEqual("a996e2564bdc9b371dc8c24c71d0af85f930f4b373f7d72e7905e5d415900eea", Hash(MemoryPackSerializer.Serialize(game)), nameof(GameSaveState));
             Assert.AreEqual("6aa950e8f84e80ffb68e7a010d5756e2676500bfb5d2eb97558c1f4b5d9a3829", Hash(MemoryPackSerializer.Serialize(simulator)), nameof(SimulatorSaveState));
             Assert.AreEqual("71103e2f0bcf2f35b81e9b7165f7e7a8385c3b8afe1759d3ceaadc845f77069e", Hash(JournalSnapshotFile.Freeze(baseline)), nameof(JournalSegmentBaseline));
             Assert.AreEqual("f3da629f3ddef045a6d0f8b5778052f6964269061ff73030a07e669696c3eac4", Hash(JournalRecoverySnapshotFile.Freeze(recovery)), nameof(JournalRecoverySnapshot));

@@ -39,33 +39,29 @@ namespace Orts.Simulation.Commanding.Journaling
         {
             cancellationToken.ThrowIfCancellationRequested();
             List<FileStream> baselineLocks = [];
-            JournalPlaybackSpool spool;
-
-            using (spool = encodePortableTerminal ? null : new JournalPlaybackSpool())
+            JournalPlaybackSpool spool = encodePortableTerminal ? null : new JournalPlaybackSpool();
+            try
             {
                 try
                 {
-                    try
-                    {
-                        ValidatedJournalPrefix prefix = await ScanPrefixAsync(retainedPairs, resolvePair, recoveryMarginSeconds, checkpointId, expectedSessionId,
-                            startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts,
-                            cleanClose: null, historyHash: null, cancellationToken).ConfigureAwait(false);
-                        if (spool != null)
-                            await spool.SealAsync(cancellationToken).ConfigureAwait(false);
-                        // The returned prefix owns the spool until staging either transfers or disposes it.
-                        return prefix;
-                    }
-                    finally
-                    {
-                        foreach (FileStream baselineLock in baselineLocks)
-                            await baselineLock.DisposeAsync().ConfigureAwait(false);
-                    }
+                    ValidatedJournalPrefix prefix = await ScanPrefixAsync(retainedPairs, resolvePair, recoveryMarginSeconds, checkpointId, expectedSessionId,
+                        startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts,
+                        cleanClose: null, historyHash: null, cancellationToken).ConfigureAwait(false);
+                    if (spool != null)
+                        await spool.SealAsync(cancellationToken).ConfigureAwait(false);
+                    // The returned prefix owns the spool until staging either transfers or disposes it.
+                    return prefix;
                 }
-                catch
+                finally
                 {
-                    spool?.Dispose();
-                    throw;
+                    foreach (FileStream baselineLock in baselineLocks)
+                        await baselineLock.DisposeAsync().ConfigureAwait(false);
                 }
+            }
+            catch
+            {
+                spool?.Dispose();
+                throw;
             }
         }
 
@@ -142,8 +138,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     && baseline.Snapshot.Trains?.Any(train => train.TrainCars?.Count == 1
                         && train.TrainCars[0].LocomotiveSaveState?.DieselLocomotiveSaveState != null) == true))
                     historyRequiresFullReplay = true;
-                if (historyHash != null)
-                    historyHash.AppendData(await SHA256.HashDataAsync(baselineLocks[^1], cancellationToken).ConfigureAwait(false));
+                historyHash?.AppendData(await SHA256.HashDataAsync(baselineLocks[^1], cancellationToken).ConfigureAwait(false));
                 double? segmentGameTime = baseline.GameTime;
                 List<InterimReplayStart> anchors = interimStarts == null || index != 0 || baseline.ProfileSelections.ActivityType == ActivityType.Activity
                     ? null : await ReadInterimAnchorsAsync(journalPath, index + 1, cancellationToken).ConfigureAwait(false);
@@ -448,9 +443,9 @@ namespace Orts.Simulation.Commanding.Journaling
                     try
                     {
                         (Guid sessionId, Guid markerId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(path, cancellationToken).ConfigureAwait(false);
-                        if (sessionId == expectedSessionId && markerId == marker.CheckpointId && !snapshot.MultiplayerGame && snapshot.ViewerSaveState != null
-                            && snapshot.ProfileSelections != null && JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType)
-                            && snapshot.SimulatorSaveState?.ClockTime == marker.ClockTime)
+                        if (sessionId == expectedSessionId && markerId == marker.CheckpointId && !snapshot.Metadata.MultiplayerGame && snapshot.Payload.Viewer != null
+                            && snapshot.Payload.ProfileSelections != null && JournalSegmentBaseline.IsExploreMode(snapshot.Payload.ProfileSelections.ActivityType)
+                            && snapshot.Payload.Simulator?.ClockTime == marker.ClockTime)
                             return;
                         Trace.TraceWarning($"Previous save '{path}' does not match its committed Explore marker.");
                     }

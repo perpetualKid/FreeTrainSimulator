@@ -138,7 +138,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string replayPath = Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile);
                 string reportPath = Path.ChangeExtension(savePath, FileNameExtensions.TextReport);
                 string packPath = Path.ChangeExtension(savePath, FileNameExtensions.SavePackFile);
-                GameSaveState snapshot = new GameSaveState { SimulatorSaveState = new SimulatorSaveState { ClockTime = 100 } };
+                GameSaveState snapshot = new GameSaveState
+                {
+                    Metadata = new GameSaveHeader(),
+                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 100 } },
+                };
                 await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
                 CommandLog log = CreateLog();
                 log.RecordAppliedTrainBrakeValue(0.35f);
@@ -164,10 +168,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreSequenceEqual(saveBytes, await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(replayBytes, await File.ReadAllBytesAsync(replayPath, token).ConfigureAwait(false));
                 GameSaveState imported = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
-                Assert.IsTrue(imported.Valid);
-                Assert.AreEqual(100d, imported.SimulatorSaveState.ClockTime);
+                Assert.AreEqual(100d, imported.Payload.Simulator.ClockTime);
                 CommandLog replay = new CommandLog(null);
-                await replay.LoadReplayHistoryAsync(replayPath, imported.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+                await replay.LoadReplayHistoryAsync(replayPath, imported.Payload.Simulator.ClockTime, token).ConfigureAwait(false);
                 Assert.AreEqual(0.35f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(replay.ReplayHistory[0]).Payload.Value);
             }
             finally

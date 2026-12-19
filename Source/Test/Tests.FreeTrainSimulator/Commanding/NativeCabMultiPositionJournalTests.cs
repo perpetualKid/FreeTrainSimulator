@@ -97,11 +97,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string savePath = Path.Combine(directory.FullName, "released" + FileNameExtensions.SaveFile);
                 await GameSaveFile.PublishNewAsync(savePath, new GameSaveState
                 {
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    ProfileSelections = StartupSelections(live),
-                    ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(live.PlayerLocomotive.Train), PlayerLocomotiveIndex = 0 },
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation },
+                    Payload = new GameSavePayload
+                    {
+                        ProfileSelections = StartupSelections(live),
+                        Viewer = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(live.PlayerLocomotive.Train), PlayerLocomotiveIndex = 0 },
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                    },
                 }, token).ConfigureAwait(false);
                 live.Update(0.125);
                 Guid firstStep = Mark();
@@ -215,10 +217,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 File.Delete(root.JournalPath);
                 File.Delete(successor.JournalPath);
                 GameSaveState saved = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
-                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.ProfileSelections, token).ConfigureAwait(false);
-                resumed.BeforeRestore(saved.Path, saved.InitialLocation);
-                await resumed.Restore(saved.SimulatorSaveState).ConfigureAwait(false);
-                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.ViewerSaveState.PlayerTrainIndex].Cars[saved.ViewerSaveState.PlayerLocomotiveIndex];
+                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.Payload.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(saved.Metadata.Path, saved.Metadata.InitialLocation);
+                await resumed.Restore(saved.Payload.Simulator).ConfigureAwait(false);
+                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.Payload.Viewer.PlayerTrainIndex].Cars[saved.Payload.Viewer.PlayerLocomotiveIndex];
                 Assert.AreEqual(!immediate, (await Controller(resumed).Snapshot().ConfigureAwait(false)).CheckNeutral);
                 resumed.Update(0.125);
                 Assert.AreEqual(speed, resumed.PlayerLocomotive.CruiseControl.SelectedSpeedMpS);

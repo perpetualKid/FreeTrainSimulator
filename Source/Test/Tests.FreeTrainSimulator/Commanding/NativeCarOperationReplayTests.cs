@@ -44,18 +44,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string path = Path.Combine(directory.FullName, "disconnected" + FileNameExtensions.SaveFile);
                 GameSaveState snapshot = new GameSaveState
                 {
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    ProfileSelections = StartupSelections(live),
-                    ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(lead.Train), PlayerLocomotiveIndex = lead.Train.Cars.IndexOf(lead) },
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation },
+                    Payload = new GameSavePayload
+                    {
+                        ProfileSelections = StartupSelections(live),
+                        Viewer = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(lead.Train), PlayerLocomotiveIndex = lead.Train.Cars.IndexOf(lead) },
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                    },
                 };
                 await GameSaveFile.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
                 GameSaveState saved = await GameSaveFile.ReadAsync(path, token).ConfigureAwait(false);
-                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.ProfileSelections, token).ConfigureAwait(false);
-                resumed.BeforeRestore(saved.Path, saved.InitialLocation);
-                await resumed.Restore(saved.SimulatorSaveState).ConfigureAwait(false);
-                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.ViewerSaveState.PlayerTrainIndex].Cars[saved.ViewerSaveState.PlayerLocomotiveIndex];
+                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.Payload.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(saved.Metadata.Path, saved.Metadata.InitialLocation);
+                await resumed.Restore(saved.Payload.Simulator).ConfigureAwait(false);
+                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.Payload.Viewer.PlayerTrainIndex].Cars[saved.Payload.Viewer.PlayerLocomotiveIndex];
                 Assert.AreEqual(RemoteControlGroup.Unconnected, resumed.PlayerLocomotive.RemoteControlGroup);
                 Assert.AreEqual(lead.LocalThrottlePercent, resumed.PlayerLocomotive.LocalThrottlePercent);
                 Assert.AreEqual(lead.ThrottlePercent, resumed.PlayerLocomotive.ThrottlePercent);
@@ -264,22 +266,24 @@ namespace Tests.FreeTrainSimulator.Commanding
                     string savePath = Path.Combine(directory.FullName, "converted" + FileNameExtensions.SaveFile);
                     GameSaveState snapshot = new GameSaveState
                     {
-                        Path = live.PathName,
-                        InitialLocation = live.InitialLocation,
-                        ProfileSelections = StartupSelections(live),
-                        ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain), PlayerLocomotiveIndex = 0 },
-                        SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                        Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation },
+                        Payload = new GameSavePayload
+                        {
+                            ProfileSelections = StartupSelections(live),
+                            Viewer = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain), PlayerLocomotiveIndex = 0 },
+                            Simulator = await live.Snapshot().ConfigureAwait(false),
+                        },
                     };
                     await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
                     GameSaveState saved = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
                     CarManager.LoadedCars.Remove(rear.WagFilePath);
-                    Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.ProfileSelections, token).ConfigureAwait(false);
-                    resumed.BeforeRestore(saved.Path, saved.InitialLocation);
-                    await resumed.Restore(saved.SimulatorSaveState).ConfigureAwait(false);
-                    resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.ViewerSaveState.PlayerTrainIndex].Cars[saved.ViewerSaveState.PlayerLocomotiveIndex];
+                    Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.Payload.ProfileSelections, token).ConfigureAwait(false);
+                    resumed.BeforeRestore(saved.Metadata.Path, saved.Metadata.InitialLocation);
+                    await resumed.Restore(saved.Payload.Simulator).ConfigureAwait(false);
+                    resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.Payload.Viewer.PlayerTrainIndex].Cars[saved.Payload.Viewer.PlayerLocomotiveIndex];
                     Assert.AreNotEqual(resumed.PlayerLocomotive.BrakeSystemType, ((MSTSWagon)resumed.PlayerLocomotive.Train.Cars[1]).BrakeSystemType);
                     InvalidOperationException resumedError = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => resumed.Log.StartRecoverableCommandJournalRecordingAsync(
-                        pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), saved.ProfileSelections, token)).ConfigureAwait(false);
+                        pair.JournalPath, pair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), saved.Payload.ProfileSelections, token)).ConfigureAwait(false);
                     Assert.Contains("brake system converted by Simplified Controls", resumedError.Message);
                     Assert.IsFalse(File.Exists(pair.JournalPath));
                     Assert.IsFalse(File.Exists(pair.BaselinePath));

@@ -103,24 +103,24 @@ namespace Orts.SimulatorTester
                 Console.WriteLine(LoggingUtil.SeparatorLine);
             }
 
-            GameSaveState saveState = await GameSaveState.FromFile<GameSaveState>(files[0], CancellationToken.None).ConfigureAwait(false);
-            saveState.ProfileSelections.Log();
+            GameSaveState saveState = await GameSaveFile.ReadAsync(files[0], CancellationToken.None).ConfigureAwait(false);
+            saveState.Payload.ProfileSelections.Log();
 
-            Console.WriteLine("Initial Pos  = {0}, {1}", saveState.InitialLocation.TileX, saveState.InitialLocation.TileZ);
-            Console.WriteLine("Expected Pos = {0}, {1}", saveState.PlayerLocation.TileX, saveState.PlayerLocation.TileZ);
+            Console.WriteLine("Initial Pos  = {0}, {1}", saveState.Metadata.InitialLocation.TileX, saveState.Metadata.InitialLocation.TileZ);
+            Console.WriteLine("Expected Pos = {0}, {1}", saveState.Metadata.PlayerLocation.TileX, saveState.Metadata.PlayerLocation.TileZ);
             Console.Write("Loading...   ");
 
             StaticRandom.MakeDeterministic();
 
-            FolderModel folderModel = await saveState.ProfileSelections.SelectedFolder(CancellationToken.None).ConfigureAwait(false);
-            RouteModel routeModel = await folderModel.RouteModel(saveState.ProfileSelections.RouteId, CancellationToken.None).ConfigureAwait(false);
-            ActivityModel activityModel = await routeModel.ActivityModel(saveState.ProfileSelections.ActivityId, CancellationToken.None).ConfigureAwait(false);
+            FolderModel folderModel = await saveState.Payload.ProfileSelections.SelectedFolder(CancellationToken.None).ConfigureAwait(false);
+            RouteModel routeModel = await folderModel.RouteModel(saveState.Payload.ProfileSelections.RouteId, CancellationToken.None).ConfigureAwait(false);
+            ActivityModel activityModel = await routeModel.ActivityModel(saveState.Payload.ProfileSelections.ActivityId, CancellationToken.None).ConfigureAwait(false);
 
             DateTimeOffset startTime = DateTimeOffset.Now;
             Simulator simulator = await Simulator.CreateAsync(userSettings, routeModel, CancellationToken.None).ConfigureAwait(false);
             simulator.SetActivity(activityModel);
             simulator.Start(CancellationToken.None);
-            double snapshotClock = saveState.SimulatorSaveState.ClockTime;
+            double snapshotClock = saveState.Payload.Simulator.ClockTime;
             if (!double.IsFinite(snapshotClock) || snapshotClock < simulator.ClockTime)
                 throw new InvalidDataException("The saved replay clock is invalid.");
 
@@ -156,12 +156,12 @@ namespace Orts.SimulatorTester
             DateTimeOffset endTime = DateTimeOffset.Now;
             WorldLocation actualLocation = simulator.Trains[0].FrontLocation;
 
-            double initialToExpectedM = WorldLocation.GetDistanceVector(saveState.PlayerLocation, saveState.InitialLocation).Length();
-            double expectedToActualM = WorldLocation.GetDistanceVector(saveState.PlayerLocation, actualLocation).Length();
+            double initialToExpectedM = WorldLocation.GetDistanceVector(saveState.Metadata.PlayerLocation, saveState.Metadata.InitialLocation).Length();
+            double expectedToActualM = WorldLocation.GetDistanceVector(saveState.Metadata.PlayerLocation, actualLocation).Length();
 
             if (userSettings.LogLevel > TraceEventType.Warning)
             {
-                Console.WriteLine("{0:N1} seconds ({1:F0}x speed-up)", (endTime - loadTime).TotalSeconds, saveState.GameTime / (endTime - loadTime).TotalSeconds);
+                Console.WriteLine("{0:N1} seconds ({1:F0}x speed-up)", (endTime - loadTime).TotalSeconds, saveState.Metadata.GameTime / (endTime - loadTime).TotalSeconds);
                 Console.WriteLine("Actual Pos   = {0}", actualLocation);
                 Console.WriteLine("Distance     = {0:N3} m ({1:P1})", expectedToActualM, 1 - expectedToActualM / initialToExpectedM);
             }

@@ -1,4 +1,6 @@
 using System;
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
@@ -15,6 +17,10 @@ namespace FreeTrainSimulator.Models.SaveState
     public static class GameSaveFile
     {
         private const int GuidSize = 16;
+        private const int SaveFormatVersion = 1;
+        private const int SaveHeaderLength = 16;
+        private const int MaxMetadataLength = 64 * 1024;
+        private static ReadOnlySpan<byte> SaveSignature => "FTSSAVE\0"u8;
         private static ReadOnlySpan<byte> TimelineSignature => "FTSTL1"u8;
         private static ReadOnlySpan<byte> MarkerTimelineSignature => "FTSTL2"u8;
 
@@ -22,8 +28,7 @@ namespace FreeTrainSimulator.Models.SaveState
         public static Task PublishNewAsync(string path, GameSaveState snapshot, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(snapshot);
-            return PublishFileAsync(path, async (stream, token) =>
-                await MemoryPackSerializer.SerializeAsync(stream, snapshot, null, token).ConfigureAwait(false), cancellationToken);
+            return PublishFileAsync(path, (stream, token) => WriteSaveAsync(stream, snapshot, token), cancellationToken);
         }
 
         /// <summary>Publishes the native save and returns a digest of the staged bytes, or null if hashing fails.</summary>
@@ -33,7 +38,7 @@ namespace FreeTrainSimulator.Models.SaveState
             byte[] digest = null;
             await PublishFileAsync(path, async (stream, token) =>
             {
-                await MemoryPackSerializer.SerializeAsync(stream, snapshot, null, token).ConfigureAwait(false);
+                await WriteSaveAsync(stream, snapshot, token).ConfigureAwait(false);
                 try
                 {
                     stream.Position = 0;
@@ -88,18 +93,118 @@ namespace FreeTrainSimulator.Models.SaveState
             }
         }
 
+        /// <summary>Reads the bounded discovery block without decoding the restore payload or validating journal bindings.</summary>
+        /// <summary>Reads only browse metadata. Returns null for an unrecognized save format or unsupported version.</summary>
+        public static async Task<GameSaveHeader> ReadHeaderAsync(string path, CancellationToken cancellationToken)
+        {
+            FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
+            await using (stream.ConfigureAwait(false))
+            {
+                return await ReadHeaderAsync(stream, skipUnsupportedFormat: true, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private static async ValueTask WriteSaveAsync(FileStream stream, GameSaveState snapshot, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(snapshot.Metadata);
+            ArgumentNullException.ThrowIfNull(snapshot.Payload);
+
+            ValidateGameTime(snapshot.Metadata);
+            ValidateDebrief(snapshot.Metadata, snapshot.Payload);
+            byte[] metadataBytes = MemoryPackSerializer.Serialize(snapshot.Metadata);
+            
+            if (metadataBytes.Length > MaxMetadataLength)
+                throw new InvalidDataException("The native save metadata exceeds the format limit.");
+
+            byte[] header = new byte[SaveHeaderLength];
+            SaveSignature.CopyTo(header);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(SaveSignature.Length), SaveFormatVersion);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(SaveSignature.Length + sizeof(int)), metadataBytes.Length);
+            await stream.WriteAsync(header, cancellationToken).ConfigureAwait(false);
+            await stream.WriteAsync(metadataBytes, cancellationToken).ConfigureAwait(false);
+            await MemoryPackSerializer.SerializeAsync(stream, snapshot.Payload, null, cancellationToken).ConfigureAwait(false);
+        }
+
+        private static async Task<GameSaveHeader> ReadHeaderAsync(FileStream stream, bool skipUnsupportedFormat, CancellationToken cancellationToken)
+        {
+            byte[] header = new byte[SaveHeaderLength];
+            int prefixLength = (int)Math.Min(stream.Length, header.Length);
+            await stream.ReadExactlyAsync(header.AsMemory(0, prefixLength), cancellationToken).ConfigureAwait(false);
+
+            if (prefixLength < SaveSignature.Length || !header.AsSpan(0, SaveSignature.Length).SequenceEqual(SaveSignature))
+            {
+                return skipUnsupportedFormat
+                    ? null
+                    : throw new InvalidDataException("Unsupported native save format: this file has no recognized save header.");
+            }
+            if (prefixLength < header.Length)
+                throw new InvalidDataException("The native save header is missing or incomplete.");
+            
+            int version = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(SaveSignature.Length));
+            
+            if (version != SaveFormatVersion)
+            {
+                return skipUnsupportedFormat ? null : throw new InvalidDataException($"Unsupported native save format version: {version}.");
+            }
+
+            int metadataLength = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(SaveSignature.Length + sizeof(int)));
+            if (metadataLength <= 0 || metadataLength > MaxMetadataLength || metadataLength >= stream.Length - stream.Position)
+                throw new InvalidDataException("The native save metadata length or payload boundary is invalid.");
+
+            byte[] bytes = new byte[metadataLength];
+            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+            GameSaveHeader metadata = Decode<GameSaveHeader>(bytes, "metadata");
+            ValidateGameTime(metadata);
+            return metadata;
+        }
+
+        private static void ValidateGameTime(GameSaveHeader metadata)
+        {
+            if (!double.IsFinite(metadata.GameTime) || metadata.GameTime < 0 || metadata.GameTime >= (DateTime.MaxValue - DateTime.MinValue).TotalSeconds)
+                throw new InvalidDataException("The native save game time is outside the supported range.");
+        }
+
+        private static void ValidateDebrief(GameSaveHeader metadata, GameSavePayload payload)
+        {
+            if (metadata.DebriefEvaluation != (payload.Evaluation != null))
+                throw new InvalidDataException("The native save debrief metadata does not match its payload.");
+        }
+
         private static async Task<GameSaveState> ReadSaveAsync(FileStream stream, CancellationToken cancellationToken)
         {
-            GameSaveState state;
+            GameSaveHeader metadata = await ReadHeaderAsync(stream, skipUnsupportedFormat: false, cancellationToken).ConfigureAwait(false);
+            long remaining = stream.Length - stream.Position;
+            if (remaining > Array.MaxLength)
+                throw new InvalidDataException("The native save payload exceeds the supported size.");
+
+            int length = (int)remaining;
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
             try
             {
-                state = await MemoryPackSerializer.DeserializeAsync<GameSaveState>(stream, null, cancellationToken).ConfigureAwait(false);
+                await stream.ReadExactlyAsync(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+                GameSavePayload payload = Decode<GameSavePayload>(buffer.AsSpan(0, length), "payload");
+                ValidateDebrief(metadata, payload);
+                return new GameSaveState { Metadata = metadata, Payload = payload };
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+
+        private static T Decode<T>(ReadOnlySpan<byte> bytes, string section) where T : class
+        {
+            T value = null;
+            try
+            {
+                if (MemoryPackSerializer.Deserialize(bytes, ref value) != bytes.Length || value == null)
+                    throw new InvalidDataException($"The native save {section} is missing or has trailing data.");
             }
             catch (MemoryPackSerializationException error)
             {
-                throw new InvalidDataException("The native save payload could not be decoded.", error);
+                throw new InvalidDataException($"The native save {section} could not be decoded.", error);
             }
-            return state?.Valid == true ? state : throw new InvalidDataException("The native save payload is missing its end marker.");
+            return value;
         }
 
         /// <summary>Associates a published save with a recovery session, without claiming journal coverage.</summary>
@@ -119,11 +224,13 @@ namespace FreeTrainSimulator.Models.SaveState
         {
             if (sessionId == Guid.Empty || checkpointId == Guid.Empty || digest.Length != SHA256.HashSizeInBytes)
                 throw new ArgumentException("A marker link requires session and checkpoint IDs and a SHA-256 digest.");
+
             byte[] payload = new byte[MarkerTimelineSignature.Length + 2 * GuidSize + SHA256.HashSizeInBytes];
             MarkerTimelineSignature.CopyTo(payload);
             sessionId.TryWriteBytes(payload.AsSpan(MarkerTimelineSignature.Length));
             checkpointId.TryWriteBytes(payload.AsSpan(MarkerTimelineSignature.Length + GuidSize));
             digest.Span.CopyTo(payload.AsSpan(MarkerTimelineSignature.Length + 2 * GuidSize));
+
             return PublishFileAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), (stream, token) => stream.WriteAsync(payload, token), cancellationToken);
         }
 
@@ -184,7 +291,7 @@ namespace FreeTrainSimulator.Models.SaveState
                 stream.Position = 0;
                 GameSaveState state = await ReadSaveAsync(stream, cancellationToken).ConfigureAwait(false);
                 
-                return state.SimulatorSaveState == null
+                return state.Payload.Simulator == null
                     ? throw new InvalidDataException("The marker binding does not identify a valid native checkpoint.")
                     : ((Guid SessionId, Guid CheckpointId, GameSaveState Snapshot))(sessionId, checkpointId, state);
             }

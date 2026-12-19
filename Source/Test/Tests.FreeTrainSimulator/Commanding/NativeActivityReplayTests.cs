@@ -647,7 +647,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     GameSaveState standalone = await GameSaveFile.ReadAsync(popupSavePath, token).ConfigureAwait(false);
                     Simulation resumed = await InitializeAsync(selections, token).ConfigureAwait(false);
                     resumed.BeforeRestore(live.PathName, live.InitialLocation);
-                    await resumed.Restore(standalone.SimulatorSaveState).ConfigureAwait(false);
+                    await resumed.Restore(standalone.Payload.Simulator).ConfigureAwait(false);
                     Assert.AreEqual(39601d, resumed.ClockTime);
                     Assert.IsTrue(resumed.ActivityRun.Completed);
                     Assert.HasCount(1, resumed.AI.StartList);
@@ -730,10 +730,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Guid marker = Guid.NewGuid();
                     GameSaveState snapshot = new GameSaveState
                     {
-                        ProfileSelections = selections,
-                        GameTime = simulator.GameTime,
-                        ViewerSaveState = new ViewerSaveState(),
-                        SimulatorSaveState = await simulator.Snapshot().ConfigureAwait(false),
+                        Metadata = new GameSaveHeader { GameTime = simulator.GameTime },
+                        Payload = new GameSavePayload
+                        {
+                            ProfileSelections = selections,
+                            Viewer = new ViewerSaveState(),
+                            Simulator = await simulator.Snapshot().ConfigureAwait(false),
+                        },
                     };
                     return await GameSaveFile.PublishNewWithTimelineAsync(path, snapshot, id, marker,
                         simulator.Log.CaptureDurableJournalSaveMarkerAsync(marker), token).ConfigureAwait(false);

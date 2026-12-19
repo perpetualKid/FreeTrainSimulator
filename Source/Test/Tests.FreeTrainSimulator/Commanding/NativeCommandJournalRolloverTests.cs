@@ -469,15 +469,16 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 async Task<GameSaveState> SnapshotCheckpointAsync() => new GameSaveState
                 {
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    GameTime = live.GameTime,
-                    ProfileSelections = selections,
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                    ViewerSaveState = new ViewerSaveState
+                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                    Payload = new GameSavePayload
                     {
-                        PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
-                        PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        ProfileSelections = selections,
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                        Viewer = new ViewerSaveState
+                        {
+                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        },
                     },
                 };
 
@@ -741,15 +742,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     // CommandLog verifies that a bound save's embedded game time matches the marker it is linked to.
                     checkpoint = new GameSaveState
                     {
-                        Path = live.PathName,
-                        InitialLocation = live.InitialLocation,
-                        GameTime = live.GameTime,
-                        ProfileSelections = StartupSelections(live),
-                        SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                        ViewerSaveState = new ViewerSaveState
+                        Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                        Payload = new GameSavePayload
                         {
-                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
-                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                            ProfileSelections = StartupSelections(live),
+                            Simulator = await live.Snapshot().ConfigureAwait(false),
+                            Viewer = new ViewerSaveState
+                            {
+                                PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                                PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                            },
                         },
                     };
                     // Advance past the destination marker's clock and commit one more batch: an exclusive cutoff
@@ -978,15 +980,16 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 GameSaveState checkpoint = new GameSaveState
                 {
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    GameTime = live.GameTime,
-                    ProfileSelections = selections,
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                    ViewerSaveState = new ViewerSaveState
+                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                    Payload = new GameSavePayload
                     {
-                        PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
-                        PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        ProfileSelections = selections,
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                        Viewer = new ViewerSaveState
+                        {
+                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        },
                     },
                 };
                 byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(checkpointPath, checkpoint, token).ConfigureAwait(false);
