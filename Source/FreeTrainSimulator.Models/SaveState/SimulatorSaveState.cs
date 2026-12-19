@@ -19,10 +19,22 @@ namespace FreeTrainSimulator.Models.SaveState
         public ImmutableArray<MovingTableSaveState> MovingTables { get; init; }
         public int ActiveMovingTable { get; init; }
         public ActivitySaveState Activity { get; init; }
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Dictionary<int, ContainerStationSaveState> ContainerStations { get; init; }
-        public Dictionary<string, TimetablePoolSaveState> TimeTablePools { get; init; }
-#pragma warning restore CA2227 // Collection properties should be read only
+        [MemoryPackIgnore]
+        public SaveStateMap<int, ContainerStationSaveState> ContainerStations { get; init; }
+        [MemoryPackInclude]
+        private Dictionary<int, ContainerStationSaveState> ContainerStationsWire
+        {
+            get => ContainerStations?.ToDictionary();
+            init => ContainerStations = SaveStateMap<int, ContainerStationSaveState>.Capture(value);
+        }
+        [MemoryPackIgnore]
+        public SaveStateMap<string, TimetablePoolSaveState> TimeTablePools { get; init; }
+        [MemoryPackInclude]
+        private Dictionary<string, TimetablePoolSaveState> TimeTablePoolsWire
+        {
+            get => TimeTablePools?.ToDictionary();
+            init => TimeTablePools = SaveStateMap<string, TimetablePoolSaveState>.Capture(value);
+        }
         public ImmutableArray<TrainSaveState> Trains { get; init; }
         public ImmutableArray<TrainSaveState> TimetableTrains { get; init; }
         public ImmutableArray<TrainSaveState> TimetableStartTrains { get; init; }

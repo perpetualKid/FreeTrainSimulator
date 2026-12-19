@@ -94,12 +94,12 @@ namespace Orts.Simulation.Signalling
             {
                 DeadlockIndex = DeadlockIndex,                
                 AvailablePaths = (await AvailablePathList.SnapshotCollection<DeadlockPathInfoSaveState, DeadlockPathInfo>().ConfigureAwait(false)).ToImmutableArray(),
-                PathReferences = SaveStateMap<ImmutableArray<int>>.Capture(PathReferences, list => list == null ? default : list.ToImmutableArray()),
-                TrainReferences = SaveStateMap<ImmutableArray<int>>.Capture(TrainReferences, list => list == null ? default : list.ToImmutableArray()),
-                TrainLengthFit = SaveStateMap<SaveStateMap<bool>>.Capture(TrainLengthFit, SaveStateMap<bool>.Capture),
-                TrainOwnPath = SaveStateMap<int>.Capture(TrainOwnPath),
-                InverseInfo = SaveStateMap<int>.Capture(InverseInfo),
-                TrainSubpathIndex = SaveStateMap<SaveStateMap<int>>.Capture(TrainSubpathIndex, SaveStateMap<int>.Capture),
+                PathReferences = SaveStateMap<int, ImmutableArray<int>>.Capture(PathReferences, list => list == null ? default : list.ToImmutableArray()),
+                TrainReferences = SaveStateMap<int, ImmutableArray<int>>.Capture(TrainReferences, list => list == null ? default : list.ToImmutableArray()),
+                TrainLengthFit = SaveStateMap<int, SaveStateMap<int, bool>>.Capture(TrainLengthFit, SaveStateMap<int, bool>.Capture),
+                TrainOwnPath = SaveStateMap<int, int>.Capture(TrainOwnPath),
+                InverseInfo = SaveStateMap<int, int>.Capture(InverseInfo),
+                TrainSubpathIndex = SaveStateMap<int, SaveStateMap<int, int>>.Capture(TrainSubpathIndex, SaveStateMap<int, int>.Capture),
                 NextTrainSubpathIndex = nextTrainSubpathIndex,
             };
         }

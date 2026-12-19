@@ -28,26 +28,26 @@ namespace FreeTrainSimulator.Models.SaveState
         public int JunctionLastRoute { get; init; }
         public TrackCircuitStateSaveState TrackCircuitState { get; init; }
         [MemoryPackIgnore]
-        public SaveStateMap<ImmutableArray<int>> DeadlockTraps { get; init; }
+        public SaveStateMap<int, ImmutableArray<int>> DeadlockTraps { get; init; }
 
         [MemoryPackInclude]
         private Dictionary<int, List<int>> SerializedDeadlockTraps
         {
             get => DeadlockTraps?.ToDictionary(list => list.IsDefault ? null : list.ToList());
-            init => DeadlockTraps = SaveStateMap<ImmutableArray<int>>.Capture(value, list => list == null ? default : list.ToImmutableArray());
+            init => DeadlockTraps = SaveStateMap<int, ImmutableArray<int>>.Capture(value, list => list == null ? default : list.ToImmutableArray());
         }
 
         public ImmutableArray<int> DeadlocksActive { get; init; }
         public ImmutableArray<int> DeadlocksAwaited { get; init; }
         public int DeadlockReference { get; init; }
         [MemoryPackIgnore]
-        public SaveStateMap<int> DeadlockBoundaries { get; init; }
+        public SaveStateMap<int, int> DeadlockBoundaries { get; init; }
 
         [MemoryPackInclude]
         private Dictionary<int, int> SerializedDeadlockBoundaries
         {
             get => DeadlockBoundaries?.ToDictionary();
-            init => DeadlockBoundaries = SaveStateMap<int>.Capture(value);
+            init => DeadlockBoundaries = SaveStateMap<int, int>.Capture(value);
         }
 
     }

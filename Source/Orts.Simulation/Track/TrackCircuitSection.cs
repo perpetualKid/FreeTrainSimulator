@@ -321,11 +321,11 @@ namespace Orts.Simulation.Track
                 JunctionSetManual = JunctionSetManual,
                 JunctionLastRoute = JunctionLastRoute,
                 TrackCircuitState = await CircuitState.Snapshot().ConfigureAwait(false),
-                DeadlockTraps = SaveStateMap<ImmutableArray<int>>.Capture(DeadlockTraps, list => list == null ? default : list.ToImmutableArray()),
+                DeadlockTraps = SaveStateMap<int, ImmutableArray<int>>.Capture(DeadlockTraps, list => list == null ? default : list.ToImmutableArray()),
                 DeadlocksActive = DeadlockActives.ToImmutableArray(),
                 DeadlocksAwaited = DeadlockAwaited.ToImmutableArray(),
                 DeadlockReference = DeadlockReference,
-                DeadlockBoundaries = SaveStateMap<int>.Capture(DeadlockBoundaries)
+                DeadlockBoundaries = SaveStateMap<int, int>.Capture(DeadlockBoundaries)
             };
         }
 

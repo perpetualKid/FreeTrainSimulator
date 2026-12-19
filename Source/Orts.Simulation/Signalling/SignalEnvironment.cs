@@ -268,9 +268,9 @@ namespace Orts.Simulation.Signalling
                 TrackCircuitSectionsCount = TrackCircuitSection.TrackCircuitList?.Count ?? -1,
                 TrackCircuitSections = TrackCircuitSection.TrackCircuitList?.Count > 0 ? (await TrackCircuitSection.TrackCircuitList.SnapshotCollection<TrackCircuitSectionSaveState, TrackCircuitSection>().ConfigureAwait(false)).ToImmutableArray() : default,
                 LocationPassingPathsEnabled = UseLocationPassingPaths,
-                DeadlockReferences = SaveStateMap<int>.Capture(DeadlockReference),
+                DeadlockReferences = SaveStateMap<int, int>.Capture(DeadlockReference),
                 GlobalDeadlockIndex = DeadlockInfo.GlobalDeadlockIndex,
-                DeadlockDetails = SaveStateMap<DeadlockInfoSaveState>.Capture(await DeadlockInfoList.SnapshotDictionary<DeadlockInfoSaveState, DeadlockInfo, int>().ConfigureAwait(false)),
+                DeadlockDetails = SaveStateMap<int, DeadlockInfoSaveState>.Capture(await DeadlockInfoList.SnapshotDictionary<DeadlockInfoSaveState, DeadlockInfo, int>().ConfigureAwait(false)),
             };
         }
 

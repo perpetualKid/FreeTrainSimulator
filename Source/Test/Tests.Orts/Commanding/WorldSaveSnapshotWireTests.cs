@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 
@@ -45,6 +46,37 @@ namespace Tests.Orts.Commanding
             MovingTableSaveState restored = MemoryPackSerializer.Deserialize<MovingTableSaveState>(bytes);
             Assert.AreSequenceEqual(snapshot.TrainsOnTable.ToArray(), restored.TrainsOnTable.ToArray());
             Assert.AreSequenceEqual(snapshot.WaitingTrains.ToArray(), restored.WaitingTrains.ToArray());
+        }
+
+        [TestMethod]
+        public void SimulatorRootMapsKeepWireOrder()
+        {
+            Dictionary<int, ContainerStationSaveState> stations = new Dictionary<int, ContainerStationSaveState>
+            {
+                [71] = new ContainerStationSaveState { ContainerStationId = 71 },
+                [3] = new ContainerStationSaveState { ContainerStationId = 3 },
+            };
+            Dictionary<string, TimetablePoolSaveState> pools = new Dictionary<string, TimetablePoolSaveState>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Zulu"] = new TimetablePoolSaveState(),
+                ["alpha"] = new TimetablePoolSaveState(),
+            };
+            SimulatorSaveState snapshot = new SimulatorSaveState
+            {
+                ContainerStations = SaveStateMap<int, ContainerStationSaveState>.Capture(stations),
+                TimeTablePools = SaveStateMap<string, TimetablePoolSaveState>.Capture(pools),
+            };
+            stations.Clear();
+            pools.Clear();
+            Dictionary<string, TimetablePoolSaveState> detached = snapshot.TimeTablePools.ToDictionary();
+            Assert.IsTrue(detached.Remove("ZULU"));
+            Assert.IsTrue(snapshot.TimeTablePools.ContainsKey("ZULU"));
+
+            byte[] bytes = MemoryPackSerializer.Serialize(snapshot);
+            Assert.AreEqual("b949e5a03f4b76958745e5fbadeb8e063b475b68c160fedc015f7fe5268c82c4", Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            SimulatorSaveState restored = MemoryPackSerializer.Deserialize<SimulatorSaveState>(bytes);
+            Assert.AreSequenceEqual(new[] { 71, 3 }, restored.ContainerStations.Keys.ToArray());
+            Assert.AreSequenceEqual(new[] { "Zulu", "alpha" }, restored.TimeTablePools.Keys.ToArray());
         }
     }
 }

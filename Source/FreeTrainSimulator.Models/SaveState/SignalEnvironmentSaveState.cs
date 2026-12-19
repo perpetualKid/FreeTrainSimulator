@@ -16,24 +16,24 @@ namespace FreeTrainSimulator.Models.SaveState
         public ImmutableArray<TrackCircuitSectionSaveState> TrackCircuitSections { get; init; }
         public bool LocationPassingPathsEnabled { get; init; }
         [MemoryPackIgnore]
-        public SaveStateMap<int> DeadlockReferences { get; init; }
+        public SaveStateMap<int, int> DeadlockReferences { get; init; }
 
         [MemoryPackInclude]
         private Dictionary<int, int> SerializedDeadlockReferences
         {
             get => DeadlockReferences?.ToDictionary();
-            init => DeadlockReferences = SaveStateMap<int>.Capture(value);
+            init => DeadlockReferences = SaveStateMap<int, int>.Capture(value);
         }
 
         public int GlobalDeadlockIndex { get; init; }
         [MemoryPackIgnore]
-        public SaveStateMap<DeadlockInfoSaveState> DeadlockDetails { get; init; }
+        public SaveStateMap<int, DeadlockInfoSaveState> DeadlockDetails { get; init; }
 
         [MemoryPackInclude]
         private Dictionary<int, DeadlockInfoSaveState> SerializedDeadlockDetails
         {
             get => DeadlockDetails?.ToDictionary();
-            init => DeadlockDetails = SaveStateMap<DeadlockInfoSaveState>.Capture(value);
+            init => DeadlockDetails = SaveStateMap<int, DeadlockInfoSaveState>.Capture(value);
         }
 
     }
