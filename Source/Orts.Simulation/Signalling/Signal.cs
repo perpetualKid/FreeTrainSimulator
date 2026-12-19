@@ -19,7 +19,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Collections.Immutable;
@@ -320,10 +319,10 @@ namespace Orts.Simulation.Signalling
                 SignalIndex = Index,
                 EnabledTrainNumber = EnabledTrain?.Train.Number ?? -1,
                 SignalRoute = SignalRoute != null ? await SignalRoute.Snapshot().ConfigureAwait(false) : null,
-                NextActiveSignals = new Collection<int>(Signalfound.ToList()),
+                NextActiveSignals = Signalfound.ToImmutableArray(),
                 TrainRouteIndex = TrainRouteIndex,
                 HoldState = HoldState,
-                JunctionsPassed = junctionsPassed?.Count > 0 ? new Collection<int>(junctionsPassed.ToList()) : null,
+                JunctionsPassed = junctionsPassed?.Count > 0 ? junctionsPassed.ToImmutableArray() : default,
                 FullRoute = fullRoute,
                 AllowPartialRoute = allowPartialRoute,
                 PropagatedAhead = propagated,
@@ -335,7 +334,7 @@ namespace Orts.Simulation.Signalling
                 ApproachControlSet = approachControlSet,
                 ClaimLocked = claimLocked,
                 OverridePermission = OverridePermission,
-                LockedTrains = new Collection<(int, int)>(lockedTrains.ToList()),
+                LockedTrains = lockedTrains.ToImmutableArray(),
             };
         }
 
@@ -354,7 +353,7 @@ namespace Orts.Simulation.Signalling
             HoldState = saveState.HoldState;
 
             junctionsPassed.Clear();
-            if (saveState.JunctionsPassed != null)
+            if (!saveState.JunctionsPassed.IsDefault)
             {
                 junctionsPassed.AddRange(saveState.JunctionsPassed);
                 foreach (int item in junctionsPassed)
@@ -388,7 +387,7 @@ namespace Orts.Simulation.Signalling
             OverridePermission = saveState.OverridePermission;
 
             //  Retrieve lock table
-            lockedTrains = saveState?.LockedTrains.ToList() ?? new List<(int, int)>();
+            lockedTrains = saveState.LockedTrains.ToList();
         }
 
         /// <summary>

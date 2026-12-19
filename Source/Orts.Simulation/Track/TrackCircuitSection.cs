@@ -20,7 +20,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -318,15 +317,15 @@ namespace Orts.Simulation.Track
             return new TrackCircuitSectionSaveState()
             {
                 Index = Index,
-                ActivePins = pins,
+                ActivePins = new TrackCircuitPinMatrix(pins),
                 JunctionSetManual = JunctionSetManual,
                 JunctionLastRoute = JunctionLastRoute,
                 TrackCircuitState = await CircuitState.Snapshot().ConfigureAwait(false),
-                DeadlockTraps = CopyDeadlockTraps(DeadlockTraps),
-                DeadlocksActive = new Collection<int>(DeadlockActives.ToList()),
-                DeadlocksAwaited = new Collection<int>(DeadlockAwaited.ToList()),
+                DeadlockTraps = SaveStateMap<ImmutableArray<int>>.Capture(DeadlockTraps, list => list == null ? default : list.ToImmutableArray()),
+                DeadlocksActive = DeadlockActives.ToImmutableArray(),
+                DeadlocksAwaited = DeadlockAwaited.ToImmutableArray(),
                 DeadlockReference = DeadlockReference,
-                DeadlockBoundaries = DeadlockBoundaries != null ? new Dictionary<int, int>(DeadlockBoundaries) : null
+                DeadlockBoundaries = SaveStateMap<int>.Capture(DeadlockBoundaries)
             };
         }
 
@@ -336,9 +335,9 @@ namespace Orts.Simulation.Track
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            TrackCircuitPinSaveState[,] activePins = saveState.ActivePins;
+            TrackCircuitPinMatrix activePins = saveState.ActivePins;
             ArgumentNullException.ThrowIfNull(activePins);
-            TrackPin[,] pins = new TrackPin[activePins.GetLength(0), activePins.GetLength(1)];
+            TrackPin[,] pins = new TrackPin[activePins.DirectionCount, activePins.LocationCount];
             for (int direction = 0; direction < pins.GetLength(0); direction++)
                 for (int end = 0; end < pins.GetLength(1); end++)
                     pins[direction, end] = new TrackPin(activePins[direction, end].Link, activePins[direction, end].Direction);
@@ -354,15 +353,12 @@ namespace Orts.Simulation.Track
                 signals.SetSwitch(OriginalIndex, JunctionLastRoute, this, occupationDirections.IsDefault);
             }
 
-            DeadlockTraps = CopyDeadlockTraps(saveState.DeadlockTraps);
+            DeadlockTraps = saveState.DeadlockTraps?.ToDictionary(list => list.IsDefault ? null : list.ToList());
             DeadlockActives = saveState.DeadlocksActive.ToList();
             DeadlockAwaited = saveState.DeadlocksAwaited.ToList();
             DeadlockReference = saveState.DeadlockReference;
-            DeadlockBoundaries = saveState.DeadlockBoundaries != null ? new Dictionary<int, int>(saveState.DeadlockBoundaries) : null;
+            DeadlockBoundaries = saveState.DeadlockBoundaries?.ToDictionary();
         }
-
-        private static Dictionary<int, List<int>> CopyDeadlockTraps(Dictionary<int, List<int>> traps) =>
-            traps?.ToDictionary(entry => entry.Key, entry => entry.Value?.ToList(), traps.Comparer);
 
         internal void AddTunnelData(TunnelInfoData tunnelData)
         {

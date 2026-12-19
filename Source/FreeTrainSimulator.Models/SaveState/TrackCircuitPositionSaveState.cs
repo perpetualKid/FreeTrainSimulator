@@ -1,18 +1,18 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>A train position within a track circuit and its route.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TrackCircuitPositionSaveState : SaveStateBase
+    public sealed partial record TrackCircuitPositionSaveState
     {
-        public int TrackCircuitSectionIndex { get; set; }
-        public TrackDirection Direction { get; set; }
-        public float Offset { get; set; }
-        public int RouteListIndex { get; set; }
-        public int TrackNodeIndex { get; set; }
-        public float DistanceTravelled { get; set; }
+        public int TrackCircuitSectionIndex { get; init; }
+        public TrackDirection Direction { get; init; }
+        public float Offset { get; init; }
+        public int RouteListIndex { get; init; }
+        public int TrackNodeIndex { get; init; }
+        public float DistanceTravelled { get; init; }
     }
 }

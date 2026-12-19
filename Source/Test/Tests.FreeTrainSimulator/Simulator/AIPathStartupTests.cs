@@ -70,8 +70,8 @@ namespace Tests.FreeTrainSimulator.Simulator
                 TrainSaveState snapshot = await StartExploreAndSnapshotAsync(fixture, simulator, reloaded).ConfigureAwait(false);
 
                 Assert.AreEqual((source.Id, source.Name, source.End, source.Start, 1, 0, 0),
-                    (reloaded.Id, reloaded.Name, reloaded.Start, reloaded.End, snapshot.RoutePathSaveState.RoutePaths.Count,
-                        snapshot.RoutePathSaveState.AlternativePaths.Count, snapshot.RoutePathSaveState.Waitpoints.Count));
+                    (reloaded.Id, reloaded.Name, reloaded.Start, reloaded.End, snapshot.RoutePathSaveState.RoutePaths.Length,
+                        snapshot.RoutePathSaveState.AlternativePaths.Length, snapshot.RoutePathSaveState.Waitpoints.Length));
                 Assert.AreEqual($"2:Ahead, 6:Reverse, {selectedVector}:Ahead, 3:Ahead, 1:Ahead, 7:Ahead", RouteSignature(snapshot.RoutePathSaveState.RoutePaths.Single()));
             }
         }
@@ -140,7 +140,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                     RouteSignature(snapshot.RoutePathSaveState.RoutePaths.Single()));
                 Assert.IsEmpty(snapshot.RoutePathSaveState.AlternativePaths);
                 Assert.HasCount(2, snapshot.RoutePathSaveState.Waitpoints);
-                int[][] waits = snapshot.RoutePathSaveState.Waitpoints.ToArray();
+                ImmutableArray<ImmutableArray<int>> waits = snapshot.RoutePathSaveState.Waitpoints;
                 Assert.AreSequenceEqual(new[] { 0, reverseTwice ? 1 : selectedVector, reverseTwice ? 23 : 37, 0, -1,
                 reverseTwice ? 70 : selectedVector == 5 ? 170 : 70 }, waits[0]);
                 Assert.AreSequenceEqual(new[] { 0, reverseTwice ? selectedVector : 1, reverseTwice ? 37 : 23, 0, -1,
@@ -606,7 +606,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             Assert.AreEqual(opposite ? "2:Ahead, 6:Reverse, 4:Ahead, 3:Ahead, 1:Ahead, 7:Ahead"
                 : "1:Reverse, 3:Reverse, 4:Reverse, 6:Ahead, 2:Reverse, 8:Reverse", RouteSignature(snapshot.RoutePathSaveState.RoutePaths[0]));
             Assert.HasCount(1, snapshot.RoutePathSaveState.Waitpoints);
-            int[] wait = snapshot.RoutePathSaveState.Waitpoints.Single();
+            ImmutableArray<int> wait = snapshot.RoutePathSaveState.Waitpoints.Single();
             Assert.AreSequenceEqual(new[] { 0, 4, 37, 0, -1, opposite ? 70 : 30 }, wait);
         }
 
@@ -827,7 +827,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                 .Select(RouteSignature).Where(signature => expectedArray3R5R6A8R10R11A.Contains(signature)).Order().ToArray();
             Assert.AreSequenceEqual(expectedArray3R5R6A8R10R11A.Order().ToArray(), passing);
             Assert.AreEqual((locationPassingPaths ? 0 : 2, locationPassingPaths ? 2 : 0),
-                (snapshot.RoutePathSaveState.AlternativePaths.Count, signals.DeadlockDetails.Count));
+                (snapshot.RoutePathSaveState.AlternativePaths.Length, signals.DeadlockDetails.Count));
         }
 
         private async Task<TrainSaveState> StartExploreAndSnapshotAsync(SyntheticPathFixture fixture, Simulation simulator, PathModel path)

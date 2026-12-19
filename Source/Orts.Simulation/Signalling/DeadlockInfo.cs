@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -92,13 +93,13 @@ namespace Orts.Simulation.Signalling
             return new DeadlockInfoSaveState()
             {
                 DeadlockIndex = DeadlockIndex,                
-                AvailablePaths = await AvailablePathList.SnapshotCollection<DeadlockPathInfoSaveState, DeadlockPathInfo>().ConfigureAwait(false),
-                PathReferences = CopyPathReferences(PathReferences),
-                TrainReferences = CopyPathReferences(TrainReferences),
-                TrainLengthFit = CopyTrainPathIndex(TrainLengthFit),
-                TrainOwnPath = CopyIndex(TrainOwnPath),
-                InverseInfo = CopyIndex(InverseInfo),
-                TrainSubpathIndex = CopyTrainPathIndex(TrainSubpathIndex),
+                AvailablePaths = (await AvailablePathList.SnapshotCollection<DeadlockPathInfoSaveState, DeadlockPathInfo>().ConfigureAwait(false)).ToImmutableArray(),
+                PathReferences = SaveStateMap<ImmutableArray<int>>.Capture(PathReferences, list => list == null ? default : list.ToImmutableArray()),
+                TrainReferences = SaveStateMap<ImmutableArray<int>>.Capture(TrainReferences, list => list == null ? default : list.ToImmutableArray()),
+                TrainLengthFit = SaveStateMap<SaveStateMap<bool>>.Capture(TrainLengthFit, SaveStateMap<bool>.Capture),
+                TrainOwnPath = SaveStateMap<int>.Capture(TrainOwnPath),
+                InverseInfo = SaveStateMap<int>.Capture(InverseInfo),
+                TrainSubpathIndex = SaveStateMap<SaveStateMap<int>>.Capture(TrainSubpathIndex, SaveStateMap<int>.Capture),
                 NextTrainSubpathIndex = nextTrainSubpathIndex,
             };
         }
@@ -110,23 +111,14 @@ namespace Orts.Simulation.Signalling
             DeadlockIndex = saveState.DeadlockIndex;
             AvailablePathList = new List<DeadlockPathInfo>();
             await AvailablePathList.RestoreCollectionCreateNewItems(saveState.AvailablePaths).ConfigureAwait(false);
-            PathReferences = CopyPathReferences(saveState.PathReferences);
-            TrainReferences = CopyPathReferences(saveState.TrainReferences);
-            TrainLengthFit = CopyTrainPathIndex(saveState.TrainLengthFit);
-            TrainOwnPath = CopyIndex(saveState.TrainOwnPath);
-            InverseInfo = CopyIndex(saveState.InverseInfo);
-            TrainSubpathIndex = CopyTrainPathIndex(saveState.TrainSubpathIndex);
+            PathReferences = saveState.PathReferences?.ToDictionary(list => list.IsDefault ? null : list.ToList());
+            TrainReferences = saveState.TrainReferences?.ToDictionary(list => list.IsDefault ? null : list.ToList());
+            TrainLengthFit = saveState.TrainLengthFit?.ToDictionary(map => map?.ToDictionary());
+            TrainOwnPath = saveState.TrainOwnPath?.ToDictionary();
+            InverseInfo = saveState.InverseInfo?.ToDictionary();
+            TrainSubpathIndex = saveState.TrainSubpathIndex?.ToDictionary(map => map?.ToDictionary());
             nextTrainSubpathIndex = saveState.NextTrainSubpathIndex;
         }
-
-        private static Dictionary<int, List<int>> CopyPathReferences(Dictionary<int, List<int>> source) =>
-            source?.ToDictionary(entry => entry.Key, entry => entry.Value?.ToList(), source.Comparer);
-
-        private static Dictionary<int, Dictionary<int, TValue>> CopyTrainPathIndex<TValue>(Dictionary<int, Dictionary<int, TValue>> source) =>
-            source?.ToDictionary(entry => entry.Key, entry => CopyIndex(entry.Value), source.Comparer);
-
-        private static Dictionary<int, TValue> CopyIndex<TValue>(Dictionary<int, TValue> source) =>
-            source == null ? null : new Dictionary<int, TValue>(source, source.Comparer);
 
         //================================================================================================//
         /// <summary>

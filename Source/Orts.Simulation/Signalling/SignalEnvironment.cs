@@ -264,20 +264,20 @@ namespace Orts.Simulation.Signalling
         {
             return new SignalEnvironmentSaveState()
             {
-                Signals = Signals?.Count > 0 ? await Signals.SnapshotCollection<SignalSaveState, Signal>().ConfigureAwait(false) : null,
+                Signals = Signals?.Count > 0 ? (await Signals.SnapshotCollection<SignalSaveState, Signal>().ConfigureAwait(false)).ToImmutableArray() : default,
                 TrackCircuitSectionsCount = TrackCircuitSection.TrackCircuitList?.Count ?? -1,
-                TrackCircuitSections = TrackCircuitSection.TrackCircuitList?.Count > 0 ? await TrackCircuitSection.TrackCircuitList.SnapshotCollection<TrackCircuitSectionSaveState, TrackCircuitSection>().ConfigureAwait(false) : null,
+                TrackCircuitSections = TrackCircuitSection.TrackCircuitList?.Count > 0 ? (await TrackCircuitSection.TrackCircuitList.SnapshotCollection<TrackCircuitSectionSaveState, TrackCircuitSection>().ConfigureAwait(false)).ToImmutableArray() : default,
                 LocationPassingPathsEnabled = UseLocationPassingPaths,
-                DeadlockReferences = new Dictionary<int, int>(DeadlockReference),
+                DeadlockReferences = SaveStateMap<int>.Capture(DeadlockReference),
                 GlobalDeadlockIndex = DeadlockInfo.GlobalDeadlockIndex,
-                DeadlockDetails = await DeadlockInfoList.SnapshotDictionary<DeadlockInfoSaveState, DeadlockInfo, int>().ConfigureAwait(false),
+                DeadlockDetails = SaveStateMap<DeadlockInfoSaveState>.Capture(await DeadlockInfoList.SnapshotDictionary<DeadlockInfoSaveState, DeadlockInfo, int>().ConfigureAwait(false)),
             };
         }
 
         internal static ImmutableArray<ImmutableArray<Direction>> CaptureJournalOccupationDirections(SignalEnvironmentSaveState snapshot)
         {
             List<TrackCircuitSection> sections = TrackCircuitSection.TrackCircuitList;
-            if (sections.Count != snapshot.TrackCircuitSections.Count)
+            if (sections.Count != (snapshot.TrackCircuitSections.IsDefault ? 0 : snapshot.TrackCircuitSections.Length))
                 throw new InvalidOperationException("Track circuits changed while capturing the journal baseline.");
 
             ImmutableArray<ImmutableArray<Direction>>.Builder result = ImmutableArray.CreateBuilder<ImmutableArray<Direction>>(sections.Count);
@@ -298,7 +298,7 @@ namespace Orts.Simulation.Signalling
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             List<TrackCircuitSection> sections = TrackCircuitSection.TrackCircuitList;
-            if (sections.Count != (saveState.TrackCircuitSections?.Count ?? 0))
+            if (sections.Count != (saveState.TrackCircuitSections.IsDefault ? 0 : saveState.TrackCircuitSections.Length))
                 throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuits do not match.");
             if (!occupationDirections.IsDefault)
             {
@@ -310,7 +310,7 @@ namespace Orts.Simulation.Signalling
             }
 
             // Snapshot omits the collection for routes with no signals.
-            if (Signals != null && Signals.Count == (saveState.Signals?.Count ?? 0))
+            if (Signals != null && Signals.Count == (saveState.Signals.IsDefault ? 0 : saveState.Signals.Length))
             {
                 if (Signals.Count > 0)
                     await Signals.RestoreCollectionOnExistingInstances(saveState.Signals).ConfigureAwait(false);
@@ -330,10 +330,10 @@ namespace Orts.Simulation.Signalling
                         await sections[i].Restore(saveState.TrackCircuitSections[i], occupationDirections[i]).ConfigureAwait(false);
             }
             UseLocationPassingPaths = saveState.LocationPassingPathsEnabled;
-            DeadlockReference = new Dictionary<int, int>(saveState.DeadlockReferences);
+            DeadlockReference = saveState.DeadlockReferences.ToDictionary();
             DeadlockInfo.GlobalDeadlockIndex = saveState.GlobalDeadlockIndex;
 
-            await DeadlockInfoList.RestoreDictionaryCreateNewInstances(saveState.DeadlockDetails).ConfigureAwait(false);
+            await DeadlockInfoList.RestoreDictionaryCreateNewInstances(saveState.DeadlockDetails?.ToDictionary()).ConfigureAwait(false);
         }
 
         /// <summary>

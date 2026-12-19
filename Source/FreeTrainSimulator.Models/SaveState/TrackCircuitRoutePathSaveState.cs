@@ -1,23 +1,21 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>Subpaths, alternatives, waiting points, and reversals for a train route.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TrackCircuitRoutePathSaveState : SaveStateBase
+    public sealed partial record TrackCircuitRoutePathSaveState
     {
-        public int ActivePath { get; set; }
-        public int ActiveAlternativePath { get; set; }
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<TrackCircuitPartialPathRouteSaveState> RoutePaths { get; set; }
-        public Collection<TrackCircuitPartialPathRouteSaveState> AlternativePaths { get; set; }
-        public Collection<int[]> Waitpoints { get; set; }
-        public Collection<int> LoopEnd { get; set; }
-        public int OriginalSubPath { get; set; }
-        public Collection<TrackCircuitReversalInfoSaveState> ReversalInfoSaveStates { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
+        public int ActivePath { get; init; }
+        public int ActiveAlternativePath { get; init; }
+        public ImmutableArray<TrackCircuitPartialPathRouteSaveState> RoutePaths { get; init; }
+        public ImmutableArray<TrackCircuitPartialPathRouteSaveState> AlternativePaths { get; init; }
+        public ImmutableArray<ImmutableArray<int>> Waitpoints { get; init; }
+        public ImmutableArray<int> LoopEnd { get; init; }
+        public int OriginalSubPath { get; init; }
+        public ImmutableArray<TrackCircuitReversalInfoSaveState> ReversalInfoSaveStates { get; init; }
     }
 }

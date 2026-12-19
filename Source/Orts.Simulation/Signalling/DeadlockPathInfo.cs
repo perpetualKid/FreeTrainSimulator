@@ -19,7 +19,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -70,11 +70,11 @@ namespace Orts.Simulation.Signalling
             { 
                 PathInfo = await Path.Snapshot().ConfigureAwait(false),
                 Name = Name,
-                Groups = new Collection<string>(Groups.ToList()),
+                Groups = Groups.ToImmutableArray(),
                 UsableLength = UsefulLength,
                 EndSectionIndex = EndSectionIndex,
                 LastUsableSectionIndex = LastUsefulSectionIndex,
-                AllowedTrains = new Collection<int>(AllowedTrains.ToList()),
+                AllowedTrains = AllowedTrains.ToImmutableArray(),
             };
         }
 

@@ -256,18 +256,18 @@ namespace Tests.Orts.Commanding
                 SignalEnvironmentSaveState = new SignalEnvironmentSaveState
                 {
                     TrackCircuitSectionsCount = 1,
-                    TrackCircuitSections = new Collection<TrackCircuitSectionSaveState>
-                    {
+                    TrackCircuitSections =
+                    [
                         new TrackCircuitSectionSaveState
                         {
                             Index = 9,
-                            ActivePins = new TrackCircuitPinSaveState[,]
+                            ActivePins = new TrackCircuitPinMatrix(new TrackCircuitPinSaveState[,]
                             {
                                 { new TrackCircuitPinSaveState { Link = -1, Direction = (TrackDirection)(-1) }, new TrackCircuitPinSaveState { Link = 17, Direction = TrackDirection.Ahead } },
                                 { new TrackCircuitPinSaveState { Link = 23, Direction = TrackDirection.Reverse }, new TrackCircuitPinSaveState { Link = 31, Direction = TrackDirection.Ahead } },
-                            },
+                            }),
                         },
-                    },
+                    ],
                 },
                 TimetableTrains =
                 [

@@ -1,15 +1,15 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>End-of-authority information for one routed train direction.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class AuthoritySaveState : SaveStateBase
+    public sealed partial record AuthoritySaveState
     {
-        public EndAuthorityType EndAuthorityType { get; set; }
-        public int LastReservedSection { get; set; }
-        public float Distance { get; set; }
+        public EndAuthorityType EndAuthorityType { get; init; }
+        public int LastReservedSection { get; init; }
+        public float Distance { get; init; }
     }
 }
