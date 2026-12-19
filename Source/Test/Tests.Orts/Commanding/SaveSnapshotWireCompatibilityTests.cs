@@ -325,9 +325,16 @@ namespace Tests.Orts.Commanding
             JournalRecoverySnapshot recovery = new JournalRecoverySnapshot(checkpoint, baseline.RouteHierarchy, baseline.PathName, initialLocation, simulator);
 
             // Produced with the legacy DTOs on development at f2f24c55a. Journal hashes cover the embedded payload, not file framing.
-            Assert.AreEqual("6aa950e8f84e80ffb68e7a010d5756e2676500bfb5d2eb97558c1f4b5d9a3829", Hash(MemoryPackSerializer.Serialize(simulator)), nameof(SimulatorSaveState));
+            byte[] simulatorBytes = MemoryPackSerializer.Serialize(simulator);
+            Assert.AreEqual("6aa950e8f84e80ffb68e7a010d5756e2676500bfb5d2eb97558c1f4b5d9a3829", Hash(simulatorBytes), nameof(SimulatorSaveState));
             Assert.AreEqual("71103e2f0bcf2f35b81e9b7165f7e7a8385c3b8afe1759d3ceaadc845f77069e", Hash(JournalSnapshotFile.Freeze(baseline)), nameof(JournalSegmentBaseline));
             Assert.AreEqual("f3da629f3ddef045a6d0f8b5778052f6964269061ff73030a07e669696c3eac4", Hash(JournalRecoverySnapshotFile.Freeze(recovery)), nameof(JournalRecoverySnapshot));
+
+            TrainSaveState originalTrain = simulator.TimetableTrains[0];
+            TrainSaveState restoredTrain = MemoryPackSerializer.Deserialize<SimulatorSaveState>(simulatorBytes).TimetableTrains[0];
+            Assert.AreEqual(originalTrain.TravellerSaveState, restoredTrain.TravellerSaveState);
+            Assert.AreSequenceEqual(originalTrain.ServiceTrafficItemSaveStates.ToArray(), restoredTrain.ServiceTrafficItemSaveStates.ToArray());
+            Assert.AreSequenceEqual(originalTrain.AiTrainSaveState.TrafficItemSaveStates.ToArray(), restoredTrain.AiTrainSaveState.TrafficItemSaveStates.ToArray());
         }
 
         private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
