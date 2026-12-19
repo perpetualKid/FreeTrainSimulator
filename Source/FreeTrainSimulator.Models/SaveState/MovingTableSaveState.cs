@@ -1,8 +1,6 @@
-﻿using System.Collections.Generic;
-using System.Collections.ObjectModel;
+﻿using System.Collections.Immutable;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
@@ -44,32 +42,29 @@ namespace FreeTrainSimulator.Models.SaveState
 
 
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class MovingTableSaveState : SaveStateBase
+    public sealed partial record MovingTableSaveState
     {
-        public int Index { get; set; }
-        public bool ContinousMotion { get; set; }
-        public bool MoveToTarget { get; set; }
-        public bool MoveToAutoTarget { get; set; }
-        public int? TurntableFrameRate { get; set; }
-        public int ConnectedTrackEnd { get; set; }
-        public bool SendNotifications { get; set; }
-        public bool Used { get; set; }
-        public Vector3 RelativeFrontTraveller { get; set; }
-        public Vector3 RelativeRearTraveller { get; set; }
-        public Vector3 FinalFrontTraveller { get; set; }
-        public Vector3 FinalRearTraveller { get; set; }
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<TrainOnTableItem> TrainsOnTable { get; set; }
-        public Queue<int> WaitingTrains { get; set; }
-        public MidpointDirection MotionDirection { get; set; }
-        public float Offset { get; set; }
-        public ConnectionItem ForwardConnection { get; set; }
-        public ConnectionItem BackwardConnection { get; set; }
-        public float TargetOffset { get; set; }
-        public Rotation RotationDirection { get; set; }
-        public Rotation AutoRotationDirection { get; set; }
-        public Vector2 Target { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
-
+        public int Index { get; init; }
+        public bool ContinousMotion { get; init; }
+        public bool MoveToTarget { get; init; }
+        public bool MoveToAutoTarget { get; init; }
+        public int? TurntableFrameRate { get; init; }
+        public int ConnectedTrackEnd { get; init; }
+        public bool SendNotifications { get; init; }
+        public bool Used { get; init; }
+        public Vector3 RelativeFrontTraveller { get; init; }
+        public Vector3 RelativeRearTraveller { get; init; }
+        public Vector3 FinalFrontTraveller { get; init; }
+        public Vector3 FinalRearTraveller { get; init; }
+        public ImmutableArray<TrainOnTableItem> TrainsOnTable { get; init; }
+        public ImmutableArray<int> WaitingTrains { get; init; }
+        public MidpointDirection MotionDirection { get; init; }
+        public float Offset { get; init; }
+        public ConnectionItem ForwardConnection { get; init; }
+        public ConnectionItem BackwardConnection { get; init; }
+        public float TargetOffset { get; init; }
+        public Rotation RotationDirection { get; init; }
+        public Rotation AutoRotationDirection { get; init; }
+        public Vector2 Target { get; init; }
     }
 }

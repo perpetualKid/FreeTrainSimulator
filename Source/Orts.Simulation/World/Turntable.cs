@@ -98,12 +98,14 @@ namespace Orts.Simulation.World
         public override async ValueTask<MovingTableSaveState> Snapshot()
         {
             MovingTableSaveState result = await base.Snapshot().ConfigureAwait(false);
-            result.RotationDirection = RotationDirection;
-            result.AutoRotationDirection = AutoRotationDirection;
-            result.ForwardConnection = new ConnectionItem(ForwardConnected, saveForwardConnected, ForwardConnectedTarget);
-            result.BackwardConnection = new ConnectionItem(RearConnected, saveRearConnected, RearConnectedTarget);
-            result.Target = new Vector2(YAngle, TargetY);
-            return result;
+            return result with
+            {
+                RotationDirection = RotationDirection,
+                AutoRotationDirection = AutoRotationDirection,
+                ForwardConnection = new ConnectionItem(ForwardConnected, saveForwardConnected, ForwardConnectedTarget),
+                BackwardConnection = new ConnectionItem(RearConnected, saveRearConnected, RearConnectedTarget),
+                Target = new Vector2(YAngle, TargetY),
+            };
         }
 
         public override async ValueTask Restore([NotNull] MovingTableSaveState saveState)
