@@ -582,8 +582,10 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             TracksideCamera trackside = new TracksideCamera(viewer);
             cameraProperty.SetValue(viewer, trackside);
-            CameraSaveState tracksideOrigin = await trackside.Snapshot().ConfigureAwait(false);
-            tracksideOrigin.Location = simulator.OriginalPlayerTrain.FrontLocation;
+            CameraSaveState tracksideOrigin = (await trackside.Snapshot().ConfigureAwait(false)) with
+            {
+                Location = simulator.OriginalPlayerTrain.FrontLocation,
+            };
             await trackside.Restore(tracksideOrigin).ConfigureAwait(false);
             int tracksideHistory = simulator.Log.ReplayHistory.Count;
             SendStep(UserCommand.CameraPanRight);
@@ -607,8 +609,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Action = CameraReplayAction.TracksidePlacement, X = 0, Y = 0, Z = 0, Duration = 0,
                 Location = tracksideOrigin.Location, TracksideAnchor = tracksideOrigin.Location,
             };
-            CameraSaveState differentStart = await playback.Snapshot().ConfigureAwait(false);
-            differentStart.Location = tracksideOrigin.Location.ChangeElevation(100);
+            CameraSaveState differentStart = (await playback.Snapshot().ConfigureAwait(false)) with
+            {
+                Location = tracksideOrigin.Location.ChangeElevation(100),
+            };
             await playback.Restore(differentStart).ConfigureAwait(false);
             applyReplay.Invoke(playback, [placement, simulator.ClockTime]);
             CameraSaveState placed = await playback.Snapshot().ConfigureAwait(false);

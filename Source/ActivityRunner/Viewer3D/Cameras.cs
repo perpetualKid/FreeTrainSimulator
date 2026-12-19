@@ -524,9 +524,11 @@ namespace Orts.ActivityRunner.Viewer3D
         public override async ValueTask<CameraSaveState> Snapshot()
         {
             CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            saveState.TrackingRotation = new System.Numerics.Vector3(rotationXRadians, rotationYRadians, 0);
-            saveState.MovementAccumulator = new System.Numerics.Vector3(xRadians, yRadians, zRadians);
-            return saveState;
+            return saveState with
+            {
+                TrackingRotation = new System.Numerics.Vector3(rotationXRadians, rotationYRadians, 0),
+                MovementAccumulator = new System.Numerics.Vector3(xRadians, yRadians, zRadians),
+            };
         }
 
         public override async ValueTask Restore([NotNull] CameraSaveState saveState)
@@ -777,8 +779,7 @@ namespace Orts.ActivityRunner.Viewer3D
         public override async ValueTask<CameraSaveState> Snapshot()
         {
             CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            saveState.TargetLocation = targetLocation;
-            return saveState;
+            return saveState with { TargetLocation = targetLocation };
         }
 
         public override async ValueTask Restore([NotNull] CameraSaveState saveState)
@@ -995,12 +996,12 @@ namespace Orts.ActivityRunner.Viewer3D
         public async override ValueTask<CameraSaveState> Snapshot()
         {
             CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            if (AttachedCar?.Train != null && AttachedCar.Train == viewer.SelectedTrain)
-                saveState.AttachedTrainCarIndex = viewer.SelectedTrain.Cars.IndexOf(AttachedCar);
-            else
-                saveState.AttachedTrainCarIndex = -1;
-            saveState.TargetLocation = new WorldLocation(0, 0, attachedLocation);
-            return saveState;
+            return saveState with
+            {
+                AttachedTrainCarIndex = AttachedCar?.Train != null && AttachedCar.Train == viewer.SelectedTrain
+                    ? viewer.SelectedTrain.Cars.IndexOf(AttachedCar) : -1,
+                TargetLocation = new WorldLocation(0, 0, attachedLocation),
+            };
         }
 
         public override async ValueTask Restore([NotNull] CameraSaveState saveState)
@@ -1174,12 +1175,14 @@ namespace Orts.ActivityRunner.Viewer3D
         public override async ValueTask<CameraSaveState> Snapshot()
         {
             CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            saveState.BrowseTracking = browseMode;
-            saveState.BrowseForward = browseForwards;
-            saveState.BrowseBackward = browseBackwards;
-            saveState.TrackingPosition = new System.Numerics.Vector3(positionXRadians, positionYRadians, positionDistance);
-            saveState.Distance = zDistanceM;
-            return saveState;
+            return saveState with
+            {
+                BrowseTracking = browseMode,
+                BrowseForward = browseForwards,
+                BrowseBackward = browseBackwards,
+                TrackingPosition = new System.Numerics.Vector3(positionXRadians, positionYRadians, positionDistance),
+                Distance = zDistanceM,
+            };
         }
 
         public async override ValueTask Restore([NotNull] CameraSaveState saveState)
@@ -2010,12 +2013,14 @@ namespace Orts.ActivityRunner.Viewer3D
         public override async ValueTask<CameraSaveState> Snapshot()
         {
             CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            saveState.CurrentViewPoint = actViewPoint;
-            saveState.PreviousViewPoint = prevViewPoint;
-            saveState.CarId = prevcar;
-            saveState.TrackingPosition = startViewPointLocation.ToNumerics();
-            saveState.TrackingRotationStart = new System.Numerics.Vector3(startViewPointRotationXRadians, startViewPointRotationYRadians, 0);
-            return saveState;
+            return saveState with
+            {
+                CurrentViewPoint = actViewPoint,
+                PreviousViewPoint = prevViewPoint,
+                CarId = prevcar,
+                TrackingPosition = startViewPointLocation.ToNumerics(),
+                TrackingRotationStart = new System.Numerics.Vector3(startViewPointRotationXRadians, startViewPointRotationYRadians, 0),
+            };
         }
 
         public override async ValueTask Restore([NotNull] CameraSaveState saveState)
@@ -2186,8 +2191,7 @@ namespace Orts.ActivityRunner.Viewer3D
         public override async ValueTask<CameraSaveState> Snapshot()
         {
             CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            saveState.UsingRearCab = usingRearCab;
-            return saveState;
+            return saveState with { UsingRearCab = usingRearCab };
         }
 
         public override async ValueTask Restore([NotNull] CameraSaveState saveState)
@@ -2401,8 +2405,7 @@ namespace Orts.ActivityRunner.Viewer3D
         public override async ValueTask<CameraSaveState> Snapshot()
         {
             CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            saveState.SideLocation = SideLocation;
-            return saveState;
+            return saveState with { SideLocation = SideLocation };
         }
 
         public override async ValueTask Restore([NotNull] CameraSaveState saveState)
@@ -2730,11 +2733,13 @@ namespace Orts.ActivityRunner.Viewer3D
 
         public override async ValueTask<CameraSaveState> Snapshot()
         {
-            CameraSaveState state = await base.Snapshot().ConfigureAwait(false);
-            state.TracksideAnchor = trackCameraLocation;
-            state.TracksideAltitudeOffset = cameraAltitudeOffset;
-            state.AttachedTrainCarIndex = AttachedCar != null ? viewer.SelectedTrain.Cars.IndexOf(AttachedCar) : -1;
-            return state;
+            CameraSaveState saveState = await base.Snapshot().ConfigureAwait(false);
+            return saveState with
+            {
+                TracksideAnchor = trackCameraLocation,
+                TracksideAltitudeOffset = cameraAltitudeOffset,
+                AttachedTrainCarIndex = AttachedCar != null ? viewer.SelectedTrain.Cars.IndexOf(AttachedCar) : -1,
+            };
         }
 
         public override async ValueTask Restore(CameraSaveState saveState)

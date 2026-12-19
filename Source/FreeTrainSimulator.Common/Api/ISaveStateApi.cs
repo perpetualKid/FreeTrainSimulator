@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace FreeTrainSimulator.Common.Api
 {
-    public interface ISaveStateApi<T> where T : SaveStateBase
+    public interface ISaveStateApi<T> where T : class
     {
         public ValueTask<T> Snapshot();
         public ValueTask Restore(T saveState);
@@ -15,7 +15,7 @@ namespace FreeTrainSimulator.Common.Api
     }
 
     public interface ISaveStateRestoreApi<TSaveState, TRuntime>
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>
     {
         public virtual TRuntime CreateRuntimeTarget(TSaveState saveState) => default(TRuntime);
@@ -31,7 +31,7 @@ namespace FreeTrainSimulator.Common.Api
 
         #region Collection
         public static async ValueTask<Collection<TSaveState>> SnapshotCollection<TSaveState, TRuntime>(this IEnumerable<TRuntime> source)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>
         {
             ArgumentNullException.ThrowIfNull(source, nameof(source));
@@ -43,7 +43,7 @@ namespace FreeTrainSimulator.Common.Api
         }
 
         public static async ValueTask RestoreCollectionCreateNewItems<TSaveState, TRuntime>(this ICollection<TRuntime> target, ICollection<TSaveState> saveStates)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>, new()
         {
             ArgumentNullException.ThrowIfNull(saveStates, nameof(saveStates));
@@ -64,7 +64,7 @@ namespace FreeTrainSimulator.Common.Api
         }
 
         public static async ValueTask RestoreCollectionCreateNewItems<TSaveState, TRuntime, TActivator>(this ICollection<TRuntime> target, ICollection<TSaveState> saveStates, TActivator activator)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>
             where TActivator : ISaveStateRestoreApi<TSaveState, TRuntime>
         {
@@ -88,7 +88,7 @@ namespace FreeTrainSimulator.Common.Api
         }
 
         public static async ValueTask RestoreCollectionOnExistingInstances<TSaveState, TRuntime>(this IEnumerable<TRuntime> target, IEnumerable<TSaveState> saveStates)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>
         {
             ArgumentNullException.ThrowIfNull(saveStates, nameof(saveStates));
@@ -103,7 +103,7 @@ namespace FreeTrainSimulator.Common.Api
 
         #region Dictionary
         public static async ValueTask<Dictionary<TKey, TSaveState>> SnapshotDictionary<TSaveState, TRuntime, TKey>(this IDictionary<TKey, TRuntime> source)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>
         {
             ArgumentNullException.ThrowIfNull(source, nameof(source));
@@ -118,7 +118,7 @@ namespace FreeTrainSimulator.Common.Api
         }
 
         public static async ValueTask RestoreDictionaryCreateNewInstances<TSaveState, TRuntime, TKey>(this IDictionary<TKey, TRuntime> target, IDictionary<TKey, TSaveState> saveStates)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>, new()
         {
             ArgumentNullException.ThrowIfNull(saveStates, nameof(saveStates));
@@ -141,7 +141,7 @@ namespace FreeTrainSimulator.Common.Api
         }
 
         public static async ValueTask RestoreDictionaryCreateNewInstances<TSaveState, TRuntime, TActivator, TKey>(this IDictionary<TKey, TRuntime> target, IDictionary<TKey, TSaveState> saveStates, TActivator activator)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>
             where TActivator : ISaveStateRestoreApi<TSaveState, TRuntime>
         {
@@ -166,7 +166,7 @@ namespace FreeTrainSimulator.Common.Api
         }
 
         public static async ValueTask RestoreDictionaryOnExistingItems<TSaveState, TRuntime, TKey>(this IDictionary<TKey, TRuntime> target, IDictionary<TKey, TSaveState> saveStates)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>
         {
             ArgumentNullException.ThrowIfNull(saveStates, nameof(saveStates));
@@ -210,7 +210,7 @@ namespace FreeTrainSimulator.Common.Api
 
 
         public static async ValueTask<Dictionary<TKey, Collection<TSaveState>>> SnapshotListDictionary<TSaveState, TRuntime, TKey>(this IDictionary<TKey, List<TRuntime>> source)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>
         {
             ArgumentNullException.ThrowIfNull(source, nameof(source));
@@ -226,7 +226,7 @@ namespace FreeTrainSimulator.Common.Api
         }
 
         public static async ValueTask RestoreListDictionaryCreateNewItem<TSaveState, TRuntime, TKey>(this IDictionary<TKey, List<TRuntime>> target, IDictionary<TKey, Collection<TSaveState>> saveStates)
-            where TSaveState : SaveStateBase
+            where TSaveState : class
             where TRuntime : ISaveStateApi<TSaveState>, new()
         {
             ArgumentNullException.ThrowIfNull(saveStates, nameof(saveStates));

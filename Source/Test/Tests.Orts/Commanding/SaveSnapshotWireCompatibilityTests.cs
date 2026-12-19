@@ -1,9 +1,14 @@
 using System;
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Numerics;
 using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
+using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Track;
@@ -19,6 +24,100 @@ namespace Tests.Orts.Commanding
     [TestClass]
     public sealed class SaveSnapshotWireCompatibilityTests
     {
+        public TestContext TestContext { get; set; }
+
+        [TestMethod]
+        public async Task PopulatedCameraKeepsSaveAndContinueWireLayoutAsync()
+        {
+            CameraSaveState camera = new CameraSaveState
+            {
+                Location = new WorldLocation(3, -4, 1.5f, 2.25f, -3.75f),
+                FieldOfView = 67.5f,
+                TargetLocation = new WorldLocation(-2, 7, -10.5f, 6.25f, 20.75f),
+                AttachedTrainCarIndex = 4,
+                Distance = 32.5f,
+                BrowseTracking = true,
+                BrowseForward = true,
+                BrowseBackward = true,
+                TrackingPosition = new Vector3(1.25f, 2.5f, -3.75f),
+                TrackingRotation = new Vector3(4.25f, -5.5f, 6.75f),
+                TrackingRotationStart = new Vector3(-7.25f, 8.5f, 9.75f),
+                SideLocation = 2,
+                UsingRearCab = true,
+                CurrentViewPoint = 3,
+                PreviousViewPoint = 5,
+                CarId = "camera-fixture-car",
+                MovementAccumulator = new Vector3(10.25f, -11.5f, 12.75f),
+                TracksideAnchor = new WorldLocation(8, 9, 33.5f, -45.25f, 55.75f),
+                TracksideAltitudeOffset = 15.5f,
+            };
+            ViewerSaveState viewer = new ViewerSaveState { CurrentCamera = camera };
+            viewer.CameraStates.Add(camera);
+            viewer.FreeRoamCameraStates.Add(camera);
+            SimulatorSaveState simulator = new SimulatorSaveState { ClockTime = 42 };
+            ProfileSelectionsModel selections = new ProfileSelectionsModel
+            {
+                ActivityType = ActivityType.Explorer,
+                FolderName = "fixture-folder",
+                RouteId = "fixture-route",
+                PathId = "fixture-path",
+                WagonSetId = "fixture-consist",
+            };
+            GameSaveState save = new GameSaveState
+            {
+                Metadata = new GameSaveHeader { Route = "Fixture", GameTime = 42 },
+                Payload = new GameSavePayload { Simulator = simulator, Viewer = viewer, ProfileSelections = selections },
+            };
+            JournalContinueSnapshot cleanClose = new JournalContinueSnapshot
+            {
+                Baseline = new JournalSegmentBaseline(new Guid("00112233-4455-6677-8899-aabbccddeeff"), new Guid("12345678-1234-5678-9abc-def012345678"),
+                    42, "fixture-folder/fixture-route", selections, simulator, 43)
+                {
+                    PathName = "Fixture Path",
+                    InitialLocation = camera.Location,
+                },
+                Viewer = viewer,
+                SegmentCount = 2,
+                BatchNumber = 3,
+                InputSequence = 4,
+                GameSpeed = 1.25f,
+                HistoryDigest = [.. SHA256.HashData("camera-fixture-history"u8)],
+            };
+
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-camera-wire-");
+            try
+            {
+                string savePath = Path.Combine(directory.FullName, "camera.save");
+                string continuePath = Path.Combine(directory.FullName, RecoveryCatalog.ContinueSnapshotName);
+                byte[] signature = RecoveryCatalog.ContinueSnapshotSignature.ToArray();
+                await GameSaveFile.PublishNewAsync(savePath, save, token).ConfigureAwait(false);
+                await JournalSnapshotFile.PublishAsync(continuePath, signature, JournalSnapshotFile.Freeze(cleanClose), overwrite: false, token).ConfigureAwait(false);
+
+                string saveHash = Hash(await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
+                string continueHash = Hash(await File.ReadAllBytesAsync(continuePath, token).ConfigureAwait(false));
+                // Captured at dcea1896e before CameraSaveState became a record.
+                Assert.AreEqual("8e071a1aa03eeb928ca03993ad45e14fe1a86602714091855b8cfb06744dd6ba", saveHash, "FTSSAVE file");
+                Assert.AreEqual("bc74ca75618c28ddbb67331ee5c0a71418786cc694546e698280b1a618716bc7", continueHash, "Continue snapshot file");
+
+                GameSaveState restoredSave = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
+                JournalContinueSnapshot restoredClose = await JournalSnapshotFile.ReadAsync<JournalContinueSnapshot>(continuePath, signature, token).ConfigureAwait(false);
+                AssertCameraStates(restoredSave.Payload.Viewer);
+                AssertCameraStates(restoredClose.Viewer);
+
+                void AssertCameraStates(ViewerSaveState restored)
+                {
+                    Assert.AreEqual(camera, restored.CurrentCamera);
+                    Assert.AreEqual(camera, restored.CameraStates[0]);
+                    Assert.AreEqual(camera, restored.FreeRoamCameraStates[0]);
+                }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
         [TestMethod]
         public void SnapshotBytesMatchBeforeNativeSaveOwnershipMove()
         {
