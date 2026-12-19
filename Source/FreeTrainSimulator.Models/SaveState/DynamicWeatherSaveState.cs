@@ -1,27 +1,25 @@
-﻿using FreeTrainSimulator.Common.Api;
-
-using MemoryPack;
+﻿using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class DynamicWeatherPropertyState : SaveStateBase
+    public sealed partial record DynamicWeatherPropertyState
     {
-        public double Timer { get; set; }
-        public float ChangeRate { get; set; }
-        public float Value { get; set; }
-        public int TransitionTime { get; set; }
+        public double Timer { get; init; }
+        public float ChangeRate { get; init; }
+        public float Value { get; init; }
+        public int TransitionTime { get; init; }
     }
 
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class DynamicWeatherSaveState : SaveStateBase
+    public sealed partial record DynamicWeatherSaveState
     {
-        public DynamicWeatherPropertyState Overcast { get; private set; } = new DynamicWeatherPropertyState();
-        public DynamicWeatherPropertyState Fog { get; private set; } = new DynamicWeatherPropertyState();
-        public DynamicWeatherPropertyState PrecipitationIntensity { get; private set; } = new DynamicWeatherPropertyState();
-        public DynamicWeatherPropertyState PrecipitationLiquidity { get; private set; } = new DynamicWeatherPropertyState();
-        public bool FogDistanceIncreasing { get; set; }
-        public double StableWeatherTimer { get; set; }
-        public double PrecipitationIntensityDelayTimer { get; set; }
+        public DynamicWeatherPropertyState Overcast { get; init; } = new DynamicWeatherPropertyState();
+        public DynamicWeatherPropertyState Fog { get; init; } = new DynamicWeatherPropertyState();
+        public DynamicWeatherPropertyState PrecipitationIntensity { get; init; } = new DynamicWeatherPropertyState();
+        public DynamicWeatherPropertyState PrecipitationLiquidity { get; init; } = new DynamicWeatherPropertyState();
+        public bool FogDistanceIncreasing { get; init; }
+        public double StableWeatherTimer { get; init; }
+        public double PrecipitationIntensityDelayTimer { get; init; }
     }
 }

@@ -1,40 +1,38 @@
-﻿using System.Collections.ObjectModel;
+﻿using System.Collections.Immutable;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class AutomaticWeatherSaveState : SaveStateBase
+    public sealed partial record AutomaticWeatherSaveState
     {
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<WeatherConditionFogSaveState> FogConditions { get; set; }
-        public Collection<WeatherConditionOvercastSaveState> OvercastConditions { get; set; }
-        public Collection<WeatherConditionPrecipitationSaveState> PrecipitationConditions { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
-        public int ActiveIndex { get; set; }
-        public double NextChangeTime { get; set; }
+        // Default arrays preserve the null encoding used for absent condition groups.
+        public ImmutableArray<WeatherConditionFogSaveState> FogConditions { get; init; }
+        public ImmutableArray<WeatherConditionOvercastSaveState> OvercastConditions { get; init; }
+        public ImmutableArray<WeatherConditionPrecipitationSaveState> PrecipitationConditions { get; init; }
+        public int ActiveIndex { get; init; }
+        public double NextChangeTime { get; init; }
         // fog
-        public float ActualVisibility { get; set; }
-        public float LastVisibility { get; set; }
-        public float FogChangeRate { get; set; }
-        public double FogLiftTime { get; set; }
+        public float ActualVisibility { get; init; }
+        public float LastVisibility { get; init; }
+        public float FogChangeRate { get; init; }
+        public double FogLiftTime { get; init; }
         // precipitation
-        public WeatherType PrecipitationWeatherType { get; set; }
-        public float PrecipitationTotalDuration { get; set; }
-        public int PrecipitationTotalSpread { get; set; }
-        public float PrecipitationActualRate { get; set; }
-        public float PrecipitationRequiredRate { get; set; }
-        public float PrecipitationRateOfChange { get; set; }
-        public float PrecipitationEndSpell { get; set; }
-        public float PrecipitationNextSpell { get; set; }
-        public float PrecipitationStartRate { get; set; }
-        public float PrecipitationEndRate { get; set; }
+        public WeatherType PrecipitationWeatherType { get; init; }
+        public float PrecipitationTotalDuration { get; init; }
+        public int PrecipitationTotalSpread { get; init; }
+        public float PrecipitationActualRate { get; init; }
+        public float PrecipitationRequiredRate { get; init; }
+        public float PrecipitationRateOfChange { get; init; }
+        public float PrecipitationEndSpell { get; init; }
+        public float PrecipitationNextSpell { get; init; }
+        public float PrecipitationStartRate { get; init; }
+        public float PrecipitationEndRate { get; init; }
         // cloud
-        public float OvercastCloudCover { get; set; }
-        public float OvercastCloudRateOfChange { get; set; }
+        public float OvercastCloudCover { get; init; }
+        public float OvercastCloudRateOfChange { get; init; }
     }
 }

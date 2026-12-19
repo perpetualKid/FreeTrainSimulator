@@ -29,10 +29,11 @@ namespace Tests.Orts.Commanding
         public TestContext TestContext { get; set; }
 
         [TestMethod]
-        // Pre-migration file hashes from dcea1896e (camera-only) and b60f9905a (camera and cab).
-        [DataRow(false, "8e071a1aa03eeb928ca03993ad45e14fe1a86602714091855b8cfb06744dd6ba", "bc74ca75618c28ddbb67331ee5c0a71418786cc694546e698280b1a618716bc7")]
-        [DataRow(true, "f0449c6efc3a76d34b67f117806b91f07afba725e14bffe0474ba06a69079df0", "cbab155d4b717bd227f9575f0a983788f21943f8963f2de21b69ddf7bded0ffc")]
-        public async Task ViewerKeepsSaveAndContinueWireLayoutAsync(bool includeCab, string expectedSaveHash, string expectedContinueHash)
+        // Pre-migration hashes from dcea1896e (camera), b60f9905a (cab), and e2a30f9a7 (weather).
+        [DataRow(false, false, "8e071a1aa03eeb928ca03993ad45e14fe1a86602714091855b8cfb06744dd6ba", "bc74ca75618c28ddbb67331ee5c0a71418786cc694546e698280b1a618716bc7")]
+        [DataRow(true, false, "f0449c6efc3a76d34b67f117806b91f07afba725e14bffe0474ba06a69079df0", "cbab155d4b717bd227f9575f0a983788f21943f8963f2de21b69ddf7bded0ffc")]
+        [DataRow(true, true, "cdd6522f75df0fe63471f24c9718849e96a06611123ede59bab8be94eb097b3a", "472a7db8433853820e0c37da90d53abd275d5337f6830ac63c275e9a8ea00193")]
+        public async Task ViewerKeepsSaveAndContinueWireLayoutAsync(bool includeCab, bool includeWeather, string expectedSaveHash, string expectedContinueHash)
         {
             CameraSaveState camera = new CameraSaveState
             {
@@ -64,6 +65,7 @@ namespace Tests.Orts.Commanding
                 FreeRoamCameraStates = includeCab ? [secondCamera, camera] : [camera],
                 CabState2D = includeCab ? new CabRendererSaveState { ActiveScreens = ["engine", "---"] } : null,
                 CabState3D = includeCab ? new CabRendererSaveState() : null,
+                WeatherState = includeWeather ? CreateWeatherFixture() : null,
             };
             SimulatorSaveState simulator = new SimulatorSaveState { ClockTime = 42 };
             ProfileSelectionsModel selections = new ProfileSelectionsModel
@@ -112,10 +114,10 @@ namespace Tests.Orts.Commanding
 
                 GameSaveState restoredSave = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
                 JournalContinueSnapshot restoredClose = await JournalSnapshotFile.ReadAsync<JournalContinueSnapshot>(continuePath, signature, token).ConfigureAwait(false);
-                AssertCameraStates(restoredSave.Payload.Viewer);
-                AssertCameraStates(restoredClose.Viewer);
+                AssertViewerState(restoredSave.Payload.Viewer);
+                AssertViewerState(restoredClose.Viewer);
 
-                void AssertCameraStates(ViewerSaveState restored)
+                void AssertViewerState(ViewerSaveState restored)
                 {
                     Assert.AreEqual(camera, restored.CurrentCamera);
                     Assert.AreSequenceEqual(viewer.CameraStates.ToArray(), restored.CameraStates.ToArray());
@@ -125,12 +127,64 @@ namespace Tests.Orts.Commanding
                         Assert.AreSequenceEqual(viewer.CabState2D.ActiveScreens.ToArray(), restored.CabState2D.ActiveScreens.ToArray());
                         Assert.IsEmpty(restored.CabState3D.ActiveScreens);
                     }
+                    Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(viewer.WeatherState), MemoryPackSerializer.Serialize(restored.WeatherState));
                 }
             }
             finally
             {
                 directory.Delete(recursive: true);
             }
+        }
+
+        private static WeatherSaveState CreateWeatherFixture()
+        {
+            DynamicWeatherSaveState dynamicWeather = new DynamicWeatherSaveState
+            {
+                Overcast = new DynamicWeatherPropertyState { Value = 0.5f },
+                Fog = new DynamicWeatherPropertyState { Timer = 21.75 },
+                PrecipitationIntensity = new DynamicWeatherPropertyState { ChangeRate = 0.25f },
+                PrecipitationLiquidity = new DynamicWeatherPropertyState { TransitionTime = 12 },
+                FogDistanceIncreasing = true,
+                StableWeatherTimer = 17.25,
+                PrecipitationIntensityDelayTimer = 28.5,
+            };
+            return new WeatherSaveState
+            {
+                WeatherType = WeatherType.Rain,
+                RandomizeWeather = true,
+                FogVisibilityDistance = 300,
+                OvercastFactor = 0.75f,
+                PrecipitationIntensity = 0.5f,
+                PrecipitationLiquidity = 1,
+                WindDirection = 1.25f,
+                WindSpeed = new Microsoft.Xna.Framework.Vector2(3.5f, -2.25f),
+                DynamicWeather = dynamicWeather,
+                AutomaticWeather = new AutomaticWeatherSaveState
+                {
+                    FogConditions =
+                    [
+                        new WeatherConditionFogSaveState { Time = 61, SetTime = 9, LiftTime = 17, Visibility = 250, Overcast = 0.5f },
+                        new WeatherConditionFogSaveState { Time = 133, Visibility = 400 },
+                    ],
+                    OvercastConditions = [],
+                    PrecipitationConditions =
+                    [
+                        new WeatherConditionPrecipitationSaveState
+                        {
+                            Time = 211,
+                            PrecipitationWeatherType = WeatherType.Snow,
+                            Densitiy = 0.5f,
+                            Probability = 0.75f,
+                            Spread = 4,
+                            OvercastCondition = new WeatherConditionOvercastSaveState { Time = 203, Overcast = 0.875f, Variation = 0.125f, RateOfChange = 0.25f, Visibility = 850 },
+                        },
+                    ],
+                    ActiveIndex = 1,
+                    NextChangeTime = 211,
+                    PrecipitationTotalSpread = 5,
+                    OvercastCloudCover = 0.875f,
+                },
+            };
         }
 
         [TestMethod]
@@ -145,6 +199,18 @@ namespace Tests.Orts.Commanding
             ImmutableArray<CameraSaveState> emptyStates = MemoryPackSerializer.Deserialize<ImmutableArray<CameraSaveState>>(empty);
             Assert.IsFalse(emptyStates.IsDefault);
             Assert.IsEmpty(emptyStates);
+        }
+
+        [TestMethod]
+        public void WeatherConditionGroupsPreserveAbsentAndEmpty()
+        {
+            AutomaticWeatherSaveState original = new AutomaticWeatherSaveState { OvercastConditions = [] };
+            AutomaticWeatherSaveState restored = MemoryPackSerializer.Deserialize<AutomaticWeatherSaveState>(MemoryPackSerializer.Serialize(original));
+
+            Assert.IsTrue(restored.FogConditions.IsDefault);
+            Assert.IsFalse(restored.OvercastConditions.IsDefault);
+            Assert.IsEmpty(restored.OvercastConditions);
+            Assert.IsTrue(restored.PrecipitationConditions.IsDefault);
         }
 
         [TestMethod]

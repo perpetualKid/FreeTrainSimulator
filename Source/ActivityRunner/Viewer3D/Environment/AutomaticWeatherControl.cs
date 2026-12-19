@@ -579,31 +579,33 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
         {
             WeatherSaveState result = await base.Snapshot().ConfigureAwait(false);
 
-            result.AutomaticWeather = new AutomaticWeatherSaveState()
+            return result with
             {
-                FogConditions = await weatherDetails.OfType<FogCondition>().Snapshot().ConfigureAwait(false),
-                OvercastConditions = await weatherDetails.OfType<OvercastCondition>().Snapshot().ConfigureAwait(false),
-                PrecipitationConditions = await weatherDetails.OfType<PrecipitationCondition>().Snapshot().ConfigureAwait(false),
-                ActiveIndex = activeIndex,
-                NextChangeTime = nextChangeTime,
-                ActualVisibility = actualVisibility,
-                LastVisibility = lastVisibility,
-                FogChangeRate = fogChangeRateMpS,
-                FogLiftTime = fogLiftTime,
-                PrecipitationWeatherType = precipitationRequiredType,
-                PrecipitationTotalDuration = precipitationTotalDuration,
-                PrecipitationTotalSpread = precipitationTotalSpread,
-                PrecipitationActualRate = precipitationActualPPSPM2,
-                PrecipitationRequiredRate = precipitationRequiredPPSPM2,
-                PrecipitationRateOfChange = precipitationRateOfChangePPSPM2PS,
-                PrecipitationEndSpell = precipitationEndSpell,
-                PrecipitationNextSpell = precipitationNextSpell,
-                PrecipitationStartRate = precipitationStartRate,
-                PrecipitationEndRate = precipitationEndRate,
-                OvercastCloudCover = overcastCloudCover,
-                OvercastCloudRateOfChange = overcastCloudRateOfChange,
+                AutomaticWeather = new AutomaticWeatherSaveState
+                {
+                    FogConditions = await weatherDetails.OfType<FogCondition>().Snapshot().ConfigureAwait(false),
+                    OvercastConditions = await weatherDetails.OfType<OvercastCondition>().Snapshot().ConfigureAwait(false),
+                    PrecipitationConditions = await weatherDetails.OfType<PrecipitationCondition>().Snapshot().ConfigureAwait(false),
+                    ActiveIndex = activeIndex,
+                    NextChangeTime = nextChangeTime,
+                    ActualVisibility = actualVisibility,
+                    LastVisibility = lastVisibility,
+                    FogChangeRate = fogChangeRateMpS,
+                    FogLiftTime = fogLiftTime,
+                    PrecipitationWeatherType = precipitationRequiredType,
+                    PrecipitationTotalDuration = precipitationTotalDuration,
+                    PrecipitationTotalSpread = precipitationTotalSpread,
+                    PrecipitationActualRate = precipitationActualPPSPM2,
+                    PrecipitationRequiredRate = precipitationRequiredPPSPM2,
+                    PrecipitationRateOfChange = precipitationRateOfChangePPSPM2PS,
+                    PrecipitationEndSpell = precipitationEndSpell,
+                    PrecipitationNextSpell = precipitationNextSpell,
+                    PrecipitationStartRate = precipitationStartRate,
+                    PrecipitationEndRate = precipitationEndRate,
+                    OvercastCloudCover = overcastCloudCover,
+                    OvercastCloudRateOfChange = overcastCloudRateOfChange,
+                },
             };
-            return result;
         }
 
         public override async ValueTask Restore(WeatherSaveState saveState)
@@ -611,18 +613,9 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             ValueTask result = base.Restore(saveState);
-            if (saveState.AutomaticWeather.FogConditions != null)
-            {
-                await weatherDetails.Restore(saveState.AutomaticWeather.FogConditions).ConfigureAwait(false);
-            }
-            if (saveState.AutomaticWeather.OvercastConditions != null)
-            {
-                await weatherDetails.Restore(saveState.AutomaticWeather.OvercastConditions).ConfigureAwait(false);
-            }
-            if (saveState.AutomaticWeather.PrecipitationConditions != null)
-            {
-                await weatherDetails.Restore(saveState.AutomaticWeather.PrecipitationConditions).ConfigureAwait(false);
-            }
+            await weatherDetails.Restore(saveState.AutomaticWeather.FogConditions).ConfigureAwait(false);
+            await weatherDetails.Restore(saveState.AutomaticWeather.OvercastConditions).ConfigureAwait(false);
+            await weatherDetails.Restore(saveState.AutomaticWeather.PrecipitationConditions).ConfigureAwait(false);
             activeIndex = saveState.AutomaticWeather.ActiveIndex;
             nextChangeTime = saveState.AutomaticWeather.NextChangeTime;
             actualVisibility = saveState.AutomaticWeather.ActualVisibility;

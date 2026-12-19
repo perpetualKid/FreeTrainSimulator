@@ -19,7 +19,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -31,15 +31,15 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
 {
     internal static class WeatherConditionExtensions
     {
-        public static ValueTask<Collection<WeatherConditionFogSaveState>> Snapshot(this IEnumerable<FogCondition> fogConditions)
+        public static ValueTask<ImmutableArray<WeatherConditionFogSaveState>> Snapshot(this IEnumerable<FogCondition> fogConditions)
         {
             if (fogConditions == null || !fogConditions.Any())
             {
-                return ValueTask.FromResult<Collection<WeatherConditionFogSaveState>>(null);
+                return ValueTask.FromResult(default(ImmutableArray<WeatherConditionFogSaveState>));
             }
             else
             {
-                Collection<WeatherConditionFogSaveState> result = new Collection<WeatherConditionFogSaveState>();
+                ImmutableArray<WeatherConditionFogSaveState>.Builder result = ImmutableArray.CreateBuilder<WeatherConditionFogSaveState>();
                 foreach (FogCondition fogCondition in fogConditions)
                 {
                     result.Add(new WeatherConditionFogSaveState()
@@ -51,13 +51,13 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
                         Overcast = fogCondition.Overcast,
                     });
                 };
-                return ValueTask.FromResult(result);
+                return ValueTask.FromResult(result.ToImmutable());
             }
         }
 
-        public static ValueTask Restore(this IList<WeatherConditionBase> weatherConditions, Collection<WeatherConditionFogSaveState> saveState)
+        public static ValueTask Restore(this IList<WeatherConditionBase> weatherConditions, ImmutableArray<WeatherConditionFogSaveState> saveState)
         {
-            if (saveState == null || saveState.Count == 0)
+            if (saveState.IsDefaultOrEmpty)
             {
                 return ValueTask.CompletedTask;
             }
@@ -78,15 +78,15 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
             return ValueTask.CompletedTask;
         }
 
-        public static ValueTask<Collection<WeatherConditionOvercastSaveState>> Snapshot(this IEnumerable<OvercastCondition> overcastConditions)
+        public static ValueTask<ImmutableArray<WeatherConditionOvercastSaveState>> Snapshot(this IEnumerable<OvercastCondition> overcastConditions)
         {
             if (overcastConditions == null || !overcastConditions.Any())
             {
-                return ValueTask.FromResult<Collection<WeatherConditionOvercastSaveState>>(null);
+                return ValueTask.FromResult(default(ImmutableArray<WeatherConditionOvercastSaveState>));
             }
             else
             {
-                Collection<WeatherConditionOvercastSaveState> result = new Collection<WeatherConditionOvercastSaveState>();
+                ImmutableArray<WeatherConditionOvercastSaveState>.Builder result = ImmutableArray.CreateBuilder<WeatherConditionOvercastSaveState>();
                 foreach (OvercastCondition overcastCondition in overcastConditions)
                 {
                     result.Add(new WeatherConditionOvercastSaveState()
@@ -98,13 +98,13 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
                         Visibility = overcastCondition.Visibility,
                     });
                 };
-                return ValueTask.FromResult(result);
+                return ValueTask.FromResult(result.ToImmutable());
             }
         }
 
-        public static ValueTask Restore(this IList<WeatherConditionBase> weatherConditions, Collection<WeatherConditionOvercastSaveState> saveState)
+        public static ValueTask Restore(this IList<WeatherConditionBase> weatherConditions, ImmutableArray<WeatherConditionOvercastSaveState> saveState)
         {
-            if (saveState == null || saveState.Count == 0)
+            if (saveState.IsDefaultOrEmpty)
             {
                 return ValueTask.CompletedTask;
             }
@@ -125,15 +125,15 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
             return ValueTask.CompletedTask;
         }
 
-        public static ValueTask<Collection<WeatherConditionPrecipitationSaveState>> Snapshot(this IEnumerable<PrecipitationCondition> precipitationConditions)
+        public static ValueTask<ImmutableArray<WeatherConditionPrecipitationSaveState>> Snapshot(this IEnumerable<PrecipitationCondition> precipitationConditions)
         {
             if (precipitationConditions == null || !precipitationConditions.Any())
             {
-                return ValueTask.FromResult<Collection<WeatherConditionPrecipitationSaveState>>(null);
+                return ValueTask.FromResult(default(ImmutableArray<WeatherConditionPrecipitationSaveState>));
             }
             else
             {
-                Collection<WeatherConditionPrecipitationSaveState> result = new Collection<WeatherConditionPrecipitationSaveState>();
+                ImmutableArray<WeatherConditionPrecipitationSaveState>.Builder result = ImmutableArray.CreateBuilder<WeatherConditionPrecipitationSaveState>();
                 foreach (PrecipitationCondition precipitationCondition in precipitationConditions)
                 {
                     result.Add(new WeatherConditionPrecipitationSaveState()
@@ -162,13 +162,13 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
                         }
                     });
                 };
-                return ValueTask.FromResult(result);
+                return ValueTask.FromResult(result.ToImmutable());
             }
         }
 
-        public static ValueTask Restore(this IList<WeatherConditionBase> weatherConditions, Collection<WeatherConditionPrecipitationSaveState> saveState)
+        public static ValueTask Restore(this IList<WeatherConditionBase> weatherConditions, ImmutableArray<WeatherConditionPrecipitationSaveState> saveState)
         {
-            if (saveState == null || saveState.Count == 0)
+            if (saveState.IsDefaultOrEmpty)
             {
                 return ValueTask.CompletedTask;
             }
