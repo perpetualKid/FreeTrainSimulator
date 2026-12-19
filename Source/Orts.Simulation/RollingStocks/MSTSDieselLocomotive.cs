@@ -1,4 +1,4 @@
-﻿// COPYRIGHT 2009, 2010, 2011, 2012, 2013 by the Open Rails project.
+// COPYRIGHT 2009, 2010, 2011, 2012, 2013 by the Open Rails project.
 // 
 // This file is part of Open Rails.
 // 
@@ -569,16 +569,17 @@ namespace Orts.Simulation.RollingStocks
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
             ControllerSaveState gearSelector = GearBoxController == null ? null : await GearBoxController.Snapshot().ConfigureAwait(false);
-            gearSelector?.IntermediateValue = GearBoxController.IntermediateValue;
+            if (gearSelector != null)
+                gearSelector = gearSelector with { IntermediateValue = GearBoxController.IntermediateValue };
 
-            saveState.LocomotiveSaveState.DieselLocomotiveSaveState = new DieselLocomotiveSaveState()
+            DieselLocomotiveSaveState dieselLocomotiveState = new DieselLocomotiveSaveState()
             {
                 DieselLevel = DieselLevelL,
                 GearboxControllerSaveState = gearSelector,
-                EngineSaveStates = await DieselEngines.SnapshotCollection<DieselEngineSaveState, DieselEngine>().ConfigureAwait(false),
+                EngineSaveStates = await DieselEngines.SnapshotImmutableArray<DieselEngineSaveState, DieselEngine>().ConfigureAwait(false),
             };
 
-            return saveState;
+            return saveState with { LocomotiveSaveState = saveState.LocomotiveSaveState with { DieselLocomotiveSaveState = dieselLocomotiveState } };
         }
 
         public override async ValueTask Restore([NotNull] TrainCarSaveState saveState)
@@ -594,7 +595,6 @@ namespace Orts.Simulation.RollingStocks
                 GearBoxController = new MSTSNotchController();
                 await GearBoxController.Restore(dieselLocomotiveSave.GearboxControllerSaveState).ConfigureAwait(false);
             }
-            //            await DieselEngines.RestoreCollectionCreateNewItems(dieselLocomotiveSave.EngineSaveStates, DieselEngines).ConfigureAwait(false);
             await DieselEngines.RestoreCollectionOnExistingInstances(dieselLocomotiveSave.EngineSaveStates).ConfigureAwait(false);
         }
 

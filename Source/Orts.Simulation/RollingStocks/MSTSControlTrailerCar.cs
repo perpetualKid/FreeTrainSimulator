@@ -135,13 +135,13 @@ namespace Orts.Simulation.RollingStocks
         public override async ValueTask<TrainCarSaveState> Snapshot()
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
-            saveState.LocomotiveSaveState.ControlTrailerSaveState = new ControlTrailerSaveState()
+            ControlTrailerSaveState controlTrailerState = new ControlTrailerSaveState()
             {
                 GearboxControllerSaveState = await GearBoxController.Snapshot().ConfigureAwait(false),
                 GearBoxIndication = controlGearIndication,
                 GearIndex = controlGearIndex,
             };
-            return saveState;
+            return saveState with { LocomotiveSaveState = saveState.LocomotiveSaveState with { ControlTrailerSaveState = controlTrailerState } };
         }
 
         public override async ValueTask Restore([NotNull] TrainCarSaveState saveState)

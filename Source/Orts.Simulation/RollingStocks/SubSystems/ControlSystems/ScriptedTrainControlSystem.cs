@@ -21,6 +21,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -875,7 +876,9 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
             return new ScriptedTrainControlSystemSaveState()
             {
                 ScriptName = scriptName,
-                ScriptState = string.IsNullOrEmpty(scriptName) ? ReadOnlySequence<byte>.Empty : await script.Snapshot().ConfigureAwait(false),
+                ScriptState = string.IsNullOrEmpty(scriptName)
+                    ? []
+                    : ImmutableCollectionsMarshal.AsImmutableArray((await script.Snapshot().ConfigureAwait(false)).ToArray()),
                 IndexedSwitches = TCSCommandSwitchOn.Count == 0 ? null : TCSCommandSwitchOn.ToImmutableDictionary(),
                 IndexedLatchedButtons = TCSCommandButtonDown.Count == 0 ? null
                     : TCSCommandButtonDown.Where(button => !indexedMomentaryButtons.Contains(button.Key)).ToImmutableDictionary(),
@@ -911,7 +914,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.ControlSystems
             else if (!string.IsNullOrEmpty(scriptName))
             {
                 Initialize();
-                await script.Restore(saveState.ScriptState).ConfigureAwait(false);
+                await script.Restore(new ReadOnlySequence<byte>(saveState.ScriptState.ToArray())).ConfigureAwait(false);
             }
         }
 

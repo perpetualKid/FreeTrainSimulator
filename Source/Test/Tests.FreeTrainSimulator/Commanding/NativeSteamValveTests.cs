@@ -867,17 +867,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 SteamLocomotiveSaveState stopped = await ReadStateAsync(live).ConfigureAwait(false);
                 Assert.IsLessThan(initial.FiringRateController.CurrentValue, stopped.FiringRateController.CurrentValue);
                 Assert.AreEqual(notched, stopped.FiringRateController.IntermediateValue != stopped.FiringRateController.CurrentValue);
-                float? stoppedIntermediate = stopped.FiringRateController.IntermediateValue;
                 foreach (float invalidPosition in new[] { float.NaN, -0.1f, 1.1f })
                 {
-                    stopped.FiringRateController.IntermediateValue = invalidPosition;
-                    await steam.FiringRateController.Restore(stopped.FiringRateController).ConfigureAwait(false);
+                    await steam.FiringRateController.Restore(stopped.FiringRateController with { IntermediateValue = invalidPosition }).ConfigureAwait(false);
                     await Assert.ThrowsExactlyAsync<InvalidOperationException>(async () =>
                         await live.Log.HandoffCommandJournalRecordingAsync(recording, refused.JournalPath, refused.BaselinePath, token).ConfigureAwait(false)).ConfigureAwait(false);
                     Assert.IsTrue(recording.RecordingActive);
                     Assert.IsFalse(File.Exists(refused.BaselinePath));
                 }
-                stopped.FiringRateController.IntermediateValue = stoppedIntermediate;
                 await steam.FiringRateController.Restore(stopped.FiringRateController).ConfigureAwait(false);
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, next.JournalPath, next.BaselinePath, token).ConfigureAwait(false);
                 Guid checkpoint = Guid.NewGuid();

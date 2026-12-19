@@ -1,14 +1,12 @@
-﻿using FreeTrainSimulator.Common.Api;
-
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ControlTrailerSaveState : SaveStateBase
+    public sealed partial record ControlTrailerSaveState
     {
-        public ControllerSaveState GearboxControllerSaveState { get; set; }
-        public int GearBoxIndication { get; set; }
-        public int GearIndex { get; set; }
+        public ControllerSaveState GearboxControllerSaveState { get; init; }
+        public int GearBoxIndication { get; init; }
+        public int GearIndex { get; init; }
     }
 }

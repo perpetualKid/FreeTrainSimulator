@@ -1,14 +1,13 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class EndOfTrainSaveState : SaveStateBase
+    public sealed partial record EndOfTrainSaveState
     {
-        public int DeviceId { get; set; }
-        public EndOfTrainState EndOfTrainState { get; set; }
+        public int DeviceId { get; init; }
+        public EndOfTrainState EndOfTrainState { get; init; }
     }
 }

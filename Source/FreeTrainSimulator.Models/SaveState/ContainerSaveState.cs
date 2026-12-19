@@ -1,5 +1,4 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
@@ -8,18 +7,18 @@ using Microsoft.Xna.Framework;
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ContainerSaveState : SaveStateBase
+    public sealed partial record ContainerSaveState
     {
-        public string Name { get; set; }
-        public string ShapeFileFolder { get; set; }
-        public string ShapeFileName { get; set; }
-        public string LoadFilePath { get; set; }
-        public Vector3 ShapeOffset { get; set; }
-        public ContainerType ContainerType { get; set; }
-        public bool Flipped { get; set; }
-        public float Mass { get; set; }
-        public float EmptyMass { get; set; }
-        public float MaxMass { get; set; }
-        public Matrix RelativeStationPosition { get; set; }
+        public string Name { get; init; }
+        public string ShapeFileFolder { get; init; }
+        public string ShapeFileName { get; init; }
+        public string LoadFilePath { get; init; }
+        public Vector3 ShapeOffset { get; init; }
+        public ContainerType ContainerType { get; init; }
+        public bool Flipped { get; init; }
+        public float Mass { get; init; }
+        public float EmptyMass { get; init; }
+        public float MaxMass { get; init; }
+        public Matrix RelativeStationPosition { get; init; }
     }
 }

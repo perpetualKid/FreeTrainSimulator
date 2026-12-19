@@ -104,8 +104,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     (selections, ct) => InitializeRetainedRecoveryAsync(live, selections, ct), token).ConfigureAwait(false);
                 TrainCar separator = mismatch.OriginalPlayerTrain.Cars[1];
                 TrainCarSaveState changedSeparator = await separator.Snapshot().ConfigureAwait(false);
-                changedSeparator.Flipped = !changedSeparator.Flipped;
-                await separator.Restore(changedSeparator).ConfigureAwait(false);
+                await separator.Restore(changedSeparator with { Flipped = !changedSeparator.Flipped }).ConfigureAwait(false);
                 InvalidDataException wrongFingerprint = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandJournalRecovery.AdvanceToMarkerAsync(mismatch, token)).ConfigureAwait(false);
                 Assert.Contains("recorded player consist and lead locomotive", wrongFingerprint.Message);
                 Assert.AreEqual(RemoteControlGroup.FrontGroupSync, mismatch.OriginalPlayerTrain.Cars[2].RemoteControlGroup);

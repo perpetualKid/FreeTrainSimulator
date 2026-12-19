@@ -1,15 +1,14 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class PantographSaveState : SaveStateBase
+    public sealed partial record PantographSaveState
     {
-        public PantographState PantographState { get; set; }
-        public double Time { get; set; }
-        public double Delay { get; set; }
+        public PantographState PantographState { get; init; }
+        public double Time { get; init; }
+        public double Delay { get; init; }
     }
 }

@@ -1,20 +1,19 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class CircuitBreakerSaveState : SaveStateBase
+    public sealed partial record CircuitBreakerSaveState
     {
-        public string ScriptName { get; set; }
-        public double DelayTimer { get; set; }
-        public CircuitBreakerState CircuitBreakerState { get; set; }
-        public TractionCutOffRelayState TractionCutOffRelayState { get; set; }
-        public bool DriverClosingOrder { get; set; }
-        public bool DriverOpeningOrder { get; set; }
-        public bool DriverClosingAuthorization { get; set; }
-        public bool ClosingAuthorization { get; set; }
+        public string ScriptName { get; init; }
+        public double DelayTimer { get; init; }
+        public CircuitBreakerState CircuitBreakerState { get; init; }
+        public TractionCutOffRelayState TractionCutOffRelayState { get; init; }
+        public bool DriverClosingOrder { get; init; }
+        public bool DriverOpeningOrder { get; init; }
+        public bool DriverClosingAuthorization { get; init; }
+        public bool ClosingAuthorization { get; init; }
     }
 }

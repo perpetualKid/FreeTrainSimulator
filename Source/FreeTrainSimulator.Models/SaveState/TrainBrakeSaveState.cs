@@ -1,23 +1,22 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TrainBrakeSaveState : SaveStateBase
+    public sealed partial record TrainBrakeSaveState
     {
-        public double EqualReservoirPressure { get; set; }
-        public double BrakeLine2Pressure { get; set; }
-        public double BrakeLine3Pressure { get; set; }
-        public double BrakeLine4Pressure { get; set; }
-        public RetainerSetting RetainerSetting { get; set; }
-        public int RetainerPercent { get; set; }
-        public double TrainBrakePipeVolume { get; set; }
-        public double TrainBrakeCylinderVolume { get; set; }
-        public double TrainBrakeSystemVolume { get; set; }
-        public double CurrentTrainBrakeSystemVolume { get; set; }
-        public bool VacuumBrakeEqualizerLocomotive { get; set; }
+        public double EqualReservoirPressure { get; init; }
+        public double BrakeLine2Pressure { get; init; }
+        public double BrakeLine3Pressure { get; init; }
+        public double BrakeLine4Pressure { get; init; }
+        public RetainerSetting RetainerSetting { get; init; }
+        public int RetainerPercent { get; init; }
+        public double TrainBrakePipeVolume { get; init; }
+        public double TrainBrakeCylinderVolume { get; init; }
+        public double TrainBrakeSystemVolume { get; init; }
+        public double CurrentTrainBrakeSystemVolume { get; init; }
+        public bool VacuumBrakeEqualizerLocomotive { get; init; }
     }
 }

@@ -57,7 +57,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             ScriptedTrainControlSystemSaveState restored = MemoryPackSerializer.Deserialize<ScriptedTrainControlSystemSaveState>(serialized);
             Assert.AreEqual("Example.cs", restored.ScriptName);
-            Assert.AreSequenceEqual(scriptBytes, restored.ScriptState.ToArray());
+            Assert.AreSequenceEqual(scriptBytes, restored.ScriptState.AsSpan().ToArray());
             Assert.IsNull(restored.BuiltInVigilance);
             if (indexedControls)
             {

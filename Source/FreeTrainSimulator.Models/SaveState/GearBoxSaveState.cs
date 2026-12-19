@@ -1,21 +1,19 @@
-﻿using FreeTrainSimulator.Common.Api;
-
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class GearBoxSaveState : SaveStateBase
+    public sealed partial record GearBoxSaveState
     {
-        public int GearIndex { get; set; }
-        public int NextGearIndex { get; set; }
-        public bool GearedUp { get; set; }
-        public bool GearedDown { get; set; }
-        public bool ClutchActive { get; set; }
-        public float ClutchValue { get; set; }
-        public bool ManualGearUp { get; set; }
-        public bool ManualGearDown { get; set; }
-        public bool ManualGearChange { get; set; }
-        public double ManualGearTimer { get; set; }
+        public int GearIndex { get; init; }
+        public int NextGearIndex { get; init; }
+        public bool GearedUp { get; init; }
+        public bool GearedDown { get; init; }
+        public bool ClutchActive { get; init; }
+        public float ClutchValue { get; init; }
+        public bool ManualGearUp { get; init; }
+        public bool ManualGearDown { get; init; }
+        public bool ManualGearChange { get; init; }
+        public double ManualGearTimer { get; init; }
     }
 }

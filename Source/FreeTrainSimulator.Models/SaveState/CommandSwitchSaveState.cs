@@ -1,15 +1,13 @@
-﻿using FreeTrainSimulator.Common.Api;
-
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class CommandSwitchSaveState : SaveStateBase
+    public sealed partial record CommandSwitchSaveState
     {
-        public bool CommandSwitch { get; set; }
-        public bool CommandButtonOn { get; set; }
-        public bool CommandButtonOff { get; set; }
-        public bool State { get; set; }
+        public bool CommandSwitch { get; init; }
+        public bool CommandButtonOn { get; init; }
+        public bool CommandButtonOff { get; init; }
+        public bool State { get; init; }
     }
 }

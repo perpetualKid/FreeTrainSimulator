@@ -576,9 +576,11 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     CircuitBreakerSaveState end = await SnapshotSwitchAsync().ConfigureAwait(false);
                     CircuitBreakerSaveState inFlight = await SnapshotSwitchAsync().ConfigureAwait(false);
-                    inFlight.CircuitBreakerState = CircuitBreakerState.Closing;
-                    inFlight.TractionCutOffRelayState = TractionCutOffRelayState.Closing;
-                    await RestoreSwitchAsync(inFlight).ConfigureAwait(false);
+                    await RestoreSwitchAsync(inFlight with
+                    {
+                        CircuitBreakerState = CircuitBreakerState.Closing,
+                        TractionCutOffRelayState = TractionCutOffRelayState.Closing,
+                    }).ConfigureAwait(false);
                     await log.CaptureReplaySave(PathFor("closing"), simulator.ClockTime).PublishAsync(TestContext.CancellationToken).ConfigureAwait(false);
                     await RestoreSwitchAsync(end).ConfigureAwait(false);
                     simulator.Update(0.25);
@@ -990,7 +992,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 simulator.ClockTime = clockA;
                 await locomotive.Restore(restored).ConfigureAwait(false);
-                Assert.HasCount(restored.WagonSaveState.PantographSaveStates.Count, locomotive.Pantographs);
+                Assert.HasCount(restored.WagonSaveState.PantographSaveStates.Length, locomotive.Pantographs);
                 pantograph = locomotive.Pantographs[1];
                 Assert.AreEqual(PantographState.Raising, pantograph.State);
                 Assert.AreEqual(0.5, (await pantograph.Snapshot().ConfigureAwait(false)).Time, 1e-8);

@@ -3,7 +3,7 @@ using MemoryPack;
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class SteamGearingSaveState
+    public sealed partial record SteamGearingSaveState
     {
         public float GearRatio { get; init; }
         public float MotiveForceGearRatio { get; init; }

@@ -1,14 +1,12 @@
-﻿using FreeTrainSimulator.Common.Api;
-
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TrainAxleSaveState : SaveStateBase
+    public sealed partial record TrainAxleSaveState
     {
-        public float SlipPercentage { get; set; }
-        public float SlipSpeed { get; set; }
-        public float AxleForce { get; set; }
+        public float SlipPercentage { get; init; }
+        public float SlipSpeed { get; init; }
+        public float AxleForce { get; init; }
     }
 }

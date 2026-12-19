@@ -153,13 +153,13 @@ namespace Orts.Simulation.RollingStocks.SubSystems
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.EndOfTrainSaveState = new EndOfTrainSaveState()
+            EndOfTrainSaveState endOfTrainState = new EndOfTrainSaveState()
             {
                 DeviceId = ID,
                 EndOfTrainState = State,
             };
 
-            return saveState;
+            return saveState with { EndOfTrainSaveState = endOfTrainState };
         }
 
         public override async ValueTask Restore([NotNull] TrainCarSaveState saveState)

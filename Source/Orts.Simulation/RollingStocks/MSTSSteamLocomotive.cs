@@ -1079,11 +1079,10 @@ namespace Orts.Simulation.RollingStocks
             static async ValueTask<ControllerSaveState> SnapshotHandleAsync(MSTSNotchController controller)
             {
                 ControllerSaveState state = await controller.Snapshot().ConfigureAwait(false);
-                state.IntermediateValue = controller.IntermediateValue;
-                return state;
+                return state with { IntermediateValue = controller.IntermediateValue };
             }
 
-            saveState.LocomotiveSaveState.SteamLocomotiveSaveState = new SteamLocomotiveSaveState()
+            SteamLocomotiveSaveState steamLocomotiveState = new SteamLocomotiveSaveState()
             {
                 RestoreGame = RestoredGame,
                 CutoffController = await SnapshotHandleAsync(CutoffController).ConfigureAwait(false),
@@ -1192,7 +1191,7 @@ namespace Orts.Simulation.RollingStocks
                 SmokeColorFilterValue = SmokeColor.SmoothedValue,
             };
 
-            return saveState;
+            return saveState with { LocomotiveSaveState = saveState.LocomotiveSaveState with { SteamLocomotiveSaveState = steamLocomotiveState } };
 
         }
 

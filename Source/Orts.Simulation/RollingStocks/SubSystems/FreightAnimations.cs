@@ -875,8 +875,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             {
                 FreightType = FreightType,
                 FreightWeight = FreightWeight,
-                FreightAnimations = await Animations.OfType<FreightAnimationDiscrete>().SnapshotCollection<FreightAnimationSaveState, FreightAnimationDiscrete>().ConfigureAwait(false),
-                EmptyAnimations = await EmptyAnimations.SnapshotCollection<FreightAnimationSaveState, FreightAnimationDiscrete>().ConfigureAwait(false),
+                FreightAnimations = await Animations.OfType<FreightAnimationDiscrete>().SnapshotImmutableArray<FreightAnimationSaveState, FreightAnimationDiscrete>().ConfigureAwait(false),
+                EmptyAnimations = await EmptyAnimations.SnapshotImmutableArray<FreightAnimationSaveState, FreightAnimationDiscrete>().ConfigureAwait(false),
             };
         }
 

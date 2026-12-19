@@ -716,7 +716,7 @@ namespace Orts.Simulation.RollingStocks.SubSystems.Controllers
                 MaximumValue = MaximumValue,
                 StepSize = StepSize,
                 NotchIndex = NotchIndex,
-                NotchStates = await Notches.Cast<MSTSNotch>().SnapshotCollection<NotchSaveState, MSTSNotch>().ConfigureAwait(false),
+                NotchStates = await Notches.Cast<MSTSNotch>().SnapshotImmutableArray<NotchSaveState, MSTSNotch>().ConfigureAwait(false),
                 PreviousNotchValue = previousValue,
             };
         }
