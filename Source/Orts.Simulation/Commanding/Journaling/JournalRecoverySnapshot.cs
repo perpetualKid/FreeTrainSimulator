@@ -1,7 +1,7 @@
 using System;
 
 using FreeTrainSimulator.Common.Position;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 
 using MemoryPack;
 

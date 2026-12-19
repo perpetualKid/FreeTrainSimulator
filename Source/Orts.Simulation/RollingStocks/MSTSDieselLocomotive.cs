@@ -39,7 +39,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.DebugInfo;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 
 using Microsoft.Xna.Framework;
 

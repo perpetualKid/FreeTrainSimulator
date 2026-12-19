@@ -34,7 +34,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.DebugInfo;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime;
@@ -265,7 +265,11 @@ namespace Orts.Simulation.Timetables
                 NeedAttach = await NeedAttach.SnapshotListDictionary().ConfigureAwait(false),
                 NeedStationTransfer = await NeedStationTransfer.SnapshotListDictionary().ConfigureAwait(false),
                 NeedTrainTransfer = new Dictionary<int, int>(NeedTrainTransfer),
-                DelayedStarts = DelayedStartSettings.ToArray(),
+                DelayedStarts = Array.ConvertAll(DelayedStartSettings.ToArray(), static delay => new TimetableStartDelaySaveState
+                {
+                    FixedPart = delay.FixedPart,
+                    RandomPart = delay.RandomPart,
+                }),
                 ReverseAddedDelay = ReverseAddedDelaySperM,
                 DelayedStart = DelayStart,
                 DelayedStartState = DelayedStartState,
@@ -373,7 +377,8 @@ namespace Orts.Simulation.Timetables
 
             NeedTrainTransfer = new Dictionary<int, int>(timetableTrainSaveState.NeedTrainTransfer);
 
-            DelayedStartSettings.FromArray(timetableTrainSaveState.DelayedStarts);
+            DelayedStartSettings.FromArray(Array.ConvertAll(timetableTrainSaveState.DelayedStarts,
+                static delay => new DelayedStart(delay.FixedPart, delay.RandomPart)));
             ReverseAddedDelaySperM = timetableTrainSaveState.ReverseAddedDelay;
 
             DelayStart = timetableTrainSaveState.DelayedStart;

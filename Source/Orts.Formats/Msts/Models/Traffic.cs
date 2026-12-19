@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Models.SaveState;
 
 using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Parsers;

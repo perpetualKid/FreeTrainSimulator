@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Online;
 using FreeTrainSimulator.Online.Operations;

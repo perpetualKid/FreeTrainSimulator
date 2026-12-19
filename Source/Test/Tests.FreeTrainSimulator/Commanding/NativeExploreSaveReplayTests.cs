@@ -11,8 +11,7 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
-using FreeTrainSimulator.Models.Imported.Persistence;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Online.Operations;
@@ -22,14 +21,17 @@ using GetText;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
 
+using Orts.Formats.OpenRails.Models;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
+using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks.SubSystems.PowerSupplies;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.Timetables;
 
 using Tests.FreeTrainSimulator.Simulator;
 
@@ -43,6 +45,31 @@ namespace Tests.FreeTrainSimulator.Commanding
         private const float CheckpointBrake = 0.25f;
         private const float TargetBrake = 0.45f;
         private const float ExploreBrakeTolerance = 0.001f;
+
+        [TestMethod]
+        public async Task TimetableSnapshotPreservesDelayComponentsAndSlotsAsync()
+        {
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            TTTrain source = new TTTrain();
+            typeof(Train).GetProperty(nameof(Train.TrainType)).SetValue(source, TrainType.AiNotStarted);
+            typeof(Train).GetProperty(nameof(Train.RearTrackTraveller)).SetValue(source, simulator.PlayerLocomotive.Train.RearTrackTraveller);
+            source.DelayedStartSettings[DelayedStartType.PathRestart] = new DelayedStart(13, 7);
+            source.DelayedStartSettings[DelayedStartType.StationRestart] = new DelayedStart(29, 11);
+
+            TrainSaveState state = await source.Snapshot().ConfigureAwait(false);
+            TimetableStartDelaySaveState[] delays = state.TimetableTrainSaveState.DelayedStarts;
+            Assert.AreEqual(13, delays[(int)DelayedStartType.PathRestart].FixedPart);
+            Assert.AreEqual(7, delays[(int)DelayedStartType.PathRestart].RandomPart);
+            Assert.AreEqual(29, delays[(int)DelayedStartType.StationRestart].FixedPart);
+            Assert.AreEqual(11, delays[(int)DelayedStartType.StationRestart].RandomPart);
+
+            TTTrain restored = new TTTrain();
+            await restored.Restore(state).ConfigureAwait(false);
+            Assert.AreEqual(13, restored.DelayedStartSettings[DelayedStartType.PathRestart].FixedPart);
+            Assert.AreEqual(7, restored.DelayedStartSettings[DelayedStartType.PathRestart].RandomPart);
+            Assert.AreEqual(29, restored.DelayedStartSettings[DelayedStartType.StationRestart].FixedPart);
+            Assert.AreEqual(11, restored.DelayedStartSettings[DelayedStartType.StationRestart].RandomPart);
+        }
 
         [TestMethod]
         [DataRow("journal")]

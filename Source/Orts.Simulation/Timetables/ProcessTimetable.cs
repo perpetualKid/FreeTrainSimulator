@@ -33,7 +33,7 @@ using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Runtime.Track;
 

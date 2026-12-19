@@ -22,7 +22,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Api;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 
 using Microsoft.Xna.Framework;

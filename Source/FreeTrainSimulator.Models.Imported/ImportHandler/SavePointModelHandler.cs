@@ -12,8 +12,7 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
-using FreeTrainSimulator.Models.Imported.Persistence;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler

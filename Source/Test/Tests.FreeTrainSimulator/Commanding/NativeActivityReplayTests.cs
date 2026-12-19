@@ -12,9 +12,8 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
-using FreeTrainSimulator.Models.Imported.Persistence;
-using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
@@ -332,7 +331,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             byte[] snapshot = MemoryPackSerializer.Serialize(await activity.Snapshot().ConfigureAwait(false));
             activity = AttachActivityEvents(simulator, "ActivitySuccess ( )");
-            await activity.Restore(MemoryPackSerializer.Deserialize<global::FreeTrainSimulator.Models.Imported.State.ActivitySaveState>(snapshot)).ConfigureAwait(false);
+            await activity.Restore(MemoryPackSerializer.Deserialize<global::FreeTrainSimulator.Models.SaveState.ActivitySaveState>(snapshot)).ConfigureAwait(false);
             activity.Update();
             Assert.IsTrue(simulator.GamePaused);
             Assert.IsInstanceOfType<EventCategorySystemWrapper>(activity.EventList[3]);

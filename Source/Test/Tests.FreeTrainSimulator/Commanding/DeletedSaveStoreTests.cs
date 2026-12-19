@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 
-using FreeTrainSimulator.Models.Imported.Persistence;
+using FreeTrainSimulator.Models.SaveState;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 

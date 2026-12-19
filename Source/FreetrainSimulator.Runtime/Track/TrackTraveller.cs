@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Position;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Track;
 
 using Microsoft.Xna.Framework;
@@ -490,14 +491,12 @@ namespace FreeTrainSimulator.Runtime.Track
         /// <summary>
         /// Not supported. <see cref="TrackTraveller"/> is a <see langword="readonly record struct"/>;
         /// <see langword="this"/> cannot be reassigned by an instance method.
-        /// Use <see cref="TrackTravellerSaveState"/> as an <see cref="ISaveStateRestoreApi{TSaveState,TRuntime}"/>
-        /// activator to create a restored instance via <c>CreateRuntimeTarget(saveState)</c>,
-        /// or call the static <see cref="InitializeTraveller(TrackTravellerSaveState)"/> factory directly.
+        /// Use the static <see cref="InitializeTraveller(TrackTravellerSaveState)"/> factory.
         /// </summary>
         /// <exception cref="NotSupportedException">Always thrown.</exception>
         public ValueTask Restore(TrackTravellerSaveState saveState)
             => throw new NotSupportedException(
-                $"{nameof(TrackTraveller)} is immutable. Use {nameof(TrackTravellerSaveState)}.{nameof(ISaveStateRestoreApi<TrackTravellerSaveState, TrackTraveller>.CreateRuntimeTarget)} or the static {nameof(InitializeTraveller)} factory to restore.");
+                $"{nameof(TrackTraveller)} is immutable. Use the static {nameof(InitializeTraveller)} factory to restore.");
 
         /// <summary>
         /// Restores a <see cref="TrackTraveller"/> from a previously taken <see cref="TrackTravellerSaveState"/>,

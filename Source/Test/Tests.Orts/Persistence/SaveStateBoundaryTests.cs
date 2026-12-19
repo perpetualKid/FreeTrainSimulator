@@ -4,13 +4,14 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Api;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Signalling;
 
 using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Orts.Formats.Msts.Models;
 using Orts.Simulation.Physics;
 using Orts.Simulation.Signalling;
 using Orts.Simulation.Track;
@@ -104,6 +105,32 @@ namespace Tests.Orts.Persistence
             Assert.AreSequenceEqual(expectedArray3, snapshot.DeadlockTraps[2]);
             Assert.AreSequenceEqual(expectedArray4, snapshot.DeadlocksActive);
             Assert.AreSequenceEqual(expectedArray5, snapshot.DeadlocksAwaited);
+        }
+
+        [TestMethod]
+        public async Task TrackCircuitSnapshotPreservesActivePinSlotsAndEmptySentinel()
+        {
+            TrackCircuitSection source = new TrackCircuitSection(1);
+            TrackPin linkedPin = new TrackPin(17, TrackDirection.Reverse);
+            TrackPin clearedPin = linkedPin.FromLink(-1);
+            source.ActivePins[TrackDirection.Ahead, SignalLocation.FarEnd] = linkedPin;
+            source.ActivePins[TrackDirection.Reverse, SignalLocation.FarEnd] = clearedPin;
+
+            TrackCircuitSectionSaveState snapshot = await source.Snapshot().ConfigureAwait(false);
+            TrackCircuitPinSaveState savedPin = snapshot.ActivePins[(int)TrackDirection.Ahead, (int)SignalLocation.FarEnd];
+            Assert.AreEqual(17, savedPin.Link);
+            Assert.AreEqual(TrackDirection.Reverse, savedPin.Direction);
+            TrackCircuitPinSaveState emptyPin = snapshot.ActivePins[(int)TrackDirection.Reverse, (int)SignalLocation.NearEnd];
+            Assert.AreEqual(-1, emptyPin.Link);
+            Assert.AreEqual((TrackDirection)(-1), emptyPin.Direction);
+            source.ActivePins[TrackDirection.Ahead, SignalLocation.FarEnd] = TrackPin.Empty;
+
+            TrackCircuitSection restored = new TrackCircuitSection(1);
+            await restored.Restore(snapshot).ConfigureAwait(false);
+
+            Assert.AreEqual(linkedPin, restored.ActivePins[TrackDirection.Ahead, SignalLocation.FarEnd]);
+            Assert.AreEqual(TrackPin.Empty, restored.ActivePins[TrackDirection.Reverse, SignalLocation.NearEnd]);
+            Assert.AreEqual(clearedPin, restored.ActivePins[TrackDirection.Reverse, SignalLocation.FarEnd]);
         }
 
         [TestMethod]

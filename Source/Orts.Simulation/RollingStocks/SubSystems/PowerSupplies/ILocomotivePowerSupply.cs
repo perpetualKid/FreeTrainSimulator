@@ -17,7 +17,7 @@
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Api;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 
 namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
 {

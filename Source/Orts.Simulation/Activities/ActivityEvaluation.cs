@@ -10,7 +10,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime;
 

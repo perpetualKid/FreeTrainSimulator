@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 
 using MemoryPack;
 

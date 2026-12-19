@@ -27,7 +27,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Api;
-using FreeTrainSimulator.Models.Imported.State;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime;
 
@@ -305,10 +305,20 @@ namespace Orts.Simulation.Track
 
         public async ValueTask<TrackCircuitSectionSaveState> Snapshot()
         {
+            TrackPin[,] activePins = ActivePins.ToArray();
+            TrackCircuitPinSaveState[,] pins = new TrackCircuitPinSaveState[activePins.GetLength(0), activePins.GetLength(1)];
+            for (int direction = 0; direction < pins.GetLength(0); direction++)
+                for (int end = 0; end < pins.GetLength(1); end++)
+                    pins[direction, end] = new TrackCircuitPinSaveState
+                    {
+                        Link = activePins[direction, end].Link,
+                        Direction = activePins[direction, end].Direction,
+                    };
+
             return new TrackCircuitSectionSaveState()
             {
                 Index = Index,
-                ActivePins = ActivePins.ToArray(),
+                ActivePins = pins,
                 JunctionSetManual = JunctionSetManual,
                 JunctionLastRoute = JunctionLastRoute,
                 TrackCircuitState = await CircuitState.Snapshot().ConfigureAwait(false),
@@ -326,7 +336,13 @@ namespace Orts.Simulation.Track
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            ActivePins.FromArray(saveState.ActivePins);
+            TrackCircuitPinSaveState[,] activePins = saveState.ActivePins;
+            ArgumentNullException.ThrowIfNull(activePins);
+            TrackPin[,] pins = new TrackPin[activePins.GetLength(0), activePins.GetLength(1)];
+            for (int direction = 0; direction < pins.GetLength(0); direction++)
+                for (int end = 0; end < pins.GetLength(1); end++)
+                    pins[direction, end] = new TrackPin(activePins[direction, end].Link, activePins[direction, end].Direction);
+            ActivePins.FromArray(pins);
             JunctionSetManual = saveState.JunctionSetManual;
             JunctionLastRoute = saveState.JunctionLastRoute;
             await CircuitState.Restore(saveState.TrackCircuitState, occupationDirections).ConfigureAwait(false);
