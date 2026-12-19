@@ -5,6 +5,7 @@ using System.Reflection;
 
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Recovery;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
@@ -53,9 +54,96 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(RecoverySummary).Assembly.GetType("FreeTrainSimulator.Models.Recovery.RecoveryBaselineHeader", throwOnError: true)] = ["SessionId", "Mode", "Summary"],
             [typeof(RecoverySummary)] = ["ContentFolderName", "RouteName", "PathName", "ConsistName", "StartTime", "Season", "Weather", "ProfileName"],
 
+            [typeof(AccessPathDetailSaveState)] = ["AccessPath", "AccessTraveller", "AccessPathName", "TableExitIndex", "TableVectorIndex", "TableMiddleEntry", "TableMiddleExit", "TableApproachOffset"],
+            [typeof(ActionItemSaveState)] = ["ActionItemType", "Distance", "MaxSpeedLimit", "MaxSpeedSignal", "MaxTempSpeedLimit", "TrackSectionIndex", "RequiredSpeed", "ActivateDistance", "InsertedDistance", "RequestedTablePath", "NextActionType", "OriginalMaxTrainSpeed", "SignalItemSaveState"],
+            [typeof(ActivityEvaluationState)] = ["CouplerBreaks", "TravellingTooFast", "TrainOverTurned", "BrakedHoseSnapped", "DistanceTravelled", "FullTrainBrakeUnder8kmh", "FullBrakeAbove16kmh", "OverSpeedCoupling", "EmergencyButtonStopped", "EmergencyButtonMoving", "OverSpeed", "OverSpeedInitialTime", "OverSpeedTime", "DepartBeforeBoarding", "AutoPilotRunning", "AutoPilotInitialTime", "AutoPilotTime"],
+            [typeof(ActivityEventSaveState)] = ["TimesTriggered", "Enabled", "ActivationLevel"],
+            [typeof(ActivitySaveState)] = ["Tasks", "CurrentTask", "PreviousTrainSpeed", "Completed", "Succeeded", "StartTime", "Events", "TriggeredEvent", "LogStationStops", "StationStopFile", "DeferredCompletionEvent"],
+            [typeof(ActivityTaskSaveState)] = ["Completed", "CompletedAt", "Message", "ScheduledArrival", "ScheduledDeparture", "ActualArrival", "ActualDeparture", "PlatformEnd1", "PlatformEnd2", "BooardingTime", "BoardingEndTime", "TimerCheck", "Arrived", "ReadyToDepart", "DistanceToSignal"],
+            [typeof(AiPathNodeSaveState)] = ["Index", "NodeType", "WaitTime", "WaitUntil", "NextMainNodeIndex", "NextMainTrackVectorNodeIndex", "NextSidingNodeIndex", "NextSidingTrackVectorNodeIndex", "JunctionIndex", "FacingJunction", "Location"],
+            [typeof(AiPathSaveState)] = ["AiPathNodeSaveStates", "ExpectedPath"],
+            [typeof(AiTrainSaveState)] = ["PlayerLocomotiveIndex", "StartTime", "MaxAcceleration", "MaxDeceleration", "PowerState", "Alpha10", "MovementState", "Efficiency", "MaxVelocity", "UnconditionalAttach", "DoorsCloseAdvance", "DoorsOpenDelay", "LevelCrossingHornPattern", "TrafficItemSaveStates"],
+            [typeof(AttachInfoSaveState)] = ["TrainNumber", "TrainName", "StationPlatformReference", "FirstToArrive", "Reverse", "Valid", "ReadyToAttach"],
+            [typeof(AuthoritySaveState)] = ["EndAuthorityType", "LastReservedSection", "Distance"],
+            [typeof(AutomaticWeatherSaveState)] = ["FogConditions", "OvercastConditions", "PrecipitationConditions", "ActiveIndex", "NextChangeTime", "ActualVisibility", "LastVisibility", "FogChangeRate", "FogLiftTime", "PrecipitationWeatherType", "PrecipitationTotalDuration", "PrecipitationTotalSpread", "PrecipitationActualRate", "PrecipitationRequiredRate", "PrecipitationRateOfChange", "PrecipitationEndSpell", "PrecipitationNextSpell", "PrecipitationStartRate", "PrecipitationEndRate", "OvercastCloudCover", "OvercastCloudRateOfChange"],
+            [typeof(AuxActionRefSaveState)] = ["NextAction", "RequiredSpeed", "RequiredDistance", "RouteIndex", "SubRouteIndex", "TrackCircuitSectionIndex", "Direction", "TriggerDistance", "GenericAction", "EndSignalIndex", "Duration", "Delay", "BrakeSection", "Absolute", "WaitPointAction", "LevelCrossingHornPattern"],
+            [typeof(BrakeSystemSaveState)] = ["BrakeLine1Pressure", "BrakeLine2Pressure", "BrakeLine3Pressure", "HandBrake", "ReleaseRate", "RetainerPressureThreshold", "AutoCylinderPressure", "AuxReservoirPressure", "EmergencyReservoirPressure", "ControlReservoirPressure", "CylinderPressure", "VacuumReservoirPressure", "FullServicePressure", "TripleValveState", "FrontBrakeHoseConnected", "AngleCockAOpen", "AngleCockBOpen", "BleedOffValveOpen", "HoldingValveState", "CylinderVolume", "BailOffOn", "ManualBraking", "ManualBrakePipeStateSaved", "AirCylinderPressure", "PreviousAirBrakePipePressure"],
+            [typeof(BuiltInVigilanceSaveState)] = ["Phase", "AlarmTimerOffset", "EmergencyTimerOffset", "PenaltyTimerOffset", "AlarmDisplay", "EmergencyDisplay", "AlarmSound", "PenaltyApplication", "Horn", "PowerAuthorization", "TractionAuthorization"],
+            [typeof(CabRendererSaveState)] = ["ActiveScreens"],
+            [typeof(CabSpringReturnSaveState)] = ["ControllerId", "Detent", "DisplayedDetent", "ElapsedSeconds", "MovedForward", "MovedAft"],
+            [typeof(CameraSaveState)] = ["Location", "FieldOfView", "TargetLocation", "AttachedTrainCarIndex", "Distance", "BrowseTracking", "BrowseForward", "BrowseBackward", "TrackingPosition", "TrackingRotation", "TrackingRotationStart", "SideLocation", "UsingRearCab", "CurrentViewPoint", "PreviousViewPoint", "CarId", "MovementAccumulator", "TracksideAnchor", "TracksideAltitudeOffset"],
+            [typeof(CircuitBreakerSaveState)] = ["ScriptName", "DelayTimer", "CircuitBreakerState", "TractionCutOffRelayState", "DriverClosingOrder", "DriverOpeningOrder", "DriverClosingAuthorization", "ClosingAuthorization"],
+            [typeof(CommandSwitchSaveState)] = ["CommandSwitch", "CommandButtonOn", "CommandButtonOff", "State"],
+            [typeof(ContainerSaveState)] = ["Name", "ShapeFileFolder", "ShapeFileName", "LoadFilePath", "ShapeOffset", "ContainerType", "Flipped", "Mass", "EmptyMass", "MaxMass", "RelativeStationPosition"],
+            [typeof(ContainerStationSaveState)] = ["ContainerStationId", "ContainerStationStatus", "ContainerPosition", "VerticalOffset", "ContainerStacks"],
+            [typeof(ContinuousInteractionHeader)] = ["InteractionId", "StartClock", "CaptureClock", "Phase", "ReplayOrigin", "EndReason"],
+            [typeof(ControlTrailerSaveState)] = ["GearboxControllerSaveState", "GearBoxIndication", "GearIndex"],
+            [typeof(ControllerSaveState)] = ["ControllerType", "CurrentValue", "MinimumValue", "MaximumValue", "StepSize", "NotchIndex", "NotchStates", "CheckNeutral", "ControllerPosition", "CurrentPosition", "ElapsedTimer", "EmergencyBrake", "Braking", "AnyKeyPressed", "AddPowerMode", "StateChanged", "TcsEmergencyBrake", "TcsFullServiceBrake", "TrainBrakeCapture", "PreviousNotchValue", "IntermediateValue"],
+            [typeof(CouplerSaveState)] = ["Rigid", "R0X", "R0Y", "R0Delta", "Stiffness1", "Stiffness2", "CouplerSlackA", "CouplerSlackB", "Break1", "Break2"],
+            [typeof(CruiseControlSaveState)] = ["SelectetdSpeed", "MaxForceDecreasing", "MaxForceIncreasing", "RestrictedRegionOdometerEnabled", "RestrictedRegionOdometerValue", "RestrictedRegionSelectedSpeed", "MaxAcceleration", "AxleNumber", "DynamicBrakePriority", "SpeedRegulatorMode", "SpeedSelectorMode", "TrainBrakePercent", "TrainLength", "TrainBrakeActive", "SelectedSpeedPresetPressed", "ForceControlInitialized", "SelectedSpeedClock", "SelectedSpeedLastStep", "SelectedForceStep", "AutomaticForcePercent", "AutomaticAccelerationDemandMpSS", "AutomaticForceBreakout", "AutomaticSlipReduction", "LaunchReductionElapsedSeconds", "LaunchPowerLimited"],
+            [typeof(DeadlockInfoSaveState)] = ["DeadlockIndex", "AvailablePaths", "PathReferences", "TrainReferences", "TrainLengthFit", "TrainOwnPath", "InverseInfo", "TrainSubpathIndex", "NextTrainSubpathIndex"],
+            [typeof(DeadlockPathInfoSaveState)] = ["Name", "PathInfo", "Groups", "UsableLength", "EndSectionIndex", "LastUsableSectionIndex", "AllowedTrains"],
+            [typeof(DetachInfoSaveState)] = ["TrainNumber", "TrainName", "DetachPosition", "DetachSectionIndex", "DetachUnits", "DetachUnitsNumber", "DetachTime", "ReverseDetachedTrain", "PlayerAutoDetach", "DetachConsists", "Valid", "DetachFormedStatic"],
+            [typeof(DieselEngineSaveState)] = ["DieselEngineState", "Rpm", "OutputPower", "DieselTemperature", "GovernorEnabled", "GearboxSaveState"],
+            [typeof(DieselLocomotiveSaveState)] = ["GearboxControllerSaveState", "DieselLevel", "EngineSaveStates"],
+            [typeof(DoorSaveState)] = ["DoorState", "Locked"],
+            [typeof(DynamicWeatherPropertyState)] = ["Timer", "ChangeRate", "Value", "TransitionTime"],
+            [typeof(DynamicWeatherSaveState)] = ["Overcast", "Fog", "PrecipitationIntensity", "PrecipitationLiquidity", "FogDistanceIncreasing", "StableWeatherTimer", "PrecipitationIntensityDelayTimer"],
+            [typeof(EndOfTrainSaveState)] = ["DeviceId", "EndOfTrainState"],
+            [typeof(FreightAnimationSaveState)] = ["IntakeOffset", "IntakeWidth", "PickupType", "Offset", "LoadingAreaLength", "AboveLoadingAreaLength", "LoadPosition", "Loaded", "Container"],
+            [typeof(FreightAnimationsSetSaveState)] = ["FreightWeight", "FreightType", "FreightAnimations", "EmptyAnimations"],
+            [typeof(GameSaveHeader)] = ["GameVersion", "Route", "Path", "MultiplayerGame", "GameTime", "RealSaveTime", "InitialLocation", "PlayerLocation", "DebriefEvaluation"],
+            [typeof(GameSavePayload)] = ["Simulator", "Viewer", "Evaluation", "ProfileSelections"],
+            [typeof(GearBoxSaveState)] = ["GearIndex", "NextGearIndex", "GearedUp", "GearedDown", "ClutchActive", "ClutchValue", "ManualGearUp", "ManualGearDown", "ManualGearChange", "ManualGearTimer"],
+            [typeof(LocomotiveSaveState)] = ["Bell", "Sander", "Wiper", "VacuumExhauster", "OdometerResetPosition", "OdometerCountingForward", "OdometerCountingUp", "OdometerVisible", "MainReservoirPressure", "CompressorActive", "VacuumMainReservoirVacuum", "VacuumExhausterActive", "TrainBrakePipeLeak", "AverageForce", "AxleSpeed", "CabLight", "RearCab", "PowerReduction", "ScoopBroken", "WaterScoopDown", "CurrentTrackSandBoxCapacity", "AdhesionFilter", "GenericItem1", "GenericItem2", "CalculatedCarHeaterSteamUsage", "RemoteControlGroup", "DistributedPowerUnitId", "PreviousGearBoxNotch", "PreviousChangedGearBoxNotch", "CurrentLocomotiveSteamHeatBoilerWaterCapacity", "ThrottleController", "TrainBrakeController", "EngineBrakeController", "BrakemanBrakeController", "DynamicBrakeController", "SteamHeatController", "TrainControlSystemSaveState", "AxleSaveState", "CruiseControlSaveState", "PowerSupplySaveState", "ControlTrailerSaveState", "DieselLocomotiveSaveState", "SteamLocomotiveSaveState", "ManualBell", "BellState", "EmergencyPushButtonLatched", "LocalThrottlePercent", "CombinedDynamicBrakeEngaged", "CombinedDynamicBrakeCommandStartTime", "CombinedDynamicBrakeControllerStartTime", "CombinedLocalDynamicBrakePercent", "CombinedDynamicBrakeForce", "SelectedTrainType", "CabSpringReturn"],
+            [typeof(MovingTableSaveState)] = ["Index", "ContinousMotion", "MoveToTarget", "MoveToAutoTarget", "TurntableFrameRate", "ConnectedTrackEnd", "SendNotifications", "Used", "RelativeFrontTraveller", "RelativeRearTraveller", "FinalFrontTraveller", "FinalRearTraveller", "TrainsOnTable", "WaitingTrains", "MotionDirection", "Offset", "ForwardConnection", "BackwardConnection", "TargetOffset", "RotationDirection", "AutoRotationDirection", "Target"],
+            [typeof(NotchSaveState)] = ["CurrentValue", "Smooth", "NotchStateType"],
+            [typeof(PantographSaveState)] = ["PantographState", "Time", "Delay"],
+            [typeof(PickupSaveState)] = ["PickupStaticConsist", "TrainNumber", "TrainName", "StationPlatformReference", "Valid"],
+            [typeof(PowerSupplySaveState)] = ["BatterySwitchState", "MasterKeyState", "ElectricTrainSupplySwitchState", "FrontElectricTrainSupplyCableConnected", "ElectricTrainSupplyState", "LowVoltagePowerSupplyState", "BatteryState", "VentilationState", "HeatingState", "AirConditioningState", "MainPowerSupplyState", "AuxiliaryPowerSupplyState", "CabPowerSupplyState", "HeatFlowRate", "ScriptName", "CircuitBreakerState", "TractionCutOffRelayState"],
+            [typeof(ScriptedTrainControlSystemSaveState)] = ["ScriptName", "ScriptState", "IndexedSwitches", "IndexedLatchedButtons", "BuiltInVigilance"],
+            [typeof(ServiceTrafficItemSaveState)] = ["ArrivalTime", "DepartureTime", "Distance", "PlatformId"],
+            [typeof(SignalEnvironmentSaveState)] = ["Signals", "TrackCircuitSectionsCount", "TrackCircuitSections", "LocationPassingPathsEnabled", "DeadlockReferences", "GlobalDeadlockIndex", "DeadlockDetails"],
+            [typeof(SignalItemSaveState)] = ["SignalItemType", "SignalItemState", "SignalIndex", "DistanceFound", "DistanceTrain", "DistanceObject", "PassengerSpeed", "FreightSpeed", "Flag", "ActualSpeed", "Processed"],
+            [typeof(SignalSaveState)] = ["SignalIndex", "SignalRoute", "EnabledTrainNumber", "NextActiveSignals", "TrainRouteIndex", "HoldState", "JunctionsPassed", "FullRoute", "AllowPartialRoute", "PropagatedAhead", "PropagatedPreviously", "ForcePropagationOnApproachControl", "SignalNumClearAheadActive", "RequestedNumClearAhead", "ApproachControlCleared", "ApproachControlSet", "ClaimLocked", "OverridePermission", "LockedTrains"],
+            [typeof(SimulatorSaveState)] = ["ClockTime", "Season", "Weather", "WeatherFile", "TimetableFile", "SignalEnvironmentSaveState", "MovingTables", "ActiveMovingTable", "Activity", "ContainerStations", "TimeTablePools", "Trains", "TimetableTrains", "TimetableStartTrains", "TimetableAutoGeneratedTrains", "PlayerIsInCab", "AdvancedAdhesionEnabled"],
+            [typeof(StationStopSaveState)] = ["StationStopType", "PlatformReference", "RouteIndex", "SubrouteIndex", "TrackCircuitSectionIndex", "TrackDirection", "ExitSignal", "HoldSignal", "NoWaitSignal", "NoClaimAllowed", "CallOnAllowed", "StopOffset", "ArrivalTime", "DepartureTime", "ActualArrival", "ActualDeparture", "StationStopPassed", "ConnectionsWaiting", "ConnectionsAwaited", "ConnnectionDetails", "ActualMinStopTime", "KeepClearFront", "KeepClearRear", "TerminalStop", "ForcePosition", "CloseupSignal", "Closeup", "RestrictPlatformToSignal", "ExtendPlatformToSignal", "EndStop"],
+            [typeof(SteamGearingSaveState)] = ["GearRatio", "MotiveForceGearRatio", "MaxSpeedMpH", "DisplayMaxSpeedMpH", "MaxTractiveEffortLbf", "MaxIndicatedHorsePower", "BoilerLimited", "DavisA", "EngagedDavisA", "NeutralDavisA", "MaxBoilerOutputHorsePower", "ConfiguredMaxIndicatedHorsePower"],
+            [typeof(SteamLocomotiveSaveState)] = ["RestoreGame", "CutoffController", "Injector1Controller", "Injector2Controller", "BlowerController", "DamperController", "FireboxDoorController", "FiringRateController", "SmallEjectorController", "LargeEjectorController", "BoilerHeatOut", "BoilerHeatIn", "PreviousBoilerHeatOut", "PreviousBoilerHeatSmoothed", "BurnRate", "TenderCoalMass", "RestoredMaxTotalCombinedWaterVolume", "RestoredCombinedTenderWaterVolume", "CumulativeWaterConsumption", "CurrentAuxTenderWaterVolume", "CurrentLocoTenderWaterVolume", "PreviousTenderWaterVolume", "SteamAuxTenderCoupled", "CylinderSteamUsage", "BoilerHeat", "BoilerMass", "BoilerPressure", "CoalExhausted", "WaterExhausted", "FireExhausted", "FuelBoost", "FuelBoostOnTimer", "FuelBoostResetTimer", "FuelBoostReset", "Injector1Active", "Injector1Fraction", "Injector2Active", "Injector2Fraction", "InjectorLockedOut", "InjectorLockOutTime", "InjectorLockOutResetTime", "WaterTempNew", "BkwDelta", "WaterFraction", "BoilerSteamHeat", "BoilerWaterHeat", "BoilerWaterDensity", "BoilerSteamDensity", "Evaporation", "FireMass", "FlueTemp", "SteamGearPosition", "FuelBurnRateSmoothed", "BoilerHeatSmoothed", "FuelRateSmoothed", "CylinderCocksOpen", "CompoundBypassOpen", "BlowdownValveOpen", "ManualFiring", "AiFiringOrder", "AiFiringOverride", "Gearing", "BurnRateFilterValue", "BoilerHeatFilterValue", "FuelRateFilterValue", "CylinderCockHeatLoss", "SafetyValveHeatLoss", "SafetyValveOpen", "SafetyValve2Open", "SafetyValve3Open", "SafetyValve4Open", "PendingInjectorWaterDebit", "HeatRatio", "PressureRatio", "FullBoilerHeatRatio", "MaxBoilerHeatRatio", "FusiblePlugBlown", "TotalSteamUsage", "PreviousTotalSteamUsage", "FullBoilerHeat", "FullMaxPressureBoilerHeat", "ShovelAnyway", "RadiationSteamLoss", "BlowerBurnEffect", "DamperBurnEffect", "BlowerSteamUsage", "BlowerOn", "HotStart", "SmokeColorFilterValue", "TenderWaterControllerValue"],
+            [typeof(TimetablePoolDetailSaveState)] = ["StoragePath", "StoragePathTraveller", "StoragePathReverseTraveller", "StorageName", "AccessPaths", "StoredUnits", "ClaimedUnits", "StorageLength", "StorageOffset", "TableExitIndex", "TableVectorIndex", "TableMiddleEntry", "TableMiddleExit", "RemainingLength", "MaxStoredUnits"],
+            [typeof(TimetablePoolSaveState)] = ["PoolType", "PoolName", "ForceCreation", "PoolDetails", "AccessDetails", "TurntableIndex", "TurntableApproachClearance", "TurntableReleaseClearance", "TurntableSpeed", "TurntableFrameRate"],
+            [typeof(TimetableTrainSaveState)] = ["CloseUpStabling", "Created", "CreatedAhead", "CreatedFromPool", "CreatedInPool", "ConsistName", "CreatePoolDirection", "MaxAccelerationPassenger", "MaxDecelerationPassenger", "MaxAccelerationFreight", "MaxDecelerationFreight", "ActivationTime", "TriggeredActivationRequired", "ActivationTriggerSaveStates", "WaitInfoSaveStates", "WaitInfoAnySaveStates", "StableCallOn", "FormedTrainNumber", "FormedStaticTrain", "ExitPool", "PoolAccessSection", "PoolStorageIndex", "PoolExitDirection", "FormedFromTrainNumber", "TimetableFormationCommand", "OriginalAiTrainNumber", "InheritStationStop", "FormsAtStation", "AttachInfoSaveState", "DetachInfoSaveStates", "TrainOnTurntableSaveState", "ActiveDetaches", "DetachUnits", "DetachPosition", "DetachPending", "PickupTrains", "PickupStaticTrains", "PickupStaticOnForms", "PickupNeeded", "TransferStationDetailsSaveStates", "TransferTrainDetailSateStates", "NeedAttach", "NeedStationTransfer", "NeedTrainTransfer", "DelayedStarts", "ReverseAddedDelay", "DelayedStartState", "DelayedStart", "RemainingDelay", "SpeedSettings", "SpeedRestrictionActive", "CruiseDelayMax", "DriverOnlyOperation", "ForceReversal", "Briefing"],
+            [typeof(TimetableTurntableControlSaveState)] = ["ParentIndex", "PoolName", "MovingTableState", "MovingTableAction", "StoragePathIndex", "AccessPathIndex", "ReverseFormation", "TurnTableExit", "ClearingDistance", "TrainSpeedMax", "TrainSpeedSignal", "TrainSpeedLimit", "StopPositionOnTurntable", "TrainOnTable", "TrainNumber", "FrontOnBoard", "RearOnBoard"],
+            [typeof(TrackCircuitPartialPathRouteSaveState)] = ["RouteElements"],
+            [typeof(TrackCircuitPositionSaveState)] = ["TrackCircuitSectionIndex", "Direction", "Offset", "RouteListIndex", "TrackNodeIndex", "DistanceTravelled"],
+            [typeof(TrackCircuitReversalInfoSaveState)] = ["Valid", "LastDivergeIndex", "FirstDivergeIndex", "DivergeSectorIndex", "DivergeOffset", "SignalAvailable", "SignalUsed", "LastSignalIndex", "FirstSignalIndex", "SignalSectorIndex", "SignalOffset", "ReverseReversalOffset", "ReversalIndex", "ReversalSectionIndex", "ReversalActionInserted"],
+            [typeof(TrackCircuitRouteElementAlternativePathSaveState)] = ["PathIndex", "TrackCircuitSectionIndex"],
+            [typeof(TrackCircuitRouteElementSaveState)] = ["TrackCircuitSectionIndex", "Direction", "OutPin", "AlternativePathStart", "AlternativePathEnd", "FacingPoint", "AlternativePathIndex", "MovingTableApproachPath"],
+            [typeof(TrackCircuitRoutePathSaveState)] = ["ActivePath", "ActiveAlternativePath", "RoutePaths", "AlternativePaths", "Waitpoints", "LoopEnd", "OriginalSubPath", "ReversalInfoSaveStates"],
+            [typeof(TrackCircuitSectionSaveState)] = ["Index", "ActivePins", "JunctionSetManual", "JunctionLastRoute", "TrackCircuitState", "DeadlockTraps", "DeadlocksActive", "DeadlocksAwaited", "DeadlockReference", "DeadlockBoundaries"],
+            [typeof(TrackCircuitStateSaveState)] = ["OccupationStates", "TrainReservation", "SignalReserved", "TrainPreReserved", "TrainClaimed", "Forced"],
+            [typeof(TrackTravellerSaveState)] = ["TrackNodeIndex", "SectionIndex", "SectionOffset", "Direction", "TrackDataBaseType"],
+            [typeof(TrafficItemSaveState)] = ["Efficiency", "PlatformStartId"],
+            [typeof(TrainAxleSaveState)] = ["SlipPercentage", "SlipSpeed", "AxleForce"],
+            [typeof(TrainBrakeCaptureState)] = ["Started", "Current", "Completed"],
+            [typeof(TrainBrakeInteractionObservation)] = ["Header", "Motion"],
+            [typeof(TrainBrakeMotionState)] = ["CurrentValue", "IntermediateValue", "NotchIndex", "Direction", "Target", "ToZero"],
+            [typeof(TrainBrakeSaveState)] = ["EqualReservoirPressure", "BrakeLine2Pressure", "BrakeLine3Pressure", "BrakeLine4Pressure", "RetainerSetting", "RetainerPercent", "TrainBrakePipeVolume", "TrainBrakeCylinderVolume", "TrainBrakeSystemVolume", "CurrentTrainBrakeSystemVolume", "VacuumBrakeEqualizerLocomotive"],
+            [typeof(TrainCarSaveState)] = ["UId", "Flipped", "CarId", "MotiveForce", "FrictionForce", "Speed", "CouplerSlack", "HeadLightState", "OriginalConsist", "PreviousTiltingZRot", "BrakesStuck", "CarHeatingInitialized", "SteamHoseLeakRateRandom", "CurrentCompartmentHeat", "SteamHeatMainPipeSteamPressure", "CompartmentHeaterOn", "BrakeSystemSaveState", "WagonSaveState", "EndOfTrainSaveState", "LocomotiveSaveState", "CachedAbsoluteSpeed"],
+            [typeof(TrainSaveState)] = ["TrainCars", "TrainNumber", "TrainName", "Speed", "InitialSpeed", "Acceleration", "TrainType", "MultiUnitDirection", "MultiUnitThrottle", "MultiUnitGearboxIndex", "MultiUnitDynamicBrake", "DistributedPowerThrottle", "DistributedPowerDynamicBrake", "DistributedPowerMode", "TrainBrakeSaveState", "TravellerSaveState", "LeadLocomotive", "AiBrake", "SlipperySpotDistance", "SlipperySpotLength", "TrainMaximumSpeed", "AllowedMaximumSpeed", "AllowedSignalMaximumSpeed", "AllowedLimitMaximumSpeed", "AllowedTemporaryLimitMaximumSpeed", "AllowedAbsoluteSignalMaximumSpeed", "AllowedAbsoluteLimitMaximumSpeed", "AllowedAbsoluteTemporaryLimitMaximumSpeed", "BrakingTime", "ContinuousBrakingTime", "RunningTime", "IncorporatedTrainNumber", "IncorporatingTrainNumber", "AuxTenderCoupled", "TrainTilting", "ClaimState", "EvaluateTrainSpeed", "EvaluationIntervall", "EvaluationLogContents", "EvaluationFile", "ValidRoutes", "RoutePathSaveState", "OccupiedTracks", "HoldingSignals", "StationStopSaveStates", "LastStationStop", "AtStation", "ReadyToDepart", "CheckStations", "AttachToTrainNumber", "DisplayMessage", "Delay", "PassedSignalSpeeds", "LastPassedSignals", "LoopSection", "AuthoritySaveStates", "ServiceTrafficTime", "ServiceTrafficItemSaveStates", "TrainControlMode", "OutOfControlReason", "DistanceTravelled", "PresentPositions", "PreviousPositions", "DistanceTravelledActions", "Pathless", "DeadlockInfo", "AuxActionsSaveStates", "AiTrainSaveState", "TimetableTrainSaveState", "MultiUnitReverser", "IndependentDistributedPowerBrake", "PhysicsWindSpeed", "PhysicsWindDirection"],
+            [typeof(TransferInfoSaveState)] = ["TransferType", "TransferUnits", "TransferUnitsCount", "TransferConsists", "TrainNumber", "TrainName", "StationPlatformReference", "Valid"],
+            [typeof(TriggerActivationSaveState)] = ["ActivatedTrain", "ActivationType", "PlatformId", "ActivatedTrainName"],
+            [typeof(ViewerSaveState)] = ["PlayerTrainIndex", "PlayerLocomotiveIndex", "SelectedTrainIndex", "SelectedCameraIndex", "CabOffset", "NightTexturesLoaded", "DayTexturesLoaded", "CameraStates", "CurrentCamera", "CabState2D", "CabState3D", "WeatherState", "FreeRoamCameraStates", "ActiveFreeRoamCameraIndex", "Cab3DEnabled", "Cab2DLetterboxed", "AbovegroundCameraIndex", "AbovegroundFreeRoamCameraIndex"],
+            [typeof(WagonSaveState)] = ["WagonFile", "SoundValues", "PantographSaveStates", "DoorSaveStates", "CouplerSaveStates", "Friction", "DavisA", "DavisB", "DavisC", "StandstillFriction", "MergeSpeedFriction", "BelowMergeSpeed", "Mass", "MaxBrakeForce", "MaxHandbrakeForce", "CurrentSteamHeatBoilerFuelCapacity", "CurrentCarSteamHeatBoilerWaterCapacity", "CarInsideTemp", "WheelBrakeSlideProtectionActive", "WheelBrakeSlideProtectionTimer", "DerailClimbDistance", "DerailPossible", "DerailExpected", "DerailElapsedTime", "PowerSupplySaveStates", "FreightAnimationsSaveState", "WeightControllerSaveState", "BrakeSystemConvertedForSimplifiedControls"],
+            [typeof(WaitInfoSaveState)] = ["WaitInfoType", "ActiveWait", "ActiveRouteIndex", "ActiveSubrouteIndex", "ActiveSectionIndex", "TrainNumber", "MaxDelay", "OwnDelay", "NotStarted", "AtStart", "WaitTrigger", "WaitEndTrigger", "WaitingTrainSubpathIndex", "WaitingTrainRouteIndex", "StationIndex", "HoldTime", "CheckPath", "CheckDirection"],
+            [typeof(WeatherConditionFogSaveState)] = ["Time", "SetTime", "LiftTime", "Visibility", "Overcast"],
+            [typeof(WeatherConditionOvercastSaveState)] = ["Time", "Overcast", "Variation", "RateOfChange", "Visibility"],
+            [typeof(WeatherConditionPrecipitationSaveState)] = ["Time", "PrecipitationWeatherType", "Densitiy", "Variation", "RateOfChange", "Probability", "Spread", "VisibilityAtMinDensity", "VisibilityAtMaxDensity", "OvercastPrecipitationStart", "OvercastBuildUp", "PrecipitationStartPhase", "OvercastDispersion", "PrecipitationEndPhase", "OvercastCondition"],
+            [typeof(WeatherSaveState)] = ["WeatherType", "RandomizeWeather", "FogVisibilityDistance", "OvercastFactor", "PrecipitationIntensity", "PrecipitationLiquidity", "WindDirection", "WindSpeed", "DynamicWeather", "AutomaticWeather"],
+
             [typeof(AllProfileSettingsModel)] = ["Id", "Name", "Version", "Tags", "Profile", "UpdateMode"],
             [typeof(ProfileDispatcherSettingsModel)] = ["Id", "Name", "Version", "Tags", "WindowSettings", "WindowScreen"],
-            [typeof(ProfileKeyboardSettingsModel)] = ["Id", "Name", "Version", "Tags"],
+            [typeof(ProfileKeyboardSettingsModel)] = ["Id", "Name", "Version", "Tags", "userCommands"],
             [typeof(ProfileModel)] = ["Id", "Name", "Version", "Tags"],
             [typeof(ProfileRailDriverSettingsModel)] = ["Id", "Name", "Version", "Tags"],
             [typeof(ProfileSelectionsModel)] = ["Id", "Name", "Version", "Tags", "FolderName", "RouteId", "ActivityType", "PathId", "ActivityId", "LocomotiveId", "WagonSetId", "StartTime", "TimetableSet", "TimetableName", "TimetableTrain", "TimetableDay", "WeatherChanges", "Season", "Weather", "GamePlayAction", "GameSaveFile"],
@@ -87,7 +175,7 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(SignalTrackItem)] = ["Location", "TrackItemIndex", "NodeIndex", "SectionDistance", "Flags", "SignalFlags", "Direction", "SignalData", "SignalType", "SignalDirection", "NormalSignal"],
             [typeof(SoundRegionTrackItem)] = ["Location", "TrackItemIndex", "NodeIndex", "SectionDistance", "Flags", "SoundRegionData1", "SoundRegionData2", "SoundRegionData3"],
             [typeof(SpeedpostTrackItem)] = ["Location", "TrackItemIndex", "NodeIndex", "SectionDistance", "Flags", "SpeedValue", "AlternativeSpeedValue", "SpeedpostType", "Angle"],
-            [typeof(TrackDatabase)] = ["TrackDataBaseType", "TrackItemSelectors", "TrackNodeConnectors"],
+            [typeof(TrackDatabase)] = ["endNodes", "vectorNodes", "junctionNodes", "sidingTrackItems", "platformTrackItems", "speedpostTrackItems", "milepostTrackItems", "hazardTrackItems", "pickupTrackItems", "levelCrossingTrackItems", "roadLevelCrossingTrackItems", "soundRegionTrackItems", "signalTrackItems", "crossoverTrackItems", "carSpawnerTrackItems", "emptyTrackItems", "TrackDataBaseType", "TrackItemSelectors", "TrackNodeConnectors"],
             [typeof(TrackItemIndex)] = ["TrackItems"],
             [typeof(TrackModel)] = ["Id", "Name", "Version", "Tags", "TrackDatabase", "RoadDatabase"],
             [typeof(TrackNodeConnector)] = ["ConnectorType", "Link", "Direction"],
@@ -150,7 +238,8 @@ namespace Tests.FreeTrainSimulator.Models
         // each type, take its declared public instance properties (metadata/declaration order) that MemoryPack
         // serializes. A property is serialized when it has a getter and is either settable (set/init) or backed by a
         // [MemoryPackConstructor] parameter (get-only records such as PathNode.Location). [MemoryPackIgnore] members
-        // (inherited by overrides) and the compiler-generated record EqualityContract are excluded.
+        // (inherited by overrides) and the compiler-generated record EqualityContract are excluded. For types mixing
+        // serialized fields and auto-properties, their backing fields let us compare order in the same metadata table.
         private static List<string> SerializedMemberOrder(Type modelType)
         {
             HashSet<string> constructorParameters = MemoryPackConstructorParameterNames(modelType);
@@ -163,8 +252,9 @@ namespace Tests.FreeTrainSimulator.Models
             List<string> members = new List<string>();
             foreach (Type type in hierarchy)
             {
-                foreach (PropertyInfo property in type.GetProperties(BindingFlags.Public | BindingFlags.NonPublic
-                    | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                const BindingFlags declaredInstance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+                List<PropertyInfo> properties = new List<PropertyInfo>();
+                foreach (PropertyInfo property in type.GetProperties(declaredInstance))
                 {
                     if (property.GetMethod == null)
                         continue;
@@ -179,8 +269,26 @@ namespace Tests.FreeTrainSimulator.Models
                         continue;
                     if (property.Name == "EqualityContract")
                         continue;
-                    members.Add(property.Name);
+                    properties.Add(property);
                 }
+
+                FieldInfo[] fields = type.GetFields(declaredInstance).Where(field =>
+                    (field.IsPublic || field.GetCustomAttribute<MemoryPackIncludeAttribute>() != null)
+                    && field.GetCustomAttribute<MemoryPackIgnoreAttribute>() == null).ToArray();
+                if (fields.Length == 0)
+                {
+                    members.AddRange(properties.Select(property => property.Name));
+                    continue;
+                }
+
+                List<(int Order, string Name)> orderedMembers = fields.Select(field => (field.MetadataToken, field.Name)).ToList();
+                foreach (PropertyInfo property in properties)
+                {
+                    FieldInfo backingField = type.GetField($"<{property.Name}>k__BackingField", declaredInstance);
+                    Assert.IsNotNull(backingField, $"Cannot determine the order of {type.FullName}.{property.Name} relative to serialized fields.");
+                    orderedMembers.Add((backingField.MetadataToken, property.Name));
+                }
+                members.AddRange(orderedMembers.OrderBy(member => member.Order).Select(member => member.Name));
             }
             return members;
         }
