@@ -1,26 +1,22 @@
-﻿using System.Collections.ObjectModel;
-
-using FreeTrainSimulator.Common.Api;
+﻿using System.Collections.Immutable;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ActivitySaveState : SaveStateBase
+    public sealed partial record ActivitySaveState
     {
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<ActivityTaskSaveState> Tasks { get; set; }
-        public int CurrentTask { get; set; }
-        public double PreviousTrainSpeed { get; set; }
-        public bool Completed { get; set; }
-        public bool Succeeded { get; set; }
-        public int StartTime { get; set; }
-        public Collection<ActivityEventSaveState> Events { get; set; }
-        public int TriggeredEvent { get; set; }
-        public bool LogStationStops { get; set; }
-        public string StationStopFile { get; set; }
-        public int? DeferredCompletionEvent { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
+        public ImmutableArray<ActivityTaskSaveState> Tasks { get; init; }
+        public int CurrentTask { get; init; }
+        public double PreviousTrainSpeed { get; init; }
+        public bool Completed { get; init; }
+        public bool Succeeded { get; init; }
+        public int StartTime { get; init; }
+        public ImmutableArray<ActivityEventSaveState> Events { get; init; }
+        public int TriggeredEvent { get; init; }
+        public bool LogStationStops { get; init; }
+        public string StationStopFile { get; init; }
+        public int? DeferredCompletionEvent { get; init; }
     }
 }

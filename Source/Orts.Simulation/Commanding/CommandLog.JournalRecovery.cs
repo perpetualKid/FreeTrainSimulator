@@ -139,7 +139,7 @@ namespace Orts.Simulation.Commanding
                 throw new InvalidDataException("The committed marker clock does not match the bound save.");
             }
             if (authoredActivity && (!JournalSegmentBaseline.SameAuthoredActivity(snapshot.Payload.ProfileSelections, prefix.Baseline.ProfileSelections)
-                || !JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.Payload.Simulator.Activity, prefix.Baseline.Snapshot.Activity.Events.Count)))
+                || !JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.Payload.Simulator.Activity, prefix.Baseline.Snapshot.Activity.Events.Length)))
             {
                 prefix.Dispose();
                 throw new InvalidDataException("The bound checkpoint is not a restorable save for the recorded authored Activity.");

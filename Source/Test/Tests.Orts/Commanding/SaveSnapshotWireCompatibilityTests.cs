@@ -29,11 +29,12 @@ namespace Tests.Orts.Commanding
         public TestContext TestContext { get; set; }
 
         [TestMethod]
-        // Pre-migration hashes from dcea1896e (camera), b60f9905a (cab), and e2a30f9a7 (weather).
-        [DataRow(false, false, "8e071a1aa03eeb928ca03993ad45e14fe1a86602714091855b8cfb06744dd6ba", "bc74ca75618c28ddbb67331ee5c0a71418786cc694546e698280b1a618716bc7")]
-        [DataRow(true, false, "f0449c6efc3a76d34b67f117806b91f07afba725e14bffe0474ba06a69079df0", "cbab155d4b717bd227f9575f0a983788f21943f8963f2de21b69ddf7bded0ffc")]
-        [DataRow(true, true, "cdd6522f75df0fe63471f24c9718849e96a06611123ede59bab8be94eb097b3a", "472a7db8433853820e0c37da90d53abd275d5337f6830ac63c275e9a8ea00193")]
-        public async Task ViewerKeepsSaveAndContinueWireLayoutAsync(bool includeCab, bool includeWeather, string expectedSaveHash, string expectedContinueHash)
+        // Pre-migration hashes from dcea1896e (camera), b60f9905a (cab), e2a30f9a7 (weather), and 7425ba67a (activity).
+        [DataRow(false, false, false, "8e071a1aa03eeb928ca03993ad45e14fe1a86602714091855b8cfb06744dd6ba", "bc74ca75618c28ddbb67331ee5c0a71418786cc694546e698280b1a618716bc7")]
+        [DataRow(true, false, false, "f0449c6efc3a76d34b67f117806b91f07afba725e14bffe0474ba06a69079df0", "cbab155d4b717bd227f9575f0a983788f21943f8963f2de21b69ddf7bded0ffc")]
+        [DataRow(true, true, false, "cdd6522f75df0fe63471f24c9718849e96a06611123ede59bab8be94eb097b3a", "472a7db8433853820e0c37da90d53abd275d5337f6830ac63c275e9a8ea00193")]
+        [DataRow(false, false, true, "a2c07dbc7b92a463d15238c485c0a8e055d912208dbf2bac8053c741d3ebeb8c", "7a8d3326bcf7ccc5030fefb9330fc03058c526bdcea67b8ff879033fca5bed57")]
+        public async Task SaveAndContinueKeepWireLayoutAsync(bool includeCab, bool includeWeather, bool includeActivity, string expectedSaveHash, string expectedContinueHash)
         {
             CameraSaveState camera = new CameraSaveState
             {
@@ -67,10 +68,12 @@ namespace Tests.Orts.Commanding
                 CabState3D = includeCab ? new CabRendererSaveState() : null,
                 WeatherState = includeWeather ? CreateWeatherFixture() : null,
             };
-            SimulatorSaveState simulator = new SimulatorSaveState { ClockTime = 42 };
+            SimulatorSaveState simulator = new SimulatorSaveState { ClockTime = 42, Activity = includeActivity ? CreateActivityFixture() : null };
+            ActivityEvaluationState evaluation = includeActivity ? new ActivityEvaluationState { CouplerBreaks = 2, DistanceTravelled = 12.5, AutoPilotRunning = true, AutoPilotTime = 27.25 } : null;
             ProfileSelectionsModel selections = new ProfileSelectionsModel
             {
-                ActivityType = ActivityType.Explorer,
+                ActivityType = includeActivity ? ActivityType.Activity : ActivityType.Explorer,
+                ActivityId = includeActivity ? "fixture-activity" : null,
                 FolderName = "fixture-folder",
                 RouteId = "fixture-route",
                 PathId = "fixture-path",
@@ -78,8 +81,8 @@ namespace Tests.Orts.Commanding
             };
             GameSaveState save = new GameSaveState
             {
-                Metadata = new GameSaveHeader { Route = "Fixture", GameTime = 42 },
-                Payload = new GameSavePayload { Simulator = simulator, Viewer = viewer, ProfileSelections = selections },
+                Metadata = new GameSaveHeader { Route = "Fixture", GameTime = 42, DebriefEvaluation = includeActivity },
+                Payload = new GameSavePayload { Simulator = simulator, Viewer = viewer, ProfileSelections = selections, Evaluation = evaluation },
             };
             JournalContinueSnapshot cleanClose = new JournalContinueSnapshot
             {
@@ -116,6 +119,9 @@ namespace Tests.Orts.Commanding
                 JournalContinueSnapshot restoredClose = await JournalSnapshotFile.ReadAsync<JournalContinueSnapshot>(continuePath, signature, token).ConfigureAwait(false);
                 AssertViewerState(restoredSave.Payload.Viewer);
                 AssertViewerState(restoredClose.Viewer);
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator.Activity), MemoryPackSerializer.Serialize(restoredSave.Payload.Simulator.Activity));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator.Activity), MemoryPackSerializer.Serialize(restoredClose.Baseline.Snapshot.Activity));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(evaluation), MemoryPackSerializer.Serialize(restoredSave.Payload.Evaluation));
 
                 void AssertViewerState(ViewerSaveState restored)
                 {
@@ -135,6 +141,24 @@ namespace Tests.Orts.Commanding
                 directory.Delete(recursive: true);
             }
         }
+
+        private static ActivitySaveState CreateActivityFixture() => new ActivitySaveState
+        {
+            Tasks =
+            [
+                new ActivityTaskSaveState { Message = "First stop", ScheduledArrival = TimeSpan.FromSeconds(40), ActualArrival = TimeSpan.FromSeconds(42), PlatformEnd1 = 10, PlatformEnd2 = 11, Arrived = true },
+                new ActivityTaskSaveState { Message = "Second stop", ScheduledArrival = TimeSpan.FromSeconds(75), PlatformEnd1 = 16, PlatformEnd2 = 17 },
+            ],
+            Events =
+            [
+                new ActivityEventSaveState { TimesTriggered = 2, Enabled = true, ActivationLevel = 1 },
+                new ActivityEventSaveState { ActivationLevel = 3 },
+            ],
+            CurrentTask = 1,
+            TriggeredEvent = 0,
+            DeferredCompletionEvent = 1,
+            StartTime = 17,
+        };
 
         private static WeatherSaveState CreateWeatherFixture()
         {

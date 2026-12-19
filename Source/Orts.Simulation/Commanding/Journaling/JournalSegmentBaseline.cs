@@ -141,7 +141,8 @@ namespace Orts.Simulation.Commanding.Journaling
             && string.Equals(left.ActivityId, right.ActivityId, StringComparison.OrdinalIgnoreCase);
 
         internal static bool ValidAuthoredActivitySnapshot(ActivitySaveState snapshot, int eventCount) =>
-            snapshot?.Events != null && snapshot.Events.Count == eventCount && snapshot.Tasks?.Count == 0
+            snapshot != null && !snapshot.Events.IsDefault && snapshot.Events.Length == eventCount
+            && !snapshot.Tasks.IsDefault && snapshot.Tasks.IsEmpty
             && snapshot.TriggeredEvent >= -1 && snapshot.TriggeredEvent < eventCount
             && (!snapshot.DeferredCompletionEvent.HasValue
                 || (snapshot.DeferredCompletionEvent.Value >= 0 && snapshot.DeferredCompletionEvent.Value < eventCount));
