@@ -78,5 +78,25 @@ namespace Tests.Orts.Commanding
             Assert.AreSequenceEqual(new[] { 71, 3 }, restored.ContainerStations.Keys.ToArray());
             Assert.AreSequenceEqual(new[] { "Zulu", "alpha" }, restored.TimeTablePools.Keys.ToArray());
         }
+
+        [TestMethod]
+        public void SimulatorRootMapsDistinguishEmptyFromMissing()
+        {
+            SimulatorSaveState emptyStations = new SimulatorSaveState
+            {
+                ContainerStations = SaveStateMap<int, ContainerStationSaveState>.Capture(new Dictionary<int, ContainerStationSaveState>()),
+            };
+            SimulatorSaveState restoredStations = MemoryPackSerializer.Deserialize<SimulatorSaveState>(MemoryPackSerializer.Serialize(emptyStations));
+            Assert.AreEqual(0, restoredStations.ContainerStations.Count);
+            Assert.IsNull(restoredStations.TimeTablePools);
+
+            SimulatorSaveState emptyPools = new SimulatorSaveState
+            {
+                TimeTablePools = SaveStateMap<string, TimetablePoolSaveState>.Capture(new Dictionary<string, TimetablePoolSaveState>()),
+            };
+            SimulatorSaveState restoredPools = MemoryPackSerializer.Deserialize<SimulatorSaveState>(MemoryPackSerializer.Serialize(emptyPools));
+            Assert.IsNull(restoredPools.ContainerStations);
+            Assert.AreEqual(0, restoredPools.TimeTablePools.Count);
+        }
     }
 }
