@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Graphics.MapView;
+using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.SaveState;
@@ -45,6 +46,23 @@ namespace Tests.FreeTrainSimulator.Simulator
                 "11:Reverse, 9:Ahead, 8:Ahead", "3:Reverse, 4:Reverse, 6:Ahead", "3:Reverse, 5:Reverse, 6:Ahead",
                 "6:Reverse, 4:Ahead, 3:Ahead", "8:Reverse, 10:Reverse, 11:Ahead", "8:Reverse, 9:Reverse, 11:Ahead",
             };
+
+        [TestMethod]
+        public async Task CreatingSimulatorRegistersPickupsFromItsOwnRouteAsync()
+        {
+            SyntheticPathFixture previous = new SyntheticPathFixture(TestContext);
+            await previous.CreateSimulator(false, TestContext.CancellationToken).ConfigureAwait(false);
+            SyntheticPathFixture current = new SyntheticPathFixture(TestContext);
+            TrackDatabase database = current.Track.TrackDatabase with
+            {
+                TrackItems = [new PickupTrackItem(new WorldLocation(Tile.Zero, new Vector3(-25, 0, 0)))],
+                TrackItemSelectors = ImmutableDictionary<int, TrackItemIndex>.Empty.Add(1, new TrackItemIndex { TrackItems = [0] }),
+            };
+
+            Simulation simulator = await current.CreateSimulator(current.Track with { TrackDatabase = database }, false, TestContext.CancellationToken).ConfigureAwait(false);
+
+            Assert.IsTrue(simulator.FuelManager.FuelPickupItems.ContainsKey(0));
+        }
 
         /// <summary>Bounded Toolbox reversal retains its selected track through guarded save, reload, and public startup.</summary>
         [TestMethod]

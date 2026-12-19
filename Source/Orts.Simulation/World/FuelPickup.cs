@@ -35,11 +35,20 @@ namespace Orts.Simulation.World
         public Dictionary<int, FuelPickupItem> FuelPickupItems { get; }
 
         public FuelManager(Simulator simulator)
+            : this(GetCurrentTrackDatabase(simulator))
         {
-            ArgumentNullException.ThrowIfNull(simulator);
-            TrackDatabase trackDatabase = RuntimeDataResolver.Instance?.TrackWorld?.TrackDatabase;
+        }
+
+        internal FuelManager(TrackDatabase trackDatabase)
+        {
             FuelPickupItems = trackDatabase != null ?
                 GetFuelPickupItemsFromDB(trackDatabase) : new Dictionary<int, FuelPickupItem>();
+        }
+
+        private static TrackDatabase GetCurrentTrackDatabase(Simulator simulator)
+        {
+            ArgumentNullException.ThrowIfNull(simulator);
+            return RuntimeDataResolver.Instance?.TrackWorld?.TrackDatabase;
         }
 
         private static Dictionary<int, FuelPickupItem> GetFuelPickupItemsFromDB(TrackDatabase trackDatabase)

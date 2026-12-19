@@ -222,7 +222,7 @@ namespace Orts.Simulation
         public string PathName { get; set; } = "<unknown>";
         public WorldLocation InitialLocation { get; private set; }
         public HazardManager HazardManager { get; }
-        public FuelManager FuelManager { get; }
+        public FuelManager FuelManager { get; private set; }
 
         public ContainerManager ContainerManager { get; }
 
@@ -306,7 +306,10 @@ namespace Orts.Simulation
 
             Simulator simulator = new Simulator(userSettings, routeModel);
             RuntimeResolver runtimeResolver = new RuntimeResolver();
-            await RuntimeDataResolver.Initialize(routeModel, simulator.MetricUnits, runtimeResolver, cancellationToken).ConfigureAwait(false);
+            RuntimeDataResolver routeData = await RuntimeDataResolver.PrepareAsync(routeModel, simulator.MetricUnits, runtimeResolver, cancellationToken).ConfigureAwait(false);
+            simulator.FuelManager = new FuelManager(routeData.TrackWorld.TrackDatabase);
+            cancellationToken.ThrowIfCancellationRequested();
+            routeData.Publish();
             return simulator;
         }
 
@@ -356,7 +359,6 @@ namespace Orts.Simulation
 
             Confirmer = new Confirmer(this);
             HazardManager = new HazardManager();
-            FuelManager = new FuelManager(this);
             ScriptManager = new ScriptManager();
             ContainerManager = new ContainerManager(this);
             Log = new CommandLog(this);
