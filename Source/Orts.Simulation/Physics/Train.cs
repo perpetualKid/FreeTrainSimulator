@@ -627,7 +627,7 @@ namespace Orts.Simulation.Physics
 
             return new TrainSaveState()
             {
-                TrainCars = [.. await Cars.SnapshotCollection<TrainCarSaveState, TrainCar>().ConfigureAwait(false)],
+                TrainCars = await Cars.SnapshotImmutableArray<TrainCarSaveState, TrainCar>().ConfigureAwait(false),
                 TrainNumber = Number,
                 TrainName = Name,
                 Speed = SpeedMpS,
@@ -672,11 +672,11 @@ namespace Orts.Simulation.Physics
                 EvaluationLogContents = evaluationContent,
                 EvaluationFile = evaluationLogFile,
 
-                ValidRoutes = [.. await ValidRoutes.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false)],
+                ValidRoutes = await ValidRoutes.SnapshotImmutableArray<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
                 RoutePathSaveState = TCRoute == null ? null : await TCRoute.Snapshot().ConfigureAwait(false),
                 OccupiedTracks = [.. OccupiedTrack.Select(track => track.Index)],
                 HoldingSignals = [.. HoldingSignals],
-                StationStopSaveStates = [.. await StationStops.SnapshotCollection<StationStopSaveState, StationStop>().ConfigureAwait(false)],
+                StationStopSaveStates = await StationStops.SnapshotImmutableArray<StationStopSaveState, StationStop>().ConfigureAwait(false),
                 LastStationStop = PreviousStop == null ? null : await PreviousStop.Snapshot().ConfigureAwait(false),
                 AtStation = AtStation,
                 ReadyToDepart = MayDepart,
@@ -688,17 +688,17 @@ namespace Orts.Simulation.Physics
                 LastPassedSignals = [.. lastSignalsPassed],
                 TrainControlMode = ControlMode,
                 OutOfControlReason = OutOfControlReason,
-                AuthoritySaveStates = [.. await EndAuthorities.SnapshotCollection<AuthoritySaveState, EndAuthority>().ConfigureAwait(false)],
+                AuthoritySaveStates = await EndAuthorities.SnapshotImmutableArray<AuthoritySaveState, EndAuthority>().ConfigureAwait(false),
                 LoopSection = LoopSection,
                 ServiceTrafficTime = trafficService?.Time ?? 0,
-                ServiceTrafficItemSaveStates = trafficService == null ? default : [.. await trafficService.SnapshotCollection<ServiceTrafficItemSaveState, ServiceTrafficItem>().ConfigureAwait(false)],
+                ServiceTrafficItemSaveStates = trafficService == null ? default : await trafficService.SnapshotImmutableArray<ServiceTrafficItemSaveState, ServiceTrafficItem>().ConfigureAwait(false),
                 DistanceTravelled = DistanceTravelledM,
-                PresentPositions = [.. await PresentPosition.SnapshotCollection<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false)],
-                PreviousPositions = [.. await PreviousPosition.SnapshotCollection<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false)],
-                DistanceTravelledActions = [.. await RequiredActions.SnapshotCollection<ActionItemSaveState, DistanceTravelledItem>().ConfigureAwait(false)],
+                PresentPositions = await PresentPosition.SnapshotImmutableArray<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false),
+                PreviousPositions = await PreviousPosition.SnapshotImmutableArray<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false),
+                DistanceTravelledActions = await RequiredActions.SnapshotImmutableArray<ActionItemSaveState, DistanceTravelledItem>().ConfigureAwait(false),
                 Pathless = IsPathless,
                 DeadlockInfoEntries = SaveStateMap.FreezeDeadlocks(TrainDeadlockInfo.Snapshot()),
-                AuxActionsSaveStates = [.. await AuxActionsContainer.SpecAuxActions.SnapshotCollection<AuxActionRefSaveState, AuxActionRef>().ConfigureAwait(false)],
+                AuxActionsSaveStates = await AuxActionsContainer.SpecAuxActions.SnapshotImmutableArray<AuxActionRefSaveState, AuxActionRef>().ConfigureAwait(false),
             };
         }
 

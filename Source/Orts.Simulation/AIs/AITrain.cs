@@ -169,7 +169,7 @@ namespace Orts.Simulation.AIs
                     DoorsCloseAdvance = doorCloseAdvance,
                     DoorsOpenDelay = doorOpenDelay,
                     LevelCrossingHornPattern = AILevelCrossingHornPattern.LevelCrossingHornPatternType(LevelCrossingHornPattern),
-                    TrafficItemSaveStates = ServiceDefinition == null ? default : [.. await ServiceDefinition.SnapshotCollection<TrafficItemSaveState, TrafficItem>().ConfigureAwait(false)],
+                    TrafficItemSaveStates = ServiceDefinition == null ? default : await ServiceDefinition.SnapshotImmutableArray<TrafficItemSaveState, TrafficItem>().ConfigureAwait(false),
                 },
             };
         }

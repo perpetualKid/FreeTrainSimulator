@@ -847,12 +847,12 @@ namespace Orts.Simulation.Track
             {
                 ActivePath = ActiveSubPath,
                 ActiveAlternativePath = ActiveAlternativePath,
-                RoutePaths = (await TCRouteSubpaths.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false)).ToImmutableArray(),
-                AlternativePaths = (await TCAlternativePaths.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false)).ToImmutableArray(),
+                RoutePaths = await TCRouteSubpaths.SnapshotImmutableArray<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
+                AlternativePaths = await TCAlternativePaths.SnapshotImmutableArray<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
                 Waitpoints = WaitingPoints.Select(item => item.Values.ToImmutableArray()).ToImmutableArray(),
                 LoopEnd = LoopEnd.ToImmutableArray(),
                 OriginalSubPath = OriginalSubpath,
-                ReversalInfoSaveStates = (await ReversalInfo.SnapshotCollection<TrackCircuitReversalInfoSaveState, TrackCircuitReversalInfo>().ConfigureAwait(false)).ToImmutableArray(),
+                ReversalInfoSaveStates = await ReversalInfo.SnapshotImmutableArray<TrackCircuitReversalInfoSaveState, TrackCircuitReversalInfo>().ConfigureAwait(false),
             };
         }
 

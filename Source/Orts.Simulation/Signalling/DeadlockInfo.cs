@@ -93,7 +93,7 @@ namespace Orts.Simulation.Signalling
             return new DeadlockInfoSaveState()
             {
                 DeadlockIndex = DeadlockIndex,                
-                AvailablePaths = (await AvailablePathList.SnapshotCollection<DeadlockPathInfoSaveState, DeadlockPathInfo>().ConfigureAwait(false)).ToImmutableArray(),
+                AvailablePaths = await AvailablePathList.SnapshotImmutableArray<DeadlockPathInfoSaveState, DeadlockPathInfo>().ConfigureAwait(false),
                 PathReferences = SaveStateMap<int, ImmutableArray<int>>.Capture(PathReferences, list => list == null ? default : list.ToImmutableArray()),
                 TrainReferences = SaveStateMap<int, ImmutableArray<int>>.Capture(TrainReferences, list => list == null ? default : list.ToImmutableArray()),
                 TrainLengthFit = SaveStateMap<int, SaveStateMap<int, bool>>.Capture(TrainLengthFit, SaveStateMap<int, bool>.Capture),

@@ -132,7 +132,7 @@ namespace Orts.Simulation.Track
         {
             return new TrackCircuitPartialPathRouteSaveState()
             {
-                RouteElements = (await this.SnapshotCollection<TrackCircuitRouteElementSaveState, TrackCircuitRouteElement>().ConfigureAwait(false)).ToImmutableArray(),
+                RouteElements = await this.SnapshotImmutableArray<TrackCircuitRouteElementSaveState, TrackCircuitRouteElement>().ConfigureAwait(false),
             };
         }
 
