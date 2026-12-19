@@ -1,28 +1,27 @@
 ﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class AuxActionRefSaveState : SaveStateBase
+    public sealed partial record AuxActionRefSaveState
     {
-        public AuxiliaryAction NextAction { get; set; }
-        public float RequiredSpeed { get; set; }
-        public float RequiredDistance { get; set; }
-        public int RouteIndex { get; set; }
-        public int SubRouteIndex { get; set; }
-        public int TrackCircuitSectionIndex { get; set; }
-        public Direction Direction { get; set; }
-        public int TriggerDistance { get; set; }
-        public bool GenericAction { get; set; }
-        public int EndSignalIndex { get; set; }
-        public int? Duration { get; set; }
-        public int Delay { get; set; }
-        public float BrakeSection { get; set; }
-        public bool Absolute { get; set; }
-        public bool WaitPointAction { get; set; }
-        public LevelCrossingHornPattern LevelCrossingHornPattern { get; set; }
+        public AuxiliaryAction NextAction { get; init; }
+        public float RequiredSpeed { get; init; }
+        public float RequiredDistance { get; init; }
+        public int RouteIndex { get; init; }
+        public int SubRouteIndex { get; init; }
+        public int TrackCircuitSectionIndex { get; init; }
+        public Direction Direction { get; init; }
+        public int TriggerDistance { get; init; }
+        public bool GenericAction { get; init; }
+        public int EndSignalIndex { get; init; }
+        public int? Duration { get; init; }
+        public int Delay { get; init; }
+        public float BrakeSection { get; init; }
+        public bool Absolute { get; init; }
+        public bool WaitPointAction { get; init; }
+        public LevelCrossingHornPattern LevelCrossingHornPattern { get; init; }
     }
 }

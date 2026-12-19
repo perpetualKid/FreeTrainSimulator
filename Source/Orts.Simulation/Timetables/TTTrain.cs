@@ -23,6 +23,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -218,70 +219,72 @@ namespace Orts.Simulation.Timetables
         {
             TrainSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.TimetableTrainSaveState = new TimetableTrainSaveState()
+            return saveState with
             {
-                CloseUpStabling = Closeup,
-                Created = Created,
-                CreatedAhead = CreateAhead,
-                CreatedFromPool = CreateFromPool,
-                CreatedInPool = CreateInPool,
-                ConsistName = ForcedConsistName,
-                CreatePoolDirection = CreatePoolDirection,
-                MaxAccelerationPassenger = MaxAccelMpSSP,
-                MaxDecelerationPassenger = MaxDecelMpSSP,
-                MaxAccelerationFreight = MaxAccelMpSSF,
-                MaxDecelerationFreight = MaxDecelMpSSF,
-                ActivationTime = ActivateTime,
-                TriggeredActivationRequired = TriggeredActivationRequired,
-                ActivationTriggerSaveStates = await ActivatedTrainTriggers.SnapshotCollection<TriggerActivationSaveState, TriggerActivation>().ConfigureAwait(false),
-                WaitInfoSaveStates = waitList == null ? null : await waitList.SnapshotCollection<WaitInfoSaveState, WaitInfo>().ConfigureAwait(false),
-                WaitInfoAnySaveStates = waitAnyList == null ? null : await waitAnyList.SnapshotListDictionary<WaitInfoSaveState, WaitInfo, int>().ConfigureAwait(false),
-                StableCallOn = StableCallOn,
-                FormedTrainNumber = Forms,
-                FormedStaticTrain = FormsStatic,
-                ExitPool = ExitPool,
-                PoolAccessSection = PoolAccessSection,
-                PoolStorageIndex = PoolStorageIndex,
-                PoolExitDirection = PoolExitDirection,
-                FormedFromTrainNumber = FormedOf,
-                OriginalAiTrainNumber = OrgAINumber,
-                TimetableFormationCommand = FormedOfType,
-                FormsAtStation = FormsAtStation,
-                InheritStationStop = SetStop,
-
-                AttachInfoSaveState = AttachDetails == null ? null : await AttachDetails.Snapshot().ConfigureAwait(false),
-                DetachInfoSaveStates = DetachDetails == null ? null : await DetachDetails.SnapshotListDictionary<DetachInfoSaveState, DetachInfo, int>().ConfigureAwait(false),
-                TrainOnTurntableSaveState = ActiveTurntable == null ? null : await ActiveTurntable.Snapshot().ConfigureAwait(false),
-                ActiveDetaches = DetachActive.ToArray(),
-                DetachUnits = DetachUnits,
-                DetachPosition = DetachPosition,
-                DetachPending = DetachPending,
-                PickupTrains = new Collection<int>(PickUpTrains.ToList()),
-                PickupStaticTrains = new Collection<int>(PickUpStatic.ToList()),
-                PickupNeeded = NeedPickUp,
-                PickupStaticOnForms = PickUpStaticOnForms,
-                TransferStationDetailsSaveStates = await TransferStationDetails.SnapshotDictionary<TransferInfoSaveState, TransferInfo, int>().ConfigureAwait(false),
-                TransferTrainDetailSateStates = await TransferTrainDetails.SnapshotListDictionary<TransferInfoSaveState, TransferInfo, int>().ConfigureAwait(false),
-                NeedAttach = await NeedAttach.SnapshotListDictionary().ConfigureAwait(false),
-                NeedStationTransfer = await NeedStationTransfer.SnapshotListDictionary().ConfigureAwait(false),
-                NeedTrainTransfer = new Dictionary<int, int>(NeedTrainTransfer),
-                DelayedStarts = Array.ConvertAll(DelayedStartSettings.ToArray(), static delay => new TimetableStartDelaySaveState
+                TimetableTrainSaveState = new TimetableTrainSaveState()
                 {
-                    FixedPart = delay.FixedPart,
-                    RandomPart = delay.RandomPart,
-                }),
-                ReverseAddedDelay = ReverseAddedDelaySperM,
-                DelayedStart = DelayStart,
-                DelayedStartState = DelayedStartState,
-                RemainingDelay = RestdelayS,
-                SpeedSettings = SpeedSettings.ToArray(),
-                SpeedRestrictionActive = SpeedRestrictionActive,
-                CruiseDelayMax = CruiseMaxDelay,
-                DriverOnlyOperation = DriverOnlyOperation,
-                ForceReversal = ForceReversal,
-                Briefing = Briefing,
+                    CloseUpStabling = Closeup,
+                    Created = Created,
+                    CreatedAhead = CreateAhead,
+                    CreatedFromPool = CreateFromPool,
+                    CreatedInPool = CreateInPool,
+                    ConsistName = ForcedConsistName,
+                    CreatePoolDirection = CreatePoolDirection,
+                    MaxAccelerationPassenger = MaxAccelMpSSP,
+                    MaxDecelerationPassenger = MaxDecelMpSSP,
+                    MaxAccelerationFreight = MaxAccelMpSSF,
+                    MaxDecelerationFreight = MaxDecelMpSSF,
+                    ActivationTime = ActivateTime,
+                    TriggeredActivationRequired = TriggeredActivationRequired,
+                    ActivationTriggerSaveStates = [.. await ActivatedTrainTriggers.SnapshotCollection<TriggerActivationSaveState, TriggerActivation>().ConfigureAwait(false)],
+                    WaitInfoSaveStates = waitList == null ? default : [.. await waitList.SnapshotCollection<WaitInfoSaveState, WaitInfo>().ConfigureAwait(false)],
+                    WaitInfoAnySaveStatesEntries = waitAnyList == null ? default : SaveStateMap.FreezeCollections(await waitAnyList.SnapshotListDictionary<WaitInfoSaveState, WaitInfo, int>().ConfigureAwait(false)),
+                    StableCallOn = StableCallOn,
+                    FormedTrainNumber = Forms,
+                    FormedStaticTrain = FormsStatic,
+                    ExitPool = ExitPool,
+                    PoolAccessSection = PoolAccessSection,
+                    PoolStorageIndex = PoolStorageIndex,
+                    PoolExitDirection = PoolExitDirection,
+                    FormedFromTrainNumber = FormedOf,
+                    OriginalAiTrainNumber = OrgAINumber,
+                    TimetableFormationCommand = FormedOfType,
+                    FormsAtStation = FormsAtStation,
+                    InheritStationStop = SetStop,
+
+                    AttachInfoSaveState = AttachDetails == null ? null : await AttachDetails.Snapshot().ConfigureAwait(false),
+                    DetachInfoSaveStatesEntries = DetachDetails == null ? default : SaveStateMap.FreezeCollections(await DetachDetails.SnapshotListDictionary<DetachInfoSaveState, DetachInfo, int>().ConfigureAwait(false)),
+                    TrainOnTurntableSaveState = ActiveTurntable == null ? null : await ActiveTurntable.Snapshot().ConfigureAwait(false),
+                    ActiveDetaches = [.. DetachActive],
+                    DetachUnits = DetachUnits,
+                    DetachPosition = DetachPosition,
+                    DetachPending = DetachPending,
+                    PickupTrains = [.. PickUpTrains],
+                    PickupStaticTrains = [.. PickUpStatic],
+                    PickupNeeded = NeedPickUp,
+                    PickupStaticOnForms = PickUpStaticOnForms,
+                    TransferStationDetailsSaveStatesEntries = SaveStateMap.Freeze(await TransferStationDetails.SnapshotDictionary<TransferInfoSaveState, TransferInfo, int>().ConfigureAwait(false)),
+                    TransferTrainDetailSateStatesEntries = SaveStateMap.FreezeCollections(await TransferTrainDetails.SnapshotListDictionary<TransferInfoSaveState, TransferInfo, int>().ConfigureAwait(false)),
+                    NeedAttachEntries = SaveStateMap.Freeze(NeedAttach, static items => items == null ? default : items.ToImmutableArray()),
+                    NeedStationTransferEntries = SaveStateMap.Freeze(NeedStationTransfer, static items => items == null ? default : items.ToImmutableArray()),
+                    NeedTrainTransferEntries = SaveStateMap.Freeze(NeedTrainTransfer),
+                    DelayedStarts = [.. DelayedStartSettings.Select(static delay => new TimetableStartDelaySaveState
+                    {
+                        FixedPart = delay.FixedPart,
+                        RandomPart = delay.RandomPart,
+                    })],
+                    ReverseAddedDelay = ReverseAddedDelaySperM,
+                    DelayedStart = DelayStart,
+                    DelayedStartState = DelayedStartState,
+                    RemainingDelay = RestdelayS,
+                    SpeedSettings = [.. SpeedSettings],
+                    SpeedRestrictionActive = SpeedRestrictionActive,
+                    CruiseDelayMax = CruiseMaxDelay,
+                    DriverOnlyOperation = DriverOnlyOperation,
+                    ForceReversal = ForceReversal,
+                    Briefing = Briefing,
+                },
             };
-            return saveState;
         }
 
         public override async ValueTask Restore([NotNull] TrainSaveState saveState)
@@ -312,16 +315,16 @@ namespace Orts.Simulation.Timetables
 
             await ActivatedTrainTriggers.RestoreCollectionCreateNewItems(timetableTrainSaveState.ActivationTriggerSaveStates).ConfigureAwait(false);
 
-            if (timetableTrainSaveState.WaitInfoSaveStates?.Count > 0)
+            if (!timetableTrainSaveState.WaitInfoSaveStates.IsDefaultOrEmpty)
             {
                 waitList = new List<WaitInfo>();
                 await waitList.RestoreCollectionCreateNewItems(timetableTrainSaveState.WaitInfoSaveStates).ConfigureAwait(false);
             }
 
-            if (timetableTrainSaveState.WaitInfoAnySaveStates?.Count > 0)
+            if (!timetableTrainSaveState.WaitInfoAnySaveStatesEntries.IsDefaultOrEmpty)
             {
                 waitAnyList = new Dictionary<int, List<WaitInfo>>();
-                await waitAnyList.RestoreListDictionaryCreateNewItem(timetableTrainSaveState.WaitInfoAnySaveStates).ConfigureAwait(false);
+                await waitAnyList.RestoreListDictionaryCreateNewItem(SaveStateMap.ThawCollections(timetableTrainSaveState.WaitInfoAnySaveStatesEntries)).ConfigureAwait(false);
             }
 
             StableCallOn = timetableTrainSaveState.StableCallOn;
@@ -344,10 +347,10 @@ namespace Orts.Simulation.Timetables
             FormsAtStation = timetableTrainSaveState.FormsAtStation;
 
             //DetachDetails = new Dictionary<int, List<DetachInfo>>();
-            if (timetableTrainSaveState.DetachInfoSaveStates != null)
-                await DetachDetails.RestoreListDictionaryCreateNewItem(timetableTrainSaveState.DetachInfoSaveStates).ConfigureAwait(false);
+            if (!timetableTrainSaveState.DetachInfoSaveStatesEntries.IsDefault)
+                await DetachDetails.RestoreListDictionaryCreateNewItem(SaveStateMap.ThawCollections(timetableTrainSaveState.DetachInfoSaveStatesEntries)).ConfigureAwait(false);
 
-            DetachActive.FromArray(timetableTrainSaveState.ActiveDetaches);
+            DetachActive.FromArray(timetableTrainSaveState.ActiveDetaches.ToArray());
             DetachUnits = timetableTrainSaveState.DetachUnits;
             DetachPosition = timetableTrainSaveState.DetachPosition;
             DetachPending = timetableTrainSaveState.DetachPending;
@@ -364,21 +367,21 @@ namespace Orts.Simulation.Timetables
             NeedPickUp = timetableTrainSaveState.PickupNeeded;
 
             TransferStationDetails = new Dictionary<int, TransferInfo>();
-            await TransferStationDetails.RestoreDictionaryCreateNewInstances(timetableTrainSaveState.TransferStationDetailsSaveStates).ConfigureAwait(false);
+            await TransferStationDetails.RestoreDictionaryCreateNewInstances(SaveStateMap.Thaw(timetableTrainSaveState.TransferStationDetailsSaveStatesEntries)).ConfigureAwait(false);
 
             TransferTrainDetails = new Dictionary<int, List<TransferInfo>>();
-            await TransferTrainDetails.RestoreListDictionaryCreateNewItem(timetableTrainSaveState.TransferTrainDetailSateStates).ConfigureAwait(false);
+            await TransferTrainDetails.RestoreListDictionaryCreateNewItem(SaveStateMap.ThawCollections(timetableTrainSaveState.TransferTrainDetailSateStatesEntries)).ConfigureAwait(false);
 
             NeedAttach = new Dictionary<int, List<int>>();
-            await NeedAttach.RestoreListDictionary(timetableTrainSaveState.NeedAttach).ConfigureAwait(false);
+            await NeedAttach.RestoreListDictionary(SaveStateMap.ThawCollections(timetableTrainSaveState.NeedAttachEntries)).ConfigureAwait(false);
 
             NeedStationTransfer = new Dictionary<int, List<int>>();
-            await NeedStationTransfer.RestoreListDictionary(timetableTrainSaveState.NeedStationTransfer).ConfigureAwait(false);
+            await NeedStationTransfer.RestoreListDictionary(SaveStateMap.ThawCollections(timetableTrainSaveState.NeedStationTransferEntries)).ConfigureAwait(false);
 
-            NeedTrainTransfer = new Dictionary<int, int>(timetableTrainSaveState.NeedTrainTransfer);
+            NeedTrainTransfer = SaveStateMap.Thaw(timetableTrainSaveState.NeedTrainTransferEntries) ?? throw new ArgumentNullException(nameof(timetableTrainSaveState.NeedTrainTransferEntries));
 
-            DelayedStartSettings.FromArray(Array.ConvertAll(timetableTrainSaveState.DelayedStarts,
-                static delay => new DelayedStart(delay.FixedPart, delay.RandomPart)));
+            DelayedStartSettings.FromArray(timetableTrainSaveState.DelayedStarts.Select(
+                static delay => new DelayedStart(delay.FixedPart, delay.RandomPart)).ToArray());
             ReverseAddedDelaySperM = timetableTrainSaveState.ReverseAddedDelay;
 
             DelayStart = timetableTrainSaveState.DelayedStart;
@@ -386,7 +389,7 @@ namespace Orts.Simulation.Timetables
             RestdelayS = timetableTrainSaveState.RemainingDelay;
 
             // preset speed values
-            SpeedSettings.FromArray(timetableTrainSaveState.SpeedSettings);
+            SpeedSettings.FromArray(timetableTrainSaveState.SpeedSettings.ToArray());
             SpeedRestrictionActive = timetableTrainSaveState.SpeedRestrictionActive;
             CruiseMaxDelay = timetableTrainSaveState.CruiseDelayMax;
 

@@ -1,17 +1,15 @@
-﻿using FreeTrainSimulator.Common.Api;
-
-using MemoryPack;
+﻿using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class PickupSaveState : SaveStateBase
+    public sealed partial record PickupSaveState
     {
-        public bool PickupStaticConsist { get; set; }
-        public int TrainNumber { get; set; }
-        public string TrainName { get; set; }
-        public int StationPlatformReference { get; set; }
-        public bool Valid { get; set; }
+        public bool PickupStaticConsist { get; init; }
+        public int TrainNumber { get; init; }
+        public string TrainName { get; init; }
+        public int StationPlatformReference { get; init; }
+        public bool Valid { get; init; }
 
     }
 }

@@ -1,16 +1,15 @@
 ﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TriggerActivationSaveState : SaveStateBase
+    public sealed partial record TriggerActivationSaveState
     {
-        public int ActivatedTrain { get; set; }
-        public TriggerActivationType ActivationType { get; set; }
-        public int PlatformId { get; set; }
-        public string ActivatedTrainName { get; set; }
+        public int ActivatedTrain { get; init; }
+        public TriggerActivationType ActivationType { get; init; }
+        public int PlatformId { get; init; }
+        public string ActivatedTrainName { get; init; }
     }
 }

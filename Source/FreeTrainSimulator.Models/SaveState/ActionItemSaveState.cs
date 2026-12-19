@@ -1,25 +1,24 @@
 ﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ActionItemSaveState : SaveStateBase
+    public sealed partial record ActionItemSaveState
     {
-        public ActionItemType ActionItemType { get; set; }
-        public float Distance { get; set; }
-        public float MaxSpeedLimit { get; set; }
-        public float MaxSpeedSignal { get; set; }
-        public float MaxTempSpeedLimit { get; set; }
-        public int TrackSectionIndex { get; set; }
-        public float RequiredSpeed { get; set; }
-        public float ActivateDistance { get; set; }
-        public float InsertedDistance { get; set; }
-        public int RequestedTablePath { get; set; }
-        public AiActionType NextActionType { get; set; }
-        public float OriginalMaxTrainSpeed { get; set; }
-        public SignalItemSaveState SignalItemSaveState { get; set; }
+        public ActionItemType ActionItemType { get; init; }
+        public float Distance { get; init; }
+        public float MaxSpeedLimit { get; init; }
+        public float MaxSpeedSignal { get; init; }
+        public float MaxTempSpeedLimit { get; init; }
+        public int TrackSectionIndex { get; init; }
+        public float RequiredSpeed { get; init; }
+        public float ActivateDistance { get; init; }
+        public float InsertedDistance { get; init; }
+        public int RequestedTablePath { get; init; }
+        public AiActionType NextActionType { get; init; }
+        public float OriginalMaxTrainSpeed { get; init; }
+        public SignalItemSaveState SignalItemSaveState { get; init; }
     }
 }

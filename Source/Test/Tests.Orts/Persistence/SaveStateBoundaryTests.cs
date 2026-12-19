@@ -45,24 +45,24 @@ namespace Tests.Orts.Persistence
             Dictionary<int, List<int>> pending = new Dictionary<int, List<int>> { [12] = [21, 22], [13] = [], [14] = null };
             TimetableTrainSaveState snapshot = new TimetableTrainSaveState
             {
-                NeedAttach = await pending.SnapshotListDictionary().ConfigureAwait(false),
-                NeedStationTransfer = await pending.SnapshotListDictionary().ConfigureAwait(false),
+                NeedAttachEntries = SaveStateMap.FreezeCollections(await pending.SnapshotListDictionary().ConfigureAwait(false)),
+                NeedStationTransferEntries = SaveStateMap.FreezeCollections(await pending.SnapshotListDictionary().ConfigureAwait(false)),
             };
             TimetableTrainSaveState saved = MemoryPackSerializer.Deserialize<TimetableTrainSaveState>(MemoryPackSerializer.Serialize(snapshot));
             Dictionary<int, List<int>> first = new Dictionary<int, List<int>>();
             Dictionary<int, List<int>> second = new Dictionary<int, List<int>>();
 
-            await first.RestoreListDictionary(saved.NeedAttach).ConfigureAwait(false);
-            await second.RestoreListDictionary(saved.NeedAttach).ConfigureAwait(false);
+            await first.RestoreListDictionary(SaveStateMap.ThawCollections(saved.NeedAttachEntries)).ConfigureAwait(false);
+            await second.RestoreListDictionary(SaveStateMap.ThawCollections(saved.NeedAttachEntries)).ConfigureAwait(false);
             Assert.AreSequenceEqual(expectedArray2122, first[12]);
             Assert.IsEmpty(first[13]);
             Assert.IsNull(first[14]);
             first[12].Clear();
 
             Assert.AreSequenceEqual(expectedArray2122, second[12]);
-            Assert.AreSequenceEqual(expectedArray2122, saved.NeedAttach[12]);
+            Assert.AreSequenceEqual(expectedArray2122, saved.NeedAttachEntries[0].Value);
             Dictionary<int, List<int>> transfers = new Dictionary<int, List<int>>();
-            await transfers.RestoreListDictionary(saved.NeedStationTransfer).ConfigureAwait(false);
+            await transfers.RestoreListDictionary(SaveStateMap.ThawCollections(saved.NeedStationTransferEntries)).ConfigureAwait(false);
             Assert.AreSequenceEqual(expectedArray2122, transfers[12]);
         }
 

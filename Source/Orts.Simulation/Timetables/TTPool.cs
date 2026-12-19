@@ -201,7 +201,7 @@ namespace Orts.Simulation.Timetables
                 PoolType = TimetablePoolType.TimetablePool,
                 PoolName = PoolName,
                 ForceCreation = forceCreation,
-                PoolDetails = new Collection<TimetablePoolDetailSaveState>(await Task.WhenAll(StoragePool.Select(async storagePool => await storagePool.Snapshot().ConfigureAwait(false)).ToList()).ConfigureAwait(false)),
+                PoolDetails = [.. await Task.WhenAll(StoragePool.Select(async storagePool => await storagePool.Snapshot().ConfigureAwait(false)).ToList()).ConfigureAwait(false)],
             };
         }
 

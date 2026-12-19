@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.IO;
@@ -27,6 +28,48 @@ namespace Tests.Orts.Commanding
     public sealed class SaveSnapshotWireCompatibilityTests
     {
         public TestContext TestContext { get; set; }
+
+        [TestMethod]
+        // SHA-256 captured before the migration at 9fccb4b3d.
+        public void TrainBundleKeepsOrderedMapsAndOptionalCollectionsOnTheWire()
+        {
+            TrainSaveState snapshot = new TrainSaveState
+            {
+                LastPassedSignals = [31, 7],
+                PassedSignalSpeedsEntries = SaveStateMap.Freeze(new Dictionary<int, float> { [31] = 8.5f, [7] = 11 }),
+                DeadlockInfoEntries = SaveStateMap.FreezeDeadlocks(new Dictionary<int, List<Dictionary<int, int>>>
+                {
+                    [31] = [new Dictionary<int, int> { [53] = 4, [3] = 2 }, null, []],
+                    [7] = null,
+                    [2] = [],
+                }),
+                LastStationStop = new StationStopSaveState
+                {
+                    ConnectionsWaiting = [53, 3],
+                    ConnectionsAwaitedEntries = SaveStateMap.Freeze(new Dictionary<int, int> { [53] = 11, [3] = 14 }),
+                    ConnnectionDetailsEntries = SaveStateMap.Freeze(new Dictionary<int, WaitInfoSaveState> { [53] = new WaitInfoSaveState { TrainNumber = 53 }, [3] = null }),
+                },
+                AiTrainSaveState = new AiTrainSaveState { TrafficItemSaveStates = [] },
+                TimetableTrainSaveState = new TimetableTrainSaveState
+                {
+                    WaitInfoSaveStates = default,
+                    ActiveDetaches = [12, 4],
+                    SpeedSettings = [2.5f, null, 3.25f],
+                    NeedAttachEntries = SaveStateMap.FreezeCollections(new Dictionary<int, Collection<int>> { [12] = [21, 22], [3] = [], [2] = null }),
+                    DetachInfoSaveStatesEntries = SaveStateMap.FreezeCollections(new Dictionary<int, Collection<DetachInfoSaveState>>
+                    {
+                        [12] = [new DetachInfoSaveState { DetachConsists = ["first", "second"] }],
+                        [3] = [],
+                    }),
+                },
+            };
+
+            byte[] bytes = MemoryPackSerializer.Serialize(snapshot);
+            byte[] roundTrip = MemoryPackSerializer.Serialize(MemoryPackSerializer.Deserialize<TrainSaveState>(bytes));
+
+            Assert.AreSequenceEqual(bytes, roundTrip);
+            Assert.AreEqual("6e390ac2b1812647c429ffd2e739f75d1887b638526e88b76534c18a84116d46", Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        }
 
         [TestMethod]
         // Pre-migration hashes from dcea1896e (camera), b60f9905a (cab), e2a30f9a7 (weather), and 7425ba67a (activity).
@@ -292,18 +335,18 @@ namespace Tests.Orts.Commanding
                             ],
                         },
                         ServiceTrafficTime = 300,
-                        ServiceTrafficItemSaveStates = new Collection<ServiceTrafficItemSaveState>
-                        {
+                        ServiceTrafficItemSaveStates =
+                        [
                             new ServiceTrafficItemSaveState { ArrivalTime = 320, DepartureTime = 345, Distance = 225.5f, PlatformId = 14 },
                             new ServiceTrafficItemSaveState { ArrivalTime = 390, DepartureTime = 405, Distance = 575.25f, PlatformId = 27 },
-                        },
+                        ],
                         AiTrainSaveState = new AiTrainSaveState
                         {
-                            TrafficItemSaveStates = new Collection<TrafficItemSaveState>
-                            {
+                            TrafficItemSaveStates =
+                            [
                                 new TrafficItemSaveState { Efficiency = 0.625f, PlatformStartId = 14 },
                                 new TrafficItemSaveState { Efficiency = 0.875f, PlatformStartId = 27 },
-                            },
+                            ],
                         },
                     },
                 ],

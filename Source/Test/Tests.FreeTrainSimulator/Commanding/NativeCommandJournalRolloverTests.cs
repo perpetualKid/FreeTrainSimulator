@@ -315,7 +315,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             object baseline = checkpointType.GetMethod("ReadBaseline", instanceCodec).Invoke(checkpoint, null);
             Type baselineType = baseline.GetType();
             SimulatorSaveState snapshot = (SimulatorSaveState)baselineType.GetProperty("Snapshot").GetValue(baseline);
-            snapshot.Trains.Single().MultiUnitDirection = direction;
+            SimulatorSaveState changedSnapshot = snapshot with { Trains = [snapshot.Trains.Single() with { MultiUnitDirection = direction }] };
+            baselineType.GetField("<Snapshot>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(baseline, changedSnapshot);
             checkpointType.GetProperty("Snapshot").SetValue(checkpoint, ImmutableArray.CreateRange(MemoryPackSerializer.Serialize(baselineType, baseline)));
             await ((Task)checkpointType.GetMethod("PublishAsync", instanceCodec).Invoke(checkpoint, [journalPath, slot])).ConfigureAwait(false);
         }

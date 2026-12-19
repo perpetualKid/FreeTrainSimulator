@@ -76,10 +76,12 @@ namespace Orts.Simulation.Physics
         {
             ActionItemSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.ActionItemType = ActionItemType.ClearSection;
-            saveState.TrackSectionIndex = TrackSectionIndex;
+            return saveState with
+            {
+                ActionItemType = ActionItemType.ClearSection,
+                TrackSectionIndex = TrackSectionIndex,
 
-            return saveState;
+            };
         }
 
         public override async ValueTask Restore([NotNull] ActionItemSaveState saveState)
@@ -115,12 +117,14 @@ namespace Orts.Simulation.Physics
         {
             ActionItemSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.ActionItemType = FreeTrainSimulator.Common.ActionItemType.ActiveSpeedLimit;
-            saveState.MaxSpeedLimit = MaxSpeedMpSLimit;
-            saveState.MaxSpeedSignal = MaxSpeedMpSSignal;
-            saveState.MaxTempSpeedLimit = MaxTempSpeedMpSLimit;
+            return saveState with
+            {
+                ActionItemType = FreeTrainSimulator.Common.ActionItemType.ActiveSpeedLimit,
+                MaxSpeedLimit = MaxSpeedMpSLimit,
+                MaxSpeedSignal = MaxSpeedMpSSignal,
+                MaxTempSpeedLimit = MaxTempSpeedMpSLimit,
 
-            return saveState;
+            };
         }
 
         public override async ValueTask Restore([NotNull] ActionItemSaveState saveState)
@@ -158,9 +162,11 @@ namespace Orts.Simulation.Physics
         {
             ActionItemSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.OriginalMaxTrainSpeed = OriginalMaxTrainSpeedMpS;
+            return saveState with
+            {
+                OriginalMaxTrainSpeed = OriginalMaxTrainSpeedMpS,
 
-            return saveState;
+            };
         }
 
         public override async ValueTask Restore(ActionItemSaveState saveState)

@@ -22,7 +22,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -91,9 +90,9 @@ namespace Orts.Simulation.Timetables
                 StoragePathTraveller = await StoragePathTraveller.Snapshot().ConfigureAwait(false),
                 StoragePathReverseTraveller = await StoragePathReverseTraveller.Snapshot().ConfigureAwait(false),
                 StorageName = StorageName,
-                AccessPaths = new Collection<TrackCircuitPartialPathRouteSaveState>(await Task.WhenAll(AccessPaths.Select(async accessPath => await accessPath.Snapshot().ConfigureAwait(false)).ToList()).ConfigureAwait(false)),
-                StoredUnits = new Collection<int>(StoredUnits.ToList()),
-                ClaimedUnits = new Collection<int>(ClaimUnits.ToList()),
+                AccessPaths = [.. await Task.WhenAll(AccessPaths.Select(async accessPath => await accessPath.Snapshot().ConfigureAwait(false)).ToList()).ConfigureAwait(false)],
+                StoredUnits = [.. StoredUnits],
+                ClaimedUnits = [.. ClaimUnits],
                 StorageLength = StorageLength,
                 StorageOffset = StorageCorrection,
                 TableExitIndex = TableExitIndex,

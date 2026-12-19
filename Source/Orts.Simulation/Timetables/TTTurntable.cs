@@ -435,14 +435,17 @@ namespace Orts.Simulation.Timetables
         public override async ValueTask<TimetablePoolSaveState> Snapshot()
         {
             TimetablePoolSaveState result = await base.Snapshot().ConfigureAwait(false);
-            result.PoolType = TimetablePoolType.TimetableTurntablePool;
-            result.AccessDetails = new Collection<AccessPathDetailSaveState>(await Task.WhenAll(AdditionalTurntableDetails.AccessPaths.Select(async accessPath => await accessPath.Snapshot().ConfigureAwait(false))).ConfigureAwait(false));
-            result.TurntableIndex = AdditionalTurntableDetails.TurntableIndex;
-            result.TurntableApproachClearance = AdditionalTurntableDetails.TurntableApproachClearanceM;
-            result.TurntableReleaseClearance = AdditionalTurntableDetails.TurntableReleaseClearanceM;
-            result.TurntableSpeed = AdditionalTurntableDetails.TurntableSpeedMpS;
-            result.TurntableFrameRate = AdditionalTurntableDetails.FrameRate;
-            return result;
+
+            return result with
+            {
+                PoolType = TimetablePoolType.TimetableTurntablePool,
+                AccessDetails = [.. await Task.WhenAll(AdditionalTurntableDetails.AccessPaths.Select(async accessPath => await accessPath.Snapshot().ConfigureAwait(false))).ConfigureAwait(false)],
+                TurntableIndex = AdditionalTurntableDetails.TurntableIndex,
+                TurntableApproachClearance = AdditionalTurntableDetails.TurntableApproachClearanceM,
+                TurntableReleaseClearance = AdditionalTurntableDetails.TurntableReleaseClearanceM,
+                TurntableSpeed = AdditionalTurntableDetails.TurntableSpeedMpS,
+                TurntableFrameRate = AdditionalTurntableDetails.FrameRate,
+            };
         }
 
         public override async ValueTask Restore([NotNull] TimetablePoolSaveState saveState)

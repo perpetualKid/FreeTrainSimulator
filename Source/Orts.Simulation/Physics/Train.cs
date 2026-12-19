@@ -44,7 +44,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -628,7 +627,7 @@ namespace Orts.Simulation.Physics
 
             return new TrainSaveState()
             {
-                TrainCars = await Cars.SnapshotCollection<TrainCarSaveState, TrainCar>().ConfigureAwait(false),
+                TrainCars = [.. await Cars.SnapshotCollection<TrainCarSaveState, TrainCar>().ConfigureAwait(false)],
                 TrainNumber = Number,
                 TrainName = Name,
                 Speed = SpeedMpS,
@@ -673,11 +672,11 @@ namespace Orts.Simulation.Physics
                 EvaluationLogContents = evaluationContent,
                 EvaluationFile = evaluationLogFile,
 
-                ValidRoutes = await ValidRoutes.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
+                ValidRoutes = [.. await ValidRoutes.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false)],
                 RoutePathSaveState = TCRoute == null ? null : await TCRoute.Snapshot().ConfigureAwait(false),
-                OccupiedTracks = new Collection<int>(OccupiedTrack.Select(track => track.Index).ToList()),
-                HoldingSignals = new Collection<int>(HoldingSignals.ToList()),
-                StationStopSaveStates = await StationStops.SnapshotCollection<StationStopSaveState, StationStop>().ConfigureAwait(false),
+                OccupiedTracks = [.. OccupiedTrack.Select(track => track.Index)],
+                HoldingSignals = [.. HoldingSignals],
+                StationStopSaveStates = [.. await StationStops.SnapshotCollection<StationStopSaveState, StationStop>().ConfigureAwait(false)],
                 LastStationStop = PreviousStop == null ? null : await PreviousStop.Snapshot().ConfigureAwait(false),
                 AtStation = AtStation,
                 ReadyToDepart = MayDepart,
@@ -685,21 +684,21 @@ namespace Orts.Simulation.Physics
                 AttachToTrainNumber = attachTo,
                 DisplayMessage = DisplayMessage,
                 Delay = Delay,
-                PassedSignalSpeeds = new Dictionary<int, float>(PassedSignalSpeeds),
-                LastPassedSignals = lastSignalsPassed.ToArray(),
+                PassedSignalSpeedsEntries = SaveStateMap.Freeze(PassedSignalSpeeds),
+                LastPassedSignals = [.. lastSignalsPassed],
                 TrainControlMode = ControlMode,
                 OutOfControlReason = OutOfControlReason,
-                AuthoritySaveStates = (await EndAuthorities.SnapshotCollection<AuthoritySaveState, EndAuthority>().ConfigureAwait(false)).ToArray(),
+                AuthoritySaveStates = [.. await EndAuthorities.SnapshotCollection<AuthoritySaveState, EndAuthority>().ConfigureAwait(false)],
                 LoopSection = LoopSection,
                 ServiceTrafficTime = trafficService?.Time ?? 0,
-                ServiceTrafficItemSaveStates = trafficService == null ? null : await trafficService.SnapshotCollection<ServiceTrafficItemSaveState, ServiceTrafficItem>().ConfigureAwait(false),
+                ServiceTrafficItemSaveStates = trafficService == null ? default : [.. await trafficService.SnapshotCollection<ServiceTrafficItemSaveState, ServiceTrafficItem>().ConfigureAwait(false)],
                 DistanceTravelled = DistanceTravelledM,
-                PresentPositions = await PresentPosition.SnapshotCollection<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false),
-                PreviousPositions = await PreviousPosition.SnapshotCollection<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false),
-                DistanceTravelledActions = await RequiredActions.SnapshotCollection<ActionItemSaveState, DistanceTravelledItem>().ConfigureAwait(false),
+                PresentPositions = [.. await PresentPosition.SnapshotCollection<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false)],
+                PreviousPositions = [.. await PreviousPosition.SnapshotCollection<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false)],
+                DistanceTravelledActions = [.. await RequiredActions.SnapshotCollection<ActionItemSaveState, DistanceTravelledItem>().ConfigureAwait(false)],
                 Pathless = IsPathless,
-                DeadlockInfo = TrainDeadlockInfo.Snapshot(),
-                AuxActionsSaveStates = await AuxActionsContainer.SpecAuxActions.SnapshotCollection<AuxActionRefSaveState, AuxActionRef>().ConfigureAwait(false),
+                DeadlockInfoEntries = SaveStateMap.FreezeDeadlocks(TrainDeadlockInfo.Snapshot()),
+                AuxActionsSaveStates = [.. await AuxActionsContainer.SpecAuxActions.SnapshotCollection<AuxActionRefSaveState, AuxActionRef>().ConfigureAwait(false)],
             };
         }
 
@@ -826,11 +825,11 @@ namespace Orts.Simulation.Physics
             DisplayMessage = saveState.DisplayMessage;
             Delay = saveState.Delay;
 
-            PassedSignalSpeeds = new Dictionary<int, float>(saveState.PassedSignalSpeeds);
+            PassedSignalSpeeds = SaveStateMap.Thaw(saveState.PassedSignalSpeedsEntries) ?? throw new ArgumentNullException(nameof(saveState.PassedSignalSpeedsEntries));
 
-            lastSignalsPassed.FromArray(saveState.LastPassedSignals);
+            lastSignalsPassed.FromArray(saveState.LastPassedSignals.ToArray());
 
-            if (saveState.ServiceTrafficItemSaveStates != null)
+            if (!saveState.ServiceTrafficItemSaveStates.IsDefault)
             {
                 trafficService = new ServiceTraffics(saveState.ServiceTrafficTime);
                 await trafficService.RestoreCollectionCreateNewItems(saveState.ServiceTrafficItemSaveStates).ConfigureAwait(false);
@@ -861,7 +860,7 @@ namespace Orts.Simulation.Physics
 
             AuxActionsContainer = new AuxActionsContainer(this);
             await AuxActionsContainer.SpecAuxActions.RestoreCollectionCreateNewItems(saveState.AuxActionsSaveStates, AuxActionsContainer).ConfigureAwait(false);
-            TrainDeadlockInfo = new TrainDeadlockInfo(this, saveState.DeadlockInfo);
+            TrainDeadlockInfo = new TrainDeadlockInfo(this, SaveStateMap.ThawDeadlocks(saveState.DeadlockInfoEntries));
 
             InitialSpeed = (float)saveState.InitialSpeed;
             IsPathless = saveState.Pathless;

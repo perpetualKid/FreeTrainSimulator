@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -17,6 +18,8 @@ using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Online.Operations;
 
 using GetText;
+
+using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
@@ -47,7 +50,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         private const float ExploreBrakeTolerance = 0.001f;
 
         [TestMethod]
-        public async Task TimetableSnapshotPreservesDelayComponentsAndSlotsAsync()
+        public async Task TimetableSnapshotPreservesDelaySlotsAndOwnsPendingListsAsync()
         {
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             TTTrain source = new TTTrain();
@@ -55,9 +58,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             typeof(Train).GetProperty(nameof(Train.RearTrackTraveller)).SetValue(source, simulator.PlayerLocomotive.Train.RearTrackTraveller);
             source.DelayedStartSettings[DelayedStartType.PathRestart] = new DelayedStart(13, 7);
             source.DelayedStartSettings[DelayedStartType.StationRestart] = new DelayedStart(29, 11);
+            source.NeedAttach.Add(12, [21, 22]);
+            source.NeedAttach.Add(3, []);
+            source.NeedAttach.Add(2, null);
 
             TrainSaveState state = await source.Snapshot().ConfigureAwait(false);
-            TimetableStartDelaySaveState[] delays = state.TimetableTrainSaveState.DelayedStarts;
+            source.NeedAttach[12].Clear();
+            state = MemoryPackSerializer.Deserialize<TrainSaveState>(MemoryPackSerializer.Serialize(state));
+            TimetableTrainSaveState timetable = state.TimetableTrainSaveState;
+            ImmutableArray<TimetableStartDelaySaveState> delays = timetable.DelayedStarts;
             Assert.AreEqual(13, delays[(int)DelayedStartType.PathRestart].FixedPart);
             Assert.AreEqual(7, delays[(int)DelayedStartType.PathRestart].RandomPart);
             Assert.AreEqual(29, delays[(int)DelayedStartType.StationRestart].FixedPart);
@@ -69,6 +78,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(7, restored.DelayedStartSettings[DelayedStartType.PathRestart].RandomPart);
             Assert.AreEqual(29, restored.DelayedStartSettings[DelayedStartType.StationRestart].FixedPart);
             Assert.AreEqual(11, restored.DelayedStartSettings[DelayedStartType.StationRestart].RandomPart);
+            Assert.AreSequenceEqual(new[] { 12, 3, 2 }, timetable.NeedAttachEntries.Select(entry => entry.Key));
+            Assert.AreSequenceEqual(new[] { 21, 22 }, restored.NeedAttach[12]);
+            Assert.IsEmpty(restored.NeedAttach[3]);
+            Assert.IsNull(restored.NeedAttach[2]);
+
+            restored.NeedAttach[12].Clear();
+            TTTrain restoredAgain = new TTTrain();
+            await restoredAgain.Restore(state).ConfigureAwait(false);
+            Assert.AreSequenceEqual(new[] { 21, 22 }, restoredAgain.NeedAttach[12]);
         }
 
         [TestMethod]
