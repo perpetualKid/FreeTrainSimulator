@@ -320,10 +320,10 @@ namespace Orts.Simulation.Signalling
                 SignalIndex = Index,
                 EnabledTrainNumber = EnabledTrain?.Train.Number ?? -1,
                 SignalRoute = SignalRoute != null ? await SignalRoute.Snapshot().ConfigureAwait(false) : null,
-                NextActiveSignals = new Collection<int>(Signalfound),
+                NextActiveSignals = new Collection<int>(Signalfound.ToList()),
                 TrainRouteIndex = TrainRouteIndex,
                 HoldState = HoldState,
-                JunctionsPassed = junctionsPassed?.Count > 0 ? new Collection<int>(junctionsPassed) : null,
+                JunctionsPassed = junctionsPassed?.Count > 0 ? new Collection<int>(junctionsPassed.ToList()) : null,
                 FullRoute = fullRoute,
                 AllowPartialRoute = allowPartialRoute,
                 PropagatedAhead = propagated,
@@ -335,7 +335,7 @@ namespace Orts.Simulation.Signalling
                 ApproachControlSet = approachControlSet,
                 ClaimLocked = claimLocked,
                 OverridePermission = OverridePermission,
-                LockedTrains = new Collection<(int, int)>(lockedTrains),
+                LockedTrains = new Collection<(int, int)>(lockedTrains.ToList()),
             };
         }
 

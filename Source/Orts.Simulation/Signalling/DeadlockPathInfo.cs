@@ -70,11 +70,11 @@ namespace Orts.Simulation.Signalling
             { 
                 PathInfo = await Path.Snapshot().ConfigureAwait(false),
                 Name = Name,
-                Groups = new Collection<string>(Groups),
+                Groups = new Collection<string>(Groups.ToList()),
                 UsableLength = UsefulLength,
                 EndSectionIndex = EndSectionIndex,
                 LastUsableSectionIndex = LastUsefulSectionIndex,
-                AllowedTrains = new Collection<int>(AllowedTrains),
+                AllowedTrains = new Collection<int>(AllowedTrains.ToList()),
             };
         }
 

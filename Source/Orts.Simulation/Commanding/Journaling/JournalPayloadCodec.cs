@@ -93,10 +93,9 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal static (JournalInputKind Kind, byte[] Payload) EncodeInput(IJournalInput input)
         {
-            if (input is null || !encoders.TryGetValue(input.GetType(), out (JournalInputKind Kind, Func<IJournalInput, byte[]> Encode) encoder))
-                throw new InvalidDataException("Unsupported journal input type.");
-
-            return (encoder.Kind, encoder.Encode(input));
+            return input is null || !encoders.TryGetValue(input.GetType(), out (JournalInputKind Kind, Func<IJournalInput, byte[]> Encode) encoder)
+                ? throw new InvalidDataException("Unsupported journal input type.")
+                : ((JournalInputKind Kind, byte[] Payload))(encoder.Kind, encoder.Encode(input));
         }
 
         internal static IJournalInput DecodeInput(JournalInputKind kind, ReadOnlySpan<byte> payload)

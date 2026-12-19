@@ -29,7 +29,7 @@ namespace Tests.Orts
     /// <summary>
     /// This class can be used to test for Trace.TraceWarning() calls.
     /// Instead of having the warnings go to the output window, they are captured by this class.
-    /// This means that if a warning is not expected, a fail will result.
+    /// This means that if a warning is not expectedArray2122, a fail will result.
     /// And if you want to test that a warning is given, you can test for that also.
     /// NotExpected and Expected set whether trace events are allowed; Matching checks a specific message.
     /// The assembly's global test cleanup restores the original listeners after each test, even on failure.
@@ -65,7 +65,7 @@ namespace Tests.Orts
         }
 
         /// <summary>
-        /// Declare that no warnings are expected to be generated during the following test.
+        /// Declare that no warnings are expectedArray2122 to be generated during the following test.
         /// </summary>
         public static void NotExpected()
         {
@@ -74,7 +74,7 @@ namespace Tests.Orts
         }
 
         /// <summary>
-        /// Declare that warnings are expected to be generated during the following test.
+        /// Declare that warnings are expectedArray2122 to be generated during the following test.
         /// </summary>
         public static void Expected()
         {
@@ -83,10 +83,10 @@ namespace Tests.Orts
         }
 
         /// <summary>
-        /// Declare that a specific warning is expected to be generated during the specified code.
+        /// Declare that a specific warning is expectedArray2122 to be generated during the specified code.
         /// </summary>
         /// <param name="pattern">Pattern to match the warning against; if there is no match, the test fails.</param>
-        /// <param name="code">Code which is expected to generate a matching warning.</param>
+        /// <param name="code">Code which is expectedArray2122 to generate a matching warning.</param>
         public static void Matching(string pattern, RunCode code)
         {
             Initialize();

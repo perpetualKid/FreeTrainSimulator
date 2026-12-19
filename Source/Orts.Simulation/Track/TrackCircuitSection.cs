@@ -312,9 +312,9 @@ namespace Orts.Simulation.Track
                 JunctionSetManual = JunctionSetManual,
                 JunctionLastRoute = JunctionLastRoute,
                 TrackCircuitState = await CircuitState.Snapshot().ConfigureAwait(false),
-                DeadlockTraps = new Dictionary<int, List<int>>(DeadlockTraps),
-                DeadlocksActive = new Collection<int>(DeadlockActives),
-                DeadlocksAwaited = new Collection<int>(DeadlockAwaited),
+                DeadlockTraps = CopyDeadlockTraps(DeadlockTraps),
+                DeadlocksActive = new Collection<int>(DeadlockActives.ToList()),
+                DeadlocksAwaited = new Collection<int>(DeadlockAwaited.ToList()),
                 DeadlockReference = DeadlockReference,
                 DeadlockBoundaries = DeadlockBoundaries != null ? new Dictionary<int, int>(DeadlockBoundaries) : null
             };
@@ -338,12 +338,15 @@ namespace Orts.Simulation.Track
                 signals.SetSwitch(OriginalIndex, JunctionLastRoute, this, occupationDirections.IsDefault);
             }
 
-            DeadlockTraps = saveState.DeadlockTraps;
+            DeadlockTraps = CopyDeadlockTraps(saveState.DeadlockTraps);
             DeadlockActives = saveState.DeadlocksActive.ToList();
             DeadlockAwaited = saveState.DeadlocksAwaited.ToList();
             DeadlockReference = saveState.DeadlockReference;
-            DeadlockBoundaries = saveState.DeadlockBoundaries;
+            DeadlockBoundaries = saveState.DeadlockBoundaries != null ? new Dictionary<int, int>(saveState.DeadlockBoundaries) : null;
         }
+
+        private static Dictionary<int, List<int>> CopyDeadlockTraps(Dictionary<int, List<int>> traps) =>
+            traps?.ToDictionary(entry => entry.Key, entry => entry.Value?.ToList(), traps.Comparer);
 
         internal void AddTunnelData(TunnelInfoData tunnelData)
         {

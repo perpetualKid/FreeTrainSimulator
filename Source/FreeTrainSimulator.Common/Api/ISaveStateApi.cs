@@ -185,13 +185,13 @@ namespace FreeTrainSimulator.Common.Api
         {
             ArgumentNullException.ThrowIfNull(source, nameof(source));
 
-            ConcurrentDictionary<TKey, Collection<TRuntime>> saveStates = new ConcurrentDictionary<TKey, Collection<TRuntime>>();
-            Parallel.ForEach(source, (sourceItem, cancellationToken) =>
+            Dictionary<TKey, Collection<TRuntime>> saveStates = new Dictionary<TKey, Collection<TRuntime>>(source.Count);
+            foreach (KeyValuePair<TKey, List<TRuntime>> sourceItem in source)
             {
-                _ = saveStates.TryAdd(sourceItem.Key, sourceItem.Value == null ? null : new Collection<TRuntime>(sourceItem.Value));
-            });
+                saveStates.Add(sourceItem.Key, sourceItem.Value == null ? null : new Collection<TRuntime>(new List<TRuntime>(sourceItem.Value)));
+            }
 
-            return ValueTask.FromResult(saveStates.ToDictionary());
+            return ValueTask.FromResult(saveStates);
         }
 
         public static ValueTask RestoreListDictionary<TRuntime, TKey>(this IDictionary<TKey, List<TRuntime>> target, IDictionary<TKey, Collection<TRuntime>> saveStates)
@@ -200,13 +200,11 @@ namespace FreeTrainSimulator.Common.Api
             ArgumentNullException.ThrowIfNull(saveStates, nameof(saveStates));
             ArgumentNullException.ThrowIfNull(target, nameof(target));
 
-            ConcurrentDictionary<TKey, List<TRuntime>> restoreItems = new ConcurrentDictionary<TKey, List<TRuntime>>();
-            Parallel.ForEach(saveStates, (saveState, cancellationToken) =>
+            foreach (KeyValuePair<TKey, Collection<TRuntime>> saveState in saveStates)
             {
-                List<TRuntime> targetItem = new List<TRuntime>(saveState.Value);
-            });
+                target.Add(saveState.Key, saveState.Value == null ? null : new List<TRuntime>(saveState.Value));
+            }
 
-            target.AddAll(restoreItems);
             return ValueTask.CompletedTask;
         }
 

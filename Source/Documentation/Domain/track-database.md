@@ -16,6 +16,10 @@ Signal and route speedpost travellers use a 2.5 m proximity limit on their speci
 
 A route speedpost that cannot be placed is logged and indexed as unavailable (`-1`), never as the previously added signal. This prevents a stale reference after signal-head merging and list compaction. Route-load validation must check placement warnings as well as successful startup: a skipped speedpost means a missing restriction.
 
+## Saved route and circuit state
+
+FTS snapshots own their copies of route waiting points and loop ends, signal routing and locks, train and circuit deadlock collections, and mutable timetable lists such as pending attaches, pickups, and storage claims. Capture must detach nested mutable values before background publication, and each restore must give the runtime its own mutable copies. These ownership rules do not change the saved field formats. See [Game saves and manual replay](https://github.com/perpetualKid/FreeTrainSimulator/wiki/Content-Storage#game-saves-and-manual-replay).
+
 ## Known gap
 
 [`ConvertTrackItems`](../../FreeTrainSimulator.Models.Imported/ImportHandler/TrainSimulator/TrackModelImportHandler.cs#L257) can skip adding an output for an item with no location owned by a non-vector node ([line 298](../../FreeTrainSimulator.Models.Imported/ImportHandler/TrainSimulator/TrackModelImportHandler.cs#L298)) and for an unsupported item type ([line 468](../../FreeTrainSimulator.Models.Imported/ImportHandler/TrainSimulator/TrackModelImportHandler.cs#L468)). Either skip shifts later items out of alignment; pair-linking can then overwrite the wrong item or fail. The first branch's comment says it should add an empty placeholder, but does not.

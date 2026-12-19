@@ -676,7 +676,7 @@ namespace Orts.Simulation.Physics
                 ValidRoutes = await ValidRoutes.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
                 RoutePathSaveState = TCRoute == null ? null : await TCRoute.Snapshot().ConfigureAwait(false),
                 OccupiedTracks = new Collection<int>(OccupiedTrack.Select(track => track.Index).ToList()),
-                HoldingSignals = new Collection<int>(HoldingSignals),
+                HoldingSignals = new Collection<int>(HoldingSignals.ToList()),
                 StationStopSaveStates = await StationStops.SnapshotCollection<StationStopSaveState, StationStop>().ConfigureAwait(false),
                 LastStationStop = PreviousStop == null ? null : await PreviousStop.Snapshot().ConfigureAwait(false),
                 AtStation = AtStation,
@@ -698,7 +698,7 @@ namespace Orts.Simulation.Physics
                 PreviousPositions = await PreviousPosition.SnapshotCollection<TrackCircuitPositionSaveState, TrackCircuitPosition>().ConfigureAwait(false),
                 DistanceTravelledActions = await RequiredActions.SnapshotCollection<ActionItemSaveState, DistanceTravelledItem>().ConfigureAwait(false),
                 Pathless = IsPathless,
-                DeadlockInfo = TrainDeadlockInfo.State(),
+                DeadlockInfo = TrainDeadlockInfo.Snapshot(),
                 AuxActionsSaveStates = await AuxActionsContainer.SpecAuxActions.SnapshotCollection<AuxActionRefSaveState, AuxActionRef>().ConfigureAwait(false),
             };
         }

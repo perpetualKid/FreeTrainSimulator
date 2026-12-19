@@ -849,8 +849,8 @@ namespace Orts.Simulation.Track
                 ActiveAlternativePath = ActiveAlternativePath,
                 RoutePaths = await TCRouteSubpaths.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
                 AlternativePaths = await TCAlternativePaths.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
-                Waitpoints = new Collection<int[]>(WaitingPoints.Select(item => item.Values).ToList()),
-                LoopEnd = new Collection<int>(LoopEnd),
+                Waitpoints = new Collection<int[]>(WaitingPoints.Select(item => item.Values.ToArray()).ToList()),
+                LoopEnd = new Collection<int>(LoopEnd.ToList()),
                 OriginalSubPath = OriginalSubpath,
                 ReversalInfoSaveStates = await ReversalInfo.SnapshotCollection<TrackCircuitReversalInfoSaveState, TrackCircuitReversalInfo>().ConfigureAwait(false),
             };

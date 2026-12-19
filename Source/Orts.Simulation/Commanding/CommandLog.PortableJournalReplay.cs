@@ -82,26 +82,27 @@ namespace Orts.Simulation.Commanding
                             throw new DirectoryNotFoundException("The recovery journal bound to this save is not available.");
                         }
 
-                        using FileStream sessionLease = portable ? null : RecoverySessionLease.AcquireSessionReadLease(recoveryRoot, sessionId);
-                        ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, profileName: null, requireProfile: false,
-                            portable: portable, previousSaveLinks: null, export: true, cancellationToken).ConfigureAwait(false);
-                        string archivePath = Path.Combine(staging.FullName, "prefix" + FileNameExtensions.JournalReplayFile);
-                        ZipArchive archive = await ZipFile.OpenAsync(archivePath, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false);
-                        await using (archive.ConfigureAwait(false))
+                        using (FileStream sessionLease = portable ? null : RecoverySessionLease.AcquireSessionReadLease(recoveryRoot, sessionId))
                         {
-                            long remainingJournalBytes = PortableJournalTotalLimit;
-                            for (int index = 0; index < prefix.PortableFiles.Length; index++)
+                            ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, profileName: null, requireProfile: false, portable: portable, previousSaveLinks: null, export: true, cancellationToken).ConfigureAwait(false);
+                            string archivePath = Path.Combine(staging.FullName, "prefix" + FileNameExtensions.JournalReplayFile);
+                            ZipArchive archive = await ZipFile.OpenAsync(archivePath, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false);
+                            await using (archive.ConfigureAwait(false))
                             {
-                                JournalFileExtent extent = prefix.PortableFiles[index];
-                                bool baseline = Path.GetExtension(extent.Path) == ".baseline";
-                                ReadOnlyMemory<byte> terminal = index == prefix.PortableFiles.Length - 1 ? prefix.TerminalFrame : default;
-                                long limit = baseline ? PortableBaselineLimit : Math.Min(PortableJournalLimit, remainingJournalBytes);
-                                await AddPrefixAsync(archive, extent.Path, extent.Length, limit, terminal, cancellationToken).ConfigureAwait(false);
-                                if (!baseline)
-                                    remainingJournalBytes -= extent.Length + terminal.Length;
+                                long remainingJournalBytes = PortableJournalTotalLimit;
+                                for (int index = 0; index < prefix.PortableFiles.Length; index++)
+                                {
+                                    JournalFileExtent extent = prefix.PortableFiles[index];
+                                    bool baseline = Path.GetExtension(extent.Path) == ".baseline";
+                                    ReadOnlyMemory<byte> terminal = index == prefix.PortableFiles.Length - 1 ? prefix.TerminalFrame : default;
+                                    long limit = baseline ? PortableBaselineLimit : Math.Min(PortableJournalLimit, remainingJournalBytes);
+                                    await AddPrefixAsync(archive, extent.Path, extent.Length, limit, terminal, cancellationToken).ConfigureAwait(false);
+                                    if (!baseline)
+                                        remainingJournalBytes -= extent.Length + terminal.Length;
+                                }
                             }
+                            await SavePackFile.ExportAsync(packPath, savePath, archivePath, cancellationToken).ConfigureAwait(false);
                         }
-                        await SavePackFile.ExportAsync(packPath, savePath, archivePath, cancellationToken).ConfigureAwait(false);
                     }
                     finally
                     {

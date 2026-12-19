@@ -822,7 +822,7 @@ namespace Orts.Simulation.Timetables
                 TrainName = TrainName,
                 ReverseDetachedTrain = reverseDetachedTrain,
                 PlayerAutoDetach = playerAutoDetach,
-                DetachConsists = detachConsists == null || detachConsists.Count == 0 ? null : new Collection<string>(detachConsists),
+                DetachConsists = detachConsists == null || detachConsists.Count == 0 ? null : new Collection<string>(new List<string>(detachConsists)),
                 DetachFormedStatic = DetachFormedStatic,
                 Valid = Valid,
             });

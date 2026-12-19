@@ -40,30 +40,33 @@ namespace Orts.Simulation.Commanding.Journaling
         {
             cancellationToken.ThrowIfCancellationRequested();
             List<FileStream> baselineLocks = [];
-            JournalPlaybackSpool spool = encodePortableTerminal ? null : new JournalPlaybackSpool();
+            JournalPlaybackSpool spool;
 
-            try
+            using (spool = encodePortableTerminal ? null : new JournalPlaybackSpool())
             {
                 try
                 {
-                    ValidatedJournalPrefix prefix = await ScanPrefixAsync(retainedPairs, resolvePair, recoveryMarginSeconds, checkpointId, expectedSessionId,
-                        startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts,
-                        cleanClose: null, historyHash: null, cancellationToken).ConfigureAwait(false);
-                    if (spool != null)
-                        await spool.SealAsync(cancellationToken).ConfigureAwait(false);
-                    // The returned prefix owns the spool until staging either transfers or disposes it.
-                    return prefix;
+                    try
+                    {
+                        ValidatedJournalPrefix prefix = await ScanPrefixAsync(retainedPairs, resolvePair, recoveryMarginSeconds, checkpointId, expectedSessionId,
+                            startSegment, startMarker, previousSaves, encodePortableTerminal, requirePortableEnd, spool, baselineLocks, trustedHandoff, interimStarts,
+                            cleanClose: null, historyHash: null, cancellationToken).ConfigureAwait(false);
+                        if (spool != null)
+                            await spool.SealAsync(cancellationToken).ConfigureAwait(false);
+                        // The returned prefix owns the spool until staging either transfers or disposes it.
+                        return prefix;
+                    }
+                    finally
+                    {
+                        foreach (FileStream baselineLock in baselineLocks)
+                            await baselineLock.DisposeAsync().ConfigureAwait(false);
+                    }
                 }
-                finally
+                catch
                 {
-                    foreach (FileStream baselineLock in baselineLocks)
-                        await baselineLock.DisposeAsync().ConfigureAwait(false);
+                    spool?.Dispose();
+                    throw;
                 }
-            }
-            catch
-            {
-                spool?.Dispose();
-                throw;
             }
         }
 
@@ -243,10 +246,19 @@ namespace Orts.Simulation.Commanding.Journaling
                         {
                             if (anchor.Batch == batch.Number && interimDigest.AsSpan().SequenceEqual(anchor.Digest.AsSpan()))
                             {
-                                interimStarts.Add(anchor with { Offset = spool.Position, SegmentBaseline = baseline.BaselineId, Session = baseline.SessionId,
-                                    Clock = batch.EndRouteClock, GameTime = segmentGameTime, ExternalVigilance = baseline.ExternalVigilance,
-                                    Route = baseline.RouteHierarchy, PathId = baseline.ProfileSelections.PathId, SignalCheckpointRequired = baseline.SignalCheckpoint != null,
-                                    CapturesSlipperyTrackDraws = baseline.CapturesSlipperyTrackDraws });
+                                interimStarts.Add(anchor with
+                                {
+                                    Offset = spool.Position,
+                                    SegmentBaseline = baseline.BaselineId,
+                                    Session = baseline.SessionId,
+                                    Clock = batch.EndRouteClock,
+                                    GameTime = segmentGameTime,
+                                    ExternalVigilance = baseline.ExternalVigilance,
+                                    Route = baseline.RouteHierarchy,
+                                    PathId = baseline.ProfileSelections.PathId,
+                                    SignalCheckpointRequired = baseline.SignalCheckpoint != null,
+                                    CapturesSlipperyTrackDraws = baseline.CapturesSlipperyTrackDraws
+                                });
                                 if (splitTimeline)
                                     (interimJournalTimes ??= [])[spool.Position] = batch.ClockTime;
                             }

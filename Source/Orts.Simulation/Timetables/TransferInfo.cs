@@ -209,7 +209,7 @@ namespace Orts.Simulation.Timetables
                 TransferType = transferType,
                 TransferUnits = transferUnitsInfo,
                 TransferUnitsCount = transferUnitCount,
-                TransferConsists = transferConsist == null ? null : new Collection<string>(transferConsist),
+                TransferConsists = transferConsist == null ? null : new Collection<string>(transferConsist.ToList()),
                 TrainNumber = TrainNumber,
                 TrainName = TrainName,
                 StationPlatformReference = StationPlatformReference,

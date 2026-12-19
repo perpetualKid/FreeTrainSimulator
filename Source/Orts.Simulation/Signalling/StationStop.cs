@@ -164,7 +164,7 @@ namespace Orts.Simulation.Signalling
                 ActualArrival = ActualArrival,
                 ActualDeparture = ActualDepart,
                 StationStopPassed = Passed,
-                ConnectionsWaiting = ConnectionsWaiting == null ? null : new Collection<int>(ConnectionsWaiting),
+                ConnectionsWaiting = ConnectionsWaiting == null ? null : new Collection<int>(new List<int>(ConnectionsWaiting)),
                 ConnectionsAwaited = ConnectionsAwaited == null ? null : new Dictionary<int, int>(ConnectionsAwaited),
                 ConnnectionDetails = ConnectionDetails == null ? null :await ConnectionDetails.SnapshotDictionary<WaitInfoSaveState, WaitInfo, int>().ConfigureAwait(false),
                 ActualMinStopTime = ActualMinStopTime,

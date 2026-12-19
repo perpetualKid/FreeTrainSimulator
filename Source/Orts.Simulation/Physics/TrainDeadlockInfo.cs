@@ -22,10 +22,14 @@ namespace Orts.Simulation.Physics
         internal TrainDeadlockInfo(Train train, Dictionary<int, List<Dictionary<int, int>>> deadlockInfo)
         {
             this.train = train;
-            this.deadlockInfo = deadlockInfo;
+            this.deadlockInfo = CopyDeadlockInfo(deadlockInfo);
         }
 
-        public Dictionary<int, List<Dictionary<int, int>>> State() { return deadlockInfo; }
+        public Dictionary<int, List<Dictionary<int, int>>> Snapshot() => CopyDeadlockInfo(deadlockInfo);
+
+        private static Dictionary<int, List<Dictionary<int, int>>> CopyDeadlockInfo(Dictionary<int, List<Dictionary<int, int>>> source) =>
+            source?.ToDictionary(entry => entry.Key,
+                entry => entry.Value?.Select(trap => trap == null ? null : new Dictionary<int, int>(trap, trap.Comparer)).ToList(), source.Comparer);
 
         public bool TryGet(int trackSectionIndex, out List<Dictionary<int, int>> result) => deadlockInfo.TryGetValue(trackSectionIndex, out result);
 
