@@ -53,7 +53,7 @@ namespace Orts.Simulation.Commanding
         }
 
         public Collection<IReplayEntry> ReplayHistory { get; private set; } = new Collection<IReplayEntry>();
-        public Simulator Simulator { get; set; }
+        public Simulator Simulator { get; }
         public bool ReplayComplete { get; set; }
         public double ReplayEndsAt { get; set; }
         public ReplayPauseState PauseState { get; set; }
@@ -198,8 +198,8 @@ namespace Orts.Simulation.Commanding
         {
             MSTSLocomotive target = ResolveCabSwitchTarget();
             CaptureLiveCabSwitch(target, enabled ? CabSwitchAction.WipersOn : CabSwitchAction.WipersOff, nameof(SetWiperState));
-            ReplayEntry<WiperState> entry = new ReplayEntry<WiperState>(Simulator.ClockTime, new WiperState(enabled));
-            WiperStateHandler.ApplyWiperState(target, entry.Payload);
+            ReplayEntry<WiperState> entry = CapturesManualReplayHistory ? new ReplayEntry<WiperState>(Simulator.ClockTime, new WiperState(enabled)) : null;
+            target.ApplyWiperState(enabled);
             RecordAppliedReplayEntry(entry);
         }
 
@@ -212,8 +212,8 @@ namespace Orts.Simulation.Commanding
 
             bool enabled = !target.CabLightOn;
             CaptureLiveCabSwitch(target, enabled ? CabSwitchAction.CabLightOn : CabSwitchAction.CabLightOff, nameof(ToggleCabLight));
-            ReplayEntry<CabLightState> entry = new ReplayEntry<CabLightState>(Simulator.ClockTime, new CabLightState { Enabled = enabled });
-            target.SetCabLightState(entry.Payload.Enabled);
+            ReplayEntry<CabLightState> entry = CapturesManualReplayHistory ? new ReplayEntry<CabLightState>(Simulator.ClockTime, new CabLightState { Enabled = enabled }) : null;
+            target.SetCabLightState(enabled);
             RecordAppliedReplayEntry(entry);
         }
 
@@ -229,8 +229,8 @@ namespace Orts.Simulation.Commanding
                 _ => throw new ArgumentOutOfRangeException(nameof(item)),
             };
             CaptureLiveCabSwitch(target, action, nameof(ToggleGenericCabItem));
-            ReplayEntry<GenericCabItemState> entry = new ReplayEntry<GenericCabItemState>(Simulator.ClockTime, new GenericCabItemState(item, enabled));
-            target.SetGenericCabItemState(entry.Payload.Item, entry.Payload.Enabled);
+            ReplayEntry<GenericCabItemState> entry = CapturesManualReplayHistory ? new ReplayEntry<GenericCabItemState>(Simulator.ClockTime, new GenericCabItemState(item, enabled)) : null;
+            target.SetGenericCabItemState(item, enabled);
             RecordAppliedReplayEntry(entry);
         }
 
@@ -728,12 +728,15 @@ namespace Orts.Simulation.Commanding
                 return;
             if (ReplayOwnsInput)
                 TakeOverReplay();
-            AppendManualHistory(entry);
+            if (entry != null)
+                AppendManualHistory(entry);
         }
+
+        private bool CapturesManualReplayHistory => !JournalOnlyReplay && manualHistoryState != ManualHistoryState.Overflowed;
 
         private void AppendManualHistory(IReplayEntry entry)
         {
-            if (JournalOnlyReplay || manualHistoryState == ManualHistoryState.Overflowed)
+            if (!CapturesManualReplayHistory)
                 return;
             if (ReplayHistory.Count >= ReplayFile.MaxEntries)
             {
@@ -749,39 +752,35 @@ namespace Orts.Simulation.Commanding
         public void BeginReplay(bool pauseBeforeEnd, double pauseDurationSeconds)
         {
             ValidateCameraReplayCompatibility();
-            InterruptReplayMovingTable();
-            InterruptReplayRefill();
-            InterruptReplayThrottle();
-            InterruptReplayGearBox();
-            InterruptReplayEngineBrake();
-            InterruptReplayBrakemanBrake();
-            InterruptReplayDynamicBrake();
-            InterruptReplaySteamHandles();
-            InterruptReplayPowerButtons();
-            InterruptReplayCabButtons();
-            ReleaseReplaySpeedPreset();
-            ReleaseReplayAuxiliaryCruiseButtons();
-            InterruptReplayCabMultiPosition();
-            InterruptReplayCruiseControl();
-            InterruptReplayAlerter();
-            InterruptReplayTcsButtons();
+            ReplayEntryBuffer commands = Simulator.PendingReplayEntries;
+            ValidateReplayStart(commands, pauseDurationSeconds);
+            ReleaseReplayControls();
             replayTcsTarget = Simulator.PlayerLocomotive?.TrainControlSystem;
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             brakeJournalRecording?.Invalidate("Manual replay was started.");
             InvalidatePeriodicCommandJournal(CommandJournalStopReason.ReplayStarted);
             journalPlayback = null;
-            BeginReplay(Simulator.PendingReplayEntries, pauseBeforeEnd, pauseDurationSeconds);
+            StartValidatedReplay(commands, pauseBeforeEnd, pauseDurationSeconds);
         }
 
         private void BeginReplay(ReplayEntryBuffer commands, bool pauseBeforeEnd, double pauseDurationSeconds)
+        {
+            ValidateReplayStart(commands, pauseDurationSeconds);
+            StartValidatedReplay(commands, pauseBeforeEnd, pauseDurationSeconds);
+        }
+
+        private void ValidateReplayStart(ReplayEntryBuffer commands, double pauseDurationSeconds)
         {
             ArgumentNullException.ThrowIfNull(commands);
             if (!double.IsFinite(pauseDurationSeconds) || pauseDurationSeconds < 0)
                 throw new ArgumentOutOfRangeException(nameof(pauseDurationSeconds));
             if (!double.IsFinite(Simulator.ClockTime) || commands.Any(command => !double.IsFinite(command.ClockTime)))
                 throw new ArgumentException("Replay clock and command times must be finite.", nameof(commands));
+        }
 
+        private void StartValidatedReplay(ReplayEntryBuffer commands, bool pauseBeforeEnd, double pauseDurationSeconds)
+        {
             ReleaseJournalPlaybackData();
             replayCommands = commands;
             recordedJournalPlayback = null;
@@ -805,10 +804,8 @@ namespace Orts.Simulation.Commanding
                 CompleteReplay();
         }
 
-        /// <summary>Abandons unapplied commands and debt, releasing only the cutoff's pause.</summary>
-        public void TakeOverReplay()
+        private void ReleaseReplayControls()
         {
-            ReleaseJournalPlaybackData();
             InterruptReplayMovingTable();
             InterruptReplayRefill();
             InterruptReplayThrottle();
@@ -825,6 +822,13 @@ namespace Orts.Simulation.Commanding
             InterruptReplayCruiseControl();
             InterruptReplayAlerter();
             InterruptReplayTcsButtons();
+        }
+
+        /// <summary>Abandons unapplied commands and debt, releasing only the cutoff's pause.</summary>
+        public void TakeOverReplay()
+        {
+            ReleaseJournalPlaybackData();
+            ReleaseReplayControls();
             ReleaseReplayOdometerReset();
             recoveryBranchSelections = null;
             journalPlayback = null;
@@ -1206,414 +1210,7 @@ namespace Orts.Simulation.Commanding
                 executingReplay = true;
                 try
                 {
-                    switch (command)
-                    {
-                        case ReplayEntry<TrainBrakeAdjustment> adjustment:
-                            TrainBrakeHandler.ApplyAdjustment(Simulator.PlayerLocomotive, adjustment.Payload);
-                            break;
-                        case ReplayEntry<TrainBrakeValue> value:
-                            TrainBrakeHandler.ApplyValue(Simulator.PlayerLocomotive, value.Payload);
-                            break;
-                        case ReplayEntry<WiperState> wiper:
-                            WiperStateHandler.ApplyWiperState(ResolveCabSwitchTarget(), wiper.Payload);
-                            break;
-                        case ReplayEntry<CabLightState> light:
-                            ResolveCabSwitchTarget().SetCabLightState(light.Payload.Enabled);
-                            break;
-                        case ReplayEntry<GenericCabItemState> item:
-                            ResolveCabSwitchTarget().SetGenericCabItemState(item.Payload.Item, item.Payload.Enabled);
-                            break;
-                        case ReplayEntry<MasterKeyRequest> masterKey:
-                            ApplyMasterKeyRequest(ResolveMasterKeyTarget(), masterKey.Payload.Enabled);
-                            break;
-                        case ReplayEntry<OdometerDirectionRequest> odometer:
-                            MSTSLocomotive odometerTarget = ResolveCabSwitchTarget();
-                            if (odometerTarget.Train == null)
-                                throw new InvalidDataException("Odometer playback requires a player train.");
-                            odometerTarget.SetOdometerDirection(odometer.Payload.CountingUp);
-                            break;
-                        case ReplayEntry<HeadlightRequest> headlight:
-                            ApplyHeadlightRequest(ResolveCabSwitchTarget(), headlight.Payload.Action);
-                            break;
-                        case ReplayEntry<OdometerResetRequest> odometerReset:
-                            ApplyReplayOdometerReset(ResolveCabSwitchTarget(), odometerReset.Payload.Edge switch
-                            {
-                                OdometerResetEdge.Press => true,
-                                OdometerResetEdge.Release => false,
-                                _ => throw new InvalidDataException("Unknown odometer reset replay edge."),
-                            });
-                            break;
-                        case ReplayEntry<ManualBellRequest> bell:
-                            ResolveCabSwitchTarget().ManualBell = bell.Payload.Enabled ?? throw new InvalidDataException("Manual bell replay requires a requested state.");
-                            break;
-                        case ReplayEntry<WaterScoopRequest> scoop:
-                            ResolveCabSwitchTarget().SetWaterScoop(scoop.Payload.Lowered ?? throw new InvalidDataException("Water scoop replay requires a requested position."), Simulator.Confirmer);
-                            break;
-                        case ReplayEntry<SanderRequest> sander:
-                            ApplySander(ResolveTrainSwitchTarget(), sander.Payload.Enabled ?? throw new InvalidDataException("Sander replay requires a requested state."));
-                            break;
-                        case ReplayEntry<VacuumExhausterRequest> exhauster:
-                            ApplyVacuumExhauster(ResolveTrainSwitchTarget(), exhauster.Payload.Enabled ?? throw new InvalidDataException("Vacuum exhauster replay requires a requested state."));
-                            break;
-                        case ReplayEntry<PantographRequest> pantograph:
-                            ApplyPantograph(ResolveTrainSwitchTarget(), pantograph.Payload.Number, pantograph.Payload.Raised ?? throw new InvalidDataException("Pantograph replay requires a requested position."));
-                            break;
-                        case ReplayEntry<TrainBrakeEquipmentRequest> equipment:
-                            ApplyTrainBrakeEquipment(ResolveTrainSwitchTarget(), equipment.Payload.Action);
-                            break;
-                        case ReplayEntry<BrakeInitializationRequest>:
-                            ResolveTrainSwitchTarget().Train.UnconditionalInitializeBrakes();
-                            break;
-                        case ReplayEntry<SteamValveRequest> valve:
-                            ApplySteamValve(ResolveCabSwitchTarget(), valve.Payload.Valve,
-                                valve.Payload.Open ?? throw new InvalidDataException("Steam valve replay requires a requested position."));
-                            break;
-                        case ReplayEntry<SteamFiringRequest> firing:
-                            ApplySteamFiringControl(ResolveCabSwitchTarget(), firing.Payload.Control,
-                                firing.Payload.Enabled ?? throw new InvalidDataException("Steam firing replay requires a requested position."));
-                            break;
-                        case ReplayEntry<SteamFiremanRequest> fireman:
-                            ApplySteamFiremanAction(ResolveCabSwitchTarget(), fireman.Payload.Action);
-                            break;
-                        case ReplayEntry<SteamGearRequest> gear:
-                            if (ResolveCabSwitchTarget() is not MSTSSteamLocomotive steam || !gear.Payload.Position.HasValue)
-                                throw new InvalidDataException("Steam gear replay requires a steam locomotive and a requested position.");
-                            steam.ApplySteamGear(gear.Payload.Position.Value);
-                            break;
-                        case ReplayEntry<SteamHandleRequest> handle:
-                            ApplySteamHandle(handle.Payload);
-                            break;
-                        case ReplayEntry<TractionSwitchRequest> traction:
-                            ApplyReplayTractionSwitch(traction.Payload);
-                            break;
-                        case ReplayEntry<PlayerPowerRequest> power:
-                            ApplyReplayPlayerPower(power.Payload);
-                            break;
-                        case ReplayEntry<CabButtonRequest> cabButton:
-                            ApplyReplayCabButton(cabButton.Payload);
-                            break;
-                        case ReplayEntry<SafetyControlRequest> safetyControl:
-                            ApplyReplaySafetyControl(safetyControl.Payload);
-                            break;
-                        case ReplayEntry<TcsControlRequest> tcsControl:
-                            ApplyReplayTcsControl(tcsControl.Payload);
-                            break;
-                        case ReplayEntry<DistributedPowerRequest> distributedPower:
-                            ApplyReplayDistributedPower(distributedPower.Payload);
-                            break;
-                        case ReplayEntry<CarOperationRequest> carOperation:
-                            ApplyReplayCarOperation(carOperation.Payload);
-                            break;
-                        case ReplayEntry<EndOfTrainControlRequest> endOfTrain:
-                            ApplyReplayEndOfTrainControl(endOfTrain.Payload);
-                            break;
-                        case ReplayEntry<OutOfControlResetRequest> reset:
-                            ApplyReplayOutOfControlReset(reset.Payload);
-                            break;
-                        case ReplayEntry<JunctionSwitchRequest> junction:
-                            ApplyReplayJunctionSwitch(junction.Payload);
-                            break;
-                        case ReplayEntry<MovingTableReplayRequest> movingTable:
-                            ApplyReplayMovingTable(movingTable.Payload);
-                            break;
-                        case ReplayEntry<RefillRequest> refill:
-                            ApplyReplayRefill(refill.Payload);
-                            break;
-                        case ReplayEntry<ActivityAcknowledgementRequest> activity:
-                            ApplyReplayActivityAcknowledgement(activity.Payload);
-                            break;
-                        case ActivityAcknowledgementInput activity:
-                            ApplyJournalActivityAcknowledgement(activity);
-                            break;
-                        case ReplayEntry<CabChangeRequest> cabChange:
-                            ApplyReplayCabChange(cabChange.Payload);
-                            break;
-                        case ReplayEntry<UncoupleRequest> uncouple:
-                            ApplyReplayUncouple(uncouple.Payload);
-                            break;
-                        case ReplayEntry<EndOfTrainMountRequest> mount:
-                            ApplyReplayEndOfTrainMount(mount.Payload);
-                            break;
-                        case ReplayEntry<ThrottleReplayRequest> throttleRequest:
-                            MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
-                            if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.PayloadValid() != true)
-                                throw new InvalidDataException("Manual throttle replay requires a valid request and a standalone throttle.");
-                            throttleTarget.ApplyManualThrottle(throttleRequest.Payload);
-                            replayThrottleMotion = throttleTarget.ThrottleController.UpdateValue != 0 ? throttleTarget.ThrottleController : null;
-                            break;
-                        case ReplayEntry<BrakeHandleRequest> brakeHandle:
-                            ApplyManualBrakeHandle(brakeHandle.Payload);
-                            break;
-                        case ReplayEntry<CameraReplayRequest> camera:
-                            switch (camera.Payload.Action)
-                            {
-                                case CameraReplayAction.EnterCab:
-                                    Simulator.PlayerIsInCab = true;
-                                    break;
-                                case CameraReplayAction.LeaveCab:
-                                    Simulator.PlayerIsInCab = false;
-                                    break;
-                                default:
-                                    if (!CameraReplaySuspended)
-                                        Simulator.ApplyCameraPresentation(camera.Payload, camera.ClockTime);
-                                    break;
-                            }
-                            break;
-                        case ReplayEntry<TrainDoorRequest> doors:
-                            ResolveTrainSwitchTarget().Train.SetDoors(
-                                doors.Payload.Side ?? throw new InvalidDataException("Door replay requires a train side."),
-                                doors.Payload.Open ?? throw new InvalidDataException("Door replay requires a requested position."), broadcast: false);
-                            break;
-                        case ReplayThrottlePercentInput throttle:
-                            if (!CanReplayThrottle(Simulator.PlayerLocomotive))
-                                throw new InvalidDataException("Manual replay requires the original idle standalone throttle.");
-                            Simulator.PlayerLocomotive.ApplyThrottlePercentWithSound(throttle.Percent);
-                            break;
-                        case JournalBrakeInput input:
-                            TrainBrakeHandler.ApplyJournalInput(journalPlayback.ResolveController(Simulator), input);
-                            break;
-                        case JournalThrottlePercentInput input:
-                            MSTSLocomotive analogTarget = journalPlayback.ResolveThrottleTarget(Simulator);
-                            if (analogTarget.ThrottleController.UpdateValue != 0)
-                                throw new InvalidDataException("Analog throttle playback requires an idle controller.");
-                            analogTarget.ApplyThrottlePercentWithSound(input.Percent);
-                            break;
-                        case JournalThrottleValueInput input:
-                            MSTSLocomotive cabThrottleTarget = journalPlayback.ResolveThrottleTarget(Simulator);
-                            if (!CanJournalThrottleValue(cabThrottleTarget))
-                                throw new InvalidDataException("Cab throttle playback requires an idle standalone diesel controller and built-in train control.");
-                            cabThrottleTarget.ApplyThrottleValue(input.Value, false);
-                            break;
-                        case CruiseCabThrottleInput input:
-                            ApplyJournalCruiseCabThrottle(input);
-                            break;
-                        case DirectCruiseInput input:
-                            ApplyJournalDirectCruise(input);
-                            break;
-                        case CombinedAirBrakeInput input:
-                            ApplyJournalCombinedAirBrake(input);
-                            break;
-                        case CombinedDynamicBrakeInput input:
-                            ApplyJournalCombinedDynamicBrake(input);
-                            break;
-                        case CruiseControlInput input:
-                            ApplyJournalCruiseControl(input);
-                            break;
-                        case CruiseCabAdjustmentInput input:
-                            ApplyJournalCruiseCabAdjustment(input);
-                            break;
-                        case CruiseAuxiliaryInput input:
-                            ApplyJournalCruiseAuxiliary(input);
-                            break;
-                        case AdhesionInput input:
-                            ApplyJournalAdhesion(input);
-                            break;
-                        case CabMultiPositionInput input:
-                            ApplyJournalCabMultiPosition(input);
-                            break;
-                        case JournalGearBoxValueInput input:
-                            ApplyJournalGearBoxValue(input);
-                            break;
-                        case JournalGearBoxKeyInput input:
-                            ApplyJournalGearBoxKey(input);
-                            break;
-                        case JournalSteamValveInput input:
-                            ApplyJournalSteamValve(input.Request);
-                            break;
-                        case JournalSteamGearInput input:
-                            ApplyJournalSteamGear(input.Position.Value);
-                            break;
-                        case JournalSteamFiringInput input:
-                            ApplyJournalSteamFiring(input.Request);
-                            break;
-                        case JournalSteamFiremanInput input:
-                            MSTSLocomotive firemanTarget = journalPlayback.ResolveController(Simulator);
-                            if (!SupportsJournalStationarySteamControls(firemanTarget))
-                                throw new InvalidDataException("Journal steam fireman input requires the original stationary Explore steam locomotive.");
-                            ApplySteamFiremanAction(firemanTarget, input.Action);
-                            break;
-                        case JournalSteamBlowerInput input:
-                            ApplyJournalSteamHandle(input.Request);
-                            break;
-                        case JournalSteamInjectorFlowInput input:
-                            ApplyJournalSteamHandle(input.Request);
-                            break;
-                        case JournalSteamFiringRateInput input:
-                            ApplyJournalSteamHandle(input.Request);
-                            break;
-                        case JournalSteamCabHandleInput input:
-                            ApplyJournalSteamHandle(input.Request);
-                            break;
-                        case ThrottleKeyInput or ThrottleToZeroInput:
-                            MSTSLocomotive motionTarget = journalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
-                            if (!SupportsRecordedThrottle(motionTarget))
-                                throw new InvalidDataException("Throttle motion playback requires the original standalone throttle.");
-                            if (command is ThrottleKeyInput key)
-                                motionTarget.ApplyStandaloneThrottleKey(key.Increase, key.Pressed);
-                            else
-                                motionTarget.ApplyThrottleToZero(0f);
-                            replayThrottleMotion = motionTarget.ThrottleController.UpdateValue != 0 ? motionTarget.ThrottleController : null;
-                            break;
-                        case ReverserStepInput reverser:
-                            MSTSLocomotive reverserTarget = journalPlayback?.ResolveController(Simulator) ?? Simulator.PlayerLocomotive;
-                            if (!SupportsRecordedReverser(reverserTarget) || !reverserTarget.CanApplyReverserStep(reverser.Direction))
-                                throw new InvalidDataException("Reverser playback requires an adjacent step on the original discrete reverser.");
-                            reverserTarget.ApplyReverserStep(reverser.Direction);
-                            break;
-                        case ReplayEntry<ReverserRequest> reverserRequest:
-                            MSTSLocomotive manualReverserTarget = ResolveCabSwitchTarget();
-                            if (!MatchesDiscreteReverserTarget(manualReverserTarget, reverserRequest.Payload))
-                                throw new InvalidDataException("Manual reverser playback requires the recorded discrete reverser on the original player lead.");
-                            manualReverserTarget.ApplyReverserRequest(reverserRequest.Payload.Forward.Value);
-                            break;
-                        case EngineBrakeKeyInput engineBrake:
-                            MSTSLocomotive brakeTarget = journalPlayback?.ResolveEngineBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
-                            if (!SupportsRecordedEngineBrake(brakeTarget))
-                                throw new InvalidDataException("Independent brake playback requires the original built-in controller without cruise control.");
-                            RequireReplayBrakeMotionTarget(brakeTarget);
-                            brakeTarget.ApplyEngineBrakeKey(engineBrake.Increase, engineBrake.Pressed);
-                            replayEngineBrakeMotion = brakeTarget.EngineBrakeController.UpdateValue != 0 ? brakeTarget.EngineBrakeController : null;
-                            break;
-                        case DynamicBrakeKeyInput dynamicBrake:
-                            MSTSLocomotive dynamicTarget = journalPlayback?.ResolveDynamicBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
-                            if (!SupportsRecordedDynamicBrake(dynamicTarget))
-                                throw new InvalidDataException("Dynamic brake playback requires the original standalone controller.");
-                            RequireReplayBrakeMotionTarget(dynamicTarget);
-                            if (dynamicTarget.DynamicBrakeInterventionActive || (Simulator.ActivityType != ActivityType.Activity
-                                && !dynamicTarget.CanApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed)))
-                                throw new InvalidDataException(FormattableString.Invariant($"Dynamic brake cannot apply key edge at {dynamicBrake.ClockTime:R}: increase={dynamicBrake.Increase}, pressed={dynamicBrake.Pressed}, engaged={dynamicTarget.DynamicBrake}, brake={dynamicTarget.DynamicBrakePercent:R}, throttle={dynamicTarget.ThrottlePercent:R}, intervention={dynamicTarget.DynamicBrakeIntervention:R}."));
-                            dynamicTarget.ApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed);
-                            replayDynamicBrakeMotion = dynamicTarget.DynamicBrakeController.UpdateValue != 0 ? dynamicTarget.DynamicBrakeController : null;
-                            break;
-                        case NotchedDynamicBrakeKeyInput notchedBrake:
-                            MSTSLocomotive notchedTarget = journalPlayback.ResolveDynamicBrakeTarget(Simulator);
-                            if (!SupportsRecordedNotchedDynamicBrake(notchedTarget) || notchedTarget.DynamicBrakeInterventionActive
-                                || notchedTarget.DynamicBrakeDelayS != notchedBrake.EngagementDelay)
-                                throw new InvalidDataException("Notched dynamic brake playback requires the recorded standalone controller and engagement delay.");
-                            RequireReplayBrakeMotionTarget(notchedTarget);
-                            // Even an idle release can reset vigilance on the native notched path.
-                            notchedTarget.ApplyDynamicBrakeKey(notchedBrake.Increase, notchedBrake.Pressed);
-                            break;
-                        case JournalPlaybackBoundary:
-                            _ = journalPlayback.ResolveController(Simulator);
-                            break;
-                        case JournalSlipperyTrackDraw draw:
-                            if (recordedJournalPlayback?.CapturesSlipperyTrackDraws != true || !recordedJournalPlayback.HasNextStep)
-                                throw new InvalidDataException("Slippery-track draw does not have a capture-capable native step.");
-                            stagedSlipperyTrackDraws.Add(draw);
-                            break;
-                        case ExploreWeatherInput weather:
-                            ApplyRecordedExploreWeather(weather);
-                            break;
-                        case RouteClockShiftInput clockShift:
-                            ApplyJournalRouteClockShift(clockShift);
-                            break;
-                        case JournalWeatherLimitation limitation:
-                            ApplyRecordedWeatherLimitation(limitation);
-                            break;
-                        case VigilanceButtonInput vigilanceButton:
-                            ApplyJournalVigilanceButton(vigilanceButton);
-                            break;
-                        case CabSwitchInput cabSwitch:
-                            ApplyJournalCabSwitch(cabSwitch);
-                            break;
-                        case JunctionSwitchInput junction:
-                            _ = journalPlayback.ResolveController(Simulator);
-                            ApplyReplayJunctionSwitch(junction.Request);
-                            break;
-                        case ExplorerSignalInput signal:
-                            _ = journalPlayback.ResolveController(Simulator);
-                            ApplyJournalExplorerSignalRequest(signal);
-                            break;
-                        case CarOperationInput carOperation:
-                            ApplyJournalCarOperation(carOperation.Request);
-                            break;
-                        case ReverserPositionInput reverserPosition:
-                            ApplyJournalReverserPosition(reverserPosition.Direction);
-                            break;
-                        case PantographInput pantograph:
-                            ApplyJournalPantograph(pantograph.Request);
-                            break;
-                        case TractionSwitchInput traction:
-                            ApplyJournalTractionSwitch(traction.Request);
-                            break;
-                        case ImmediateRefillInput refill:
-                            ApplyJournalImmediateRefill(refill.Request);
-                            break;
-                        case CabChangeInput cabChange:
-                            ApplyJournalCabChange(cabChange.Request);
-                            break;
-                        case UncoupleInput uncouple:
-                            ApplyJournalUncouple(uncouple);
-                            break;
-                        case DistributedPowerInput distributedPower:
-                            ApplyJournalDistributedPower(distributedPower);
-                            break;
-                        case OutOfControlResetInput reset:
-                            ApplyJournalOutOfControlReset(reset);
-                            break;
-                        case DieselRefillInput dieselRefill:
-                            ApplyJournalDieselRefill(dieselRefill.Request);
-                            break;
-                        case PlayerPowerInput power:
-                            ApplyJournalPlayerPower(power.Action);
-                            break;
-                        case BrakeButtonInput brakeButton:
-                            ApplyJournalBrakeButton(brakeButton);
-                            break;
-                        case EngineBrakeValueInput engineBrakeValue:
-                            ApplyJournalEngineBrakeValue(engineBrakeValue.Value);
-                            break;
-                        case BrakemanBrakeInput brakemanBrake:
-                            ApplyJournalBrakemanBrake(brakemanBrake.Request);
-                            break;
-                        case DynamicBrakeValueInput dynamicBrakeValue:
-                            ApplyJournalDynamicBrakeValue(dynamicBrakeValue.Value);
-                            break;
-                        case EndOfTrainControlInput endOfTrainControl:
-                            ApplyJournalEndOfTrainControl(endOfTrainControl);
-                            break;
-                        case EndOfTrainMountInput journalMount:
-                            ApplyJournalEndOfTrainMount(journalMount);
-                            break;
-                        case CabOccupancyInput cabOccupancy:
-                            _ = journalPlayback.ResolveController(Simulator);
-                            Simulator.PlayerIsInCab = cabOccupancy.InsideCab;
-                            break;
-                        case VigilanceResetInput:
-                            ResolveJournalVigilanceTarget().AlerterReset();
-                            break;
-                        case ReplaySaveMarker:
-                            if (MovingTableReplayInteractionActive || RefillReplayInteractionActive)
-                                throw new InvalidDataException("Replay reached a save marker during unfinished moving-table or refill work.");
-                            if (replayTcsButtons.Count != 0)
-                            {
-                                InterruptReplayTcsButtons();
-                                throw new InvalidDataException("Replay reached a save marker while holding an indexed TCS button.");
-                            }
-                            if (replayAlerterTarget != null)
-                            {
-                                InterruptReplayAlerter();
-                                throw new InvalidDataException("Replay reached a save marker while holding the alerter button.");
-                            }
-                            if (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
-                            {
-                                InterruptReplayThrottle();
-                                throw new InvalidDataException("Replay reached a save marker during unfinished throttle movement.");
-                            }
-                            if ((replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
-                                || (replayBrakemanBrakeMotion != null && replayBrakemanBrakeMotion.UpdateValue != 0)
-                                || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0))
-                            {
-                                InterruptReplayEngineBrake();
-                                InterruptReplayBrakemanBrake();
-                                InterruptReplayDynamicBrake();
-                                throw new InvalidDataException("Replay reached a save marker during unfinished brake handle movement.");
-                            }
-                            break;
-                        default:
-                            throw new NotSupportedException($"Unsupported replay entry: {command.GetType().Name}.");
-                    }
+                    ApplyReplayEntry(command);
                     failed = false;
                 }
                 finally
@@ -1640,6 +1237,418 @@ namespace Orts.Simulation.Commanding
                     ReleaseJournalPlaybackData();
                     return false;
                 }
+            }
+        }
+
+        private void ApplyReplayEntry(IReplayEntry command)
+        {
+            switch (command)
+            {
+                case ReplayEntry<TrainBrakeAdjustment> adjustment:
+                    TrainBrakeHandler.ApplyAdjustment(Simulator.PlayerLocomotive, adjustment.Payload);
+                    break;
+                case ReplayEntry<TrainBrakeValue> value:
+                    TrainBrakeHandler.ApplyValue(Simulator.PlayerLocomotive, value.Payload);
+                    break;
+                case ReplayEntry<WiperState> wiper:
+                    ResolveCabSwitchTarget().ApplyWiperState(wiper.Payload.Enabled);
+                    break;
+                case ReplayEntry<CabLightState> light:
+                    ResolveCabSwitchTarget().SetCabLightState(light.Payload.Enabled);
+                    break;
+                case ReplayEntry<GenericCabItemState> item:
+                    ResolveCabSwitchTarget().SetGenericCabItemState(item.Payload.Item, item.Payload.Enabled);
+                    break;
+                case ReplayEntry<MasterKeyRequest> masterKey:
+                    ApplyMasterKeyRequest(ResolveMasterKeyTarget(), masterKey.Payload.Enabled);
+                    break;
+                case ReplayEntry<OdometerDirectionRequest> odometer:
+                    MSTSLocomotive odometerTarget = ResolveCabSwitchTarget();
+                    if (odometerTarget.Train == null)
+                        throw new InvalidDataException("Odometer playback requires a player train.");
+                    odometerTarget.SetOdometerDirection(odometer.Payload.CountingUp);
+                    break;
+                case ReplayEntry<HeadlightRequest> headlight:
+                    ApplyHeadlightRequest(ResolveCabSwitchTarget(), headlight.Payload.Action);
+                    break;
+                case ReplayEntry<OdometerResetRequest> odometerReset:
+                    ApplyReplayOdometerReset(ResolveCabSwitchTarget(), odometerReset.Payload.Edge switch
+                    {
+                        OdometerResetEdge.Press => true,
+                        OdometerResetEdge.Release => false,
+                        _ => throw new InvalidDataException("Unknown odometer reset replay edge."),
+                    });
+                    break;
+                case ReplayEntry<ManualBellRequest> bell:
+                    ResolveCabSwitchTarget().ManualBell = bell.Payload.Enabled ?? throw new InvalidDataException("Manual bell replay requires a requested state.");
+                    break;
+                case ReplayEntry<WaterScoopRequest> scoop:
+                    ResolveCabSwitchTarget().SetWaterScoop(scoop.Payload.Lowered ?? throw new InvalidDataException("Water scoop replay requires a requested position."), Simulator.Confirmer);
+                    break;
+                case ReplayEntry<SanderRequest> sander:
+                    ApplySander(ResolveTrainSwitchTarget(), sander.Payload.Enabled ?? throw new InvalidDataException("Sander replay requires a requested state."));
+                    break;
+                case ReplayEntry<VacuumExhausterRequest> exhauster:
+                    ApplyVacuumExhauster(ResolveTrainSwitchTarget(), exhauster.Payload.Enabled ?? throw new InvalidDataException("Vacuum exhauster replay requires a requested state."));
+                    break;
+                case ReplayEntry<PantographRequest> pantograph:
+                    ApplyPantograph(ResolveTrainSwitchTarget(), pantograph.Payload.Number, pantograph.Payload.Raised ?? throw new InvalidDataException("Pantograph replay requires a requested position."));
+                    break;
+                case ReplayEntry<TrainBrakeEquipmentRequest> equipment:
+                    ApplyTrainBrakeEquipment(ResolveTrainSwitchTarget(), equipment.Payload.Action);
+                    break;
+                case ReplayEntry<BrakeInitializationRequest>:
+                    ResolveTrainSwitchTarget().Train.UnconditionalInitializeBrakes();
+                    break;
+                case ReplayEntry<SteamValveRequest> valve:
+                    ApplySteamValve(ResolveCabSwitchTarget(), valve.Payload.Valve,
+                        valve.Payload.Open ?? throw new InvalidDataException("Steam valve replay requires a requested position."));
+                    break;
+                case ReplayEntry<SteamFiringRequest> firing:
+                    ApplySteamFiringControl(ResolveCabSwitchTarget(), firing.Payload.Control,
+                        firing.Payload.Enabled ?? throw new InvalidDataException("Steam firing replay requires a requested position."));
+                    break;
+                case ReplayEntry<SteamFiremanRequest> fireman:
+                    ApplySteamFiremanAction(ResolveCabSwitchTarget(), fireman.Payload.Action);
+                    break;
+                case ReplayEntry<SteamGearRequest> gear:
+                    if (ResolveCabSwitchTarget() is not MSTSSteamLocomotive steam || !gear.Payload.Position.HasValue)
+                        throw new InvalidDataException("Steam gear replay requires a steam locomotive and a requested position.");
+                    steam.ApplySteamGear(gear.Payload.Position.Value);
+                    break;
+                case ReplayEntry<SteamHandleRequest> handle:
+                    ApplySteamHandle(handle.Payload);
+                    break;
+                case ReplayEntry<TractionSwitchRequest> traction:
+                    ApplyReplayTractionSwitch(traction.Payload);
+                    break;
+                case ReplayEntry<PlayerPowerRequest> power:
+                    ApplyReplayPlayerPower(power.Payload);
+                    break;
+                case ReplayEntry<CabButtonRequest> cabButton:
+                    ApplyReplayCabButton(cabButton.Payload);
+                    break;
+                case ReplayEntry<SafetyControlRequest> safetyControl:
+                    ApplyReplaySafetyControl(safetyControl.Payload);
+                    break;
+                case ReplayEntry<TcsControlRequest> tcsControl:
+                    ApplyReplayTcsControl(tcsControl.Payload);
+                    break;
+                case ReplayEntry<DistributedPowerRequest> distributedPower:
+                    ApplyReplayDistributedPower(distributedPower.Payload);
+                    break;
+                case ReplayEntry<CarOperationRequest> carOperation:
+                    ApplyReplayCarOperation(carOperation.Payload);
+                    break;
+                case ReplayEntry<EndOfTrainControlRequest> endOfTrain:
+                    ApplyReplayEndOfTrainControl(endOfTrain.Payload);
+                    break;
+                case ReplayEntry<OutOfControlResetRequest> reset:
+                    ApplyReplayOutOfControlReset(reset.Payload);
+                    break;
+                case ReplayEntry<JunctionSwitchRequest> junction:
+                    ApplyReplayJunctionSwitch(junction.Payload);
+                    break;
+                case ReplayEntry<MovingTableReplayRequest> movingTable:
+                    ApplyReplayMovingTable(movingTable.Payload);
+                    break;
+                case ReplayEntry<RefillRequest> refill:
+                    ApplyReplayRefill(refill.Payload);
+                    break;
+                case ReplayEntry<ActivityAcknowledgementRequest> activity:
+                    ApplyReplayActivityAcknowledgement(activity.Payload);
+                    break;
+                case ActivityAcknowledgementInput activity:
+                    ApplyJournalActivityAcknowledgement(activity);
+                    break;
+                case ReplayEntry<CabChangeRequest> cabChange:
+                    ApplyReplayCabChange(cabChange.Payload);
+                    break;
+                case ReplayEntry<UncoupleRequest> uncouple:
+                    ApplyReplayUncouple(uncouple.Payload);
+                    break;
+                case ReplayEntry<EndOfTrainMountRequest> mount:
+                    ApplyReplayEndOfTrainMount(mount.Payload);
+                    break;
+                case ReplayEntry<ThrottleReplayRequest> throttleRequest:
+                    MSTSLocomotive throttleTarget = Simulator.PlayerLocomotive;
+                    if (throttleTarget?.ManualThrottleReplayAvailable != true || throttleRequest.Payload?.PayloadValid() != true)
+                        throw new InvalidDataException("Manual throttle replay requires a valid request and a standalone throttle.");
+                    throttleTarget.ApplyManualThrottle(throttleRequest.Payload);
+                    replayThrottleMotion = throttleTarget.ThrottleController.UpdateValue != 0 ? throttleTarget.ThrottleController : null;
+                    break;
+                case ReplayEntry<BrakeHandleRequest> brakeHandle:
+                    ApplyManualBrakeHandle(brakeHandle.Payload);
+                    break;
+                case ReplayEntry<CameraReplayRequest> camera:
+                    switch (camera.Payload.Action)
+                    {
+                        case CameraReplayAction.EnterCab:
+                            Simulator.PlayerIsInCab = true;
+                            break;
+                        case CameraReplayAction.LeaveCab:
+                            Simulator.PlayerIsInCab = false;
+                            break;
+                        default:
+                            if (!CameraReplaySuspended)
+                                Simulator.ApplyCameraPresentation(camera.Payload, camera.ClockTime);
+                            break;
+                    }
+                    break;
+                case ReplayEntry<TrainDoorRequest> doors:
+                    ResolveTrainSwitchTarget().Train.SetDoors(
+                        doors.Payload.Side ?? throw new InvalidDataException("Door replay requires a train side."),
+                        doors.Payload.Open ?? throw new InvalidDataException("Door replay requires a requested position."), broadcast: false);
+                    break;
+                case ReplayThrottlePercentInput throttle:
+                    if (!CanReplayThrottle(Simulator.PlayerLocomotive))
+                        throw new InvalidDataException("Manual replay requires the original idle standalone throttle.");
+                    Simulator.PlayerLocomotive.ApplyThrottlePercentWithSound(throttle.Percent);
+                    break;
+                case JournalBrakeInput input:
+                    TrainBrakeHandler.ApplyJournalInput(journalPlayback.ResolveController(Simulator), input);
+                    break;
+                case JournalThrottlePercentInput input:
+                    MSTSLocomotive analogTarget = journalPlayback.ResolveThrottleTarget(Simulator);
+                    if (analogTarget.ThrottleController.UpdateValue != 0)
+                        throw new InvalidDataException("Analog throttle playback requires an idle controller.");
+                    analogTarget.ApplyThrottlePercentWithSound(input.Percent);
+                    break;
+                case JournalThrottleValueInput input:
+                    MSTSLocomotive cabThrottleTarget = journalPlayback.ResolveThrottleTarget(Simulator);
+                    if (!CanJournalThrottleValue(cabThrottleTarget))
+                        throw new InvalidDataException("Cab throttle playback requires an idle standalone diesel controller and built-in train control.");
+                    cabThrottleTarget.ApplyThrottleValue(input.Value, false);
+                    break;
+                case CruiseCabThrottleInput input:
+                    ApplyJournalCruiseCabThrottle(input);
+                    break;
+                case DirectCruiseInput input:
+                    ApplyJournalDirectCruise(input);
+                    break;
+                case CombinedAirBrakeInput input:
+                    ApplyJournalCombinedAirBrake(input);
+                    break;
+                case CombinedDynamicBrakeInput input:
+                    ApplyJournalCombinedDynamicBrake(input);
+                    break;
+                case CruiseControlInput input:
+                    ApplyJournalCruiseControl(input);
+                    break;
+                case CruiseCabAdjustmentInput input:
+                    ApplyJournalCruiseCabAdjustment(input);
+                    break;
+                case CruiseAuxiliaryInput input:
+                    ApplyJournalCruiseAuxiliary(input);
+                    break;
+                case AdhesionInput input:
+                    ApplyJournalAdhesion(input);
+                    break;
+                case CabMultiPositionInput input:
+                    ApplyJournalCabMultiPosition(input);
+                    break;
+                case JournalGearBoxValueInput input:
+                    ApplyJournalGearBoxValue(input);
+                    break;
+                case JournalGearBoxKeyInput input:
+                    ApplyJournalGearBoxKey(input);
+                    break;
+                case JournalSteamValveInput input:
+                    ApplyJournalSteamValve(input.Request);
+                    break;
+                case JournalSteamGearInput input:
+                    ApplyJournalSteamGear(input.Position.Value);
+                    break;
+                case JournalSteamFiringInput input:
+                    ApplyJournalSteamFiring(input.Request);
+                    break;
+                case JournalSteamFiremanInput input:
+                    MSTSLocomotive firemanTarget = journalPlayback.ResolveController(Simulator);
+                    if (!SupportsJournalStationarySteamControls(firemanTarget))
+                        throw new InvalidDataException("Journal steam fireman input requires the original stationary Explore steam locomotive.");
+                    ApplySteamFiremanAction(firemanTarget, input.Action);
+                    break;
+                case JournalSteamBlowerInput input:
+                    ApplyJournalSteamHandle(input.Request);
+                    break;
+                case JournalSteamInjectorFlowInput input:
+                    ApplyJournalSteamHandle(input.Request);
+                    break;
+                case JournalSteamFiringRateInput input:
+                    ApplyJournalSteamHandle(input.Request);
+                    break;
+                case JournalSteamCabHandleInput input:
+                    ApplyJournalSteamHandle(input.Request);
+                    break;
+                case ThrottleKeyInput or ThrottleToZeroInput:
+                    MSTSLocomotive motionTarget = journalPlayback?.ResolveThrottleTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                    if (!SupportsRecordedThrottle(motionTarget))
+                        throw new InvalidDataException("Throttle motion playback requires the original standalone throttle.");
+                    if (command is ThrottleKeyInput key)
+                        motionTarget.ApplyStandaloneThrottleKey(key.Increase, key.Pressed);
+                    else
+                        motionTarget.ApplyThrottleToZero(0f);
+                    replayThrottleMotion = motionTarget.ThrottleController.UpdateValue != 0 ? motionTarget.ThrottleController : null;
+                    break;
+                case ReverserStepInput reverser:
+                    MSTSLocomotive reverserTarget = journalPlayback?.ResolveController(Simulator) ?? Simulator.PlayerLocomotive;
+                    if (!SupportsRecordedReverser(reverserTarget) || !reverserTarget.CanApplyReverserStep(reverser.Direction))
+                        throw new InvalidDataException("Reverser playback requires an adjacent step on the original discrete reverser.");
+                    reverserTarget.ApplyReverserStep(reverser.Direction);
+                    break;
+                case ReplayEntry<ReverserRequest> reverserRequest:
+                    MSTSLocomotive manualReverserTarget = ResolveCabSwitchTarget();
+                    if (!MatchesDiscreteReverserTarget(manualReverserTarget, reverserRequest.Payload))
+                        throw new InvalidDataException("Manual reverser playback requires the recorded discrete reverser on the original player lead.");
+                    manualReverserTarget.ApplyReverserRequest(reverserRequest.Payload.Forward.Value);
+                    break;
+                case EngineBrakeKeyInput engineBrake:
+                    MSTSLocomotive brakeTarget = journalPlayback?.ResolveEngineBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                    if (!SupportsRecordedEngineBrake(brakeTarget))
+                        throw new InvalidDataException("Independent brake playback requires the original built-in controller without cruise control.");
+                    RequireReplayBrakeMotionTarget(brakeTarget);
+                    brakeTarget.ApplyEngineBrakeKey(engineBrake.Increase, engineBrake.Pressed);
+                    replayEngineBrakeMotion = brakeTarget.EngineBrakeController.UpdateValue != 0 ? brakeTarget.EngineBrakeController : null;
+                    break;
+                case DynamicBrakeKeyInput dynamicBrake:
+                    MSTSLocomotive dynamicTarget = journalPlayback?.ResolveDynamicBrakeTarget(Simulator) ?? Simulator.PlayerLocomotive;
+                    if (!SupportsRecordedDynamicBrake(dynamicTarget))
+                        throw new InvalidDataException("Dynamic brake playback requires the original standalone controller.");
+                    RequireReplayBrakeMotionTarget(dynamicTarget);
+                    if (dynamicTarget.DynamicBrakeInterventionActive || (Simulator.ActivityType != ActivityType.Activity
+                        && !dynamicTarget.CanApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed)))
+                        throw new InvalidDataException(FormattableString.Invariant($"Dynamic brake cannot apply key edge at {dynamicBrake.ClockTime:R}: increase={dynamicBrake.Increase}, pressed={dynamicBrake.Pressed}, engaged={dynamicTarget.DynamicBrake}, brake={dynamicTarget.DynamicBrakePercent:R}, throttle={dynamicTarget.ThrottlePercent:R}, intervention={dynamicTarget.DynamicBrakeIntervention:R}."));
+                    dynamicTarget.ApplyDynamicBrakeKey(dynamicBrake.Increase, dynamicBrake.Pressed);
+                    replayDynamicBrakeMotion = dynamicTarget.DynamicBrakeController.UpdateValue != 0 ? dynamicTarget.DynamicBrakeController : null;
+                    break;
+                case NotchedDynamicBrakeKeyInput notchedBrake:
+                    MSTSLocomotive notchedTarget = journalPlayback.ResolveDynamicBrakeTarget(Simulator);
+                    if (!SupportsRecordedNotchedDynamicBrake(notchedTarget) || notchedTarget.DynamicBrakeInterventionActive
+                        || notchedTarget.DynamicBrakeDelayS != notchedBrake.EngagementDelay)
+                        throw new InvalidDataException("Notched dynamic brake playback requires the recorded standalone controller and engagement delay.");
+                    RequireReplayBrakeMotionTarget(notchedTarget);
+                    // Even an idle release can reset vigilance on the native notched path.
+                    notchedTarget.ApplyDynamicBrakeKey(notchedBrake.Increase, notchedBrake.Pressed);
+                    break;
+                case JournalPlaybackBoundary:
+                    _ = journalPlayback.ResolveController(Simulator);
+                    break;
+                case JournalSlipperyTrackDraw draw:
+                    if (recordedJournalPlayback?.CapturesSlipperyTrackDraws != true || !recordedJournalPlayback.HasNextStep)
+                        throw new InvalidDataException("Slippery-track draw does not have a capture-capable native step.");
+                    stagedSlipperyTrackDraws.Add(draw);
+                    break;
+                case ExploreWeatherInput weather:
+                    ApplyRecordedExploreWeather(weather);
+                    break;
+                case RouteClockShiftInput clockShift:
+                    ApplyJournalRouteClockShift(clockShift);
+                    break;
+                case JournalWeatherLimitation limitation:
+                    ApplyRecordedWeatherLimitation(limitation);
+                    break;
+                case VigilanceButtonInput vigilanceButton:
+                    ApplyJournalVigilanceButton(vigilanceButton);
+                    break;
+                case CabSwitchInput cabSwitch:
+                    ApplyJournalCabSwitch(cabSwitch);
+                    break;
+                case JunctionSwitchInput junction:
+                    _ = journalPlayback.ResolveController(Simulator);
+                    ApplyReplayJunctionSwitch(junction.Request);
+                    break;
+                case ExplorerSignalInput signal:
+                    _ = journalPlayback.ResolveController(Simulator);
+                    ApplyJournalExplorerSignalRequest(signal);
+                    break;
+                case CarOperationInput carOperation:
+                    ApplyJournalCarOperation(carOperation.Request);
+                    break;
+                case ReverserPositionInput reverserPosition:
+                    ApplyJournalReverserPosition(reverserPosition.Direction);
+                    break;
+                case PantographInput pantograph:
+                    ApplyJournalPantograph(pantograph.Request);
+                    break;
+                case TractionSwitchInput traction:
+                    ApplyJournalTractionSwitch(traction.Request);
+                    break;
+                case ImmediateRefillInput refill:
+                    ApplyJournalImmediateRefill(refill.Request);
+                    break;
+                case CabChangeInput cabChange:
+                    ApplyJournalCabChange(cabChange.Request);
+                    break;
+                case UncoupleInput uncouple:
+                    ApplyJournalUncouple(uncouple);
+                    break;
+                case DistributedPowerInput distributedPower:
+                    ApplyJournalDistributedPower(distributedPower);
+                    break;
+                case OutOfControlResetInput reset:
+                    ApplyJournalOutOfControlReset(reset);
+                    break;
+                case DieselRefillInput dieselRefill:
+                    ApplyJournalDieselRefill(dieselRefill.Request);
+                    break;
+                case PlayerPowerInput power:
+                    ApplyJournalPlayerPower(power.Action);
+                    break;
+                case BrakeButtonInput brakeButton:
+                    ApplyJournalBrakeButton(brakeButton);
+                    break;
+                case EngineBrakeValueInput engineBrakeValue:
+                    ApplyJournalEngineBrakeValue(engineBrakeValue.Value);
+                    break;
+                case BrakemanBrakeInput brakemanBrake:
+                    ApplyJournalBrakemanBrake(brakemanBrake.Request);
+                    break;
+                case DynamicBrakeValueInput dynamicBrakeValue:
+                    ApplyJournalDynamicBrakeValue(dynamicBrakeValue.Value);
+                    break;
+                case EndOfTrainControlInput endOfTrainControl:
+                    ApplyJournalEndOfTrainControl(endOfTrainControl);
+                    break;
+                case EndOfTrainMountInput journalMount:
+                    ApplyJournalEndOfTrainMount(journalMount);
+                    break;
+                case CabOccupancyInput cabOccupancy:
+                    _ = journalPlayback.ResolveController(Simulator);
+                    Simulator.PlayerIsInCab = cabOccupancy.InsideCab;
+                    break;
+                case VigilanceResetInput:
+                    ResolveJournalVigilanceTarget().AlerterReset();
+                    break;
+                case ReplaySaveMarker:
+                    if (MovingTableReplayInteractionActive || RefillReplayInteractionActive)
+                        throw new InvalidDataException("Replay reached a save marker during unfinished moving-table or refill work.");
+                    if (replayTcsButtons.Count != 0)
+                    {
+                        InterruptReplayTcsButtons();
+                        throw new InvalidDataException("Replay reached a save marker while holding an indexed TCS button.");
+                    }
+                    if (replayAlerterTarget != null)
+                    {
+                        InterruptReplayAlerter();
+                        throw new InvalidDataException("Replay reached a save marker while holding the alerter button.");
+                    }
+                    if (replayThrottleMotion != null && replayThrottleMotion.UpdateValue != 0)
+                    {
+                        InterruptReplayThrottle();
+                        throw new InvalidDataException("Replay reached a save marker during unfinished throttle movement.");
+                    }
+                    if ((replayEngineBrakeMotion != null && replayEngineBrakeMotion.UpdateValue != 0)
+                        || (replayBrakemanBrakeMotion != null && replayBrakemanBrakeMotion.UpdateValue != 0)
+                        || (replayDynamicBrakeMotion != null && replayDynamicBrakeMotion.UpdateValue != 0))
+                    {
+                        InterruptReplayEngineBrake();
+                        InterruptReplayBrakemanBrake();
+                        InterruptReplayDynamicBrake();
+                        throw new InvalidDataException("Replay reached a save marker during unfinished brake handle movement.");
+                    }
+                    break;
+                default:
+                    throw new NotSupportedException($"Unsupported replay entry: {command.GetType().Name}.");
             }
         }
 
@@ -1733,14 +1742,8 @@ namespace Orts.Simulation.Commanding
         /// <summary>Replaces history only after reading an entire supported replay file.</summary>
         public async Task LoadReplayHistoryAsync(string filePath, double snapshotClock, CancellationToken cancellationToken)
         {
-            (Collection<IReplayEntry> entries, bool cameraOmitted) = await ReplayFile.ReadAsync(filePath, cancellationToken).ConfigureAwait(false);
-            if (entries[^1].ClockTime != snapshotClock)
-                throw new InvalidDataException("The replay endpoint does not match the saved snapshot clock.");
-            cancellationToken.ThrowIfCancellationRequested();
-            ReplayHistory = entries;
-            manualHistoryState = ManualHistoryState.Available;
-            cameraHistoryOmitted = cameraOmitted;
-            liveCameraActivity = false;
+            (Collection<IReplayEntry> entries, bool cameraOmitted) = await ReadValidatedReplayHistoryAsync(filePath, snapshotClock, cancellationToken).ConfigureAwait(false);
+            InstallReplayHistory(entries, cameraOmitted, cancellationToken);
         }
 
         /// <summary>Discards the recorded prefix at an unsupported reset without changing pending playback or recovery artifacts.</summary>
@@ -1769,26 +1772,7 @@ namespace Orts.Simulation.Commanding
         }
 
         /// <summary>Finds the latest available earlier snapshot that precedes every entry in its replay suffix.</summary>
-        public int FindReplayCheckpoint(Predicate<ReplaySaveMarker> snapshotExists)
-        {
-            ArgumentNullException.ThrowIfNull(snapshotExists);
-            if (RequiresOriginForManualReplay())
-                return -1;
-
-            bool containsTractionInputs = ReplayHistory.Any(entry => entry is ReplayEntry<TractionSwitchRequest>);
-            double earliestSuffixTime = double.PositiveInfinity;
-            for (int index = ReplayHistory.Count - 1; index >= 0; index--)
-            {
-                IReplayEntry entry = ReplayHistory[index];
-                // The terminal marker describes the selected save, not an earlier replay starting point.
-                if (index < ReplayHistory.Count - 1 && entry is ReplaySaveMarker marker
-                    && (!containsTractionInputs || marker.TractionSwitchCheckpointIncomplete == false)
-                    && marker.ClockTime < earliestSuffixTime && snapshotExists(marker))
-                    return index;
-                earliestSuffixTime = Math.Min(earliestSuffixTime, entry.ClockTime);
-            }
-            return -1;
-        }
+        public int FindReplayCheckpoint(Predicate<ReplaySaveMarker> snapshotExists) => FindReplayCheckpoint(ReplayHistory, snapshotExists);
 
         /// <summary>Moves the selected suffix into playback in stable clock order, retaining the recorded prefix.</summary>
         public void PrepareManualReplay(int startIndex)
@@ -1847,14 +1831,7 @@ namespace Orts.Simulation.Commanding
             }
         }
 
-        private bool RequiresOriginForManualReplay() => ReplayHistory.Any(entry => entry is ReplayEntry<PlayerPowerRequest>
-            or ReplayEntry<OutOfControlResetRequest> or ReplayEntry<JunctionSwitchRequest>
-            or ReplayEntry<MovingTableReplayRequest> or ReplayEntry<RefillRequest>
-            or ReplayEntry<ActivityAcknowledgementRequest> or ReplayEntry<CabChangeRequest> or ReplayEntry<UncoupleRequest> or ReplayEntry<EndOfTrainMountRequest>
-            or ReplayEntry<ReverserRequest>
-            or ReplayEntry<CabButtonRequest> or ReplayEntry<ThrottleReplayRequest> or ReplayEntry<BrakeHandleRequest> or ReplayEntry<SafetyControlRequest>
-            or ReplayEntry<TcsControlRequest> or ReplayEntry<DistributedPowerRequest> or ReplayEntry<CarOperationRequest>
-            or ReplayEntry<EndOfTrainControlRequest>);
+        private bool RequiresOriginForManualReplay() => RequiresOriginForManualReplay(ReplayHistory);
 
         public static void ReportReplayCommands(ReplayEntryBuffer list)
         {

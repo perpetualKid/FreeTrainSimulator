@@ -336,17 +336,16 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             async Task ReplayExploreFromCheckpointAsync(ProfileUserSettingsModel replaySettings)
             {
-                CommandLog log = new CommandLog(null);
-                await log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
-                int checkpoint = log.FindReplayCheckpoint(marker => File.Exists(ExploreSnapshotPath(dataRoot, marker.FileStem)));
+                ReplayHistorySnapshot history = await CommandLog.ReadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+                int checkpoint = CommandLog.FindReplayCheckpoint(history, marker => File.Exists(ExploreSnapshotPath(dataRoot, marker.FileStem)));
                 Assert.IsGreaterThanOrEqualTo(0, checkpoint, "Replay From Save must find A, not fall back to the origin.");
-                ReplaySaveMarker marker = AssertExploreMarker(log.ReplayHistory[checkpoint], "explore-A", clockA);
+                ReplaySaveMarker marker = AssertExploreMarker(history.Entries[checkpoint], "explore-A", clockA);
                 GameSaveState previous = await GameSaveFile.ReadAsync(ExploreSnapshotPath(dataRoot, marker.FileStem), token).ConfigureAwait(false);
                 Assert.AreEqual(marker.ClockTime, previous.SimulatorSaveState.ClockTime);
                 Simulation fromSave = await RestoreExploreSaveAsync(replaySettings, previous, token).ConfigureAwait(false);
                 AssertExploreControls(fromSave, clockA, true, CheckpointBrake, "Restored checkpoint A");
-                fromSave.Log = log;
-                log.Simulator = fromSave;
+                CommandLog log = fromSave.Log;
+                log.InstallReplayHistory(history, token);
 
                 replaySettings.AlerterExternal = true;
                 Assert.ThrowsExactly<InvalidDataException>(() => log.PrepareManualReplay(checkpoint + 1));

@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -23,24 +22,6 @@ namespace Orts.Simulation.Commanding
     {
         private double nextInterimCheckpoint;
 
-        private sealed record InterimReplayStart
-        {
-            public required string FilePath { get; init; }
-            public required int Segment { get; init; }
-            public required long Batch { get; init; }
-            public required ImmutableArray<byte> Digest { get; init; }
-            public long Offset { get; init; }
-            public Guid SegmentBaseline { get; init; }
-            public Guid Session { get; init; }
-            public double Clock { get; init; }
-            public double? GameTime { get; init; }
-            public bool? ExternalVigilance { get; init; }
-            public string Route { get; init; }
-            public string PathId { get; init; }
-            public bool SignalCheckpointRequired { get; init; }
-            public bool CapturesSlipperyTrackDraws { get; init; }
-        }
-
         /// <summary>Validates the entire required prefix, then skips simulation up to the latest usable interim checkpoint.</summary>
         public static async Task<(Simulator Simulator, int? Segment, long? Batch, long JournalFrameBytes, long SpoolBytes)> ReplayJournalUsingInterimCheckpointAsync(
             ImmutableArray<(string JournalPath, string BaselinePath)> pairs, Guid checkpointId, Guid? expectedSessionId,
@@ -51,11 +32,13 @@ namespace Orts.Simulation.Commanding
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
             List<InterimReplayStart> candidates = [];
-            using (ValidatedJournalPrefix prefix = await ReadValidatedJournalPrefixAsync(pairs, 0, checkpointId, expectedSessionId, 1, null, null, false, false,false, candidates, cancellationToken).ConfigureAwait(false))
+            using (ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadValidatedJournalPrefixAsync(pairs, ResolveCommandJournalPair,
+                recoveryMarginSeconds: 0, checkpointId, expectedSessionId, startSegment: 1, startMarker: null, previousSaves: null,
+                encodePortableTerminal: false, requirePortableEnd: false, trustedHandoff: false, interimStarts: candidates, cancellationToken).ConfigureAwait(false))
             {
                 long spoolBytes = prefix.Spool.Position;
-                (Simulator simulator, InterimReplayStart anchor) = await TryStageInterimAsync(prefix, candidates, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
-                simulator ??= await StageValidatedJournalAsync(prefix, true, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                (Simulator simulator, InterimReplayStart anchor) = await TryStageInterimAsync(prefix, candidates, exact: true, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                simulator ??= await StageValidatedJournalAsync(prefix, exact: true, initializeSimulator, cancellationToken).ConfigureAwait(false);
                 return (simulator, anchor?.Segment, anchor?.Batch, prefix.JournalFrameBytes, spoolBytes);
             }
         }
@@ -98,39 +81,13 @@ namespace Orts.Simulation.Commanding
                         Trace.TraceInformation(FormattableString.Invariant($"Recovery used interim journal checkpoint from segment {anchor.Segment}, batch {anchor.Batch}, at simulation clock {anchor.Clock:R}."));
                     return (simulator, anchor);
                 }
-                catch (Exception error) when (IsInterimCheckpointError(error))
+                catch (Exception error) when (JournalPrefixScanner.IsInterimCheckpointError(error))
                 {
                     Trace.TraceWarning($"Skipping interim checkpoint '{anchor.FilePath}': {error.Message}");
                 }
             }
             return (null, null);
         }
-
-        private static async Task<List<InterimReplayStart>> ReadInterimAnchorsAsync(string journalPath, int segment, CancellationToken token)
-        {
-            List<InterimReplayStart> anchors = [];
-            for (int slot = 0; slot < JournalInterimCheckpoint.SlotCount; slot++)
-            {
-                string path = JournalInterimCheckpoint.SlotPath(journalPath, slot);
-                try
-                {
-                    (long batch, ImmutableArray<byte> digest) = await JournalInterimCheckpoint.ReadHeaderAsync(path, token).ConfigureAwait(false);
-                    anchors.Add(new InterimReplayStart { FilePath = path, Segment = segment, Batch = batch, Digest = digest });
-                }
-                catch (FileNotFoundException)
-                {
-                    // Checkpoint slots are optional.
-                }
-                catch (Exception error) when (IsInterimCheckpointError(error))
-                {
-                    Trace.TraceWarning($"Skipping interim checkpoint '{path}': {error.Message}");
-                }
-            }
-            return anchors;
-        }
-
-        private static bool IsInterimCheckpointError(Exception error) =>
-            error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException or MemoryPackSerializationException;
 
         private bool InterimSimulationSupported() => !Simulator.SignalEnvironment.UsesScriptedSignals
             && Simulator.WeatherType == WeatherType.Clear && !Simulator.AdvancedAdhesionEnabled
@@ -151,13 +108,13 @@ namespace Orts.Simulation.Commanding
             double gameTime = Simulator.GameTime;
             try
             {
-                MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(false, true);
+                MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(allowPaused: false, allowPeriodicRecording: true);
                 if (locomotive.CruiseControl != null && (!locomotive.CruiseCabThrottleEquipmentAvailable || !locomotive.CruiseCabThrottleReadyForBaseline))
                     return default;
                 RequireSnapshotReadyJournalCabControls(locomotive);
                 long start = Stopwatch.GetTimestamp();
                 JournalSegmentBaseline snapshot = CaptureJournalBaselineAsync(periodicCommandJournal.SessionId, periodicCommandJournal.BaselineId,
-                    commandJournalSelections, true, interim: true, recoveredBranch: false).AsTask().GetAwaiter().GetResult().Baseline;
+                    commandJournalSelections, successor: true, interim: true, recoveredBranch: false).AsTask().GetAwaiter().GetResult().Baseline;
                 byte[] bytes = JournalSnapshotFile.Freeze(snapshot);
                 nextInterimCheckpoint = gameTime + Simulator.InterimCheckpointIntervalSeconds;
                 Trace.TraceInformation(FormattableString.Invariant($"Interim journal checkpoint captured: {bytes.Length} bytes in {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F1} ms."));

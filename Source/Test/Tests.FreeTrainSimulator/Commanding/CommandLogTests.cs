@@ -1102,6 +1102,22 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public void InvalidReplayRestartPreservesPendingCommandsAndCutoff()
+        {
+            CommandLog log = CreateLog();
+            ReplayEntry<CameraReplayRequest> pending = CameraEntry(110, CameraReplayAction.EnterCab);
+            log.Simulator.PendingReplayEntries.Add(pending);
+            log.BeginReplay(true, 5);
+
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => log.BeginReplay(false, double.NaN));
+
+            Assert.AreSame(pending, log.Simulator.PendingReplayEntries[0]);
+            Assert.IsTrue(log.ReplayOwnsInput);
+            Assert.AreEqual(ReplayPlaybackState.Cutoff, Schedule(log, 10, ReplayWaitMode.Accelerated).Status);
+            Assert.IsFalse(log.Simulator.PlayerIsInCab);
+        }
+
+        [TestMethod]
         public void TakeoverAfterPartialBatchClearsCursorBeforeNextReplay()
         {
             CommandLog log = CreateLog();

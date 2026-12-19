@@ -19,7 +19,6 @@ namespace Orts.Simulation.Commanding
         private const long PortableBaselineLimit = 65L * 1024 * 1024;
         private const long PortableJournalLimit = 16L * 1024 * 1024;
         private const long PortableJournalTotalLimit = RecoveryCatalog.MaxRetainedPairs * PortableJournalLimit;
-        private const int PortableReplayEntryLimit = 1056;
 
         public static async Task<string> ReadPortableCheckpointProfileAsync(string savePath, CancellationToken cancellationToken)
         {
@@ -84,7 +83,8 @@ namespace Orts.Simulation.Commanding
                         }
 
                         using FileStream sessionLease = portable ? null : RecoverySessionLease.AcquireSessionReadLease(recoveryRoot, sessionId);
-                        ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, null, false, portable, null, true, cancellationToken).ConfigureAwait(false);
+                        ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, profileName: null, requireProfile: false,
+                            portable: portable, previousSaveLinks: null, export: true, cancellationToken).ConfigureAwait(false);
                         string archivePath = Path.Combine(staging.FullName, "prefix" + FileNameExtensions.JournalReplayFile);
                         ZipArchive archive = await ZipFile.OpenAsync(archivePath, ZipArchiveMode.Create, cancellationToken).ConfigureAwait(false);
                         await using (archive.ConfigureAwait(false))
@@ -146,7 +146,7 @@ namespace Orts.Simulation.Commanding
             await using (archive.ConfigureAwait(false))
             {
                 int entryCount = archive.Entries.Count;
-                if (entryCount < 2 || entryCount > PortableReplayEntryLimit)
+                if (entryCount < 2 || entryCount > JournalPrefixScanner.PortableReplayEntryLimit)
                     throw new InvalidDataException("A portable replay requires a bounded, contiguous journal chain.");
 
                 List<ZipArchiveEntry> validated = new List<ZipArchiveEntry>(entryCount);
@@ -156,14 +156,14 @@ namespace Orts.Simulation.Commanding
                     string journal = FormattableString.Invariant($"{index:D4}.journal");
                     if (archive.GetEntry(journal) == null)
                         break;
-                    ValidateEntry(FormattableString.Invariant($"{index:D4}.baseline"), PortableBaselineLimit, false);
-                    ValidateEntry(journal, PortableJournalLimit, true);
+                    ValidateEntry(FormattableString.Invariant($"{index:D4}.baseline"), PortableBaselineLimit, journal: false);
+                    ValidateEntry(journal, PortableJournalLimit, journal: true);
                     for (int part = 1; validated.Count < entryCount; part++)
                     {
                         string continuation = JournalFile.ContinuationPath(journal, part);
                         if (archive.GetEntry(continuation) == null)
                             break;
-                        ValidateEntry(continuation, PortableJournalLimit, true);
+                        ValidateEntry(continuation, PortableJournalLimit, journal: true);
                     }
                 }
                 if (validated.Count != entryCount)

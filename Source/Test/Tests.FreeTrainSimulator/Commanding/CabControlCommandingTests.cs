@@ -494,17 +494,15 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public void SharedHandlerDispatchesRepeatedWiperEventsToNonLocomotiveCars(bool enabled)
+        public void NativeCarDispatchesRepeatedWiperEventsToAWagon(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(SharedHandlerDispatchesRepeatedWiperEventsToNonLocomotiveCars), new object[] { enabled }))
+            if (InvokeNativeCaseInIsolation(nameof(NativeCarDispatchesRepeatedWiperEventsToAWagon), new object[] { enabled }))
                 return;
 
             WithNativeFixture(fixture =>
             {
-                WiperState state = new WiperState(enabled);
-
-                WiperStateHandler.ApplyWiperState(fixture.Wagon, state);
-                WiperStateHandler.ApplyWiperState(fixture.Wagon, state);
+                fixture.Wagon.ApplyWiperState(enabled);
+                fixture.Wagon.ApplyWiperState(enabled);
 
                 AssertWiperSounds(fixture.SoundEvents[2], enabled, 2);
                 Assert.IsEmpty(fixture.SoundEvents[0]);
@@ -743,20 +741,27 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public void SharedHandlerRequiresResolvedTargetsAndPayloads()
+        [DataRow(false)]
+        [DataRow(true)]
+        public void NativeTrainDispatchesRepeatedWiperEventsToEveryCar(bool enabled)
         {
-            if (InvokeNativeCaseInIsolation(nameof(SharedHandlerRequiresResolvedTargetsAndPayloads), Array.Empty<object>()))
+            if (InvokeNativeCaseInIsolation(nameof(NativeTrainDispatchesRepeatedWiperEventsToEveryCar), new object[] { enabled }))
                 return;
 
             WithNativeFixture(fixture =>
             {
-                WiperState state = new WiperState(true);
+                foreach (MSTSLocomotive locomotive in fixture.Locomotives)
+                    locomotive.Wiper = !enabled;
 
-                Assert.ThrowsExactly<ArgumentNullException>(() => WiperStateHandler.ApplyWiperState((TrainCar)null, state));
-                Assert.ThrowsExactly<ArgumentNullException>(() => WiperStateHandler.ApplyWiperState((Train)null, state));
-                Assert.ThrowsExactly<ArgumentNullException>(() => WiperStateHandler.ApplyWiperState(fixture.Wagon, null));
-                Assert.ThrowsExactly<ArgumentNullException>(() => WiperStateHandler.ApplyWiperState(fixture.Train, null));
-                AssertNoDispatch(fixture);
+                TrainEvent wiperEvent = enabled ? TrainEvent.WiperOn : TrainEvent.WiperOff;
+                fixture.Train.SignalEvent(wiperEvent);
+                fixture.Train.SignalEvent(wiperEvent);
+
+                foreach (MSTSLocomotive locomotive in fixture.Locomotives)
+                    Assert.AreEqual(enabled, locomotive.Wiper);
+                foreach (List<TrainEvent> events in fixture.SoundEvents)
+                    AssertWiperSounds(events, enabled, 2);
+                AssertWiperConfirmations(fixture, enabled, 2);
             });
         }
 

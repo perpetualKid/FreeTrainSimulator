@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
@@ -31,7 +30,7 @@ namespace Orts.Simulation.Commanding
                 || !Guid.TryParseExact(Path.GetFileName(folder), "N", out Guid sessionId) || journal.SessionId != sessionId)
                 throw new InvalidOperationException("Only the active local Explore journal can publish a clean close.");
 
-            MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(true, true);
+            MSTSLocomotive locomotive = GetIdleBrakeJournalTarget(allowPaused: true, allowPeriodicRecording: true);
             RequireSnapshotReadyJournalCabControls(locomotive);
             RequireAdhesionJournalCutReady();
             double clock = Simulator.ClockTime;
@@ -41,7 +40,8 @@ namespace Orts.Simulation.Commanding
 
             (JournalPredecessor boundary, _) = journal.GetDrainedBoundary(PeriodicCommitClock);
             int segmentCount = RecoveryCatalog.DiscoverSessionPairs(folder).Length;
-            (JournalSegmentBaseline baseline, _) = await CaptureJournalBaselineAsync(sessionId, boundary.BaselineId, commandJournalSelections, true, false, false).ConfigureAwait(false);
+            (JournalSegmentBaseline baseline, _) = await CaptureJournalBaselineAsync(sessionId, boundary.BaselineId,
+                commandJournalSelections, successor: true, interim: false, recoveredBranch: false).ConfigureAwait(false);
             ViewerSaveState viewer = await captureViewer().ConfigureAwait(false);
             if (viewer == null || baseline.ClockTime != clock || Simulator.ClockTime != clock || Simulator.GameTime != baseline.GameTime)
                 throw new InvalidOperationException("The final viewer and simulator snapshots were not captured at the drained boundary.");
@@ -55,11 +55,11 @@ namespace Orts.Simulation.Commanding
                 InputSequence = boundary.InputSequence,
                 GameSpeed = Simulator.GameSpeed,
             };
-            byte[] historyDigest = await HashValidatedContinueHistoryAsync(folder, sessionId, close, CancellationToken.None).ConfigureAwait(false);
+            byte[] historyDigest = await JournalPrefixScanner.HashValidatedContinueHistoryAsync(folder, sessionId, close, ResolveCommandJournalPair, CancellationToken.None).ConfigureAwait(false);
             byte[] payload = JournalSnapshotFile.Freeze(close with { HistoryDigest = [.. historyDigest] });
-            await JournalSnapshotFile.PublishAsync(Path.Combine(folder, RecoveryCatalog.ContinueSnapshotName), continueSnapshotSignature, payload, false, CancellationToken.None).ConfigureAwait(false);
+            await JournalSnapshotFile.PublishAsync(Path.Combine(folder, RecoveryCatalog.ContinueSnapshotName), continueSnapshotSignature, payload, overwrite: false, CancellationToken.None).ConfigureAwait(false);
             await JournalSnapshotFile.PublishAsync(Path.Combine(folder, RecoveryCatalog.CleanCloseName), RecoveryCatalog.CleanCloseSignature.ToArray(),
-                SHA256.HashData(payload), false, CancellationToken.None).ConfigureAwait(false);
+                SHA256.HashData(payload), overwrite: false, CancellationToken.None).ConfigureAwait(false);
         }
 
         /// <summary>Validates an inactive clean-close session and restores its final native simulator and viewer snapshots without replay.</summary>
@@ -86,7 +86,7 @@ namespace Orts.Simulation.Commanding
                 || !float.IsFinite(close.GameSpeed) || close.GameSpeed <= 0 || close.HistoryDigest.IsDefaultOrEmpty)
                 throw new InvalidDataException("Invalid Continue snapshot or session identity.");
 
-            byte[] historyDigest = await HashValidatedContinueHistoryAsync(folder, sessionId, close, cancellationToken).ConfigureAwait(false);
+            byte[] historyDigest = await JournalPrefixScanner.HashValidatedContinueHistoryAsync(folder, sessionId, close, ResolveCommandJournalPair, cancellationToken).ConfigureAwait(false);
             if (!close.HistoryDigest.AsSpan().SequenceEqual(historyDigest))
                 throw new InvalidDataException("The retained recovery history does not match the clean close.");
 
@@ -95,28 +95,6 @@ namespace Orts.Simulation.Commanding
             simulator.GameSpeed = close.GameSpeed;
             simulator.Log.MarkReplayHistoryUnavailable();
             return (simulator, close.Viewer);
-        }
-
-        private static async Task<byte[]> HashValidatedContinueHistoryAsync(string folder, Guid sessionId, JournalContinueSnapshot close, CancellationToken cancellationToken)
-        {
-            List<FileStream> baselineLocks = [];
-            using (IncrementalHash historyHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-            {
-                try
-                {
-                    using (await ReadValidatedJournalPrefixAsync(RecoveryCatalog.DiscoverSessionPairs(folder), 0, null, sessionId, 1, null, null,
-                        false, false, null, baselineLocks, false, null, close, historyHash, cancellationToken).ConfigureAwait(false))
-                    {
-                        return historyHash.GetHashAndReset();
-                    }
-                }
-                finally
-                {
-                    foreach (FileStream baselineLock in baselineLocks)
-                        await baselineLock.DisposeAsync().ConfigureAwait(false);
-                }
-            }
-
         }
     }
 }

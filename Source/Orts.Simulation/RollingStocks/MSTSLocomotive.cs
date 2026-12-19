@@ -52,7 +52,6 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.DebugInfo;
 using FreeTrainSimulator.Models.Imported.State;
-using FreeTrainSimulator.Online.Operations;
 
 using Microsoft.Xna.Framework;
 
@@ -5678,10 +5677,7 @@ namespace Orts.Simulation.RollingStocks
                 simulator.Confirmer.Confirm(CabControl.CabRadio, CabRadioOn ? CabSetting.On : CabSetting.Off);
         }
 
-        public void ToggleWipers(bool newState)
-        {
-            WiperStateHandler.ApplyWiperState(this, new WiperState(newState));
-        }
+        public void ToggleWipers(bool newState) => ApplyWiperState(newState);
 
         internal void ApplyCabBailOff(bool bailOff)
         {

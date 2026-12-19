@@ -150,17 +150,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Guid sessionId = Guid.NewGuid();
                 Guid marker = Guid.NewGuid();
                 live.UserSettings.ActivityRandomizationLevel = 1;
-                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
-                    sessionId, Guid.NewGuid(), selections, token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), selections, token)).ConfigureAwait(false);
                 live.UserSettings.ActivityRandomizationLevel = 0;
                 live.UserSettings.WeatherRandomizationLevel = 1;
-                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
-                    sessionId, Guid.NewGuid(), selections, token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), selections, token)).ConfigureAwait(false);
                 live.UserSettings.WeatherRandomizationLevel = 0;
-                CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath,
-                    sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(journalPath, baselinePath, sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
                 try
                 {
+                    Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => live.Log.BeginReplay(false, -1));
+                    Assert.IsFalse(live.Log.ReplayOwnsInput);
                     live.PlayerLocomotive.SetTrainBrakeValue(0.35f);
                     live.Update(0.25);
                     Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
@@ -179,8 +178,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
 
                 live.UserSettings.ActivityRandomizationLevel = 1;
-                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker,
-                    InitializeExploreActivityAsync, token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker, InitializeExploreActivityAsync, token)).ConfigureAwait(false);
                 live.UserSettings.ActivityRandomizationLevel = 0;
                 Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([(journalPath, baselinePath)], marker,
                     InitializeExploreActivityAsync, token).ConfigureAwait(false);

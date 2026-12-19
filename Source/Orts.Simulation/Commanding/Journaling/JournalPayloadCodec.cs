@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
 using System.IO;
 
 using MemoryPack;
@@ -10,132 +12,99 @@ namespace Orts.Simulation.Commanding.Journaling
     internal static class JournalPayloadCodec
     {
         private const string InvalidPayloadMessage = "Invalid journal payload.";
-        internal static (JournalInputKind Kind, byte[] Payload) EncodeInput(IJournalInput input) => input switch
+
+        private delegate IJournalInput DecodeInputPayload(ReadOnlySpan<byte> payload);
+
+        private static readonly FrozenDictionary<Type, (JournalInputKind Kind, Func<IJournalInput, byte[]> Encode)> encoders;
+        private static readonly FrozenDictionary<JournalInputKind, DecodeInputPayload> decoders;
+
+        static JournalPayloadCodec()
         {
-            JournalBrakeInput brake => (JournalInputKind.BrakeInput, MemoryPackSerializer.Serialize(brake)),
-            JournalThrottlePercentInput throttle => (JournalInputKind.ThrottlePercent, MemoryPackSerializer.Serialize(throttle)),
-            JournalThrottleValueInput throttle => (JournalInputKind.ThrottleValue, MemoryPackSerializer.Serialize(throttle)),
-            JournalGearBoxValueInput gearBox => (JournalInputKind.GearBoxValue, MemoryPackSerializer.Serialize(gearBox)),
-            JournalGearBoxKeyInput gearBoxKey => (JournalInputKind.GearBoxKey, MemoryPackSerializer.Serialize(gearBoxKey)),
-            JournalSteamValveInput steamValve => (JournalInputKind.SteamValve, MemoryPackSerializer.Serialize(steamValve)),
-            JournalSteamGearInput steamGear => (JournalInputKind.SteamGear, MemoryPackSerializer.Serialize(steamGear)),
-            JournalSteamFiringInput steamFiring => (JournalInputKind.SteamFiring, MemoryPackSerializer.Serialize(steamFiring)),
-            JournalSteamFiremanInput steamFireman => (JournalInputKind.SteamFireman, MemoryPackSerializer.Serialize(steamFireman)),
-            JournalSteamBlowerInput steamBlower => (JournalInputKind.SteamBlower, MemoryPackSerializer.Serialize(steamBlower)),
-            JournalSteamInjectorFlowInput steamInjector => (JournalInputKind.SteamInjectorFlow, MemoryPackSerializer.Serialize(steamInjector)),
-            JournalSteamFiringRateInput steamFiringRate => (JournalInputKind.SteamFiringRate, MemoryPackSerializer.Serialize(steamFiringRate)),
-            ThrottleKeyInput key => (JournalInputKind.ThrottleKey, MemoryPackSerializer.Serialize(key)),
-            ThrottleToZeroInput zero => (JournalInputKind.ThrottleToZero, MemoryPackSerializer.Serialize(zero)),
-            ReverserStepInput reverser => (JournalInputKind.ReverserStep, MemoryPackSerializer.Serialize(reverser)),
-            EngineBrakeKeyInput engineBrake => (JournalInputKind.EngineBrakeKey, MemoryPackSerializer.Serialize(engineBrake)),
-            DynamicBrakeKeyInput dynamicBrake => (JournalInputKind.DynamicBrakeKey, MemoryPackSerializer.Serialize(dynamicBrake)),
-            VigilanceButtonInput button => (JournalInputKind.VigilanceButton, MemoryPackSerializer.Serialize(button)),
-            CabOccupancyInput cab => (JournalInputKind.CabOccupancy, MemoryPackSerializer.Serialize(cab)),
-            VigilanceResetInput reset => (JournalInputKind.VigilanceReset, MemoryPackSerializer.Serialize(reset)),
-            JournalSaveMarker marker => (JournalInputKind.SaveMarker, MemoryPackSerializer.Serialize(marker)),
-            CabSwitchInput cabSwitch => (JournalInputKind.CabSwitch, MemoryPackSerializer.Serialize(cabSwitch)),
-            JunctionSwitchInput junction => (JournalInputKind.JunctionSwitch, MemoryPackSerializer.Serialize(junction)),
-            PlayerPowerInput power => (JournalInputKind.PlayerPower, MemoryPackSerializer.Serialize(power)),
-            BrakeButtonInput brakeButton => (JournalInputKind.BrakeButton, MemoryPackSerializer.Serialize(brakeButton)),
-            EngineBrakeValueInput value => (JournalInputKind.EngineBrakeValue, MemoryPackSerializer.Serialize(value)),
-            BrakemanBrakeInput brakeman => (JournalInputKind.BrakemanBrake, MemoryPackSerializer.Serialize(brakeman)),
-            DynamicBrakeValueInput dynamicValue => (JournalInputKind.DynamicBrakeValue, MemoryPackSerializer.Serialize(dynamicValue)),
-            EndOfTrainControlInput endOfTrain => (JournalInputKind.EndOfTrainControl, MemoryPackSerializer.Serialize(endOfTrain)),
-            EndOfTrainMountInput endOfTrainMount => (JournalInputKind.EndOfTrainMount, MemoryPackSerializer.Serialize(endOfTrainMount)),
-            ExplorerSignalInput signal => (JournalInputKind.ExplorerSignalRequest, MemoryPackSerializer.Serialize(signal)),
-            CarOperationInput car => (JournalInputKind.CarOperation, MemoryPackSerializer.Serialize(car)),
-            ReverserPositionInput position => (JournalInputKind.ReverserPosition, MemoryPackSerializer.Serialize(position)),
-            PantographInput pantograph => (JournalInputKind.Pantograph, MemoryPackSerializer.Serialize(pantograph)),
-            TractionSwitchInput traction => (JournalInputKind.TractionSwitch, MemoryPackSerializer.Serialize(traction)),
-            ImmediateRefillInput refill => (JournalInputKind.ImmediateRefill, MemoryPackSerializer.Serialize(refill)),
-            CabChangeInput cabChange => (JournalInputKind.CabChange, MemoryPackSerializer.Serialize(cabChange)),
-            UncoupleInput uncouple => (JournalInputKind.Uncouple, MemoryPackSerializer.Serialize(uncouple)),
-            DieselRefillInput dieselRefill => (JournalInputKind.DieselRefill, MemoryPackSerializer.Serialize(dieselRefill)),
-            DistributedPowerInput distributedPower => (JournalInputKind.DistributedPower, MemoryPackSerializer.Serialize(distributedPower)),
-            OutOfControlResetInput reset => (JournalInputKind.OutOfControlReset, MemoryPackSerializer.Serialize(reset)),
-            NotchedDynamicBrakeKeyInput notchedBrake => (JournalInputKind.NotchedDynamicBrakeKey, MemoryPackSerializer.Serialize(notchedBrake)),
-            JournalSteamCabHandleInput steamHandle => (JournalInputKind.SteamCabHandle, MemoryPackSerializer.Serialize(steamHandle)),
-            ActivityAcknowledgementInput acknowledgement => (JournalInputKind.ActivityAcknowledgement, MemoryPackSerializer.Serialize(acknowledgement)),
-            ExploreWeatherInput weather => (JournalInputKind.ExploreWeather, MemoryPackSerializer.Serialize(weather)),
-            JournalWeatherLimitation weatherLimitation => (JournalInputKind.WeatherLimitation, MemoryPackSerializer.Serialize(weatherLimitation)),
-            JournalSlipperyTrackDraw draw => (JournalInputKind.SlipperyTrackDraw, MemoryPackSerializer.Serialize(draw)),
-            CruiseCabThrottleInput throttle => (JournalInputKind.CruiseCabThrottle, MemoryPackSerializer.Serialize(throttle)),
-            DirectCruiseInput cruise => (JournalInputKind.DirectCruise, MemoryPackSerializer.Serialize(cruise)),
-            CombinedAirBrakeInput brake => (JournalInputKind.CombinedAirBrake, MemoryPackSerializer.Serialize(brake)),
-            CombinedDynamicBrakeInput brake => (JournalInputKind.CombinedDynamicBrake, MemoryPackSerializer.Serialize(brake)),
-            CruiseControlInput cruise => (JournalInputKind.CruiseControl, MemoryPackSerializer.Serialize(cruise)),
-            CruiseCabAdjustmentInput cruise => (JournalInputKind.CruiseCabAdjustment, MemoryPackSerializer.Serialize(cruise)),
-            CruiseAuxiliaryInput cruise => (JournalInputKind.CruiseAuxiliary, MemoryPackSerializer.Serialize(cruise)),
-            AdhesionInput adhesion => (JournalInputKind.Adhesion, MemoryPackSerializer.Serialize(adhesion)),
-            CabMultiPositionInput multiPosition => (JournalInputKind.CabMultiPosition, MemoryPackSerializer.Serialize(multiPosition)),
-            RouteClockShiftInput clockShift => (JournalInputKind.RouteClockShift, MemoryPackSerializer.Serialize(clockShift)),
-            _ => throw new InvalidDataException("Unsupported journal input type."),
-        };
+            Dictionary<Type, (JournalInputKind Kind, Func<IJournalInput, byte[]> Encode)> byType = new();
+            Dictionary<JournalInputKind, DecodeInputPayload> byKind = new();
+
+            Register<JournalBrakeInput>(JournalInputKind.BrakeInput);
+            Register<JournalThrottlePercentInput>(JournalInputKind.ThrottlePercent);
+            Register<JournalThrottleValueInput>(JournalInputKind.ThrottleValue);
+            Register<JournalGearBoxValueInput>(JournalInputKind.GearBoxValue);
+            Register<JournalGearBoxKeyInput>(JournalInputKind.GearBoxKey);
+            Register<JournalSteamValveInput>(JournalInputKind.SteamValve);
+            Register<JournalSteamGearInput>(JournalInputKind.SteamGear);
+            Register<JournalSteamFiringInput>(JournalInputKind.SteamFiring);
+            Register<JournalSteamFiremanInput>(JournalInputKind.SteamFireman);
+            Register<JournalSteamBlowerInput>(JournalInputKind.SteamBlower);
+            Register<JournalSteamInjectorFlowInput>(JournalInputKind.SteamInjectorFlow);
+            Register<JournalSteamFiringRateInput>(JournalInputKind.SteamFiringRate);
+            Register<ThrottleKeyInput>(JournalInputKind.ThrottleKey);
+            Register<ThrottleToZeroInput>(JournalInputKind.ThrottleToZero);
+            Register<ReverserStepInput>(JournalInputKind.ReverserStep);
+            Register<EngineBrakeKeyInput>(JournalInputKind.EngineBrakeKey);
+            Register<DynamicBrakeKeyInput>(JournalInputKind.DynamicBrakeKey);
+            Register<VigilanceButtonInput>(JournalInputKind.VigilanceButton);
+            Register<CabOccupancyInput>(JournalInputKind.CabOccupancy);
+            Register<VigilanceResetInput>(JournalInputKind.VigilanceReset);
+            Register<JournalSaveMarker>(JournalInputKind.SaveMarker);
+            Register<CabSwitchInput>(JournalInputKind.CabSwitch);
+            Register<JunctionSwitchInput>(JournalInputKind.JunctionSwitch);
+            Register<PlayerPowerInput>(JournalInputKind.PlayerPower);
+            Register<BrakeButtonInput>(JournalInputKind.BrakeButton);
+            Register<EngineBrakeValueInput>(JournalInputKind.EngineBrakeValue);
+            Register<BrakemanBrakeInput>(JournalInputKind.BrakemanBrake);
+            Register<DynamicBrakeValueInput>(JournalInputKind.DynamicBrakeValue);
+            Register<EndOfTrainControlInput>(JournalInputKind.EndOfTrainControl);
+            Register<EndOfTrainMountInput>(JournalInputKind.EndOfTrainMount);
+            Register<ExplorerSignalInput>(JournalInputKind.ExplorerSignalRequest);
+            Register<CarOperationInput>(JournalInputKind.CarOperation);
+            Register<ReverserPositionInput>(JournalInputKind.ReverserPosition);
+            Register<PantographInput>(JournalInputKind.Pantograph);
+            Register<TractionSwitchInput>(JournalInputKind.TractionSwitch);
+            Register<ImmediateRefillInput>(JournalInputKind.ImmediateRefill);
+            Register<CabChangeInput>(JournalInputKind.CabChange);
+            Register<UncoupleInput>(JournalInputKind.Uncouple);
+            Register<DieselRefillInput>(JournalInputKind.DieselRefill);
+            Register<DistributedPowerInput>(JournalInputKind.DistributedPower);
+            Register<OutOfControlResetInput>(JournalInputKind.OutOfControlReset);
+            Register<NotchedDynamicBrakeKeyInput>(JournalInputKind.NotchedDynamicBrakeKey);
+            Register<JournalSteamCabHandleInput>(JournalInputKind.SteamCabHandle);
+            Register<ActivityAcknowledgementInput>(JournalInputKind.ActivityAcknowledgement);
+            Register<ExploreWeatherInput>(JournalInputKind.ExploreWeather);
+            Register<JournalWeatherLimitation>(JournalInputKind.WeatherLimitation);
+            Register<JournalSlipperyTrackDraw>(JournalInputKind.SlipperyTrackDraw);
+            Register<CruiseCabThrottleInput>(JournalInputKind.CruiseCabThrottle);
+            Register<DirectCruiseInput>(JournalInputKind.DirectCruise);
+            Register<CombinedAirBrakeInput>(JournalInputKind.CombinedAirBrake);
+            Register<CombinedDynamicBrakeInput>(JournalInputKind.CombinedDynamicBrake);
+            Register<CruiseControlInput>(JournalInputKind.CruiseControl);
+            Register<CruiseCabAdjustmentInput>(JournalInputKind.CruiseCabAdjustment);
+            Register<CruiseAuxiliaryInput>(JournalInputKind.CruiseAuxiliary);
+            Register<AdhesionInput>(JournalInputKind.Adhesion);
+            Register<CabMultiPositionInput>(JournalInputKind.CabMultiPosition);
+            Register<RouteClockShiftInput>(JournalInputKind.RouteClockShift);
+
+            encoders = byType.ToFrozenDictionary();
+            decoders = byKind.ToFrozenDictionary();
+
+            void Register<T>(JournalInputKind kind) where T : class, IJournalInput
+            {
+                byType.Add(typeof(T), (kind, static input => MemoryPackSerializer.Serialize((T)input)));
+                byKind.Add(kind, Decode<T>);
+            }
+        }
+
+        internal static (JournalInputKind Kind, byte[] Payload) EncodeInput(IJournalInput input)
+        {
+            if (input is null || !encoders.TryGetValue(input.GetType(), out (JournalInputKind Kind, Func<IJournalInput, byte[]> Encode) encoder))
+                throw new InvalidDataException("Unsupported journal input type.");
+
+            return (encoder.Kind, encoder.Encode(input));
+        }
 
         internal static IJournalInput DecodeInput(JournalInputKind kind, ReadOnlySpan<byte> payload)
         {
-            IJournalInput input = kind switch
-            {
-                JournalInputKind.BrakeInput => Decode<JournalBrakeInput>(payload),
-                JournalInputKind.ThrottlePercent => Decode<JournalThrottlePercentInput>(payload),
-                JournalInputKind.ThrottleValue => Decode<JournalThrottleValueInput>(payload),
-                JournalInputKind.GearBoxValue => Decode<JournalGearBoxValueInput>(payload),
-                JournalInputKind.GearBoxKey => Decode<JournalGearBoxKeyInput>(payload),
-                JournalInputKind.SteamValve => Decode<JournalSteamValveInput>(payload),
-                JournalInputKind.SteamGear => Decode<JournalSteamGearInput>(payload),
-                JournalInputKind.SteamFiring => Decode<JournalSteamFiringInput>(payload),
-                JournalInputKind.SteamFireman => Decode<JournalSteamFiremanInput>(payload),
-                JournalInputKind.SteamBlower => Decode<JournalSteamBlowerInput>(payload),
-                JournalInputKind.SteamInjectorFlow => Decode<JournalSteamInjectorFlowInput>(payload),
-                JournalInputKind.SteamFiringRate => Decode<JournalSteamFiringRateInput>(payload),
-                JournalInputKind.ThrottleKey => Decode<ThrottleKeyInput>(payload),
-                JournalInputKind.ThrottleToZero => Decode<ThrottleToZeroInput>(payload),
-                JournalInputKind.ReverserStep => Decode<ReverserStepInput>(payload),
-                JournalInputKind.EngineBrakeKey => Decode<EngineBrakeKeyInput>(payload),
-                JournalInputKind.DynamicBrakeKey => Decode<DynamicBrakeKeyInput>(payload),
-                JournalInputKind.VigilanceButton => Decode<VigilanceButtonInput>(payload),
-                JournalInputKind.CabOccupancy => Decode<CabOccupancyInput>(payload),
-                JournalInputKind.VigilanceReset => Decode<VigilanceResetInput>(payload),
-                JournalInputKind.SaveMarker => Decode<JournalSaveMarker>(payload),
-                JournalInputKind.CabSwitch => Decode<CabSwitchInput>(payload),
-                JournalInputKind.JunctionSwitch => Decode<JunctionSwitchInput>(payload),
-                JournalInputKind.PlayerPower => Decode<PlayerPowerInput>(payload),
-                JournalInputKind.BrakeButton => Decode<BrakeButtonInput>(payload),
-                JournalInputKind.EngineBrakeValue => Decode<EngineBrakeValueInput>(payload),
-                JournalInputKind.BrakemanBrake => Decode<BrakemanBrakeInput>(payload),
-                JournalInputKind.DynamicBrakeValue => Decode<DynamicBrakeValueInput>(payload),
-                JournalInputKind.EndOfTrainControl => Decode<EndOfTrainControlInput>(payload),
-                JournalInputKind.EndOfTrainMount => Decode<EndOfTrainMountInput>(payload),
-                JournalInputKind.ExplorerSignalRequest => Decode<ExplorerSignalInput>(payload),
-                JournalInputKind.CarOperation => Decode<CarOperationInput>(payload),
-                JournalInputKind.ReverserPosition => Decode<ReverserPositionInput>(payload),
-                JournalInputKind.Pantograph => Decode<PantographInput>(payload),
-                JournalInputKind.TractionSwitch => Decode<TractionSwitchInput>(payload),
-                JournalInputKind.ImmediateRefill => Decode<ImmediateRefillInput>(payload),
-                JournalInputKind.CabChange => Decode<CabChangeInput>(payload),
-                JournalInputKind.Uncouple => Decode<UncoupleInput>(payload),
-                JournalInputKind.DieselRefill => Decode<DieselRefillInput>(payload),
-                JournalInputKind.DistributedPower => Decode<DistributedPowerInput>(payload),
-                JournalInputKind.OutOfControlReset => Decode<OutOfControlResetInput>(payload),
-                JournalInputKind.NotchedDynamicBrakeKey => Decode<NotchedDynamicBrakeKeyInput>(payload),
-                JournalInputKind.SteamCabHandle => Decode<JournalSteamCabHandleInput>(payload),
-                JournalInputKind.ActivityAcknowledgement => Decode<ActivityAcknowledgementInput>(payload),
-                JournalInputKind.ExploreWeather => Decode<ExploreWeatherInput>(payload),
-                JournalInputKind.WeatherLimitation => Decode<JournalWeatherLimitation>(payload),
-                JournalInputKind.SlipperyTrackDraw => Decode<JournalSlipperyTrackDraw>(payload),
-                JournalInputKind.CruiseCabThrottle => Decode<CruiseCabThrottleInput>(payload),
-                JournalInputKind.DirectCruise => Decode<DirectCruiseInput>(payload),
-                JournalInputKind.CombinedAirBrake => Decode<CombinedAirBrakeInput>(payload),
-                JournalInputKind.CombinedDynamicBrake => Decode<CombinedDynamicBrakeInput>(payload),
-                JournalInputKind.CruiseControl => Decode<CruiseControlInput>(payload),
-                JournalInputKind.CruiseCabAdjustment => Decode<CruiseCabAdjustmentInput>(payload),
-                JournalInputKind.CruiseAuxiliary => Decode<CruiseAuxiliaryInput>(payload),
-                JournalInputKind.Adhesion => Decode<AdhesionInput>(payload),
-                JournalInputKind.CabMultiPosition => Decode<CabMultiPositionInput>(payload),
-                JournalInputKind.RouteClockShift => Decode<RouteClockShiftInput>(payload),
-                _ => throw new InvalidDataException($"Unknown journal input type: {(byte)kind}."),
-            };
+            if (!decoders.TryGetValue(kind, out DecodeInputPayload decode))
+                throw new InvalidDataException($"Unknown journal input type: {(byte)kind}.");
 
+            IJournalInput input = decode(payload);
             if (!input.PayloadValid())
                 throw new InvalidDataException(kind switch
                 {

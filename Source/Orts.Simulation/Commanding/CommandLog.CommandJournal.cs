@@ -8,7 +8,6 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
-using FreeTrainSimulator.Online.Operations;
 
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
@@ -125,7 +124,7 @@ namespace Orts.Simulation.Commanding
             {
                 case CabSwitchAction.WipersOff:
                 case CabSwitchAction.WipersOn:
-                    WiperStateHandler.ApplyWiperState(target, new WiperState(action == CabSwitchAction.WipersOn));
+                    target.ApplyWiperState(action == CabSwitchAction.WipersOn);
                     break;
                 case CabSwitchAction.HeadlightIncrease:
                     ApplyHeadlightRequest(target, HeadlightAction.Increase);

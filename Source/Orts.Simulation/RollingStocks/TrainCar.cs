@@ -1741,6 +1741,9 @@ namespace Orts.Simulation.RollingStocks
 
         #endregion
 
+        /// <summary>Signals the requested wiper event on this car, even for repeated requests.</summary>
+        public void ApplyWiperState(bool enabled) => SignalEvent(enabled ? TrainEvent.WiperOn : TrainEvent.WiperOff);
+
         /// <summary>
         /// Signals an event from an external source (player, multi-player controller, etc.) for this car.
         /// </summary>
