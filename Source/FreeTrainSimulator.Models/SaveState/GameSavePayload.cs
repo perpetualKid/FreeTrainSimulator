@@ -8,9 +8,17 @@ namespace FreeTrainSimulator.Models.SaveState
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial record GameSavePayload
     {
+        private readonly ProfileSelectionsModel profileSelections;
+
         public SimulatorSaveState Simulator { get; init; }
         public ViewerSaveState Viewer { get; init; }
         public ActivityEvaluationState Evaluation { get; init; }
-        public ProfileSelectionsModel ProfileSelections { get; init; }
+
+        /// <summary>Launch selections detached from the mutable runtime and settings callers.</summary>
+        public ProfileSelectionsModel ProfileSelections
+        {
+            get => profileSelections == null ? null : profileSelections with { };
+            init => profileSelections = value == null ? null : value with { };
+        }
     }
 }

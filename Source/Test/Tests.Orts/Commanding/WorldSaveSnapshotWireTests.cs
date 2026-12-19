@@ -3,6 +3,7 @@ using System.Linq;
 using System.Security.Cryptography;
 
 using FreeTrainSimulator.Models.SaveState;
+using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
 
@@ -13,6 +14,20 @@ namespace Tests.Orts.Commanding
     [TestClass]
     public sealed class WorldSaveSnapshotWireTests
     {
+        [TestMethod]
+        public void GameSavePayloadOwnsItsLaunchSelections()
+        {
+            ProfileSelectionsModel live = new ProfileSelectionsModel { RouteId = "route", PathId = "path" };
+            GameSavePayload snapshot = new GameSavePayload { ProfileSelections = live };
+            live.RouteId = "changed-live-route";
+            ProfileSelectionsModel resumed = snapshot.ProfileSelections;
+            resumed.PathId = "changed-restored-path";
+
+            GameSavePayload decoded = MemoryPackSerializer.Deserialize<GameSavePayload>(MemoryPackSerializer.Serialize(snapshot));
+            Assert.AreEqual("route", decoded.ProfileSelections.RouteId);
+            Assert.AreEqual("path", decoded.ProfileSelections.PathId);
+        }
+
         [TestMethod]
         public void MovingTableKeepsWaitQueueAndOccupancyOrder()
         {
