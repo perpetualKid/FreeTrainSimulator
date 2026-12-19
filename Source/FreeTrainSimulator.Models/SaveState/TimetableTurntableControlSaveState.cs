@@ -1,29 +1,28 @@
 ﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TimetableTurntableControlSaveState : SaveStateBase
+    public sealed partial record TimetableTurntableControlSaveState
     {
-        public int ParentIndex { get; set; }
-        public string PoolName { get; set; }
-        public MovingTableState MovingTableState { get; set; }
-        public MovingTableAction MovingTableAction { get; set; }
-        public int StoragePathIndex { get; set; }
-        public int AccessPathIndex { get; set; }
-        public bool ReverseFormation { get; set; }
-        public int TurnTableExit { get; set; }
-        public float ClearingDistance { get; set; }
-        public float TrainSpeedMax { get; set; }
-        public float TrainSpeedSignal { get; set; }
-        public float TrainSpeedLimit { get; set; }
-        public float StopPositionOnTurntable { get; set; }
-        public bool TrainOnTable { get; set; }
-        public int? TrainNumber { get; set; }
-        public bool FrontOnBoard { get; set; }
-        public bool RearOnBoard { get; set; }
+        public int ParentIndex { get; init; }
+        public string PoolName { get; init; }
+        public MovingTableState MovingTableState { get; init; }
+        public MovingTableAction MovingTableAction { get; init; }
+        public int StoragePathIndex { get; init; }
+        public int AccessPathIndex { get; init; }
+        public bool ReverseFormation { get; init; }
+        public int TurnTableExit { get; init; }
+        public float ClearingDistance { get; init; }
+        public float TrainSpeedMax { get; init; }
+        public float TrainSpeedSignal { get; init; }
+        public float TrainSpeedLimit { get; init; }
+        public float StopPositionOnTurntable { get; init; }
+        public bool TrainOnTable { get; init; }
+        public int? TrainNumber { get; init; }
+        public bool FrontOnBoard { get; init; }
+        public bool RearOnBoard { get; init; }
     }
 }

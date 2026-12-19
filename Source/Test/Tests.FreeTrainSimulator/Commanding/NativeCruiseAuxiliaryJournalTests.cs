@@ -80,11 +80,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string savePath = Path.Combine(directory.FullName, "zone" + FileNameExtensions.SaveFile);
                 await GameSaveFile.PublishNewAsync(savePath, new GameSaveState
                 {
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    ProfileSelections = StartupSelections(live),
-                    ViewerSaveState = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(cab.Train), PlayerLocomotiveIndex = 0 },
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
+                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation },
+                    Payload = new GameSavePayload
+                    {
+                        ProfileSelections = StartupSelections(live),
+                        Viewer = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(cab.Train), PlayerLocomotiveIndex = 0 },
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                    },
                 }, token).ConfigureAwait(false);
                 live.Update(0.125);
                 Assert.AreEqual(nonzeroZone, (await cruise.Snapshot().ConfigureAwait(false)).RestrictedRegionOdometerEnabled);
@@ -129,10 +131,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 File.Delete(root.JournalPath);
                 File.Delete(successor.JournalPath);
                 GameSaveState saved = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
-                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.ProfileSelections, token).ConfigureAwait(false);
-                resumed.BeforeRestore(saved.Path, saved.InitialLocation);
-                await resumed.Restore(saved.SimulatorSaveState).ConfigureAwait(false);
-                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.ViewerSaveState.PlayerTrainIndex].Cars[saved.ViewerSaveState.PlayerLocomotiveIndex];
+                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.Payload.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(saved.Metadata.Path, saved.Metadata.InitialLocation);
+                await resumed.Restore(saved.Payload.Simulator).ConfigureAwait(false);
+                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.Payload.Viewer.PlayerTrainIndex].Cars[saved.Payload.Viewer.PlayerLocomotiveIndex];
                 Assert.AreEqual(TrainCategory.Freight, resumed.PlayerLocomotive.SelectedTrainType);
                 CruiseControlSaveState restoredZone = await resumed.PlayerLocomotive.CruiseControl.Snapshot().ConfigureAwait(false);
                 Assert.IsTrue(restoredZone.RestrictedRegionOdometerEnabled);

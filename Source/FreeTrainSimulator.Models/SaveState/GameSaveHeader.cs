@@ -1,0 +1,23 @@
+using System;
+
+using FreeTrainSimulator.Common.Position;
+
+using MemoryPack;
+
+namespace FreeTrainSimulator.Models.SaveState
+{
+    /// <summary>The bounded portion of a pinned save used for discovery, not proof that the save can be restored.</summary>
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    public sealed partial record GameSaveHeader
+    {
+        public string GameVersion { get; init; }
+        public string Route { get; init; }
+        public string Path { get; init; }
+        public bool MultiplayerGame { get; init; }
+        public double GameTime { get; init; }
+        public DateTime RealSaveTime { get; init; }
+        public WorldLocation InitialLocation { get; init; }
+        public WorldLocation PlayerLocation { get; init; }
+        public bool DebriefEvaluation { get; init; }
+    }
+}

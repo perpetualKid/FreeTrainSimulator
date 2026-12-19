@@ -1,14 +1,12 @@
-﻿using FreeTrainSimulator.Common.Api;
-
-using MemoryPack;
+﻿using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ActivityEventSaveState : SaveStateBase
+    public sealed partial record ActivityEventSaveState
     {
-        public int TimesTriggered { get; set; }
-        public bool Enabled { get; set; }
-        public int ActivationLevel { get; set; }
+        public int TimesTriggered { get; init; }
+        public bool Enabled { get; init; }
+        public int ActivationLevel { get; init; }
     }
 }

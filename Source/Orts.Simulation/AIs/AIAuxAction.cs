@@ -576,17 +576,19 @@ namespace Orts.Simulation.AIs
         {
             AuxActionRefSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.NextAction = NextAction;
-            saveState.RequiredSpeed = RequiredSpeedMpS;
-            saveState.RequiredDistance = RequiredDistance;
-            saveState.RouteIndex = RouteIndex;
-            saveState.SubRouteIndex = SubrouteIndex;
-            saveState.TrackCircuitSectionIndex = TCSectionIndex;
-            saveState.Direction = Direction;
-            saveState.TriggerDistance = TriggerDistance;
-            saveState.GenericAction = GenericAction;
-            saveState.EndSignalIndex = EndSignalIndex;
-            return saveState;
+            return saveState with
+            {
+                NextAction = NextAction,
+                RequiredSpeed = RequiredSpeedMpS,
+                RequiredDistance = RequiredDistance,
+                RouteIndex = RouteIndex,
+                SubRouteIndex = SubrouteIndex,
+                TrackCircuitSectionIndex = TCSectionIndex,
+                Direction = Direction,
+                TriggerDistance = TriggerDistance,
+                GenericAction = GenericAction,
+                EndSignalIndex = EndSignalIndex,
+            };
         }
 
         //================================================================================================//
@@ -651,8 +653,10 @@ namespace Orts.Simulation.AIs
         {
             AuxActionRefSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.Delay = Delay;
-            return saveState;
+            return saveState with
+            {
+                Delay = Delay,
+            };
         }
 
         public override async ValueTask Restore([NotNull] AuxActionRefSaveState saveState)
@@ -839,9 +843,11 @@ namespace Orts.Simulation.AIs
         {
             AuxActionRefSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.Duration = duration;
-            saveState.LevelCrossingHornPattern = AILevelCrossingHornPattern.LevelCrossingHornPatternType(hornPattern);
-            return saveState;
+            return saveState with
+            {
+                Duration = duration,
+                LevelCrossingHornPattern = AILevelCrossingHornPattern.LevelCrossingHornPatternType(hornPattern),
+            };
         }
 
         public override async ValueTask Restore([NotNull] AuxActionRefSaveState saveState)
@@ -956,11 +962,13 @@ namespace Orts.Simulation.AIs
         {
             AuxActionRefSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.Delay = Delay;
-            saveState.BrakeSection = brakeSection;
-            saveState.Absolute = IsAbsolute;
-            saveState.WaitPointAction = AssociatedWPAction != null;
-            return saveState;
+            return saveState with
+            {
+                Delay = Delay,
+                BrakeSection = brakeSection,
+                Absolute = IsAbsolute,
+                WaitPointAction = AssociatedWPAction != null,
+            };
         }
 
         public override async ValueTask Restore([NotNull] AuxActionRefSaveState saveState)
@@ -1077,8 +1085,10 @@ namespace Orts.Simulation.AIs
         {
             ActionItemSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.ActionItemType = ActionItemType.AuxiliaryAction;
-            return saveState;
+            return saveState with
+            {
+                ActionItemType = ActionItemType.AuxiliaryAction,
+            };
         }
 
         public virtual bool CanActivate(Train thisTrain, float SpeedMpS, bool reschedule)

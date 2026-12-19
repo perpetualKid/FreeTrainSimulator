@@ -1,23 +1,40 @@
-﻿using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>Saved signalling state in route signal and circuit order.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class SignalEnvironmentSaveState : SaveStateBase
+    public sealed partial record SignalEnvironmentSaveState
     {
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<SignalSaveState> Signals { get; set; }
-        public int TrackCircuitSectionsCount { get; set; }
-        public Collection<TrackCircuitSectionSaveState> TrackCircuitSections { get; set; }
-        public bool LocationPassingPathsEnabled { get; set; }
-        public Dictionary<int, int> DeadlockReferences { get; set; }
-        public int GlobalDeadlockIndex { get; set; }
-        public Dictionary<int, DeadlockInfoSaveState> DeadlockDetails { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
+        // Keep the original dictionary and nested value formatters, including enumeration order.
+        public ImmutableArray<SignalSaveState> Signals { get; init; }
+        public int TrackCircuitSectionsCount { get; init; }
+        public ImmutableArray<TrackCircuitSectionSaveState> TrackCircuitSections { get; init; }
+        public bool LocationPassingPathsEnabled { get; init; }
+        [MemoryPackIgnore]
+        public SaveStateMap<int, int> DeadlockReferences { get; init; }
+
+        [MemoryPackInclude]
+        private Dictionary<int, int> SerializedDeadlockReferences
+        {
+            get => DeadlockReferences?.ToDictionary();
+            init => DeadlockReferences = SaveStateMap<int, int>.Capture(value);
+        }
+
+        public int GlobalDeadlockIndex { get; init; }
+        [MemoryPackIgnore]
+        public SaveStateMap<int, DeadlockInfoSaveState> DeadlockDetails { get; init; }
+
+        [MemoryPackInclude]
+        private Dictionary<int, DeadlockInfoSaveState> SerializedDeadlockDetails
+        {
+            get => DeadlockDetails?.ToDictionary();
+            init => DeadlockDetails = SaveStateMap<int, DeadlockInfoSaveState>.Capture(value);
+        }
+
     }
 }

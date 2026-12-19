@@ -83,9 +83,9 @@ namespace Orts.Simulation.Commanding
             IEnumerable<string> previousSaveLinks, bool export, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
-            bool authoredActivity = snapshot.ProfileSelections?.ActivityType == ActivityType.Activity;
-            if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections == null
-                || !(JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType)
+            bool authoredActivity = snapshot.Payload.ProfileSelections?.ActivityType == ActivityType.Activity;
+            if (snapshot.Metadata.MultiplayerGame || snapshot.Payload.Viewer == null || snapshot.Payload.ProfileSelections == null
+                || !(JournalSegmentBaseline.IsExploreMode(snapshot.Payload.ProfileSelections.ActivityType)
                     || (authoredActivity && !portable && !export && previousSaveLinks == null)))
                 throw new InvalidDataException("This save mode does not support the requested checkpoint replay.");
 
@@ -123,18 +123,23 @@ namespace Orts.Simulation.Commanding
                     }
                 }
             }
-            ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadValidatedJournalPrefixAsync(RecoveryCatalog.DiscoverSessionPrefixPairs(sessionFolder),
-                ResolveCommandJournalPair, recoveryMarginSeconds: 0, checkpointId, expectedSessionId: sessionId, startSegment: 1, startMarker: null,
-                previousSaves: savePaths, encodePortableTerminal: export, requirePortableEnd: portable, trustedHandoff: false, interimStarts: null,
-                cancellationToken).ConfigureAwait(false);
+            ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadMarkerReplayAsync(RecoveryCatalog.DiscoverSessionPrefixPairs(sessionFolder),
+                ResolveCommandJournalPair, new JournalPrefixScanner.MarkerReplay
+                {
+                    CheckpointId = checkpointId,
+                    ExpectedSessionId = sessionId,
+                    Start = savePaths == null ? JournalPrefixScanner.MarkerStart.Origin : JournalPrefixScanner.MarkerStart.FromPreviousSave(savePaths),
+                    ExportPortable = export,
+                    RequirePortableEnd = portable,
+                }, cancellationToken).ConfigureAwait(false);
 
-            if (snapshot.SimulatorSaveState == null || snapshot.SimulatorSaveState.ClockTime != prefix.Playback.EndClock)
+            if (snapshot.Payload.Simulator == null || snapshot.Payload.Simulator.ClockTime != prefix.Playback.EndClock)
             {
                 prefix.Dispose();
                 throw new InvalidDataException("The committed marker clock does not match the bound save.");
             }
-            if (authoredActivity && (!JournalSegmentBaseline.SameAuthoredActivity(snapshot.ProfileSelections, prefix.Baseline.ProfileSelections)
-                || !JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.SimulatorSaveState.Activity, prefix.Baseline.Snapshot.Activity.Events.Count)))
+            if (authoredActivity && (!JournalSegmentBaseline.SameAuthoredActivity(snapshot.Payload.ProfileSelections, prefix.Baseline.ProfileSelections)
+                || !JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.Payload.Simulator.Activity, prefix.Baseline.Snapshot.Activity.Events.Length)))
             {
                 prefix.Dispose();
                 throw new InvalidDataException("The bound checkpoint is not a restorable save for the recorded authored Activity.");
@@ -149,9 +154,18 @@ namespace Orts.Simulation.Commanding
         /// measured on the journal timeline when it is separate from the route clock.
         /// An incomplete tail is allowed only on the last segment and does not contribute to the committed horizon.
         /// </remarks>
-        public static Task<(Simulator Simulator, bool IncompleteTail)> RecoverCommandJournalAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds,
-            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken) =>
-            StageCommandJournalAsync(retainedPairs, recoveryMarginSeconds, checkpointId: null, expectedSessionId: null, startSegment: 1, initializeSimulator, cancellationToken);
+        public static async Task<(Simulator Simulator, bool IncompleteTail)> RecoverCommandJournalAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds,
+            Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(initializeSimulator);
+            using (ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadRecoveryToCutoffAsync(retainedPairs, ResolveCommandJournalPair,
+                recoveryMarginSeconds, cancellationToken).ConfigureAwait(false))
+            {
+                (Simulator simulator, _) = await TryStageInterimAsync(prefix, exact: false, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                simulator ??= await StageValidatedJournalAsync(prefix, exact: false, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                return (simulator, prefix.IncompleteTail);
+            }
+        }
 
         /// <summary>Replays the original branch through a committed save marker, including earlier inputs at its clock.</summary>
         public static Task<Simulator> ReplayCommandJournalToMarkerAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, Guid checkpointId,
@@ -170,9 +184,15 @@ namespace Orts.Simulation.Commanding
             if (checkpointId == Guid.Empty)
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
-            (Simulator simulator, _) = await StageCommandJournalAsync(retainedPairs, recoveryMarginSeconds: 0, checkpointId, expectedSessionId, startSegment,
-                initializeSimulator, cancellationToken).ConfigureAwait(false);
-            return simulator;
+            ArgumentNullException.ThrowIfNull(initializeSimulator);
+            ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadMarkerReplayAsync(retainedPairs, ResolveCommandJournalPair,
+                new JournalPrefixScanner.MarkerReplay
+                {
+                    CheckpointId = checkpointId,
+                    ExpectedSessionId = expectedSessionId,
+                    Start = JournalPrefixScanner.MarkerStart.FromSegment(startSegment),
+                }, cancellationToken).ConfigureAwait(false);
+            return await StageValidatedJournalAsync(prefix, exact: true, initializeSimulator, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>Stages exact replay from an explicitly trusted local handoff, without validating its predecessor history.</summary>
@@ -184,9 +204,13 @@ namespace Orts.Simulation.Commanding
             if (checkpointId == Guid.Empty)
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
-            ValidatedJournalPrefix suffix = await JournalPrefixScanner.ReadValidatedJournalPrefixAsync(suffixPairs, ResolveCommandJournalPair,
-                recoveryMarginSeconds: 0, checkpointId, expectedSessionId, startSegment: 1, startMarker: null, previousSaves: null,
-                encodePortableTerminal: false, requirePortableEnd: false, trustedHandoff: true, interimStarts: null, cancellationToken).ConfigureAwait(false);
+            ValidatedJournalPrefix suffix = await JournalPrefixScanner.ReadMarkerReplayAsync(suffixPairs, ResolveCommandJournalPair,
+                new JournalPrefixScanner.MarkerReplay
+                {
+                    CheckpointId = checkpointId,
+                    ExpectedSessionId = expectedSessionId,
+                    Start = JournalPrefixScanner.MarkerStart.TrustedHandoff,
+                }, cancellationToken).ConfigureAwait(false);
             long spoolBytes = suffix.Spool.Position;
             Simulator simulator = await StageValidatedJournalAsync(suffix, exact: true, initializeSimulator, cancellationToken).ConfigureAwait(false);
             return (simulator, suffix.JournalFrameBytes, spoolBytes);
@@ -204,40 +228,29 @@ namespace Orts.Simulation.Commanding
             (Guid sessionId, Guid startMarker, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
             if (expectedSessionId.HasValue && expectedSessionId.Value != sessionId)
                 throw new InvalidDataException("The starting and destination saves do not belong to the same journal session.");
-            if (snapshot.MultiplayerGame || snapshot.ViewerSaveState == null || snapshot.ProfileSelections == null
-                || !JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType))
+            if (snapshot.Metadata.MultiplayerGame || snapshot.Payload.Viewer == null || snapshot.Payload.ProfileSelections == null
+                || !JournalSegmentBaseline.IsExploreMode(snapshot.Payload.ProfileSelections.ActivityType))
                 throw new InvalidDataException("A pinned replay start requires a single-player Explore save.");
 
-            ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadValidatedJournalPrefixAsync(retainedPairs, ResolveCommandJournalPair,
-                recoveryMarginSeconds: 0, checkpointId, expectedSessionId: sessionId, startSegment: 1, startMarker, previousSaves: null,
-                encodePortableTerminal: false, requirePortableEnd: false, trustedHandoff: false, interimStarts: null, cancellationToken).ConfigureAwait(false);
+            ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadMarkerReplayAsync(retainedPairs, ResolveCommandJournalPair,
+                new JournalPrefixScanner.MarkerReplay
+                {
+                    CheckpointId = checkpointId,
+                    ExpectedSessionId = sessionId,
+                    Start = JournalPrefixScanner.MarkerStart.FromPinnedMarker(startMarker),
+                }, cancellationToken).ConfigureAwait(false);
             using (prefix)
             {
                 JournalSegmentBaseline baseline = prefix.Baseline;
                 // This is a conservative same-version equality gate, not a canonical snapshot hash.
-                if (snapshot.GameTime != baseline.GameTime || snapshot.SimulatorSaveState == null || snapshot.SimulatorSaveState.ClockTime != baseline.ClockTime
-                    || !string.Equals(snapshot.Path, baseline.PathName, StringComparison.OrdinalIgnoreCase)
-                    || !snapshot.InitialLocation.Equals(baseline.InitialLocation)
-                    || JournalSegmentBaseline.DetachSelections(snapshot.ProfileSelections) != baseline.ProfileSelections
-                    || !MemoryPackSerializer.Serialize(snapshot.SimulatorSaveState).AsSpan().SequenceEqual(MemoryPackSerializer.Serialize(baseline.Snapshot)))
+                if (snapshot.Metadata.GameTime != baseline.GameTime || snapshot.Payload.Simulator == null || snapshot.Payload.Simulator.ClockTime != baseline.ClockTime
+                    || !string.Equals(snapshot.Metadata.Path, baseline.PathName, StringComparison.OrdinalIgnoreCase)
+                    || !snapshot.Metadata.InitialLocation.Equals(baseline.InitialLocation)
+                    || JournalSegmentBaseline.DetachSelections(snapshot.Payload.ProfileSelections) != baseline.ProfileSelections
+                    || !MemoryPackSerializer.Serialize(snapshot.Payload.Simulator).AsSpan().SequenceEqual(MemoryPackSerializer.Serialize(baseline.Snapshot)))
                     throw new InvalidDataException("The starting save does not match the retained handoff snapshot.");
 
-                return await StageValidatedJournalAsync(prefix, exact: true, initializeSimulator, snapshot.SimulatorSaveState, cancellationToken).ConfigureAwait(false);
-            }
-        }
-
-        private static async Task<(Simulator Simulator, bool IncompleteTail)> StageCommandJournalAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, double recoveryMarginSeconds, Guid? checkpointId, 
-            Guid? expectedSessionId, int startSegment, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(initializeSimulator);
-            List<InterimReplayStart> recoveryStarts = checkpointId.HasValue ? null : [];
-            using (ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadValidatedJournalPrefixAsync(retainedPairs, ResolveCommandJournalPair,
-                recoveryMarginSeconds, checkpointId, expectedSessionId, startSegment, startMarker: null, previousSaves: null,
-                encodePortableTerminal: false, requirePortableEnd: false, trustedHandoff: false, interimStarts: recoveryStarts, cancellationToken).ConfigureAwait(false))
-            {
-                Simulator simulator = recoveryStarts == null ? null : (await TryStageInterimAsync(prefix, recoveryStarts, exact: false, initializeSimulator, cancellationToken).ConfigureAwait(false)).Simulator;
-                simulator ??= await StageValidatedJournalAsync(prefix, exact: checkpointId.HasValue, initializeSimulator, cancellationToken).ConfigureAwait(false);
-                return (simulator, prefix.IncompleteTail);
+                return await StageValidatedJournalAsync(prefix, exact: true, initializeSimulator, snapshot.Payload.Simulator, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -246,10 +259,10 @@ namespace Orts.Simulation.Commanding
 
         private static async Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator,
             SimulatorSaveState snapshot, CancellationToken cancellationToken) =>
-            await StageValidatedJournalAsync(prefix, exact, initializeSimulator, snapshot, interimBaseline: null, interimOffset: 0, restored: null, cancellationToken).ConfigureAwait(false);
+            await StageValidatedJournalAsync(prefix, exact, initializeSimulator, snapshot, interimBaseline: null, interimStart: null, restored: null, cancellationToken).ConfigureAwait(false);
 
         private static async Task<Simulator> StageValidatedJournalAsync(ValidatedJournalPrefix prefix, bool exact, Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator,
-            SimulatorSaveState snapshot, JournalSegmentBaseline interimBaseline, long interimOffset, Simulator restored, CancellationToken cancellationToken)
+            SimulatorSaveState snapshot, JournalSegmentBaseline interimBaseline, InterimReplayStart interimStart, Simulator restored, CancellationToken cancellationToken)
         {
             using (interimBaseline == null ? prefix : null)
             {
@@ -273,8 +286,8 @@ namespace Orts.Simulation.Commanding
                     }
                     JournalPlaybackWindow playback = interimBaseline == null ? prefix.Playback : prefix.Playback with
                     {
-                        Start = new JournalPlaybackPosition { Offset = interimOffset },
-                        StartJournalTime = prefix.InterimJournalTimes?[interimOffset],
+                        Start = new JournalPlaybackPosition { Offset = interimStart.Offset },
+                        StartJournalTime = interimStart.JournalTime,
                     };
                     await log.BeginJournalWindowAsync(prefix.Spool, playback, prefix.RecordsSteps, exact, cancellationToken).ConfigureAwait(false);
                     if (interimBaseline == null)

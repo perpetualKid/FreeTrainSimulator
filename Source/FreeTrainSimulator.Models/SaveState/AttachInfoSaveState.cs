@@ -1,18 +1,16 @@
-﻿using FreeTrainSimulator.Common.Api;
-
-using MemoryPack;
+﻿using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class AttachInfoSaveState : SaveStateBase
+    public sealed partial record AttachInfoSaveState
     {
-        public int TrainNumber { get; set; }
-        public string TrainName { get; set; }
-        public int StationPlatformReference { get; set; }
-        public bool FirstToArrive { get; set; }
-        public bool Reverse { get; set; }
-        public bool Valid { get; set; }
-        public bool ReadyToAttach { get; set; }
+        public int TrainNumber { get; init; }
+        public string TrainName { get; init; }
+        public int StationPlatformReference { get; init; }
+        public bool FirstToArrive { get; init; }
+        public bool Reverse { get; init; }
+        public bool Valid { get; init; }
+        public bool ReadyToAttach { get; init; }
     }
 }

@@ -1,49 +1,46 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class CruiseControlSaveState : SaveStateBase
+    public sealed partial record CruiseControlSaveState
     {
-        public float SelectetdSpeed { get; set; }
-        public bool MaxForceDecreasing { get; set; }
-        public bool MaxForceIncreasing { get; set; }
-        public bool RestrictedRegionOdometerEnabled { get; set; }
-        public double RestrictedRegionOdometerValue { get; set; }
-        public float RestrictedRegionSelectedSpeed { get; set; }
-        public float MaxAcceleration { get; set; }
-        public int AxleNumber { get; set; }
-        public bool DynamicBrakePriority { get; set; }
-        public SpeedRegulatorMode SpeedRegulatorMode { get; set; }
-        public SpeedSelectorMode SpeedSelectorMode { get; set; }
-        public float TrainBrakePercent { get; set; }
-        public int TrainLength { get; set; }
-        public bool TrainBrakeActive { get; set; }
-        public bool SelectedSpeedPresetPressed { get; set; }
-        public bool ForceControlInitialized { get; set; }
+        public float SelectetdSpeed { get; init; }
+        public bool MaxForceDecreasing { get; init; }
+        public bool MaxForceIncreasing { get; init; }
+        public bool RestrictedRegionOdometerEnabled { get; init; }
+        public double RestrictedRegionOdometerValue { get; init; }
+        public float RestrictedRegionSelectedSpeed { get; init; }
+        public float MaxAcceleration { get; init; }
+        public int AxleNumber { get; init; }
+        public bool DynamicBrakePriority { get; init; }
+        public SpeedRegulatorMode SpeedRegulatorMode { get; init; }
+        public SpeedSelectorMode SpeedSelectorMode { get; init; }
+        public float TrainBrakePercent { get; init; }
+        public int TrainLength { get; init; }
+        public bool TrainBrakeActive { get; init; }
+        public bool SelectedSpeedPresetPressed { get; init; }
+        public bool ForceControlInitialized { get; init; }
         /// <summary>Elapsed native speed-selector time, including time between holds.</summary>
-        public double SelectedSpeedClock { get; set; }
+        public double SelectedSpeedClock { get; init; }
         /// <summary>Native speed-selector clock at the last repeated step.</summary>
-        public double SelectedSpeedLastStep { get; set; }
+        public double SelectedSpeedLastStep { get; init; }
         /// <summary>Raw non-percent force selector step; absent in older snapshots.</summary>
-        public float? SelectedForceStep { get; set; }
+        public float? SelectedForceStep { get; init; }
         /// <summary>Signed automatic force integrator: throttle above zero, dynamic brake below zero.</summary>
-        public double AutomaticForcePercent { get; set; }
+        public double AutomaticForcePercent { get; init; }
         /// <summary>Previous automatic acceleration demand in meters per second squared.</summary>
-        public float AutomaticAccelerationDemandMpSS { get; set; }
+        public float AutomaticAccelerationDemandMpSS { get; init; }
         /// <summary>Whether the automatic force breakout condition is latched.</summary>
-        public bool AutomaticForceBreakout { get; set; }
+        public bool AutomaticForceBreakout { get; init; }
         /// <summary>Accumulated automatic force reduction for wheel slip.</summary>
-        public float AutomaticSlipReduction { get; set; }
+        public float AutomaticSlipReduction { get; init; }
         /// <summary>Elapsed launch power-reduction time after the locomotive started moving.</summary>
-        public double LaunchReductionElapsedSeconds { get; set; }
+        public double LaunchReductionElapsedSeconds { get; init; }
         /// <summary>Whether launch power limiting is active.</summary>
-        public bool LaunchPowerLimited { get; set; }
-
-
+        public bool LaunchPowerLimited { get; init; }
 
     }
 }

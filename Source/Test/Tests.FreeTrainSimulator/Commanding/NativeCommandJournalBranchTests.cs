@@ -1,5 +1,4 @@
 using System;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Reflection;
 using System.Threading;
@@ -46,12 +45,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 MSTSNotchController throttle = live.PlayerLocomotive.ThrottleController;
                 ControllerSaveState state = await throttle.Snapshot().ConfigureAwait(false);
-                state.StepSize = 0.1f;
-                state.NotchStates = new Collection<NotchSaveState>
+                state = state with
                 {
-                    new NotchSaveState { CurrentValue = 0, NotchStateType = ControllerState.Dummy },
-                    new NotchSaveState { CurrentValue = 0.5f, NotchStateType = ControllerState.Dummy },
-                    new NotchSaveState { CurrentValue = 1, NotchStateType = ControllerState.Dummy },
+                    StepSize = 0.1f,
+                    NotchStates =
+                    [
+                        new NotchSaveState { CurrentValue = 0, NotchStateType = ControllerState.Dummy },
+                        new NotchSaveState { CurrentValue = 0.5f, NotchStateType = ControllerState.Dummy },
+                        new NotchSaveState { CurrentValue = 1, NotchStateType = ControllerState.Dummy },
+                    ],
                 };
                 await throttle.Restore(state).ConfigureAwait(false);
                 sourceRecording = await live.Log.StartRecoverableCommandJournalRecordingAsync(source.JournalPath, source.BaselinePath,

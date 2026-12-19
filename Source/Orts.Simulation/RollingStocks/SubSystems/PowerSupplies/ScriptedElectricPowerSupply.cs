@@ -117,9 +117,10 @@ namespace Orts.Simulation.RollingStocks.SubSystems.PowerSupplies
         {
             PowerSupplySaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.CircuitBreakerState = await CircuitBreaker.Snapshot().ConfigureAwait(false);
-
-            return saveState;
+            return saveState with
+            {
+                CircuitBreakerState = await CircuitBreaker.Snapshot().ConfigureAwait(false),
+            };
         }
 
         public override async ValueTask Restore([NotNull] PowerSupplySaveState saveState)

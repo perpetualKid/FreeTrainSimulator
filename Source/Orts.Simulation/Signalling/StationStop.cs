@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Threading.Tasks;
 
@@ -164,9 +163,9 @@ namespace Orts.Simulation.Signalling
                 ActualArrival = ActualArrival,
                 ActualDeparture = ActualDepart,
                 StationStopPassed = Passed,
-                ConnectionsWaiting = ConnectionsWaiting == null ? null : new Collection<int>(new List<int>(ConnectionsWaiting)),
-                ConnectionsAwaited = ConnectionsAwaited == null ? null : new Dictionary<int, int>(ConnectionsAwaited),
-                ConnnectionDetails = ConnectionDetails == null ? null :await ConnectionDetails.SnapshotDictionary<WaitInfoSaveState, WaitInfo, int>().ConfigureAwait(false),
+                ConnectionsWaiting = ConnectionsWaiting == null ? default : [.. ConnectionsWaiting],
+                ConnectionsAwaitedEntries = ConnectionsAwaited == null ? default : SaveStateMap.Freeze(ConnectionsAwaited),
+                ConnnectionDetailsEntries = ConnectionDetails == null ? default : SaveStateMap.Freeze(await ConnectionDetails.SnapshotDictionary<WaitInfoSaveState, WaitInfo, int>().ConfigureAwait(false)),
                 ActualMinStopTime = ActualMinStopTime,
                 KeepClearFront = KeepClearFront,
                 KeepClearRear = KeepClearRear,
@@ -220,20 +219,20 @@ namespace Orts.Simulation.Signalling
             DistanceToTrainM = float.MaxValue;
             Passed = saveState.StationStopPassed;
 
-            if (saveState.ConnectionsWaiting != null)
+            if (!saveState.ConnectionsWaiting.IsDefault)
             {
                 ConnectionsWaiting = new List<int>(saveState.ConnectionsWaiting);
             }
 
-            if (saveState.ConnectionsAwaited != null)
+            if (!saveState.ConnectionsAwaitedEntries.IsDefault)
             {
-                ConnectionsAwaited = new Dictionary<int, int>(saveState.ConnectionsAwaited);
+                ConnectionsAwaited = SaveStateMap.Thaw(saveState.ConnectionsAwaitedEntries);
             }
 
-            if (saveState.ConnnectionDetails != null)
+            if (!saveState.ConnnectionDetailsEntries.IsDefault)
             {
                 ConnectionDetails = new Dictionary<int, WaitInfo>();
-                await ConnectionDetails.RestoreDictionaryCreateNewInstances(saveState.ConnnectionDetails).ConfigureAwait(false);
+                await ConnectionDetails.RestoreDictionaryCreateNewInstances(SaveStateMap.Thaw(saveState.ConnnectionDetailsEntries)).ConfigureAwait(false);
             }
 
             ActualMinStopTime = saveState.ActualMinStopTime;

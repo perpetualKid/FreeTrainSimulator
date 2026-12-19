@@ -50,7 +50,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 MaximumValue = 1,
                 StepSize = 0.1f,
                 NotchIndex = 1,
-                NotchStates = new Collection<NotchSaveState> { new NotchSaveState { CurrentValue = 0.1f, Smooth = true } },
+                NotchStates = [new NotchSaveState { CurrentValue = 0.1f, Smooth = true }],
                 EmergencyBrake = true,
                 TcsEmergencyBrake = true,
                 TcsFullServiceBrake = true,

@@ -1,19 +1,17 @@
-﻿using FreeTrainSimulator.Common.Api;
-
-using MemoryPack;
+﻿using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class AccessPathDetailSaveState : SaveStateBase
+    public sealed partial record AccessPathDetailSaveState
     {
-        public TrackCircuitPartialPathRouteSaveState AccessPath { get; set; }
-        public TrackTravellerSaveState AccessTraveller { get; set; }
-        public string AccessPathName { get; set; }
-        public int TableExitIndex { get; set; }
-        public int TableVectorIndex { get; set; }
-        public float TableMiddleEntry { get; set; }
-        public float TableMiddleExit { get; set; }
-        public float TableApproachOffset { get; set; }
+        public TrackCircuitPartialPathRouteSaveState AccessPath { get; init; }
+        public TrackTravellerSaveState AccessTraveller { get; init; }
+        public string AccessPathName { get; init; }
+        public int TableExitIndex { get; init; }
+        public int TableVectorIndex { get; init; }
+        public float TableMiddleEntry { get; init; }
+        public float TableMiddleExit { get; init; }
+        public float TableApproachOffset { get; init; }
     }
 }

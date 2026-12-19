@@ -23,7 +23,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -209,7 +208,7 @@ namespace Orts.Simulation.Timetables
                 TransferType = transferType,
                 TransferUnits = transferUnitsInfo,
                 TransferUnitsCount = transferUnitCount,
-                TransferConsists = transferConsist == null ? null : new Collection<string>(transferConsist.ToList()),
+                TransferConsists = transferConsist == null ? default : [.. transferConsist],
                 TrainNumber = TrainNumber,
                 TrainName = TrainName,
                 StationPlatformReference = StationPlatformReference,
@@ -225,7 +224,7 @@ namespace Orts.Simulation.Timetables
             transferUnitsInfo = saveState.TransferUnits;
             transferUnitCount = saveState.TransferUnitsCount;
 
-            if (saveState.TransferConsists != null)
+            if (!saveState.TransferConsists.IsDefault)
             {
                 transferConsist = new List<string>(saveState.TransferConsists);
             }

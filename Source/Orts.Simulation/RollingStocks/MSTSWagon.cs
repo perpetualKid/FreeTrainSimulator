@@ -1709,12 +1709,12 @@ namespace Orts.Simulation.RollingStocks
         {
             TrainCarSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.WagonSaveState = new WagonSaveState()
+            WagonSaveState wagonState = new WagonSaveState()
             {
                 WagonFile = WagFilePath,
-                PantographSaveStates = await Pantographs.SnapshotCollection<PantographSaveState, Pantograph>().ConfigureAwait(false),
-                DoorSaveStates = await Doors.SnapshotCollection<DoorSaveState, Door>().ConfigureAwait(false),
-                CouplerSaveStates = await couplers.SnapshotCollection<CouplerSaveState, Coupler>().ConfigureAwait(false),
+                PantographSaveStates = await Pantographs.SnapshotImmutableArray<PantographSaveState, Pantograph>().ConfigureAwait(false),
+                DoorSaveStates = await Doors.SnapshotImmutableArray<DoorSaveState, Door>().ConfigureAwait(false),
+                CouplerSaveStates = await couplers.SnapshotImmutableArray<CouplerSaveState, Coupler>().ConfigureAwait(false),
                 SoundValues = soundDebugValues,
                 Friction = Friction0N,
                 DavisA = DavisAN,
@@ -1740,7 +1740,7 @@ namespace Orts.Simulation.RollingStocks
                 WeightControllerSaveState = WeightLoadController == null ? null : await WeightLoadController.Snapshot().ConfigureAwait(false),
                 BrakeSystemConvertedForSimplifiedControls = BrakeSystemConvertedForSimplifiedControls,
             };
-            return saveState;
+            return saveState with { WagonSaveState = wagonState };
         }
 
         public override async ValueTask Restore([NotNull] TrainCarSaveState saveState)

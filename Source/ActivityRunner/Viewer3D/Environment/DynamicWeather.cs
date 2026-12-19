@@ -321,31 +321,24 @@ namespace Orts.ActivityRunner.Viewer3D.Environment
 
             public ValueTask<DynamicWeatherSaveState> Snapshot()
             {
-                DynamicWeatherSaveState dynamicWeather = new DynamicWeatherSaveState();
-                dynamicWeather.Overcast.Timer = overcast.Timer;
-                dynamicWeather.Overcast.ChangeRate = overcast.ChangeRate;
-                dynamicWeather.Overcast.Value = overcast.Value;
-                dynamicWeather.Overcast.TransitionTime = overcast.TransitionTime;
+                return ValueTask.FromResult(new DynamicWeatherSaveState
+                {
+                    Overcast = CaptureProperty(overcast),
+                    Fog = CaptureProperty(fog),
+                    PrecipitationIntensity = CaptureProperty(precipitationIntensity),
+                    PrecipitationLiquidity = CaptureProperty(precipitationLiquidity),
+                    FogDistanceIncreasing = fogDistanceIncreasing,
+                    StableWeatherTimer = StableWeatherTimer,
+                    PrecipitationIntensityDelayTimer = PrecipitationIntensityDelayTimer,
+                });
 
-                dynamicWeather.Fog.Timer = fog.Timer;
-                dynamicWeather.Fog.ChangeRate = fog.ChangeRate;
-                dynamicWeather.Fog.Value = fog.Value;
-                dynamicWeather.Fog.TransitionTime = fog.TransitionTime;
-
-                dynamicWeather.PrecipitationIntensity.Timer = precipitationIntensity.Timer;
-                dynamicWeather.PrecipitationIntensity.ChangeRate = precipitationIntensity.ChangeRate;
-                dynamicWeather.PrecipitationIntensity.Value = precipitationIntensity.Value;
-                dynamicWeather.PrecipitationIntensity.TransitionTime = precipitationIntensity.TransitionTime;
-
-                dynamicWeather.PrecipitationLiquidity.Timer = precipitationLiquidity.Timer;
-                dynamicWeather.PrecipitationLiquidity.ChangeRate = precipitationLiquidity.ChangeRate;
-                dynamicWeather.PrecipitationLiquidity.Value = precipitationLiquidity.Value;
-                dynamicWeather.PrecipitationLiquidity.TransitionTime = precipitationLiquidity.TransitionTime;
-
-                dynamicWeather.FogDistanceIncreasing = fogDistanceIncreasing;
-                dynamicWeather.StableWeatherTimer = StableWeatherTimer;
-                dynamicWeather.PrecipitationIntensityDelayTimer = PrecipitationIntensityDelayTimer;
-                return ValueTask.FromResult(dynamicWeather);
+                static DynamicWeatherPropertyState CaptureProperty(WeatherProperty property) => new DynamicWeatherPropertyState
+                {
+                    Timer = property.Timer,
+                    ChangeRate = property.ChangeRate,
+                    Value = property.Value,
+                    TransitionTime = property.TransitionTime,
+                };
             }
 
             public ValueTask Restore(DynamicWeatherSaveState saveState)

@@ -22,7 +22,6 @@
  */
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Threading.Tasks;
 
@@ -822,7 +821,7 @@ namespace Orts.Simulation.Timetables
                 TrainName = TrainName,
                 ReverseDetachedTrain = reverseDetachedTrain,
                 PlayerAutoDetach = playerAutoDetach,
-                DetachConsists = detachConsists == null || detachConsists.Count == 0 ? null : new Collection<string>(new List<string>(detachConsists)),
+                DetachConsists = detachConsists == null || detachConsists.Count == 0 ? default : [.. detachConsists],
                 DetachFormedStatic = DetachFormedStatic,
                 Valid = Valid,
             });
@@ -841,7 +840,7 @@ namespace Orts.Simulation.Timetables
             TrainName = saveState.TrainName;
             reverseDetachedTrain = saveState.ReverseDetachedTrain;
             playerAutoDetach = saveState.PlayerAutoDetach;
-            detachConsists = saveState.DetachConsists == null ? null : new List<string>(saveState.DetachConsists);
+            detachConsists = saveState.DetachConsists.IsDefault ? null : new List<string>(saveState.DetachConsists);
             DetachFormedStatic = saveState.DetachFormedStatic;
             Valid = saveState.Valid;
 

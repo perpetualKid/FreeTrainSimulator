@@ -1,30 +1,26 @@
-﻿using System.Collections.ObjectModel;
-
-using FreeTrainSimulator.Common.Api;
+﻿using System.Collections.Immutable;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TimetablePoolDetailSaveState : SaveStateBase
+    public sealed partial record TimetablePoolDetailSaveState
     {
-        public TrackCircuitPartialPathRouteSaveState StoragePath { get; set; }
-        public TrackTravellerSaveState StoragePathTraveller { get; set; }
-        public TrackTravellerSaveState StoragePathReverseTraveller { get; set; }
-        public string StorageName { get; set; }
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<TrackCircuitPartialPathRouteSaveState> AccessPaths { get; set; }
-        public Collection<int> StoredUnits { get; set; }
-        public Collection<int> ClaimedUnits { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
-        public float StorageLength { get; set; }
-        public float StorageOffset { get; set; }
-        public int TableExitIndex { get; set; }
-        public int TableVectorIndex { get; set; }
-        public float TableMiddleEntry { get; set; }
-        public float TableMiddleExit { get; set; }
-        public float RemainingLength { get; set; }
-        public int? MaxStoredUnits { get; set; }
+        public TrackCircuitPartialPathRouteSaveState StoragePath { get; init; }
+        public TrackTravellerSaveState StoragePathTraveller { get; init; }
+        public TrackTravellerSaveState StoragePathReverseTraveller { get; init; }
+        public string StorageName { get; init; }
+        public ImmutableArray<TrackCircuitPartialPathRouteSaveState> AccessPaths { get; init; }
+        public ImmutableArray<int> StoredUnits { get; init; }
+        public ImmutableArray<int> ClaimedUnits { get; init; }
+        public float StorageLength { get; init; }
+        public float StorageOffset { get; init; }
+        public int TableExitIndex { get; init; }
+        public int TableVectorIndex { get; init; }
+        public float TableMiddleEntry { get; init; }
+        public float TableMiddleExit { get; init; }
+        public float RemainingLength { get; init; }
+        public int? MaxStoredUnits { get; init; }
     }
 }

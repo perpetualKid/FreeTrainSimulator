@@ -70,16 +70,18 @@ namespace Orts.Simulation.AIs
         {
             ActionItemSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.ActionItemType = ActionItemType.AiActionItem;
+            return saveState with
+            {
+                ActionItemType = ActionItemType.AiActionItem,
 
-            saveState.RequiredSpeed = RequiredSpeedMpS;
-            saveState.ActivateDistance = ActivateDistanceM;
-            saveState.InsertedDistance = InsertedDistanceM;
-            saveState.RequestedTablePath = ReqTablePath;
+                RequiredSpeed = RequiredSpeedMpS,
+                ActivateDistance = ActivateDistanceM,
+                InsertedDistance = InsertedDistanceM,
+                RequestedTablePath = ReqTablePath,
 
-            saveState.SignalItemSaveState = ActiveItem == null ? null : await ActiveItem.Snapshot().ConfigureAwait(false);
-            saveState.NextActionType = NextAction;
-            return saveState;
+                SignalItemSaveState = ActiveItem == null ? null : await ActiveItem.Snapshot().ConfigureAwait(false),
+                NextActionType = NextAction,
+            };
         }
 
         public override async ValueTask Restore([NotNull] ActionItemSaveState saveState)

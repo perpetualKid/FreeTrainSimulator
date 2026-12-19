@@ -1368,15 +1368,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     GameSaveState checkpoint = new GameSaveState
                     {
-                        Path = live.PathName,
-                        InitialLocation = live.InitialLocation,
-                        GameTime = live.GameTime,
-                        ProfileSelections = selections,
-                        SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                        ViewerSaveState = new ViewerSaveState
+                        Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                        Payload = new GameSavePayload
                         {
-                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
-                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                            ProfileSelections = selections,
+                            Simulator = await live.Snapshot().ConfigureAwait(false),
+                            Viewer = new ViewerSaveState
+                            {
+                                PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                                PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                            },
                         },
                     };
                     byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(path, checkpoint, token).ConfigureAwait(false);
@@ -1449,7 +1450,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(beforeState.Clock, resumed.ClockTime, 1e-6, "Pinned Resume must not apply the journal rewind.");
                 Assert.AreEqual(0.75f, resumed.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f, "Pinned Resume must not apply the later journal input.");
 
-                resumed.Log.NoteStandaloneExploreResume(pinned.ProfileSelections.StartTime.ToTimeSpan().TotalSeconds);
+                resumed.Log.NoteStandaloneExploreResume(pinned.Payload.ProfileSelections.StartTime.ToTimeSpan().TotalSeconds);
                 Assert.IsTrue(resumed.Log.JournalOnlyReplay);
                 string resumedReplayPath = Path.ChangeExtension(listedCheckpoint.SavePath, FileNameExtensions.ReplayFile);
                 Assert.IsFalse(await resumed.Log.CaptureDurableJournalSaveMarkerAsync(Guid.NewGuid()).ConfigureAwait(false));
@@ -1457,7 +1458,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 (string JournalPath, string BaselinePath) resumedPair = RetainedPair(sessionRoot, "resumed");
                 CommandJournalRecording resumedRecording = await resumed.Log.StartRecoverableCommandJournalRecordingAsync(resumedPair.JournalPath,
-                    resumedPair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), pinned.ProfileSelections, token).ConfigureAwait(false);
+                    resumedPair.BaselinePath, Guid.NewGuid(), Guid.NewGuid(), pinned.Payload.ProfileSelections, token).ConfigureAwait(false);
                 try
                 {
                     resumed.PlayerLocomotive.SetTrainBrakeValue(0.6f);
@@ -1485,18 +1486,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string replaySidecar = Path.ChangeExtension(duringReplayPath, FileNameExtensions.ReplayFile);
                 GameSaveState duringReplay = new GameSaveState
                 {
-                    Path = desktopReplay.PathName,
-                    InitialLocation = desktopReplay.InitialLocation,
-                    ProfileSelections = pinned.ProfileSelections,
-                    SimulatorSaveState = await desktopReplay.Snapshot().ConfigureAwait(false),
-                    ViewerSaveState = new ViewerSaveState
+                    Metadata = new GameSaveHeader { Path = desktopReplay.PathName, InitialLocation = desktopReplay.InitialLocation },
+                    Payload = new GameSavePayload
                     {
-                        PlayerTrainIndex = desktopReplay.Trains.IndexOf(desktopReplay.OriginalPlayerTrain),
-                        PlayerLocomotiveIndex = desktopReplay.OriginalPlayerTrain.Cars.IndexOf(desktopReplay.PlayerLocomotive),
+                        ProfileSelections = pinned.Payload.ProfileSelections,
+                        Simulator = await desktopReplay.Snapshot().ConfigureAwait(false),
+                        Viewer = new ViewerSaveState
+                        {
+                            PlayerTrainIndex = desktopReplay.Trains.IndexOf(desktopReplay.OriginalPlayerTrain),
+                            PlayerLocomotiveIndex = desktopReplay.OriginalPlayerTrain.Cars.IndexOf(desktopReplay.PlayerLocomotive),
+                        },
                     },
                 };
                 Assert.IsFalse(desktopReplay.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
-                Assert.ThrowsExactly<NotSupportedException>(() => desktopReplay.Log.CaptureReplaySave(replaySidecar, duringReplay.SimulatorSaveState.ClockTime));
+                Assert.ThrowsExactly<NotSupportedException>(() => desktopReplay.Log.CaptureReplaySave(replaySidecar, duringReplay.Payload.Simulator.ClockTime));
                 await GameSaveFile.PublishNewAsync(duringReplayPath, duringReplay, token).ConfigureAwait(false);
                 Assert.IsFalse(File.Exists(replaySidecar));
                 Assert.IsFalse(File.Exists(Path.ChangeExtension(duringReplayPath, FileNameExtensions.TimelineFile)));
@@ -1683,12 +1686,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 // Bind the handoff snapshot to the earlier marker so only the record or step gap can reject it.
                 GameSaveState save = new GameSaveState
                 {
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    ProfileSelections = selections,
-                    GameTime = live.GameTime,
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                    ViewerSaveState = new ViewerSaveState(),
+                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                    Payload = new GameSavePayload
+                    {
+                        ProfileSelections = selections,
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                        Viewer = new ViewerSaveState(),
+                    },
                 };
                 byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(savePath, save, token).ConfigureAwait(false);
                 await GameSaveFile.PublishMarkerTimelineLinkAsync(savePath, sessionId, startMarker, digest, token).ConfigureAwait(false);
@@ -1874,18 +1878,19 @@ namespace Tests.FreeTrainSimulator.Commanding
             string savePath = Path.Combine(directory, "snapshot" + FileNameExtensions.SaveFile);
             GameSaveState state = new GameSaveState
             {
-                ProfileSelections = selections,
-                SimulatorSaveState = new SimulatorSaveState { ClockTime = live.ClockTime },
-                PlayerLocation = live.Trains[0].FrontLocation,
-                GameTime = live.GameTime,
+                Metadata = new GameSaveHeader { PlayerLocation = live.Trains[0].FrontLocation, GameTime = live.GameTime },
+                Payload = new GameSavePayload
+                {
+                    ProfileSelections = selections,
+                    Simulator = new SimulatorSaveState { ClockTime = live.ClockTime },
+                },
             };
             await live.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), live.ClockTime).PublishAsync(cancellationToken).ConfigureAwait(false);
             await GameSaveFile.PublishNewAsync(savePath, state, cancellationToken).ConfigureAwait(false);
             await AssertSaveResultAsync(0, "passed", "Save/replay matched").ConfigureAwait(false);
 
-            state.GameTime = 0;
             File.Delete(savePath);
-            await GameSaveFile.PublishNewAsync(savePath, state, cancellationToken).ConfigureAwait(false);
+            await GameSaveFile.PublishNewAsync(savePath, state with { Metadata = state.Metadata with { GameTime = 0 } }, cancellationToken).ConfigureAwait(false);
             await AssertSaveResultAsync(3, "error", "does not match the replay save marker").ConfigureAwait(false);
 
             await File.WriteAllBytesAsync(savePath, [127, 1, 2], cancellationToken).ConfigureAwait(false);

@@ -138,8 +138,8 @@ namespace Orts.Simulation.World
                 RelativeRearTraveller = relativeRearTravellerXNALocation,
                 FinalFrontTraveller = finalFrontTravellerXNALocation,
                 FinalRearTraveller = finalRearTravellerXNALocation,
-                TrainsOnTable = new Collection<TrainOnTableItem>(TrainsOnMovingTable.Select((item) => new TrainOnTableItem(item.Train.Number, item.FrontOnBoard, item.BackOnBoard)).ToList()),
-                WaitingTrains = new Queue<int>(WaitingTrains),
+                TrainsOnTable = [.. TrainsOnMovingTable.Select(item => new TrainOnTableItem(item.Train.Number, item.FrontOnBoard, item.BackOnBoard))],
+                WaitingTrains = [.. WaitingTrains],
             });
         }
 

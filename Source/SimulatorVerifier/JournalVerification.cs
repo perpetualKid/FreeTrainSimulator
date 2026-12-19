@@ -57,7 +57,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                         throw new InvalidDataException("The requested marker does not match the save binding.");
                     expectedSession = sessionId;
                     checkpointId = boundMarker;
-                    savedClock = snapshot.SimulatorSaveState.ClockTime;
+                    savedClock = snapshot.Payload.Simulator.ClockTime;
                     pathText = sessionId.ToString("N");
                 }
                 StaticRandom.MakeDeterministic();

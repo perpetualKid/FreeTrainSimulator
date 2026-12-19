@@ -374,19 +374,21 @@ namespace Orts.Simulation.Activities
         public override async ValueTask<ActivityTaskSaveState> Snapshot()
         {
             ActivityTaskSaveState result = await base.Snapshot().ConfigureAwait(false);
-            result.ScheduledArrival = ScheduledArrival;
-            result.ScheduledDeparture = ScheduledDeparture;
-            result.ActualArrival = ActualArrival;
-            result.ActualDeparture = ActualDeparture;
-            result.PlatformEnd1 = PlatformEnd1.TrackItemIndex;
-            result.PlatformEnd2 = PlatformEnd2.TrackItemIndex;
-            result.BooardingTime = BoardingS;
-            result.BooardingTime = BoardingEndS;
-            result.TimerCheck = timerChk;
-            result.Arrived = arrived;
-            result.ReadyToDepart = maydepart;
-            result.DistanceToSignal = distanceToNextSignal;
-            return result;
+            return result with
+            {
+                ScheduledArrival = ScheduledArrival,
+                ScheduledDeparture = ScheduledDeparture,
+                ActualArrival = ActualArrival,
+                ActualDeparture = ActualDeparture,
+                PlatformEnd1 = PlatformEnd1.TrackItemIndex,
+                PlatformEnd2 = PlatformEnd2.TrackItemIndex,
+                // Preserve the previous capture's final assignment to this wire field.
+                BooardingTime = BoardingEndS,
+                TimerCheck = timerChk,
+                Arrived = arrived,
+                ReadyToDepart = maydepart,
+                DistanceToSignal = distanceToNextSignal,
+            };
         }
 
         public override async ValueTask Restore([NotNull] ActivityTaskSaveState saveState)

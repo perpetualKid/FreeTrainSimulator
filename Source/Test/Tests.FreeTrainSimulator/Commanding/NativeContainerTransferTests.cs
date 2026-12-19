@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -6,6 +7,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
+using FreeTrainSimulator.Models.SaveState;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
@@ -88,6 +90,31 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(PickupType.Container, freight.FreightType);
             Assert.AreEqual(unload, wagon.UnloadingPartsOpen);
             Assert.IsFalse(wagon.TryStartContainerTransfer(station, animation, unload, () => Assert.Fail("Busy station accepted another transfer.")));
+            simulator.ContainerManager.ContainerStations.Add(71, station);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => simulator.Snapshot().AsTask()).ConfigureAwait(false);
+        }
+
+        [TestMethod]
+        public async Task EmptyFreightSlotRestoreDoesNotRegisterContainerAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(EmptyFreightSlotRestoreDoesNotRegisterContainerAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
+            MSTSWagon wagon = simulator.PlayerLocomotive;
+            FreightAnimations freight;
+            using (MemoryStream stream = new MemoryStream(Encoding.ASCII.GetBytes("( )")))
+            using (STFReader reader = new STFReader(stream, "container.wag", Encoding.ASCII, false))
+            {
+                freight = new FreightAnimations(reader, wagon);
+            }
+            FreightAnimationDiscrete slot = new FreightAnimationDiscrete(freight);
+            int inventoryCount = simulator.ContainerManager.Containers.Count;
+
+            await slot.Restore(new FreightAnimationSaveState { PickupType = PickupType.Container }).ConfigureAwait(false);
+
+            Assert.IsNull(slot.Container);
+            Assert.AreEqual(inventoryCount, simulator.ContainerManager.Containers.Count);
         }
 
         private static ContainerHandlingStation CreateContainerStation()

@@ -1,28 +1,26 @@
 ﻿using System;
 
-using FreeTrainSimulator.Common.Api;
-
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ActivityTaskSaveState : SaveStateBase
+    public sealed partial record ActivityTaskSaveState
     {
-        public bool? Completed { get; set; }
-        public TimeSpan CompletedAt { get; set; }
-        public string Message { get; set; }
-        public TimeSpan ScheduledArrival { get; set; }
-        public TimeSpan ScheduledDeparture { get; set; }
-        public TimeSpan? ActualArrival { get; set; }
-        public TimeSpan? ActualDeparture { get; set; }
-        public int PlatformEnd1 { get; set; }
-        public int PlatformEnd2 { get; set; }
-        public double BooardingTime { get; set; }
-        public double BoardingEndTime { get; set; }
-        public int TimerCheck { get; set; }
-        public bool Arrived { get; set; }
-        public bool ReadyToDepart { get; set; }
-        public float DistanceToSignal { get; set; }
+        public bool? Completed { get; init; }
+        public TimeSpan CompletedAt { get; init; }
+        public string Message { get; init; }
+        public TimeSpan ScheduledArrival { get; init; }
+        public TimeSpan ScheduledDeparture { get; init; }
+        public TimeSpan? ActualArrival { get; init; }
+        public TimeSpan? ActualDeparture { get; init; }
+        public int PlatformEnd1 { get; init; }
+        public int PlatformEnd2 { get; init; }
+        public double BooardingTime { get; init; }
+        public double BoardingEndTime { get; init; }
+        public int TimerCheck { get; init; }
+        public bool Arrived { get; init; }
+        public bool ReadyToDepart { get; init; }
+        public float DistanceToSignal { get; init; }
     }
 }

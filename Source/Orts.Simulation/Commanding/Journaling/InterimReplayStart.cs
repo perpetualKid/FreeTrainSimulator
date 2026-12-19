@@ -13,6 +13,7 @@ namespace Orts.Simulation.Commanding.Journaling
         public Guid SegmentBaseline { get; init; }
         public Guid Session { get; init; }
         public double Clock { get; init; }
+        public double? JournalTime { get; init; }
         public double? GameTime { get; init; }
         public bool? ExternalVigilance { get; init; }
         public string Route { get; init; }

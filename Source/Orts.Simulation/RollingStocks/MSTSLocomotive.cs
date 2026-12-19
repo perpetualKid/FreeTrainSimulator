@@ -1340,13 +1340,13 @@ namespace Orts.Simulation.RollingStocks
             ControllerSaveState throttleState = ThrottleController == null ? null : await ThrottleController.Snapshot().ConfigureAwait(false);
             if (StandaloneJournalThrottleAvailable && ThrottleController.HasRestorableReleasedThrottlePosition
                 && ThrottleController.IntermediateValue != ThrottleController.CurrentValue)
-                throttleState.IntermediateValue = ThrottleController.IntermediateValue;
+                throttleState = throttleState with { IntermediateValue = ThrottleController.IntermediateValue };
             ControllerSaveState dynamicBrakeState = DynamicBrakeController == null ? null : await DynamicBrakeController.Snapshot().ConfigureAwait(false);
             bool saveCombinedDynamicBrake = CombinedDynamicBrakeJournalEquipment && CombinedDynamicBrakePhaseRestorable;
             if (NotchedJournalDynamicBrakeController || saveCombinedDynamicBrake)
-                dynamicBrakeState.IntermediateValue = DynamicBrakeController.IntermediateValue;
+                dynamicBrakeState = dynamicBrakeState with { IntermediateValue = DynamicBrakeController.IntermediateValue };
 
-            saveState.LocomotiveSaveState = new LocomotiveSaveState()
+            LocomotiveSaveState locomotiveState = new LocomotiveSaveState()
             {
                 Bell = Bell,
                 ManualBell = ManualBell,
@@ -1402,7 +1402,7 @@ namespace Orts.Simulation.RollingStocks
                 CabSpringReturn = MultiPositionControllers.Count == 1 ? MultiPositionControllers[0].SnapshotReleasedCabSpring() : null,
             };
 
-            return saveState;
+            return saveState with { LocomotiveSaveState = locomotiveState };
         }
 
         public override async ValueTask Restore([NotNull] TrainCarSaveState saveState)

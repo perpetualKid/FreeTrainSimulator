@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
@@ -31,29 +30,33 @@ namespace Orts.Simulation.Commanding
             if (checkpointId == Guid.Empty)
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
-            List<InterimReplayStart> candidates = [];
-            using (ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadValidatedJournalPrefixAsync(pairs, ResolveCommandJournalPair,
-                recoveryMarginSeconds: 0, checkpointId, expectedSessionId, startSegment: 1, startMarker: null, previousSaves: null,
-                encodePortableTerminal: false, requirePortableEnd: false, trustedHandoff: false, interimStarts: candidates, cancellationToken).ConfigureAwait(false))
+            using (ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadMarkerReplayAsync(pairs, ResolveCommandJournalPair,
+                new JournalPrefixScanner.MarkerReplay
+                {
+                    CheckpointId = checkpointId,
+                    ExpectedSessionId = expectedSessionId,
+                    Start = JournalPrefixScanner.MarkerStart.Origin,
+                    CollectInterimStarts = true,
+                }, cancellationToken).ConfigureAwait(false))
             {
                 long spoolBytes = prefix.Spool.Position;
-                (Simulator simulator, InterimReplayStart anchor) = await TryStageInterimAsync(prefix, candidates, exact: true, initializeSimulator, cancellationToken).ConfigureAwait(false);
+                (Simulator simulator, InterimReplayStart anchor) = await TryStageInterimAsync(prefix, exact: true, initializeSimulator, cancellationToken).ConfigureAwait(false);
                 simulator ??= await StageValidatedJournalAsync(prefix, exact: true, initializeSimulator, cancellationToken).ConfigureAwait(false);
                 return (simulator, anchor?.Segment, anchor?.Batch, prefix.JournalFrameBytes, spoolBytes);
             }
         }
 
-        private static async Task<(Simulator Simulator, InterimReplayStart Anchor)> TryStageInterimAsync(ValidatedJournalPrefix prefix, List<InterimReplayStart> candidates, bool exact, 
+        private static async Task<(Simulator Simulator, InterimReplayStart Anchor)> TryStageInterimAsync(ValidatedJournalPrefix prefix, bool exact,
             Func<ProfileSelectionsModel, CancellationToken, Task<Simulator>> initializeSimulator, CancellationToken cancellationToken)
         {
             // Interim anchors do not preserve the full adhesion state or prior fidelity limitations.
             if (prefix.HistoryRequiresFullReplay)
                 return (null, null);
-            for (int index = candidates.Count - 1; index >= 0; index--)
+            for (int index = prefix.InterimStarts.Length - 1; index >= 0; index--)
             {
-                InterimReplayStart anchor = candidates[index];
+                InterimReplayStart anchor = prefix.InterimStarts[index];
                 // At the exclusive cutoff a snapshot can already contain inputs that must not be applied.
-                double anchorTime = prefix.InterimJournalTimes?[anchor.Offset] ?? anchor.Clock;
+                double anchorTime = anchor.JournalTime ?? anchor.Clock;
                 double endTime = prefix.Playback.EndJournalTime ?? prefix.Playback.EndClock;
                 if (!exact && (anchorTime >= endTime || anchor.Offset <= prefix.Playback.Start.Offset))
                     continue;
@@ -75,7 +78,7 @@ namespace Orts.Simulation.Commanding
                     if (!restored.Log.InterimSimulationSupported())
                         throw new InvalidDataException("Interim replay does not support the restored simulation configuration.");
 
-                    Simulator simulator = await StageValidatedJournalAsync(prefix, exact, initializeSimulator, baseline.Snapshot, baseline, anchor.Offset,
+                    Simulator simulator = await StageValidatedJournalAsync(prefix, exact, initializeSimulator, baseline.Snapshot, baseline, anchor,
                         restored, cancellationToken).ConfigureAwait(false);
                     if (!exact)
                         Trace.TraceInformation(FormattableString.Invariant($"Recovery used interim journal checkpoint from segment {anchor.Segment}, batch {anchor.Batch}, at simulation clock {anchor.Clock:R}."));

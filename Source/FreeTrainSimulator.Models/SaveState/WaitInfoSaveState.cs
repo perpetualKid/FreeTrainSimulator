@@ -1,31 +1,30 @@
 ﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class WaitInfoSaveState : SaveStateBase
+    public sealed partial record WaitInfoSaveState
     {
-        public WaitInfoType WaitInfoType { get; set; }
-        public bool ActiveWait { get; set; }
-        public int ActiveRouteIndex { get; set; }
-        public int ActiveSubrouteIndex { get; set; }
-        public int ActiveSectionIndex { get; set; }
-        public int TrainNumber { get; set; }
-        public int? MaxDelay { get; set; }
-        public int? OwnDelay { get; set; }
-        public bool? NotStarted { get; set; }
-        public bool? AtStart { get; set; }
-        public int? WaitTrigger { get; set; }
-        public int? WaitEndTrigger { get; set; }
-        public int WaitingTrainSubpathIndex { get; set; }
-        public int WaitingTrainRouteIndex { get; set; }
-        public int StationIndex { get; set; }
-        public int? HoldTime { get; set; }
-        public TrackCircuitPartialPathRouteSaveState CheckPath { get; set; }
-        public PathCheckDirection CheckDirection { get; set; }
+        public WaitInfoType WaitInfoType { get; init; }
+        public bool ActiveWait { get; init; }
+        public int ActiveRouteIndex { get; init; }
+        public int ActiveSubrouteIndex { get; init; }
+        public int ActiveSectionIndex { get; init; }
+        public int TrainNumber { get; init; }
+        public int? MaxDelay { get; init; }
+        public int? OwnDelay { get; init; }
+        public bool? NotStarted { get; init; }
+        public bool? AtStart { get; init; }
+        public int? WaitTrigger { get; init; }
+        public int? WaitEndTrigger { get; init; }
+        public int WaitingTrainSubpathIndex { get; init; }
+        public int WaitingTrainRouteIndex { get; init; }
+        public int StationIndex { get; init; }
+        public int? HoldTime { get; init; }
+        public TrackCircuitPartialPathRouteSaveState CheckPath { get; init; }
+        public PathCheckDirection CheckDirection { get; init; }
 
 
     }

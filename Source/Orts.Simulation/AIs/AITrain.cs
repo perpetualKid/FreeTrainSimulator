@@ -151,25 +151,27 @@ namespace Orts.Simulation.AIs
         {
             TrainSaveState saveState = await base.Snapshot().ConfigureAwait(false);
 
-            saveState.AiTrainSaveState = new AiTrainSaveState()
+            return saveState with
             {
-                PlayerLocomotiveIndex = Cars.IndexOf(simulator.PlayerLocomotive),
-                StartTime = StartTime,
-                MaxAcceleration = MaxAccelMpSS,
-                MaxDeceleration = MaxDecelMpSS,
-                PowerState = PowerState,
-                Alpha10 = Alpha10,
+                AiTrainSaveState = new AiTrainSaveState()
+                {
+                    PlayerLocomotiveIndex = Cars.IndexOf(simulator.PlayerLocomotive),
+                    StartTime = StartTime,
+                    MaxAcceleration = MaxAccelMpSS,
+                    MaxDeceleration = MaxDecelMpSS,
+                    PowerState = PowerState,
+                    Alpha10 = Alpha10,
 
-                MovementState = MovementState,
-                Efficiency = Efficiency,
-                MaxVelocity = MaxVelocityA,
-                UnconditionalAttach = UncondAttach,
-                DoorsCloseAdvance = doorCloseAdvance,
-                DoorsOpenDelay = doorOpenDelay,
-                LevelCrossingHornPattern = AILevelCrossingHornPattern.LevelCrossingHornPatternType(LevelCrossingHornPattern),
-                TrafficItemSaveStates = ServiceDefinition == null ? null : await ServiceDefinition.SnapshotCollection<TrafficItemSaveState, TrafficItem>().ConfigureAwait(false),
+                    MovementState = MovementState,
+                    Efficiency = Efficiency,
+                    MaxVelocity = MaxVelocityA,
+                    UnconditionalAttach = UncondAttach,
+                    DoorsCloseAdvance = doorCloseAdvance,
+                    DoorsOpenDelay = doorOpenDelay,
+                    LevelCrossingHornPattern = AILevelCrossingHornPattern.LevelCrossingHornPatternType(LevelCrossingHornPattern),
+                    TrafficItemSaveStates = ServiceDefinition == null ? default : await ServiceDefinition.SnapshotImmutableArray<TrafficItemSaveState, TrafficItem>().ConfigureAwait(false),
+                },
             };
-            return saveState;
         }
 
         public override async ValueTask Restore([NotNull] TrainSaveState saveState)
@@ -216,7 +218,7 @@ namespace Orts.Simulation.AIs
                 }
             }
             LevelCrossingHornPattern = AILevelCrossingHornPattern.CreateInstance(aiTrainSaveState.LevelCrossingHornPattern);
-            if (aiTrainSaveState.TrafficItemSaveStates != null)
+            if (!aiTrainSaveState.TrafficItemSaveStates.IsDefault)
             {
                 ServiceDefinition = new Services();
                 await ServiceDefinition.RestoreCollectionCreateNewItems(aiTrainSaveState.TrafficItemSaveStates).ConfigureAwait(false);

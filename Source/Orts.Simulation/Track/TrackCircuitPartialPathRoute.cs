@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Immutable;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -131,7 +132,7 @@ namespace Orts.Simulation.Track
         {
             return new TrackCircuitPartialPathRouteSaveState()
             {
-                RouteElements = await this.SnapshotCollection<TrackCircuitRouteElementSaveState, TrackCircuitRouteElement>().ConfigureAwait(false),
+                RouteElements = await this.SnapshotImmutableArray<TrackCircuitRouteElementSaveState, TrackCircuitRouteElement>().ConfigureAwait(false),
             };
         }
 
@@ -142,7 +143,7 @@ namespace Orts.Simulation.Track
             items = null;
             routeDirections = null;
 
-            if (saveState.RouteElements != null)
+            if (!saveState.RouteElements.IsDefault)
             {
                 await list.RestoreCollectionCreateNewItems(saveState.RouteElements).ConfigureAwait(false);
             }

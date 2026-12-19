@@ -29,6 +29,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        private static readonly int[] expectedArray = new int[] { 0 };
         [TestMethod]
         [DataRow("missing", "missing slippery-track draw")]
         [DataRow("extra", "unconsumed slippery-track draw")]
@@ -76,8 +77,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Guid after = Guid.NewGuid();
                 (string JournalPath, string BaselinePath) root = RetainedPair(directory.FullName, "0001");
                 (string JournalPath, string BaselinePath) snapshot = RetainedPair(directory.FullName, "checkpoint");
-                CommandJournalRecording first = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath,
-                    session, baseline, StartupSelections(live), token).ConfigureAwait(false);
+                CommandJournalRecording first = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, session, baseline, StartupSelections(live), token).ConfigureAwait(false);
                 Assert.IsTrue((await first.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 double brake = locomotive.TrainBrakeController.CurrentValue;
                 if (verifierExecutable == null)
@@ -108,7 +108,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 ReadOnlyMemory<byte> frame = (ReadOnlyMemory<byte>)encode.Invoke(null, [1L, 1L, start, start, start + step,
                     true, inputs, new double[] { step }, new int[inputs.Length], null]);
                 ReadOnlyMemory<byte> markerFrame = (ReadOnlyMemory<byte>)encode.Invoke(null, [2L, 1L + inputs.Length, start + step, start + step, start + step,
-                    true, MakeInputs([afterMarker]), Array.Empty<double>(), new int[] { 0 }, null]);
+                    true, MakeInputs([afterMarker]), Array.Empty<double>(), expectedArray, null]);
 
                 Array MakeInputs(object[] values)
                 {

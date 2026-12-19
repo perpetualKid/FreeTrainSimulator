@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -1885,7 +1886,7 @@ namespace Orts.ActivityRunner.Viewer3D
 
         public async ValueTask<ViewerSaveState> Snapshot()
         {
-            ViewerSaveState viewerState = new ViewerSaveState()
+            return new ViewerSaveState()
             {
                 PlayerTrainIndex = Simulator.Trains.IndexOf(PlayerTrain),
                 PlayerLocomotiveIndex = PlayerTrain.Cars.IndexOf(PlayerLocomotive),
@@ -1903,14 +1904,17 @@ namespace Orts.ActivityRunner.Viewer3D
                 Cab2DLetterboxed = Letterbox2DCab,
                 AbovegroundCameraIndex = AbovegroundCamera != null ? WellKnownCameras.IndexOf(AbovegroundCamera) : null,
                 AbovegroundFreeRoamCameraIndex = AbovegroundCamera is FreeRoamCamera abovegroundFreeRoam ? FreeRoamCameraList.IndexOf(abovegroundFreeRoam) : null,
+                CameraStates = await SnapshotCamerasAsync(WellKnownCameras).ConfigureAwait(false),
+                FreeRoamCameraStates = await SnapshotCamerasAsync(FreeRoamCameraList).ConfigureAwait(false),
             };
-            foreach (Camera camera in WellKnownCameras)
+
+            static async ValueTask<ImmutableArray<CameraSaveState>> SnapshotCamerasAsync<TCamera>(List<TCamera> cameras) where TCamera : Camera
             {
-                viewerState.CameraStates.Add(await camera.Snapshot().ConfigureAwait(false));
+                ImmutableArray<CameraSaveState>.Builder states = ImmutableArray.CreateBuilder<CameraSaveState>(cameras.Count);
+                foreach (TCamera camera in cameras)
+                    states.Add(await camera.Snapshot().ConfigureAwait(false));
+                return states.MoveToImmutable();
             }
-            foreach (FreeRoamCamera camera in FreeRoamCameraList)
-                viewerState.FreeRoamCameraStates.Add(await camera.Snapshot().ConfigureAwait(false));
-            return viewerState;
         }
 
         public async ValueTask Restore(ViewerSaveState saveState)
@@ -1935,12 +1939,12 @@ namespace Orts.ActivityRunner.Viewer3D
             }
             CabXOffsetPixels = saveState.CabOffset.X;
             CabYOffsetPixels = saveState.CabOffset.Y;
-            for (int i = 0; i < WellKnownCameras.Count && i < saveState.CameraStates.Count; i++)
+            for (int i = 0; i < WellKnownCameras.Count && i < saveState.CameraStates.Length; i++)
             {
                 await WellKnownCameras[i].Restore(saveState.CameraStates[i]).ConfigureAwait(false);
             }
             FreeRoamCameraList.Clear();
-            if (saveState.FreeRoamCameraStates != null)
+            if (!saveState.FreeRoamCameraStates.IsDefault)
             {
                 foreach (CameraSaveState cameraState in saveState.FreeRoamCameraStates)
                 {

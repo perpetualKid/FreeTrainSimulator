@@ -20,7 +20,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -155,18 +154,18 @@ namespace Orts.Simulation.Track
         {
             return ValueTask.FromResult(new TrackCircuitStateSaveState()
             { 
-                OccupationStates = new Collection<TrainReservationItemSaveState>(OccupationState.Select(item => new TrainReservationItemSaveState(item.Key.Train.Number, item.Key.Direction)).ToList()),
+                OccupationStates = OccupationState.Select(item => new TrainReservationItemSaveState(item.Key.Train.Number, item.Key.Direction)).ToImmutableArray(),
                 TrainReservation = TrainReserved != null ? new TrainReservationItemSaveState(TrainReserved.Train.Number, TrainReserved.Direction) : null,
                 SignalReserved = SignalReserved,
-                TrainPreReserved = new Collection<TrainReservationItemSaveState>(TrainPreReserved.Select(item => new TrainReservationItemSaveState(item.Train.Number, item.Direction)).ToList()),
-                TrainClaimed = new Collection<TrainReservationItemSaveState>(TrainClaimed.Select(item => new TrainReservationItemSaveState(item.Train.Number, item.Direction)).ToList()),
+                TrainPreReserved = TrainPreReserved.Select(item => new TrainReservationItemSaveState(item.Train.Number, item.Direction)).ToImmutableArray(),
+                TrainClaimed = TrainClaimed.Select(item => new TrainReservationItemSaveState(item.Train.Number, item.Direction)).ToImmutableArray(),
                 Forced = Forced,
             });
         }
 
         internal ImmutableArray<Direction> CaptureJournalOccupationDirections(TrackCircuitStateSaveState snapshot)
         {
-            if (OccupationState.Count != snapshot.OccupationStates.Count)
+            if (OccupationState.Count != snapshot.OccupationStates.Length)
                 throw new InvalidOperationException("Circuit occupation changed while capturing the journal baseline.");
 
             ImmutableArray<Direction>.Builder directions = ImmutableArray.CreateBuilder<Direction>(OccupationState.Count);
@@ -186,7 +185,7 @@ namespace Orts.Simulation.Track
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            for (int i = 0; i < saveState.OccupationStates.Count; i++)
+            for (int i = 0; i < saveState.OccupationStates.Length; i++)
             {
                 TrainReservationItemSaveState item = saveState.OccupationStates[i];
                 Direction occupationDirection = occupationDirections.IsDefault ? item.Direction : occupationDirections[i];

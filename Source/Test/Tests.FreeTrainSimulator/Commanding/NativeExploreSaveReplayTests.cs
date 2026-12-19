@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -17,6 +18,8 @@ using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Online.Operations;
 
 using GetText;
+
+using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
@@ -47,7 +50,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         private const float ExploreBrakeTolerance = 0.001f;
 
         [TestMethod]
-        public async Task TimetableSnapshotPreservesDelayComponentsAndSlotsAsync()
+        public async Task TimetableSnapshotPreservesDelaySlotsAndOwnsPendingListsAsync()
         {
             Simulation simulator = await CreateExploreAsync().ConfigureAwait(false);
             TTTrain source = new TTTrain();
@@ -55,9 +58,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             typeof(Train).GetProperty(nameof(Train.RearTrackTraveller)).SetValue(source, simulator.PlayerLocomotive.Train.RearTrackTraveller);
             source.DelayedStartSettings[DelayedStartType.PathRestart] = new DelayedStart(13, 7);
             source.DelayedStartSettings[DelayedStartType.StationRestart] = new DelayedStart(29, 11);
+            source.NeedAttach.Add(12, [21, 22]);
+            source.NeedAttach.Add(3, []);
+            source.NeedAttach.Add(2, null);
 
             TrainSaveState state = await source.Snapshot().ConfigureAwait(false);
-            TimetableStartDelaySaveState[] delays = state.TimetableTrainSaveState.DelayedStarts;
+            source.NeedAttach[12].Clear();
+            state = MemoryPackSerializer.Deserialize<TrainSaveState>(MemoryPackSerializer.Serialize(state));
+            TimetableTrainSaveState timetable = state.TimetableTrainSaveState;
+            ImmutableArray<TimetableStartDelaySaveState> delays = timetable.DelayedStarts;
             Assert.AreEqual(13, delays[(int)DelayedStartType.PathRestart].FixedPart);
             Assert.AreEqual(7, delays[(int)DelayedStartType.PathRestart].RandomPart);
             Assert.AreEqual(29, delays[(int)DelayedStartType.StationRestart].FixedPart);
@@ -69,6 +78,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(7, restored.DelayedStartSettings[DelayedStartType.PathRestart].RandomPart);
             Assert.AreEqual(29, restored.DelayedStartSettings[DelayedStartType.StationRestart].FixedPart);
             Assert.AreEqual(11, restored.DelayedStartSettings[DelayedStartType.StationRestart].RandomPart);
+            Assert.AreSequenceEqual(new[] { 12, 3, 2 }, timetable.NeedAttachEntries.Select(entry => entry.Key));
+            Assert.AreSequenceEqual(new[] { 21, 22 }, restored.NeedAttach[12]);
+            Assert.IsEmpty(restored.NeedAttach[3]);
+            Assert.IsNull(restored.NeedAttach[2]);
+
+            restored.NeedAttach[12].Clear();
+            TTTrain restoredAgain = new TTTrain();
+            await restoredAgain.Restore(state).ConfigureAwait(false);
+            Assert.AreSequenceEqual(new[] { 21, 22 }, restoredAgain.NeedAttach[12]);
         }
 
         [TestMethod]
@@ -264,7 +282,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             GameSaveState saveA = await GameSaveFile.ReadAsync(saveAPath, token).ConfigureAwait(false);
             GameSaveState saveB = await GameSaveFile.ReadAsync(saveBPath, token).ConfigureAwait(false);
             CommandLog historyA = new CommandLog(null);
-            await historyA.LoadReplayHistoryAsync(replayAPath, saveA.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            await historyA.LoadReplayHistoryAsync(replayAPath, saveA.Payload.Simulator.ClockTime, token).ConfigureAwait(false);
             Assert.AreEqual(omitCameraHistory, historyA.CameraHistoryOmitted, "Save A camera omission flag after reload");
             AssertExploreMarker(historyA.ReplayHistory[^1], "explore-A", clockA);
             Assert.Contains(entry => entry is ReplayEntry<CameraReplayRequest> camera && camera.Payload.Action == CameraReplayAction.Front, historyA.ReplayHistory);
@@ -272,7 +290,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsTrue(Assert.IsInstanceOfType<ReplayEntry<WaterScoopRequest>>(historyA.ReplayHistory[2]).Payload.Lowered);
 
             Simulation resumed = await RestoreExploreSaveAsync(settings, saveB, token).ConfigureAwait(false);
-            await resumed.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            await resumed.Log.LoadReplayHistoryAsync(replayBPath, saveB.Payload.Simulator.ClockTime, token).ConfigureAwait(false);
             resumed.Log.NoteStandaloneExploreResume(origin);
             Assert.IsFalse(resumed.Log.JournalOnlyReplay, "An extendable legacy prefix must remain usable after Resume.");
             AssertExploreMarker(resumed.Log.ReplayHistory[^1], "explore-B", clockB);
@@ -300,10 +318,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue(resumed.Log.JournalOnlyReplay, "Cab entry at the Resume clock cannot replace origin occupancy.");
             }
 
-            Simulation fromOrigin = await StartExploreReplayScenarioAsync(settings, saveB.ProfileSelections, token).ConfigureAwait(false);
+            Simulation fromOrigin = await StartExploreReplayScenarioAsync(settings, saveB.Payload.ProfileSelections, token).ConfigureAwait(false);
             Assert.IsFalse(fromOrigin.PlayerLocomotive.LocomotivePowerSupply.MasterKey.CommandSwitch);
             Assert.IsFalse(fromOrigin.PlayerLocomotive.LocomotivePowerSupply.MasterKey.On);
-            await fromOrigin.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            await fromOrigin.Log.LoadReplayHistoryAsync(replayBPath, saveB.Payload.Simulator.ClockTime, token).ConfigureAwait(false);
             Assert.AreEqual(omitCameraHistory, fromOrigin.Log.CameraHistoryOmitted, "Save B camera omission flag after reload");
             if (omitCameraHistory)
             {
@@ -313,8 +331,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue(restrictedResume.Log.JournalOnlyReplay);
                 Assert.IsEmpty(restrictedResume.Log.ReplayHistory);
 
-                Simulation restrictedOrigin = await StartExploreReplayScenarioAsync(settings with { AlerterExternal = true }, saveB.ProfileSelections, token).ConfigureAwait(false);
-                await restrictedOrigin.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+                Simulation restrictedOrigin = await StartExploreReplayScenarioAsync(settings with { AlerterExternal = true }, saveB.Payload.ProfileSelections, token).ConfigureAwait(false);
+                await restrictedOrigin.Log.LoadReplayHistoryAsync(replayBPath, saveB.Payload.Simulator.ClockTime, token).ConfigureAwait(false);
                 Assert.ThrowsExactly<InvalidDataException>(() => restrictedOrigin.Log.PrepareManualReplay(0));
                 Assert.IsEmpty(restrictedOrigin.PendingReplayEntries, "Rejected origin replay must not queue any commands.");
             }
@@ -347,7 +365,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Simulation snapshotOnly = await RestoreExploreSaveAsync(restrictedSettings, saveB, token).ConfigureAwait(false);
             Assert.IsEmpty(snapshotOnly.Log.ReplayHistory, "Snapshot-only Resume must not require a companion.");
             AssertExploreControls(snapshotOnly, clockB, false, TargetBrake, "Snapshot-only Resume B with external alerter");
-            await snapshotOnly.Log.LoadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+            await snapshotOnly.Log.LoadReplayHistoryAsync(replayBPath, saveB.Payload.Simulator.ClockTime, token).ConfigureAwait(false);
             AssertExploreMarker(snapshotOnly.Log.ReplayHistory[^1], "explore-B", clockB);
             AssertExploreControls(snapshotOnly, clockB, false, TargetBrake, "Resume B after loading restricted history");
 
@@ -363,12 +381,12 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             async Task ReplayExploreFromCheckpointAsync(ProfileUserSettingsModel replaySettings)
             {
-                ReplayHistorySnapshot history = await CommandLog.ReadReplayHistoryAsync(replayBPath, saveB.SimulatorSaveState.ClockTime, token).ConfigureAwait(false);
+                ReplayHistorySnapshot history = await CommandLog.ReadReplayHistoryAsync(replayBPath, saveB.Payload.Simulator.ClockTime, token).ConfigureAwait(false);
                 int checkpoint = CommandLog.FindReplayCheckpoint(history, marker => File.Exists(ExploreSnapshotPath(dataRoot, marker.FileStem)));
                 Assert.IsGreaterThanOrEqualTo(0, checkpoint, "Replay From Save must find A, not fall back to the origin.");
                 ReplaySaveMarker marker = AssertExploreMarker(history.Entries[checkpoint], "explore-A", clockA);
                 GameSaveState previous = await GameSaveFile.ReadAsync(ExploreSnapshotPath(dataRoot, marker.FileStem), token).ConfigureAwait(false);
-                Assert.AreEqual(marker.ClockTime, previous.SimulatorSaveState.ClockTime);
+                Assert.AreEqual(marker.ClockTime, previous.Payload.Simulator.ClockTime);
                 Simulation fromSave = await RestoreExploreSaveAsync(replaySettings, previous, token).ConfigureAwait(false);
                 AssertExploreControls(fromSave, clockA, true, CheckpointBrake, "Restored checkpoint A");
                 CommandLog log = fromSave.Log;
@@ -415,20 +433,26 @@ namespace Tests.FreeTrainSimulator.Commanding
             // Capture the simulator portion of the desktop save at the same boundary as its companion.
             GameSaveState state = new GameSaveState
             {
-                Route = simulator.RouteModel.Id,
-                Path = simulator.PathName,
-                InitialLocation = simulator.InitialLocation,
-                PlayerLocation = simulator.OriginalPlayerTrain.FrontLocation,
-                GameTime = simulator.GameTime,
-                ProfileSelections = selections,
-                ViewerSaveState = new ViewerSaveState
+                Metadata = new GameSaveHeader
                 {
-                    PlayerTrainIndex = simulator.Trains.IndexOf(simulator.OriginalPlayerTrain),
-                    PlayerLocomotiveIndex = simulator.OriginalPlayerTrain.Cars.IndexOf(simulator.PlayerLocomotive),
+                    Route = simulator.RouteModel.Id,
+                    Path = simulator.PathName,
+                    InitialLocation = simulator.InitialLocation,
+                    PlayerLocation = simulator.OriginalPlayerTrain.FrontLocation,
+                    GameTime = simulator.GameTime,
                 },
-                SimulatorSaveState = await simulator.Snapshot().ConfigureAwait(false),
+                Payload = new GameSavePayload
+                {
+                    ProfileSelections = selections,
+                    Viewer = new ViewerSaveState
+                    {
+                        PlayerTrainIndex = simulator.Trains.IndexOf(simulator.OriginalPlayerTrain),
+                        PlayerLocomotiveIndex = simulator.OriginalPlayerTrain.Cars.IndexOf(simulator.PlayerLocomotive),
+                    },
+                    Simulator = await simulator.Snapshot().ConfigureAwait(false),
+                },
             };
-            PendingReplaySave replay = simulator.Log.CaptureReplaySave(Path.ChangeExtension(path, FileNameExtensions.ReplayFile), state.SimulatorSaveState.ClockTime);
+            PendingReplaySave replay = simulator.Log.CaptureReplaySave(Path.ChangeExtension(path, FileNameExtensions.ReplayFile), state.Payload.Simulator.ClockTime);
             await GameSaveFile.PublishNewAsync(path, state, token).ConfigureAwait(false);
             await replay.PublishAsync(token).ConfigureAwait(false);
         }
@@ -442,11 +466,11 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private static async Task<Simulation> RestoreExploreSaveAsync(ProfileUserSettingsModel settings, GameSaveState state, CancellationToken token)
         {
-            Simulation simulator = await ScenarioSimulatorFactory.CreateAsync(settings, state.ProfileSelections, token).ConfigureAwait(false);
-            simulator.BeforeRestore(state.Path, state.InitialLocation);
-            await simulator.Restore(state.SimulatorSaveState).ConfigureAwait(false);
+            Simulation simulator = await ScenarioSimulatorFactory.CreateAsync(settings, state.Payload.ProfileSelections, token).ConfigureAwait(false);
+            simulator.BeforeRestore(state.Metadata.Path, state.Metadata.InitialLocation);
+            await simulator.Restore(state.Payload.Simulator).ConfigureAwait(false);
             // Explore's driven cab is identified by Viewer.Restore, not necessarily by a saved train lead index.
-            simulator.PlayerLocomotive = (MSTSLocomotive)simulator.Trains[state.ViewerSaveState.PlayerTrainIndex].Cars[state.ViewerSaveState.PlayerLocomotiveIndex];
+            simulator.PlayerLocomotive = (MSTSLocomotive)simulator.Trains[state.Payload.Viewer.PlayerTrainIndex].Cars[state.Payload.Viewer.PlayerLocomotiveIndex];
             return simulator;
         }
 
@@ -576,8 +600,10 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             TracksideCamera trackside = new TracksideCamera(viewer);
             cameraProperty.SetValue(viewer, trackside);
-            CameraSaveState tracksideOrigin = await trackside.Snapshot().ConfigureAwait(false);
-            tracksideOrigin.Location = simulator.OriginalPlayerTrain.FrontLocation;
+            CameraSaveState tracksideOrigin = (await trackside.Snapshot().ConfigureAwait(false)) with
+            {
+                Location = simulator.OriginalPlayerTrain.FrontLocation,
+            };
             await trackside.Restore(tracksideOrigin).ConfigureAwait(false);
             int tracksideHistory = simulator.Log.ReplayHistory.Count;
             SendStep(UserCommand.CameraPanRight);
@@ -601,8 +627,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Action = CameraReplayAction.TracksidePlacement, X = 0, Y = 0, Z = 0, Duration = 0,
                 Location = tracksideOrigin.Location, TracksideAnchor = tracksideOrigin.Location,
             };
-            CameraSaveState differentStart = await playback.Snapshot().ConfigureAwait(false);
-            differentStart.Location = tracksideOrigin.Location.ChangeElevation(100);
+            CameraSaveState differentStart = (await playback.Snapshot().ConfigureAwait(false)) with
+            {
+                Location = tracksideOrigin.Location.ChangeElevation(100),
+            };
             await playback.Restore(differentStart).ConfigureAwait(false);
             applyReplay.Invoke(playback, [placement, simulator.ClockTime]);
             CameraSaveState placed = await playback.Snapshot().ConfigureAwait(false);

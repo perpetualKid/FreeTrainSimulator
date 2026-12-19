@@ -1,7 +1,6 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
@@ -21,16 +20,15 @@ namespace FreeTrainSimulator.Models.SaveState
         }
     }
 
+    /// <summary>Ordered occupation and reservation state for one track circuit.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TrackCircuitStateSaveState : SaveStateBase
+    public sealed partial record TrackCircuitStateSaveState
     {
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<TrainReservationItemSaveState> OccupationStates { get; set; }
-        public TrainReservationItemSaveState? TrainReservation { get; set; }
-        public int SignalReserved { get; set; }
-        public Collection<TrainReservationItemSaveState> TrainPreReserved { get; set; }
-        public Collection<TrainReservationItemSaveState> TrainClaimed { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
-        public bool Forced { get; set; }
+        public ImmutableArray<TrainReservationItemSaveState> OccupationStates { get; init; }
+        public TrainReservationItemSaveState? TrainReservation { get; init; }
+        public int SignalReserved { get; init; }
+        public ImmutableArray<TrainReservationItemSaveState> TrainPreReserved { get; init; }
+        public ImmutableArray<TrainReservationItemSaveState> TrainClaimed { get; init; }
+        public bool Forced { get; init; }
     }
 }

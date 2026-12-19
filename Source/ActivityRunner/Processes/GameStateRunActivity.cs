@@ -99,7 +99,7 @@ namespace Orts.ActivityRunner.Processes
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
-            await ActivityEvaluation.Instance.Restore(saveState.ActivityEvaluationState).ConfigureAwait(false);
+            await ActivityEvaluation.Instance.Restore(saveState.Payload.Evaluation).ConfigureAwait(false);
         }
 
         internal override void Update(RenderFrame frame, GameTime gameTime)
@@ -456,30 +456,30 @@ namespace Orts.ActivityRunner.Processes
         {
             // First use the .save file to check the validity and extract the route and activity.
             GameSaveState saveState = await GameSaveFile.ReadAsync(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-            if (saveState?.Valid != true || saveState.ProfileSelections == null || saveState.SimulatorSaveState == null || saveState.ViewerSaveState == null)
+            if (saveState.Payload.ProfileSelections == null || saveState.Payload.Simulator == null || saveState.Payload.Viewer == null)
                 throw new InvalidDataException($"The save '{profileSelections.GameSaveFile}' does not contain a valid game snapshot.");
-            saveState.ProfileSelections.Log();
-            await InitSimulator(Game.UserSettings, saveState.ProfileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+            saveState.Payload.ProfileSelections.Log();
+            await InitSimulator(Game.UserSettings, saveState.Payload.ProfileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
-            simulator.BeforeRestore(saveState.Path, saveState.InitialLocation);
+            simulator.BeforeRestore(saveState.Metadata.Path, saveState.Metadata.InitialLocation);
 
-            await simulator.Restore(saveState.SimulatorSaveState).ConfigureAwait(false);
+            await simulator.Restore(saveState.Payload.Simulator).ConfigureAwait(false);
 
             InitializeViewer();
             if (MultiPlayerManager.IsMultiPlayer())
             {
-                if (saveState.ProfileSelections.ActivityType == ActivityType.Activity)
+                if (saveState.Payload.ProfileSelections.ActivityType == ActivityType.Activity)
                     await simulator.SetPathAndConsist().ConfigureAwait(false);
                 MultiPlayerManager.Broadcast(new PlayerStateMessage(simulator.Trains[0]));
             }
-            await Viewer.Restore(saveState.ViewerSaveState).ConfigureAwait(false);
+            await Viewer.Restore(saveState.Payload.Viewer).ConfigureAwait(false);
 
             if (simulator.PlayerLocomotive?.CruiseControl != null)
                 simulator.PlayerLocomotive.CruiseControl.SelectedSpeedPressed = false;
             bool legacyHistoryUnavailable = false;
             try
             {
-                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(profileSelections.GameSaveFile, FileNameExtensions.ReplayFile), saveState.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(profileSelections.GameSaveFile, FileNameExtensions.ReplayFile), saveState.Payload.Simulator.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
             {
@@ -488,15 +488,15 @@ namespace Orts.ActivityRunner.Processes
                 legacyHistoryUnavailable = true;
             }
 
-            bool standaloneExplore = saveState.ProfileSelections.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity
+            bool standaloneExplore = saveState.Payload.ProfileSelections.ActivityType is ActivityType.Explorer or ActivityType.ExploreActivity
                 && !MultiPlayerManager.IsMultiPlayer();
             if (standaloneExplore)
-                simulator.Log.NoteStandaloneExploreResume(saveState.ProfileSelections.StartTime.ToTimeSpan().TotalSeconds);
+                simulator.Log.NoteStandaloneExploreResume(saveState.Payload.ProfileSelections.StartTime.ToTimeSpan().TotalSeconds);
             else
                 simulator.Log.NoteSnapshotResume();
             simulator.Log.ReleaseRestoredPlayerBatteryButtons();
             if (Game.UserSettings.RecoveryRecording && standaloneExplore)
-                await StartCommandJournalAsync(saveState.ProfileSelections, false).ConfigureAwait(false);
+                await StartCommandJournalAsync(saveState.Payload.ProfileSelections, false).ConfigureAwait(false);
             else if (legacyHistoryUnavailable || simulator.Log.JournalOnlyReplay)
                 simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game resumed without replay history. New saves from this session will not have a replay."));
 
@@ -513,16 +513,16 @@ namespace Orts.ActivityRunner.Processes
             // First use the .save file to extract the route and activity.
             GameSaveState saveState = await GameSaveFile.ReadAsync(profileSelections.GameSaveFile, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             await Restore(saveState).ConfigureAwait(false);
-            saveState.ProfileSelections.Log();
+            saveState.Payload.ProfileSelections.Log();
 
-            await InitSimulator(Game.UserSettings, saveState.ProfileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+            await InitSimulator(Game.UserSettings, saveState.Payload.ProfileSelections, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
             simulator.Start(Game.LoaderProcess.CancellationToken);
             InitializeViewer();
 
             // Load command log to replay
             string replayFile = Path.ChangeExtension(profileSelections.GameSaveFile, FileNameExtensions.ReplayFile);
-            await LoadReplayLogAsync(simulator.Log, replayFile, saveState.SimulatorSaveState.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+            await LoadReplayLogAsync(simulator.Log, replayFile, saveState.Payload.Simulator.ClockTime, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             PrepareReplayLog(simulator.Log, replayFile, 0);
             CommandLog.ReportReplayCommands(simulator.PendingReplayEntries);
             simulator.Log.BeginReplay(Game.UserSettings.ReplayPause, Game.UserSettings.ReplayPauseDuration);
@@ -546,7 +546,7 @@ namespace Orts.ActivityRunner.Processes
             ReplayHistorySnapshot history;
             try
             {
-                history = await CommandLog.ReadReplayHistoryAsync(logFile, targetSave.SimulatorSaveState.ClockTime, cancellationToken).ConfigureAwait(false);
+                history = await CommandLog.ReadReplayHistoryAsync(logFile, targetSave.Payload.Simulator.ClockTime, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
             {
@@ -569,14 +569,14 @@ namespace Orts.ActivityRunner.Processes
                     checkpoint = CommandLog.FindReplayCheckpoint(history, candidate => candidate.ClockTime < marker.ClockTime && File.Exists(SnapshotPath(candidate)));
                     continue;
                 }
-                if (saveState.SimulatorSaveState.ClockTime != marker.ClockTime)
+                if (saveState.Payload.Simulator.ClockTime != marker.ClockTime)
                     throw new FileLoadException("The previous snapshot clock does not match its replay marker.", logFile);
-                saveState.ProfileSelections.Log();
+                saveState.Payload.ProfileSelections.Log();
 
-                await InitSimulator(Game.UserSettings, saveState.ProfileSelections, cancellationToken).ConfigureAwait(false);
+                await InitSimulator(Game.UserSettings, saveState.Payload.ProfileSelections, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                simulator.BeforeRestore(saveState.Path, saveState.InitialLocation);
-                await simulator.Restore(saveState.SimulatorSaveState).ConfigureAwait(false);
+                simulator.BeforeRestore(saveState.Metadata.Path, saveState.Metadata.InitialLocation);
+                await simulator.Restore(saveState.Payload.Simulator).ConfigureAwait(false);
 
                 if (!simulator.Log.CanReplayTractionSwitchCheckpoint(history))
                 {
@@ -586,17 +586,17 @@ namespace Orts.ActivityRunner.Processes
                 }
 
                 InitializeViewer();
-                await Viewer.Restore(saveState.ViewerSaveState).ConfigureAwait(false);
-                if (saveState.SimulatorSaveState.PlayerIsInCab.HasValue)
-                    simulator.PlayerIsInCab = saveState.SimulatorSaveState.PlayerIsInCab.Value;
+                await Viewer.Restore(saveState.Payload.Viewer).ConfigureAwait(false);
+                if (saveState.Payload.Simulator.PlayerIsInCab.HasValue)
+                    simulator.PlayerIsInCab = saveState.Payload.Simulator.PlayerIsInCab.Value;
                 break;
             }
 
             if (checkpoint < 0)
             {
                 // No save file found so just replay from start
-                targetSave.ProfileSelections.Log();
-                await InitSimulator(Game.UserSettings, targetSave.ProfileSelections, cancellationToken).ConfigureAwait(false);
+                targetSave.Payload.ProfileSelections.Log();
+                await InitSimulator(Game.UserSettings, targetSave.Payload.ProfileSelections, cancellationToken).ConfigureAwait(false);
 
                 cancellationToken.ThrowIfCancellationRequested();
                 simulator.Start(cancellationToken);

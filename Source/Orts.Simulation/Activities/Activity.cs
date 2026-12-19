@@ -17,7 +17,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -334,14 +334,14 @@ namespace Orts.Simulation.Activities
         {
             return new ActivitySaveState()
             {
-                Tasks = new Collection<ActivityTaskSaveState>(await Task.WhenAll(Tasks.Select(async task => await task.Snapshot().ConfigureAwait(false))).ConfigureAwait(false)),
+                Tasks = [.. await Task.WhenAll(Tasks.Select(async task => await task.Snapshot().ConfigureAwait(false))).ConfigureAwait(false)],
                 CurrentTask = Tasks.IndexOf(ActivityTask),
                 PreviousTrainSpeed = prevTrainSpeed,
                 // Save freight activity
                 Completed = Completed,
                 Succeeded = Succeeded,
                 StartTime = StartTime,
-                Events = new Collection<ActivityEventSaveState>(await Task.WhenAll(EventList.Select(async activityEvent => await activityEvent.Snapshot().ConfigureAwait(false))).ConfigureAwait(false)),
+                Events = [.. await Task.WhenAll(EventList.Select(async activityEvent => await activityEvent.Snapshot().ConfigureAwait(false))).ConfigureAwait(false)],
                 TriggeredEvent = EventList.IndexOf(triggeredEvent),
                 LogStationStops = stationStopLogActive,
                 StationStopFile = stationStopLogFile,

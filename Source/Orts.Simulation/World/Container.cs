@@ -200,7 +200,7 @@ namespace Orts.Simulation.World
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             Name = saveState.Name;
-            BaseShapeFileFolderSlash = saveState.LoadFilePath;
+            BaseShapeFileFolderSlash = saveState.ShapeFileFolder;
             ShapeFileName = saveState.ShapeFileName;
             LoadFilePath = saveState.LoadFilePath;
             IntrinsicShapeOffset = saveState.ShapeOffset;
@@ -210,6 +210,7 @@ namespace Orts.Simulation.World
             MassKG = saveState.Mass;
             EmptyMassKG = saveState.EmptyMass;
             MaxMassWhenLoadedKG = saveState.MaxMass;
+            RelativeContainerMatrix = saveState.RelativeStationPosition;
             if (ContainerStation != null)
             {
                 // compute WorldPosition starting from offsets and position of container station
@@ -228,7 +229,6 @@ namespace Orts.Simulation.World
             else
             {
                 ArgumentNullException.ThrowIfNull(Wagon);
-                RelativeContainerMatrix = saveState.RelativeStationPosition;
                 worldPosition = new WorldPosition(Wagon.WorldPosition.Tile, MatrixExtension.Multiply(RelativeContainerMatrix, Wagon.WorldPosition.XNAMatrix));
             }
             return ValueTask.CompletedTask;

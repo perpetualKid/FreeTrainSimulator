@@ -1,30 +1,54 @@
-﻿using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
 
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>Switch, occupation, and deadlock state for one track circuit.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TrackCircuitSectionSaveState : SaveStateBase
+    public sealed partial record TrackCircuitSectionSaveState
     {
-        public int Index { get; set; }
-#pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
-#pragma warning disable CA1819 // Properties should not return arrays
-        public TrackCircuitPinSaveState[,] ActivePins { get; set; }
-#pragma warning restore CA1819 // Properties should not return arrays
-#pragma warning restore CA1814 // Prefer jagged arrays over multidimensional
-        public int JunctionSetManual { get; set; }
-        public int JunctionLastRoute { get; set; }
-        public TrackCircuitStateSaveState TrackCircuitState { get; set; }
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Dictionary<int, List<int>> DeadlockTraps { get; set; }
-        public Collection<int> DeadlocksActive { get; set; }
-        public Collection<int> DeadlocksAwaited { get; set; }
-        public int DeadlockReference { get; set; }
-        public Dictionary<int, int> DeadlockBoundaries { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
+        // Keep the original dictionary and nested value formatters, including enumeration order.
+        public int Index { get; init; }
+        [MemoryPackIgnore]
+        public TrackCircuitPinMatrix ActivePins { get; init; }
+
+        // Preserve the rectangular array formatter and both dimensions on the wire.
+        [MemoryPackInclude]
+        private TrackCircuitPinSaveState[,] SerializedActivePins
+        {
+            get => ActivePins?.ToArray();
+            init => ActivePins = value == null ? null : new TrackCircuitPinMatrix(value);
+        }
+
+        public int JunctionSetManual { get; init; }
+        public int JunctionLastRoute { get; init; }
+        public TrackCircuitStateSaveState TrackCircuitState { get; init; }
+        [MemoryPackIgnore]
+        public SaveStateMap<int, ImmutableArray<int>> DeadlockTraps { get; init; }
+
+        [MemoryPackInclude]
+        private Dictionary<int, List<int>> SerializedDeadlockTraps
+        {
+            get => DeadlockTraps?.ToDictionary(list => list.IsDefault ? null : list.ToList());
+            init => DeadlockTraps = SaveStateMap<int, ImmutableArray<int>>.Capture(value, list => list == null ? default : list.ToImmutableArray());
+        }
+
+        public ImmutableArray<int> DeadlocksActive { get; init; }
+        public ImmutableArray<int> DeadlocksAwaited { get; init; }
+        public int DeadlockReference { get; init; }
+        [MemoryPackIgnore]
+        public SaveStateMap<int, int> DeadlockBoundaries { get; init; }
+
+        [MemoryPackInclude]
+        private Dictionary<int, int> SerializedDeadlockBoundaries
+        {
+            get => DeadlockBoundaries?.ToDictionary();
+            init => DeadlockBoundaries = SaveStateMap<int, int>.Capture(value);
+        }
+
     }
 }

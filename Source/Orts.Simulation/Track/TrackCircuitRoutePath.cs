@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -847,12 +847,12 @@ namespace Orts.Simulation.Track
             {
                 ActivePath = ActiveSubPath,
                 ActiveAlternativePath = ActiveAlternativePath,
-                RoutePaths = await TCRouteSubpaths.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
-                AlternativePaths = await TCAlternativePaths.SnapshotCollection<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
-                Waitpoints = new Collection<int[]>(WaitingPoints.Select(item => item.Values.ToArray()).ToList()),
-                LoopEnd = new Collection<int>(LoopEnd.ToList()),
+                RoutePaths = await TCRouteSubpaths.SnapshotImmutableArray<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
+                AlternativePaths = await TCAlternativePaths.SnapshotImmutableArray<TrackCircuitPartialPathRouteSaveState, TrackCircuitPartialPathRoute>().ConfigureAwait(false),
+                Waitpoints = WaitingPoints.Select(item => item.Values.ToImmutableArray()).ToImmutableArray(),
+                LoopEnd = LoopEnd.ToImmutableArray(),
                 OriginalSubPath = OriginalSubpath,
-                ReversalInfoSaveStates = await ReversalInfo.SnapshotCollection<TrackCircuitReversalInfoSaveState, TrackCircuitReversalInfo>().ConfigureAwait(false),
+                ReversalInfoSaveStates = await ReversalInfo.SnapshotImmutableArray<TrackCircuitReversalInfoSaveState, TrackCircuitReversalInfo>().ConfigureAwait(false),
             };
         }
 
@@ -865,7 +865,7 @@ namespace Orts.Simulation.Track
 
             await TCRouteSubpaths.RestoreCollectionCreateNewItems(saveState.RoutePaths).ConfigureAwait(false);
             await TCAlternativePaths.RestoreCollectionCreateNewItems(saveState.AlternativePaths).ConfigureAwait(false);
-            WaitingPoints.AddRange(saveState.Waitpoints.Select(waitPoint => new WaitingPointDetail(waitPoint))); 
+            WaitingPoints.AddRange(saveState.Waitpoints.Select(waitPoint => new WaitingPointDetail(waitPoint.IsDefault ? null : waitPoint.ToArray())));
             await ReversalInfo.RestoreCollectionCreateNewItems(saveState.ReversalInfoSaveStates).ConfigureAwait(false);
             LoopEnd.AddRange(saveState.LoopEnd);
             OriginalSubpath = saveState.OriginalSubPath;

@@ -188,7 +188,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         private static async Task<ImmutableArray<ImmutableArray<Direction>>> JournalOccupationPayloadShapeAsync(Simulation simulator)
-            => (await simulator.SignalEnvironment.Snapshot().ConfigureAwait(false)).TrackCircuitSections.Select(section => new Direction[section.TrackCircuitState.OccupationStates.Count].ToImmutableArray()).ToImmutableArray();
+            => (await simulator.SignalEnvironment.Snapshot().ConfigureAwait(false)).TrackCircuitSections.Select(section => new Direction[section.TrackCircuitState.OccupationStates.Length].ToImmutableArray()).ToImmutableArray();
 
         [TestMethod]
         public async Task LongEndOfTrainStockPathRoundTripsWithoutStoppingRecordingAsync()

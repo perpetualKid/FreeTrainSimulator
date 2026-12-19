@@ -19,6 +19,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -483,12 +484,10 @@ namespace Orts.ActivityRunner.Viewer3D.RollingStock.CabView
 
         public ValueTask<CabRendererSaveState> Snapshot()
         {
-            CabRendererSaveState saveState = new CabRendererSaveState();
-            foreach (string activeScreen in ActiveScreen)
+            return ValueTask.FromResult(new CabRendererSaveState
             {
-                saveState.ActiveScreens.Add(activeScreen ?? "---");
-            }
-            return ValueTask.FromResult(saveState);
+                ActiveScreens = ActiveScreen.Select(activeScreen => activeScreen ?? "---").ToImmutableArray(),
+            });
         }
 
         public ValueTask Restore(CabRendererSaveState saveState)

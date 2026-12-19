@@ -1,28 +1,25 @@
-﻿using System.Collections.ObjectModel;
+﻿using System.Collections.Immutable;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class DetachInfoSaveState : SaveStateBase
+    public sealed partial record DetachInfoSaveState
     {
-        public int TrainNumber { get; set; }
-        public string TrainName { get; set; }
-        public DetachPositionInfo DetachPosition { get; set; }
-        public int DetachSectionIndex { get; set; }
-        public TransferUnits DetachUnits { get; set; }
-        public int DetachUnitsNumber { get; set; }
-        public int? DetachTime { get; set; }
-        public bool? ReverseDetachedTrain { get; set; }
-        public bool PlayerAutoDetach { get; set; }
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<string> DetachConsists { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
-        public bool Valid { get; set; }
-        public bool DetachFormedStatic { get; set; }
+        public int TrainNumber { get; init; }
+        public string TrainName { get; init; }
+        public DetachPositionInfo DetachPosition { get; init; }
+        public int DetachSectionIndex { get; init; }
+        public TransferUnits DetachUnits { get; init; }
+        public int DetachUnitsNumber { get; init; }
+        public int? DetachTime { get; init; }
+        public bool? ReverseDetachedTrain { get; init; }
+        public bool PlayerAutoDetach { get; init; }
+        public ImmutableArray<string> DetachConsists { get; init; }
+        public bool Valid { get; init; }
+        public bool DetachFormedStatic { get; init; }
     }
 }

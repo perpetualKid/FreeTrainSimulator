@@ -1,13 +1,12 @@
-﻿using FreeTrainSimulator.Common.Api;
-
-using MemoryPack;
+﻿using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>Saved efficiency and platform assignment for an AI traffic item.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TrafficItemSaveState : SaveStateBase
+    public sealed partial record TrafficItemSaveState
     {
-        public float Efficiency { get; set; }
-        public int PlatformStartId { get; set; }
+        public float Efficiency { get; init; }
+        public int PlatformStartId { get; init; }
     }
 }

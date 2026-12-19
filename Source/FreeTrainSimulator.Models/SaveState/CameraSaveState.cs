@@ -1,33 +1,33 @@
 ﻿using System.Numerics;
 
-using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Position;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>Captured viewer camera state shared by game saves and clean Continue snapshots.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class CameraSaveState : SaveStateBase
+    public sealed partial record CameraSaveState
     {
-        public WorldLocation Location { get; set; }
-        public float FieldOfView { get; set; }
-        public WorldLocation TargetLocation { get; set; }
-        public int AttachedTrainCarIndex { get; set; }
-        public float Distance { get; set; }
-        public bool BrowseTracking { get; set; }
-        public bool BrowseForward { get; set; }
-        public bool BrowseBackward { get; set; }
-        public Vector3 TrackingPosition { get; set; }
-        public Vector3 TrackingRotation { get; set; }
-        public Vector3 TrackingRotationStart { get; set; }
-        public int SideLocation { get; set; }
-        public bool UsingRearCab { get; set; }
-        public int CurrentViewPoint { get; set; }
-        public int PreviousViewPoint { get; set; }
-        public string CarId { get; set; }
-        public Vector3 MovementAccumulator { get; set; }
-        public WorldLocation? TracksideAnchor { get; set; }
-        public float TracksideAltitudeOffset { get; set; }
+        public WorldLocation Location { get; init; }
+        public float FieldOfView { get; init; }
+        public WorldLocation TargetLocation { get; init; }
+        public int AttachedTrainCarIndex { get; init; }
+        public float Distance { get; init; }
+        public bool BrowseTracking { get; init; }
+        public bool BrowseForward { get; init; }
+        public bool BrowseBackward { get; init; }
+        public Vector3 TrackingPosition { get; init; }
+        public Vector3 TrackingRotation { get; init; }
+        public Vector3 TrackingRotationStart { get; init; }
+        public int SideLocation { get; init; }
+        public bool UsingRearCab { get; init; }
+        public int CurrentViewPoint { get; init; }
+        public int PreviousViewPoint { get; init; }
+        public string CarId { get; init; }
+        public Vector3 MovementAccumulator { get; init; }
+        public WorldLocation? TracksideAnchor { get; init; }
+        public float TracksideAltitudeOffset { get; init; }
     }
 }

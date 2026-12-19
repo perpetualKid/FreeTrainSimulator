@@ -1,22 +1,20 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.Immutable;
 
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>One passing path and its train eligibility details.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class DeadlockPathInfoSaveState : SaveStateBase
+    public sealed partial record DeadlockPathInfoSaveState
     {
-        public string Name { get; set; }
-        public TrackCircuitPartialPathRouteSaveState PathInfo { get; set; }
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<string> Groups { get; set; }
-        public float UsableLength { get; set; }
-        public int EndSectionIndex { get; set; }
-        public int LastUsableSectionIndex { get; set; }
-        public Collection<int> AllowedTrains { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
+        public string Name { get; init; }
+        public TrackCircuitPartialPathRouteSaveState PathInfo { get; init; }
+        public ImmutableArray<string> Groups { get; init; }
+        public float UsableLength { get; init; }
+        public int EndSectionIndex { get; init; }
+        public int LastUsableSectionIndex { get; init; }
+        public ImmutableArray<int> AllowedTrains { get; init; }
     }
 }

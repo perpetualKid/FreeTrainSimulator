@@ -327,28 +327,13 @@ namespace FreeTrainSimulator.Menu
             }
         }
 
-        private bool AcceptUseOfNonvalidSave(SavePointModel savePoint)
-        {
-            DialogResult reply = MessageBox.Show(catalog.GetString(
-                $"Restoring from a save made by version {savePoint.Version} of {RuntimeInfo.ProductName} may be incompatible with current version {VersionInfo.Version}.\n\nPlease do not report any problems that may result.\n\nContinue?"),
-                $"{RuntimeInfo.ProductName} {VersionInfo.Version}", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            return reply == DialogResult.Yes;
-        }
-
         private void ResumeSave()
         {
-            if (saveBindingSource.Current is SavePointModel savePoint)
+            if (saveBindingSource.Current is SavePointModel savePoint && savePoint.ValidState != false)
             {
-                if (savePoint.ValidState != false)// && Found(save)) // I.e. true or null. Check is for safety as buttons should be disabled if SavePoint is invalid.
-                {
-                    if (savePoint.ValidState == null)
-                        if (!AcceptUseOfNonvalidSave(savePoint))
-                            return;
-
-                    SelectedSaveFile = savePoint.SourceFile();
-                    SelectedAction = GamePlayAction.SingleplayerResume;
-                    DialogResult = DialogResult.OK;
-                }
+                SelectedSaveFile = savePoint.SourceFile();
+                SelectedAction = GamePlayAction.SingleplayerResume;
+                DialogResult = DialogResult.OK;
             }
         }
 
@@ -533,32 +518,22 @@ namespace FreeTrainSimulator.Menu
             if (source == SaveReplaySource.Manual)
             {
                 SelectedAction = fromPrevious ? GamePlayAction.SingleplayerReplayFromSave : GamePlayAction.SingleplayerReplay;
-                InitiateReplay(!fromPrevious);
+                InitiateReplay(savePoint);
                 return;
             }
 
-            if (savePoint.ValidState == null && !AcceptUseOfNonvalidSave(savePoint))
-                return;
             SelectedReplayCheckpointPath = savePoint.SourceFile();
             SelectedRecoveryProfile = source == SaveReplaySource.LocalJournal ? localReplayProfiles[SelectedReplayCheckpointPath] : null;
             SelectedCheckpointPlayback = fromPrevious ? CheckpointPlayback.FromPrevious : CheckpointPlayback.FromOrigin;
             DialogResult = DialogResult.OK;
         }
 
-        private void InitiateReplay(bool fromStart)
+        private void InitiateReplay(SavePointModel savePoint)
         {
-            SavePointModel savePoint = saveBindingSource.Current as SavePointModel;
-            //            if (Found(save))
-            {
-                if (fromStart && (savePoint.ValidState == null))
-                    if (!AcceptUseOfNonvalidSave(savePoint))
-                        return;
-
-                SelectedSaveFile = savePoint.SourceFile();
-                userSettings.ReplayPause = checkBoxReplayPauseBeforeEnd.Checked;
-                userSettings.ReplayPauseDuration = (int)numericReplayPauseBeforeEnd.Value;
-                DialogResult = DialogResult.OK; // Anything but DialogResult.Cancel
-            }
+            SelectedSaveFile = savePoint.SourceFile();
+            userSettings.ReplayPause = checkBoxReplayPauseBeforeEnd.Checked;
+            userSettings.ReplayPauseDuration = (int)numericReplayPauseBeforeEnd.Value;
+            DialogResult = DialogResult.OK;
         }
 
         private async void ButtonImportExportSaves_Click(object sender, EventArgs e)

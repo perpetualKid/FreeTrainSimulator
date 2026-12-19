@@ -20,8 +20,6 @@
 using System;
 using System.Threading.Tasks;
 
-using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 
@@ -34,7 +32,7 @@ namespace Orts.ActivityRunner.Processes
     /// <summary>
     /// Represents a single state for the game to be in (e.g. loading, running, in menu).
     /// </summary>
-    internal abstract class GameState : IDisposable, ISaveStateApi<GameSaveState>
+    internal abstract class GameState : IDisposable
     {
         private bool disposedValue;
 

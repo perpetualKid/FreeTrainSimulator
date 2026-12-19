@@ -111,10 +111,12 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(0.0)]
+        [DataRow(36000.0)]
         [Timeout(120000, CooperativeCancellation = true)]
-        public async Task ExploreInterimCheckpointReplaysAndFallsBackAsync()
+        public async Task ExploreInterimCheckpointReplaysAndFallsBackAsync(double routeShift)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreInterimCheckpointReplaysAndFallsBackAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreInterimCheckpointReplaysAndFallsBackAsync), [routeShift], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -137,6 +139,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 try
                 {
                     Assert.IsTrue(live.Log.CaptureJournalSaveMarker(firstBatchMarker));
+                    live.Log.ShiftRouteClock(routeShift, static () => { });
                     live.Update(step);
                     await WaitForSlotAsync(0).ConfigureAwait(false);
                     live.Update(step);
@@ -165,6 +168,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 double markerClock = origin.ClockTime;
                 Assert.AreEqual(markerClock, replay.ClockTime);
+                Assert.AreEqual(origin.GameTime, replay.GameTime);
                 Assert.IsTrue(origin.PlayerLocomotive.Wiper);
                 Assert.IsTrue(replay.PlayerLocomotive.Wiper);
                 origin.Log.TakeOverReplay();
@@ -180,7 +184,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     pairs, firstBatchMarker, session, InitializeAsync, token).ConfigureAwait(false);
                 Assert.IsNull(earlierSegment, "A batch-end snapshot cannot restore a marker inside that batch.");
                 await CommandJournalRecovery.AdvanceToMarkerAsync(earlierMarker, token).ConfigureAwait(false);
-                Assert.AreEqual(markerClock - 3 * step, earlierMarker.ClockTime);
+                Assert.AreEqual(markerClock - routeShift - 3 * step, earlierMarker.ClockTime);
 
                 await SetInterimFixtureReverserAsync(pair.JournalPath, 1, MidpointDirection.Forward, token).ConfigureAwait(false);
                 Simulation rejected = null;
@@ -311,7 +315,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             object baseline = checkpointType.GetMethod("ReadBaseline", instanceCodec).Invoke(checkpoint, null);
             Type baselineType = baseline.GetType();
             SimulatorSaveState snapshot = (SimulatorSaveState)baselineType.GetProperty("Snapshot").GetValue(baseline);
-            snapshot.Trains.Single().MultiUnitDirection = direction;
+            SimulatorSaveState changedSnapshot = snapshot with { Trains = [snapshot.Trains.Single() with { MultiUnitDirection = direction }] };
+            baselineType.GetField("<Snapshot>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(baseline, changedSnapshot);
             checkpointType.GetProperty("Snapshot").SetValue(checkpoint, ImmutableArray.CreateRange(MemoryPackSerializer.Serialize(baselineType, baseline)));
             await ((Task)checkpointType.GetMethod("PublishAsync", instanceCodec).Invoke(checkpoint, [journalPath, slot])).ConfigureAwait(false);
         }
@@ -469,15 +474,16 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 async Task<GameSaveState> SnapshotCheckpointAsync() => new GameSaveState
                 {
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    GameTime = live.GameTime,
-                    ProfileSelections = selections,
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                    ViewerSaveState = new ViewerSaveState
+                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                    Payload = new GameSavePayload
                     {
-                        PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
-                        PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        ProfileSelections = selections,
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                        Viewer = new ViewerSaveState
+                        {
+                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        },
                     },
                 };
 
@@ -741,15 +747,16 @@ namespace Tests.FreeTrainSimulator.Commanding
                     // CommandLog verifies that a bound save's embedded game time matches the marker it is linked to.
                     checkpoint = new GameSaveState
                     {
-                        Path = live.PathName,
-                        InitialLocation = live.InitialLocation,
-                        GameTime = live.GameTime,
-                        ProfileSelections = StartupSelections(live),
-                        SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                        ViewerSaveState = new ViewerSaveState
+                        Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                        Payload = new GameSavePayload
                         {
-                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
-                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                            ProfileSelections = StartupSelections(live),
+                            Simulator = await live.Snapshot().ConfigureAwait(false),
+                            Viewer = new ViewerSaveState
+                            {
+                                PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                                PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                            },
                         },
                     };
                     // Advance past the destination marker's clock and commit one more batch: an exclusive cutoff
@@ -978,15 +985,16 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 GameSaveState checkpoint = new GameSaveState
                 {
-                    Path = live.PathName,
-                    InitialLocation = live.InitialLocation,
-                    GameTime = live.GameTime,
-                    ProfileSelections = selections,
-                    SimulatorSaveState = await live.Snapshot().ConfigureAwait(false),
-                    ViewerSaveState = new ViewerSaveState
+                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
+                    Payload = new GameSavePayload
                     {
-                        PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
-                        PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        ProfileSelections = selections,
+                        Simulator = await live.Snapshot().ConfigureAwait(false),
+                        Viewer = new ViewerSaveState
+                        {
+                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
+                        },
                     },
                 };
                 byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(checkpointPath, checkpoint, token).ConfigureAwait(false);

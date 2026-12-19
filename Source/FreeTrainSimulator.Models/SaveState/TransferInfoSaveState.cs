@@ -1,24 +1,21 @@
-﻿using System.Collections.ObjectModel;
+﻿using System.Collections.Immutable;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TransferInfoSaveState : SaveStateBase
+    public sealed partial record TransferInfoSaveState
     {
-        public TransferType TransferType { get; set; }
-        public TransferUnits TransferUnits { get; set; }
-        public int TransferUnitsCount { get; set; }
-#pragma warning disable CA2227 // Collection properties should be read only
-        public Collection<string> TransferConsists { get; set; }
-#pragma warning restore CA2227 // Collection properties should be read only
-        public int TrainNumber { get; set; }
-        public string TrainName { get; set; }
-        public int StationPlatformReference { get; set; }
-        public bool Valid { get; set; }
+        public TransferType TransferType { get; init; }
+        public TransferUnits TransferUnits { get; init; }
+        public int TransferUnitsCount { get; init; }
+        public ImmutableArray<string> TransferConsists { get; init; }
+        public int TrainNumber { get; init; }
+        public string TrainName { get; init; }
+        public int StationPlatformReference { get; init; }
+        public bool Valid { get; init; }
     }
 }

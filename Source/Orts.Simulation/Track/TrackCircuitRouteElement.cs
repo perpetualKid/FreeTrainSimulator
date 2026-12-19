@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Immutable;
+using System.Linq;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -166,7 +168,7 @@ namespace Orts.Simulation.Track
             {
                 TrackCircuitSectionIndex = TrackCircuitSection.Index,
                 Direction = Direction,
-                OutPin = OutPin.ToArray(),
+                OutPin = OutPin.ToArray().ToImmutableArray(),
                 AlternativePathStart = StartAlternativePath != null ? await StartAlternativePath.Snapshot().ConfigureAwait(false) : null,
                 AlternativePathEnd = EndAlternativePath != null ? await EndAlternativePath.Snapshot().ConfigureAwait(false) : null,
                 FacingPoint = FacingPoint,
@@ -181,7 +183,7 @@ namespace Orts.Simulation.Track
 
             TrackCircuitSection = saveState.TrackCircuitSectionIndex > -1 ? TrackCircuitSection.TrackCircuitList[saveState.TrackCircuitSectionIndex] : TrackCircuitSection.Invalid;
             Direction = saveState.Direction;
-            OutPin.FromArray(saveState.OutPin);
+            OutPin.FromArray(saveState.OutPin.IsDefault ? null : saveState.OutPin.ToArray());
             if (saveState.AlternativePathStart != null)
             {
                 StartAlternativePath = new AlternativePath();

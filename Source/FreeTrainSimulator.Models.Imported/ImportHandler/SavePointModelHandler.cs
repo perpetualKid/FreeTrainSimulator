@@ -92,12 +92,17 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 try
                 {
-                    GameSaveState saveState = await GameSaveFile.ReadAsync(filePath, cancellationToken).ConfigureAwait(false);
+                    GameSaveHeader saveState = await GameSaveFile.ReadHeaderAsync(filePath, cancellationToken).ConfigureAwait(false);
+                    if (saveState == null)
+                    {
+                        Trace.TraceWarning($"Skipping savepoint file {filePath}: unsupported native save format or version.");
+                        return null;
+                    }
                     SavePointModel result = new SavePointModel()
                     {
                         Name = Path.GetFileNameWithoutExtension(filePath),
                         Version = saveState.GameVersion,
-                        ValidState = saveState.Valid,
+                        ValidState = null,
                         Route = saveState.Route,
                         Path = saveState.Path,
                         GameTime = new DateTime().AddSeconds(saveState.GameTime).TimeOfDay,
@@ -106,7 +111,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                         DistanceTravelled = Math.Sqrt(WorldLocation.GetDistanceSquared(saveState.PlayerLocation, saveState.InitialLocation)),
                         MultiplayerGame = saveState.MultiplayerGame,
                         //Debrief Eval
-                        DebriefEvaluation = saveState.ActivityEvaluationState != null,
+                        DebriefEvaluation = saveState.DebriefEvaluation,
                         Tags = new Dictionary<string, string> { { SourceNameKey, filePath } }.ToImmutableDictionary(),
                     };
                     return result;

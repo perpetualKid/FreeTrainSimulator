@@ -1,38 +1,37 @@
-﻿using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class TrainCarSaveState : SaveStateBase
+    public sealed partial record TrainCarSaveState
     {
         // TrainCar properties
-        public int UId { get; set; }
-        public bool Flipped { get; set; }
-        public string CarId { get; set; }
-        public float MotiveForce { get; set; }
-        public float FrictionForce { get; set; }
-        public float Speed { get; set; }
-        public float CouplerSlack { get; set; }
-        public HeadLightState HeadLightState { get; set; }
-        public string OriginalConsist { get; set; }
-        public float PreviousTiltingZRot { get; set; }
-        public bool BrakesStuck { get; set; }
-        public bool CarHeatingInitialized { get; set; }
-        public double SteamHoseLeakRateRandom { get; set; }
-        public double CurrentCompartmentHeat { get; set; }
-        public double SteamHeatMainPipeSteamPressure { get; set; }
-        public bool CompartmentHeaterOn { get; set; }
-        public BrakeSystemSaveState BrakeSystemSaveState { get; set; }
+        public int UId { get; init; }
+        public bool Flipped { get; init; }
+        public string CarId { get; init; }
+        public float MotiveForce { get; init; }
+        public float FrictionForce { get; init; }
+        public float Speed { get; init; }
+        public float CouplerSlack { get; init; }
+        public HeadLightState HeadLightState { get; init; }
+        public string OriginalConsist { get; init; }
+        public float PreviousTiltingZRot { get; init; }
+        public bool BrakesStuck { get; init; }
+        public bool CarHeatingInitialized { get; init; }
+        public double SteamHoseLeakRateRandom { get; init; }
+        public double CurrentCompartmentHeat { get; init; }
+        public double SteamHeatMainPipeSteamPressure { get; init; }
+        public bool CompartmentHeaterOn { get; init; }
+        public BrakeSystemSaveState BrakeSystemSaveState { get; init; }
         // Wagon properties
-        public WagonSaveState WagonSaveState { get; set; }
+        public WagonSaveState WagonSaveState { get; init; }
         // EoT
-        public EndOfTrainSaveState EndOfTrainSaveState { get; set; }
+        public EndOfTrainSaveState EndOfTrainSaveState { get; init; }
         // Locomotive
-        public LocomotiveSaveState LocomotiveSaveState { get; set; }
+        public LocomotiveSaveState LocomotiveSaveState { get; init; }
         /// <summary>Cached absolute speed consumed by traction before the next car update.</summary>
-        public float? CachedAbsoluteSpeed { get; set; }
+        public float? CachedAbsoluteSpeed { get; init; }
     }
 }

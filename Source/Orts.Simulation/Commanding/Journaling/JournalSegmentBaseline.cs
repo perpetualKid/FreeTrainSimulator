@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Immutable;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
@@ -141,7 +140,8 @@ namespace Orts.Simulation.Commanding.Journaling
             && string.Equals(left.ActivityId, right.ActivityId, StringComparison.OrdinalIgnoreCase);
 
         internal static bool ValidAuthoredActivitySnapshot(ActivitySaveState snapshot, int eventCount) =>
-            snapshot?.Events != null && snapshot.Events.Count == eventCount && snapshot.Tasks?.Count == 0
+            snapshot != null && !snapshot.Events.IsDefault && snapshot.Events.Length == eventCount
+            && !snapshot.Tasks.IsDefault && snapshot.Tasks.IsEmpty
             && snapshot.TriggeredEvent >= -1 && snapshot.TriggeredEvent < eventCount
             && (!snapshot.DeferredCompletionEvent.HasValue
                 || (snapshot.DeferredCompletionEvent.Value >= 0 && snapshot.DeferredCompletionEvent.Value < eventCount));
@@ -187,10 +187,10 @@ namespace Orts.Simulation.Commanding.Journaling
             if (SignalCheckpoint == null)
                 return;
 
-            Collection<SignalSaveState> signals = Snapshot.SignalEnvironmentSaveState?.Signals;
+            ImmutableArray<SignalSaveState> signals = Snapshot.SignalEnvironmentSaveState?.Signals ?? default;
             ImmutableArray<Direction?> directions = SignalCheckpoint.OwnerDirections;
             if (SignalCheckpoint.TopologyDigest.IsDefault || SignalCheckpoint.TopologyDigest.Length != SHA256.HashSizeInBytes
-                || directions.IsDefaultOrEmpty || directions.Length != (signals?.Count ?? 0) || SignalCheckpoint.RuntimeStates.IsDefault
+                || directions.IsDefaultOrEmpty || directions.Length != (signals.IsDefault ? 0 : signals.Length) || SignalCheckpoint.RuntimeStates.IsDefault
                 || SignalCheckpoint.RuntimeStates.Length != directions.Length || SignalCheckpoint.UpdateCursor < 0 || SignalCheckpoint.UpdateCursor >= directions.Length)
                 throw new InvalidDataException("Journal signal topology or ownership metadata is invalid.");
 
@@ -207,15 +207,15 @@ namespace Orts.Simulation.Commanding.Journaling
             if (OccupationDirections.IsDefault)
                 return;
 
-            Collection<TrackCircuitSectionSaveState> sections = Snapshot.SignalEnvironmentSaveState?.TrackCircuitSections;
-            if (sections == null || sections.Count != OccupationDirections.Length)
+            ImmutableArray<TrackCircuitSectionSaveState> sections = Snapshot.SignalEnvironmentSaveState?.TrackCircuitSections ?? default;
+            if (sections.IsDefault || sections.Length != OccupationDirections.Length)
                 throw new InvalidDataException("Journal occupation directions do not match the saved track circuits.");
 
-            for (int i = 0; i < sections.Count; i++)
+            for (int i = 0; i < sections.Length; i++)
             {
                 ImmutableArray<Direction> directions = OccupationDirections[i];
-                Collection<TrainReservationItemSaveState> rows = sections[i]?.TrackCircuitState?.OccupationStates;
-                if (rows == null || directions.IsDefault || directions.Length != rows.Count)
+                ImmutableArray<TrainReservationItemSaveState> rows = sections[i]?.TrackCircuitState?.OccupationStates ?? default;
+                if (rows.IsDefault || directions.IsDefault || directions.Length != rows.Length)
                     throw new InvalidDataException("Journal occupation directions do not match the saved circuit occupation rows.");
                 foreach (Direction direction in directions)
                 {
