@@ -111,10 +111,12 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        [DataRow(0.0)]
+        [DataRow(36000.0)]
         [Timeout(120000, CooperativeCancellation = true)]
-        public async Task ExploreInterimCheckpointReplaysAndFallsBackAsync()
+        public async Task ExploreInterimCheckpointReplaysAndFallsBackAsync(double routeShift)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreInterimCheckpointReplaysAndFallsBackAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreInterimCheckpointReplaysAndFallsBackAsync), [routeShift], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -137,6 +139,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 try
                 {
                     Assert.IsTrue(live.Log.CaptureJournalSaveMarker(firstBatchMarker));
+                    live.Log.ShiftRouteClock(routeShift, static () => { });
                     live.Update(step);
                     await WaitForSlotAsync(0).ConfigureAwait(false);
                     live.Update(step);
@@ -165,6 +168,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandJournalRecovery.AdvanceToMarkerAsync(replay, token).ConfigureAwait(false);
                 double markerClock = origin.ClockTime;
                 Assert.AreEqual(markerClock, replay.ClockTime);
+                Assert.AreEqual(origin.GameTime, replay.GameTime);
                 Assert.IsTrue(origin.PlayerLocomotive.Wiper);
                 Assert.IsTrue(replay.PlayerLocomotive.Wiper);
                 origin.Log.TakeOverReplay();
@@ -180,7 +184,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     pairs, firstBatchMarker, session, InitializeAsync, token).ConfigureAwait(false);
                 Assert.IsNull(earlierSegment, "A batch-end snapshot cannot restore a marker inside that batch.");
                 await CommandJournalRecovery.AdvanceToMarkerAsync(earlierMarker, token).ConfigureAwait(false);
-                Assert.AreEqual(markerClock - 3 * step, earlierMarker.ClockTime);
+                Assert.AreEqual(markerClock - routeShift - 3 * step, earlierMarker.ClockTime);
 
                 await SetInterimFixtureReverserAsync(pair.JournalPath, 1, MidpointDirection.Forward, token).ConfigureAwait(false);
                 Simulation rejected = null;

@@ -16,7 +16,7 @@ namespace Orts.Simulation.Commanding.Journaling
         public required ImmutableArray<JournalFileExtent> PortableFiles { get; init; }
         public ReadOnlyMemory<byte> TerminalFrame { get; init; }
         public long JournalFrameBytes { get; init; }
-        public ImmutableDictionary<long, double> InterimJournalTimes { get; init; }
+        public required ImmutableArray<InterimReplayStart> InterimStarts { get; init; }
 
         public void Dispose() => Spool?.Dispose();
     }
