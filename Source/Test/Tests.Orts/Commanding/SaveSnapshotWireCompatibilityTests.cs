@@ -269,8 +269,8 @@ namespace Tests.Orts.Commanding
                         },
                     },
                 },
-                TimetableTrains = new Collection<TrainSaveState>
-                {
+                TimetableTrains =
+                [
                     new TrainSaveState
                     {
                         TrainNumber = 42,
@@ -306,7 +306,7 @@ namespace Tests.Orts.Commanding
                             },
                         },
                     },
-                },
+                ],
             };
             Guid sessionId = new Guid("00112233-4455-6677-8899-aabbccddeeff");
             Guid baselineId = new Guid("12345678-1234-5678-9abc-def012345678");

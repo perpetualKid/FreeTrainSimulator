@@ -231,8 +231,8 @@ namespace Orts.Simulation.Commanding.Journaling
                 throw new InvalidDataException("Authored Activity journals support only one local root segment.");
             historyRequiresFullReplay |= baseline.Snapshot.Weather != WeatherType.Clear || baseline.Snapshot.AdvancedAdhesionEnabled == true;
             // A missing draw cannot be detected from the journal bytes alone.
-            if (baseline.CapturesSlipperyTrackDraws || (baseline.ProfileSelections.ActivityType == ActivityType.Explorer && baseline.Snapshot.Trains?.Any(train => train.TrainCars?.Count == 1
-                && train.TrainCars[0].LocomotiveSaveState?.DieselLocomotiveSaveState != null) == true))
+            if (baseline.CapturesSlipperyTrackDraws || (baseline.ProfileSelections.ActivityType == ActivityType.Explorer && !baseline.Snapshot.Trains.IsDefault && baseline.Snapshot.Trains.Any(train => train.TrainCars?.Count == 1
+                && train.TrainCars[0].LocomotiveSaveState?.DieselLocomotiveSaveState != null)))
                 historyRequiresFullReplay = true;
             historyHash?.AppendData(await SHA256.HashDataAsync(baselineLock, cancellationToken).ConfigureAwait(false));
             List<InterimReplayStart> anchors = interimStarts == null || index != 0 || baseline.ProfileSelections.ActivityType == ActivityType.Activity ? null : await ReadInterimAnchorsAsync(journalPath, index + 1, cancellationToken).ConfigureAwait(false);

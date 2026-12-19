@@ -17,7 +17,7 @@ namespace Tests.Orts.Commanding
     public sealed class JournalRecoverySnapshotFileTests
     {
         [TestMethod]
-        public async Task RecoveryFileRoundTripsDetachedSnapshotAndRejectsPreviousVersionAsync()
+        public async Task RecoveryFileRoundTripsSnapshotAndRejectsPreviousVersionAsync()
         {
             string path = JournalRecoverySnapshotFile.ResolvePath($"journal-{Guid.NewGuid():N}.recovery");
             try
@@ -30,7 +30,6 @@ namespace Tests.Orts.Commanding
                 JournalCheckpoint checkpoint = new JournalCheckpoint(Guid.NewGuid(), Guid.NewGuid(), 2, 101, brake);
                 SimulatorSaveState snapshot = new SimulatorSaveState { ClockTime = 101, WeatherFile = "original-weather" };
                 byte[] frozen = JournalRecoverySnapshotFile.Freeze(new JournalRecoverySnapshot(checkpoint, "route", "path", default(WorldLocation), snapshot));
-                snapshot.WeatherFile = "later-weather";
                 await JournalRecoverySnapshotFile.PublishAsync(path, frozen, CancellationToken.None).ConfigureAwait(false);
 
                 JournalRecoverySnapshot recovered = await JournalRecoverySnapshotFile.ReadAsync(path, CancellationToken.None).ConfigureAwait(false);
