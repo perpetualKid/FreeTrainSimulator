@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Threading;
@@ -27,7 +29,10 @@ namespace Tests.Orts.Commanding
         public TestContext TestContext { get; set; }
 
         [TestMethod]
-        public async Task PopulatedCameraKeepsSaveAndContinueWireLayoutAsync()
+        // Pre-migration file hashes from dcea1896e (camera-only) and b60f9905a (camera and cab).
+        [DataRow(false, "8e071a1aa03eeb928ca03993ad45e14fe1a86602714091855b8cfb06744dd6ba", "bc74ca75618c28ddbb67331ee5c0a71418786cc694546e698280b1a618716bc7")]
+        [DataRow(true, "f0449c6efc3a76d34b67f117806b91f07afba725e14bffe0474ba06a69079df0", "cbab155d4b717bd227f9575f0a983788f21943f8963f2de21b69ddf7bded0ffc")]
+        public async Task ViewerKeepsSaveAndContinueWireLayoutAsync(bool includeCab, string expectedSaveHash, string expectedContinueHash)
         {
             CameraSaveState camera = new CameraSaveState
             {
@@ -51,9 +56,15 @@ namespace Tests.Orts.Commanding
                 TracksideAnchor = new WorldLocation(8, 9, 33.5f, -45.25f, 55.75f),
                 TracksideAltitudeOffset = 15.5f,
             };
-            ViewerSaveState viewer = new ViewerSaveState { CurrentCamera = camera };
-            viewer.CameraStates.Add(camera);
-            viewer.FreeRoamCameraStates.Add(camera);
+            CameraSaveState secondCamera = camera with { FieldOfView = 42 };
+            ViewerSaveState viewer = new ViewerSaveState
+            {
+                CurrentCamera = camera,
+                CameraStates = includeCab ? [camera, secondCamera] : [camera],
+                FreeRoamCameraStates = includeCab ? [secondCamera, camera] : [camera],
+                CabState2D = includeCab ? new CabRendererSaveState { ActiveScreens = ["engine", "---"] } : null,
+                CabState3D = includeCab ? new CabRendererSaveState() : null,
+            };
             SimulatorSaveState simulator = new SimulatorSaveState { ClockTime = 42 };
             ProfileSelectionsModel selections = new ProfileSelectionsModel
             {
@@ -96,9 +107,8 @@ namespace Tests.Orts.Commanding
 
                 string saveHash = Hash(await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
                 string continueHash = Hash(await File.ReadAllBytesAsync(continuePath, token).ConfigureAwait(false));
-                // Captured at dcea1896e before CameraSaveState became a record.
-                Assert.AreEqual("8e071a1aa03eeb928ca03993ad45e14fe1a86602714091855b8cfb06744dd6ba", saveHash, "FTSSAVE file");
-                Assert.AreEqual("bc74ca75618c28ddbb67331ee5c0a71418786cc694546e698280b1a618716bc7", continueHash, "Continue snapshot file");
+                Assert.AreEqual(expectedSaveHash, saveHash, "FTSSAVE file");
+                Assert.AreEqual(expectedContinueHash, continueHash, "Continue snapshot file");
 
                 GameSaveState restoredSave = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
                 JournalContinueSnapshot restoredClose = await JournalSnapshotFile.ReadAsync<JournalContinueSnapshot>(continuePath, signature, token).ConfigureAwait(false);
@@ -108,14 +118,33 @@ namespace Tests.Orts.Commanding
                 void AssertCameraStates(ViewerSaveState restored)
                 {
                     Assert.AreEqual(camera, restored.CurrentCamera);
-                    Assert.AreEqual(camera, restored.CameraStates[0]);
-                    Assert.AreEqual(camera, restored.FreeRoamCameraStates[0]);
+                    Assert.AreSequenceEqual(viewer.CameraStates.ToArray(), restored.CameraStates.ToArray());
+                    Assert.AreSequenceEqual(viewer.FreeRoamCameraStates.ToArray(), restored.FreeRoamCameraStates.ToArray());
+                    if (includeCab)
+                    {
+                        Assert.AreSequenceEqual(viewer.CabState2D.ActiveScreens.ToArray(), restored.CabState2D.ActiveScreens.ToArray());
+                        Assert.IsEmpty(restored.CabState3D.ActiveScreens);
+                    }
                 }
             }
             finally
             {
                 directory.Delete(recursive: true);
             }
+        }
+
+        [TestMethod]
+        public void CameraCollectionWireFormatDistinguishesNullFromEmpty()
+        {
+            byte[] missing = MemoryPackSerializer.Serialize<Collection<CameraSaveState>>(null);
+            byte[] empty = MemoryPackSerializer.Serialize(new Collection<CameraSaveState>());
+
+            Assert.AreSequenceEqual(missing, MemoryPackSerializer.Serialize(default(ImmutableArray<CameraSaveState>)));
+            Assert.AreSequenceEqual(empty, MemoryPackSerializer.Serialize(ImmutableArray<CameraSaveState>.Empty));
+            Assert.IsTrue(MemoryPackSerializer.Deserialize<ImmutableArray<CameraSaveState>>(missing).IsDefault);
+            ImmutableArray<CameraSaveState> emptyStates = MemoryPackSerializer.Deserialize<ImmutableArray<CameraSaveState>>(empty);
+            Assert.IsFalse(emptyStates.IsDefault);
+            Assert.IsEmpty(emptyStates);
         }
 
         [TestMethod]

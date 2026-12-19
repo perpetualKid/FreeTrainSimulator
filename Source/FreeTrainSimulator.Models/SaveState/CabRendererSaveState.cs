@@ -1,14 +1,13 @@
-﻿using System.Collections.ObjectModel;
-
-using FreeTrainSimulator.Common.Api;
+﻿using System.Collections.Immutable;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>Active screen names in cab display-index order.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class CabRendererSaveState : SaveStateBase
+    public sealed partial record CabRendererSaveState
     {
-        public Collection<string> ActiveScreens { get; private set; } = new Collection<string>();
+        public ImmutableArray<string> ActiveScreens { get; init; } = [];
     }
 }

@@ -1,32 +1,31 @@
-﻿using System.Collections.ObjectModel;
+﻿using System.Collections.Immutable;
 using System.Drawing;
-
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
+    /// <summary>Viewer state captured for a game save or a clean Continue snapshot.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial class ViewerSaveState : SaveStateBase
+    public sealed partial record ViewerSaveState
     {
-        public int PlayerTrainIndex { get; set; }
-        public int PlayerLocomotiveIndex { get; set; }
-        public int SelectedTrainIndex { get; set; }
-        public int SelectedCameraIndex { get; set; }
-        public Point CabOffset { get; set; }
-        public bool NightTexturesLoaded { get; set; }
-        public bool DayTexturesLoaded { get; set; }
-        public Collection<CameraSaveState> CameraStates { get; private set; } = new Collection<CameraSaveState>();
-        public CameraSaveState CurrentCamera { get; set; }
-        public CabRendererSaveState CabState2D { get; set; }
-        public CabRendererSaveState CabState3D { get; set; }
-        public WeatherSaveState WeatherState { get; set; }
-        public Collection<CameraSaveState> FreeRoamCameraStates { get; private set; } = new Collection<CameraSaveState>();
-        public int? ActiveFreeRoamCameraIndex { get; set; }
-        public bool? Cab3DEnabled { get; set; }
-        public bool? Cab2DLetterboxed { get; set; }
-        public int? AbovegroundCameraIndex { get; set; }
-        public int? AbovegroundFreeRoamCameraIndex { get; set; }
+        public int PlayerTrainIndex { get; init; }
+        public int PlayerLocomotiveIndex { get; init; }
+        public int SelectedTrainIndex { get; init; }
+        public int SelectedCameraIndex { get; init; }
+        public Point CabOffset { get; init; }
+        public bool NightTexturesLoaded { get; init; }
+        public bool DayTexturesLoaded { get; init; }
+        public ImmutableArray<CameraSaveState> CameraStates { get; init; } = [];
+        public CameraSaveState CurrentCamera { get; init; }
+        public CabRendererSaveState CabState2D { get; init; }
+        public CabRendererSaveState CabState3D { get; init; }
+        public WeatherSaveState WeatherState { get; init; }
+        public ImmutableArray<CameraSaveState> FreeRoamCameraStates { get; init; } = [];
+        public int? ActiveFreeRoamCameraIndex { get; init; }
+        public bool? Cab3DEnabled { get; init; }
+        public bool? Cab2DLetterboxed { get; init; }
+        public int? AbovegroundCameraIndex { get; init; }
+        public int? AbovegroundFreeRoamCameraIndex { get; init; }
     }
 }
