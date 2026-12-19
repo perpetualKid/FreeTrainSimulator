@@ -18,6 +18,7 @@
 // This file is the responsibility of the 3D & Environment Team.
 
 using System;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -42,12 +43,10 @@ namespace Orts.Simulation.World
 {
     public class ContainerHandlingStation : FuelPickupItem, IWorldPosition, ISaveStateApi<ContainerStationSaveState>
     {
-        private static readonly ContainerManager containerManager = Simulator.Instance.ContainerManager;
+        private readonly ContainerManager containerManager;
         private readonly WorldPosition worldPosition;
 
-        private static int activeOperations;
-
-        public static bool ActiveOperations => activeOperations > 0;
+        public static bool ActiveOperations => Simulator.Instance?.ContainerManager?.ActiveOperations > 0;
 
         public Collection<Container> Containers { get; } = new Collection<Container>();
         public ref readonly WorldPosition WorldPosition => ref worldPosition;
@@ -97,14 +96,20 @@ namespace Orts.Simulation.World
         public ContainerHandlingStation(TrackNode trackNode, TrackItem trItem)
             : base(trackNode, trItem)
         {
-
+            containerManager = Simulator.Instance.ContainerManager;
         }
 
-        public ContainerHandlingStation(WorldPosition shapePosition, FuelPickupItem item, PickupObject pickupObject) :
+        public ContainerHandlingStation(WorldPosition shapePosition, FuelPickupItem item, PickupObject pickupObject)
+            : this(Simulator.Instance.ContainerManager, shapePosition, item, pickupObject)
+        {
+        }
+
+        internal ContainerHandlingStation(ContainerManager manager, WorldPosition shapePosition, FuelPickupItem item, PickupObject pickupObject) :
             base((item ?? throw new ArgumentNullException(nameof(item))).Location)
         {
             ArgumentNullException.ThrowIfNull(pickupObject);
 
+            containerManager = manager;
             worldPosition = shapePosition;
             MaxStackedContainers = pickupObject.MaxStackedContainers;
             stackLocationsLength = pickupObject.StackLocationsLength;
@@ -130,7 +135,7 @@ namespace Orts.Simulation.World
             pickingSurfaceYOffset = pickupObject.PickingSurfaceYOffset;
             PickingSurfaceRelativeTopStartPosition = pickupObject.PickingSurfaceRelativeTopStartPosition;
             grabberArmsParts = pickupObject.GrabberArmsParts;
-            DelayTimer = new Timer(Simulator.Instance);
+            DelayTimer = new Timer(containerManager.Simulator);
             // preload containers if not at restore time
             if (containerManager.LoadStationsPopulationFile != null)
                 PreloadContainerStation(pickupObject);
@@ -139,57 +144,88 @@ namespace Orts.Simulation.World
 
         public async ValueTask<ContainerStationSaveState> Snapshot()
         {
-            ContainerStackItem[] containerStacks = new ContainerStackItem[StackLocations.Length];
+            if (Status != ContainerStationStatus.Idle)
+                throw new InvalidOperationException("Cannot capture a container station during a transfer.");
 
-            await Parallel.ForAsync(0, StackLocations.Length - 1, async (i, cancellationToken) =>
+            ImmutableArray<ContainerStackItem>.Builder stacks = ImmutableArray.CreateBuilder<ContainerStackItem>(StackLocations.Length);
+            foreach (ContainerStackLocation location in StackLocations)
             {
-                containerStacks[i] = new ContainerStackItem(StackLocations[i].Usable, StackLocations[i].Containers.Count);
-                await Parallel.ForAsync(0, StackLocations[i].Containers.Count -1, async (j, cancellationToken) =>
+                ImmutableArray<ContainerSaveState> containers = default;
+                ImmutableArray<WorldPosition> positions = default;
+                if (location.Containers != null)
                 {
-                    containerStacks[i].Containers[j] = await StackLocations[i].Containers[j].Snapshot().ConfigureAwait(false);
-                }).ConfigureAwait(false);
-            }).ConfigureAwait(false);
+                    ImmutableArray<ContainerSaveState>.Builder items = ImmutableArray.CreateBuilder<ContainerSaveState>(location.Containers.Count);
+                    ImmutableArray<WorldPosition>.Builder poses = ImmutableArray.CreateBuilder<WorldPosition>(location.Containers.Count);
+                    foreach (Container container in location.Containers)
+                    {
+                        items.Add(await container.Snapshot().ConfigureAwait(false));
+                        poses.Add(container.WorldPosition);
+                    }
+                    containers = items.MoveToImmutable();
+                    positions = poses.MoveToImmutable();
+                }
+                stacks.Add(new ContainerStackItem { Usable = location.Usable, Containers = containers, SettledPositions = positions });
+            }
 
-            return new ContainerStationSaveState()
+            return new ContainerStationSaveState
             {
                 ContainerStationStatus = Status,
                 ContainerPosition = relativeContainerPosition,
                 VerticalOffset = GeneralVerticalOffset,
-                ContainerStacks = new Collection<ContainerStackItem>(containerStacks),
+                ContainerStacks = stacks.MoveToImmutable(),
             };
         }
 
-        public async ValueTask Restore(ContainerStationSaveState saveState)
+        internal void ValidateRestore(ContainerStationSaveState saveState)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
+            if (Status != ContainerStationStatus.Idle || saveState.ContainerStationStatus != ContainerStationStatus.Idle)
+                throw new InvalidDataException("Cannot restore a container station during a transfer.");
+            if (saveState.ContainerStacks.IsDefault || saveState.ContainerStacks.Length != StackLocations.Length)
+                throw new InvalidDataException("The saved container station stacks do not match the route.");
+            foreach (ContainerStackItem stack in saveState.ContainerStacks)
+            {
+                if (!stack.Containers.IsDefault && stack.Containers.Any(container => container == null))
+                    throw new InvalidDataException("The saved container stack contains a missing container.");
+                if (stack.SettledPositions.IsDefault != stack.Containers.IsDefault
+                    || (!stack.Containers.IsDefault && stack.SettledPositions.Length != stack.Containers.Length))
+                    throw new InvalidDataException("The saved container poses do not match the stack inventory.");
+            }
+        }
 
-            Status = saveState.ContainerStationStatus;
+        public ValueTask Restore(ContainerStationSaveState saveState)
+        {
+            ValidateRestore(saveState);
+            return RestoreInventoryAsync(saveState);
+        }
+
+        internal async ValueTask RestoreInventoryAsync(ContainerStationSaveState saveState)
+        {
             GeneralVerticalOffset = saveState.VerticalOffset;
             relativeContainerPosition = saveState.ContainerPosition;
 
-            using (System.Threading.SemaphoreSlim semaphoreSlim = new System.Threading.SemaphoreSlim(1))
-            {
-                await Parallel.ForAsync(0, StackLocations.Length - 1, async (i, cancellationToken) =>
-                {
-                    StackLocations[i].Usable = saveState.ContainerStacks[i].Usable;
+            foreach (Container container in Containers)
+                containerManager.Containers.Remove(container);
+            Containers.Clear();
 
-                    for (int j = 0; j < StackLocations[i].Containers.Count; j++)
-                    {
-                        Container container = new Container(this, i);
-                        await container.Restore(saveState.ContainerStacks[i].Containers[j]).ConfigureAwait(false);
-                        StackLocations[i].Containers.Add(container);
-                        try
-                        {
-                            await semaphoreSlim.WaitAsync(cancellationToken).ConfigureAwait(false);
-                            Containers.Add(container);
-                            containerManager.Containers.Add(container);
-                        }
-                        finally
-                        {
-                            semaphoreSlim.Release();
-                        }
-                    }
-                }).ConfigureAwait(false);
+            for (int i = 0; i < StackLocations.Length; i++)
+            {
+                ContainerStackLocation location = StackLocations[i];
+                ContainerStackItem stack = saveState.ContainerStacks[i];
+                location.Usable = stack.Usable;
+                location.Containers = stack.Containers.IsDefault ? null : new ContainerStack();
+                if (stack.Containers.IsDefault)
+                    continue;
+
+                for (int j = 0; j < stack.Containers.Length; j++)
+                {
+                    Container container = new Container(this, i);
+                    await container.Restore(stack.Containers[j]).ConfigureAwait(false);
+                    container.SetWorldPosition(stack.SettledPositions[j]);
+                    location.Containers.Add(container);
+                    Containers.Add(container);
+                    containerManager.Containers.Add(container);
+                }
             }
         }
 
@@ -206,9 +242,9 @@ namespace Orts.Simulation.World
             foreach (ContainerStationPopulation loadStationPopulation in containerManager.LoadStationsPopulationFile.LoadStationsPopulation)
             {
                 Tile tile = TileHelper.FromWorldFileName(loadStationPopulation.LoadStationId.WorldFile);
-                if (tile == Location.Tile && loadStationPopulation.LoadStationId.UiD == pickupObject.UiD)
+                if (tile == WorldPosition.Tile && loadStationPopulation.LoadStationId.UiD == pickupObject.UiD)
                 {
-                    string trainSetFolder = Simulator.Instance.RouteFolder.ContentFolder.TrainSetsFolder;
+                    string trainSetFolder = containerManager.Simulator.RouteFolder.ContentFolder.TrainSetsFolder;
 
                     foreach (LoadDataEntry loadDataEntry in loadStationPopulation.LoadData)
                     {
@@ -233,7 +269,7 @@ namespace Orts.Simulation.World
                 container.Copy(value);
             else
             {
-                container.LoadFromContainerFile(loadFilePath, Simulator.Instance.RouteFolder.ContentFolder.TrainSetsFolder);
+                container.LoadFromContainerFile(loadFilePath, containerManager.Simulator.RouteFolder.ContentFolder.TrainSetsFolder);
                 containerManager.LoadedContainers.Add(loadFilePath, container);
             }
             container.ComputeLoadWeight(loadState);
@@ -291,7 +327,7 @@ namespace Orts.Simulation.World
                     if (subMissionTerminated)
                     {
                         Movement[VectorDirection.Y] = false;
-                        DelayTimer ??= new Timer(Simulator.Instance);
+                        DelayTimer ??= new Timer(containerManager.Simulator);
                         DelayTimer.Setup(UnloadingStartDelayS);
                         DelayTimer.Start();
                         Status = ContainerStationStatus.LoadWaitingForPick;
@@ -402,7 +438,7 @@ namespace Orts.Simulation.World
                             {
                                 if (!messageWritten)
                                 {
-                                    Simulator.Instance.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Wagon out of range: move wagon towards crane by {0} metres",
+                                    containerManager.Simulator.Confirmer.Message(ConfirmLevel.Information, Simulator.Catalog.GetString("Wagon out of range: move wagon towards crane by {0} metres",
                                         Math.Abs(Target[VectorDirection.Z]) - MinZSpan));
                                     messageWritten = true;
                                 }
@@ -440,7 +476,7 @@ namespace Orts.Simulation.World
                     if (subMissionTerminated)
                     {
                         Movement[VectorDirection.Y] = false;
-                        DelayTimer = new Timer(Simulator.Instance);
+                        DelayTimer = new Timer(containerManager.Simulator);
                         DelayTimer.Setup(LoadingEndDelayS);
                         DelayTimer.Start();
                         Status = ContainerStationStatus.LoadWaitingForLayingOnWagon;
@@ -507,7 +543,7 @@ namespace Orts.Simulation.World
                     if (subMissionTerminated)
                     {
                         Movement[VectorDirection.Y] = false;
-                        DelayTimer ??= new Timer(Simulator.Instance);
+                        DelayTimer ??= new Timer(containerManager.Simulator);
                         DelayTimer.Setup(UnloadingStartDelayS);
                         DelayTimer.Start();
                         Status = ContainerStationStatus.UnloadWaitingForPick;
@@ -609,9 +645,7 @@ namespace Orts.Simulation.World
                         Movement[VectorDirection.Y] = false;
                         Status = ContainerStationStatus.Idle;
                         MSTSWagon.RefillProcess.OkToRefill = false;
-                        activeOperations--;
-                        if (activeOperations < 0)
-                            activeOperations = 0;
+                        containerManager.ActiveOperations--;
                     }
                     break;
                 default:
@@ -633,12 +667,12 @@ namespace Orts.Simulation.World
             int destination = FindUnloadPosition(container, PickingSurfaceRelativeTopStartPosition.X, UnloadPickZ(relativePosition, container, flipped));
             if (destination < 0)
             {
-                Simulator.Instance.Confirmer.Message(ConfirmLevel.None, Simulator.Catalog.GetString("No suitable position to unload"));
+                containerManager.Simulator.Confirmer.Message(ConfirmLevel.None, Simulator.Catalog.GetString("No suitable position to unload"));
                 return false;
             }
 
             beforeStart();
-            activeOperations++;
+            containerManager.ActiveOperations++;
             positionHorizontal = destination;
             LinkedFreightAnimation = linkedFreightAnimation;
             LinkedFreightAnimation.Wagon.UpdateWorldPosition(LinkedFreightAnimation.Wagon.WorldPosition.NormalizeTo(WorldPosition.Tile));
@@ -661,12 +695,12 @@ namespace Orts.Simulation.World
             int source = FindLoadPosition(linkedFreightAnimation, flipped);
             if (source < 0)
             {
-                Simulator.Instance.Confirmer.Message(ConfirmLevel.None, Simulator.Catalog.GetString("No suitable container to load"));
+                containerManager.Simulator.Confirmer.Message(ConfirmLevel.None, Simulator.Catalog.GetString("No suitable container to load"));
                 return false;
             }
 
             beforeStart();
-            activeOperations++;
+            containerManager.ActiveOperations++;
             LinkedFreightAnimation = linkedFreightAnimation;
             SelectedStackLocationIndex = source;
             handledContainer = StackLocations[SelectedStackLocationIndex].Containers[^1];

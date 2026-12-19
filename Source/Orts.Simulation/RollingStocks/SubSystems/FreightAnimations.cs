@@ -1211,8 +1211,8 @@ namespace Orts.Simulation.RollingStocks.SubSystems
             {
                 Container = new Container(Wagon, null);
                 await Container.Restore(saveState.Container).ConfigureAwait(false);
+                Simulator.Instance.ContainerManager.RegisterRestoredWagonContainer(Container);
             }
-            Simulator.Instance.ContainerManager.Containers.Add(Container);
         }
     }
 }

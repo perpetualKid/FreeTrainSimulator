@@ -76,6 +76,7 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(CommandSwitchSaveState)] = ["CommandSwitch", "CommandButtonOn", "CommandButtonOff", "State"],
             [typeof(ContainerSaveState)] = ["Name", "ShapeFileFolder", "ShapeFileName", "LoadFilePath", "ShapeOffset", "ContainerType", "Flipped", "Mass", "EmptyMass", "MaxMass", "RelativeStationPosition"],
             [typeof(ContainerStationSaveState)] = ["ContainerStationId", "ContainerStationStatus", "ContainerPosition", "VerticalOffset", "ContainerStacks"],
+            [typeof(ContainerStackItem)] = ["Usable", "Containers", "SettledPositions"],
             [typeof(ContinuousInteractionHeader)] = ["InteractionId", "StartClock", "CaptureClock", "Phase", "ReplayOrigin", "EndReason"],
             [typeof(ControlTrailerSaveState)] = ["GearboxControllerSaveState", "GearBoxIndication", "GearIndex"],
             [typeof(ControllerSaveState)] = ["ControllerType", "CurrentValue", "MinimumValue", "MaximumValue", "StepSize", "NotchIndex", "NotchStates", "CheckNeutral", "ControllerPosition", "CurrentPosition", "ElapsedTimer", "EmergencyBrake", "Braking", "AnyKeyPressed", "AddPowerMode", "StateChanged", "TcsEmergencyBrake", "TcsFullServiceBrake", "TrainBrakeCapture", "PreviousNotchValue", "IntermediateValue"],

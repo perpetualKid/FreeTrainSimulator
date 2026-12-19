@@ -415,8 +415,7 @@ namespace Orts.Simulation.Signalling
                                         extendedWFileRead = true;
                                     }
                                 }
-                                World.ContainerHandlingStation containerStation = Simulator.Instance.ContainerManager.CreateContainerStation(worldObject.WorldPosition, pickupObject.TrackItemIds.TrackDbItems[0], pickupObject);
-                                Simulator.Instance.ContainerManager.ContainerStations.Add(pickupObject.TrackItemIds.TrackDbItems[0], containerStation);
+                                Simulator.Instance.ContainerManager.RegisterStation(worldObject.WorldPosition, pickupObject.TrackItemIds.TrackDbItems[0], pickupObject);
 
                                 //if (worldObject.QDirection != null && worldObject.Position != null)
                                 //{

@@ -19,8 +19,12 @@
 
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Position;
+using FreeTrainSimulator.Models.SaveState;
 
 using Orts.Formats.Msts.Models;
 using Orts.Formats.OpenRails.Files;
@@ -29,8 +33,10 @@ namespace Orts.Simulation.World
 {
     public class ContainerManager
     {
-        private readonly Simulator simulator;
+        private readonly object registrationLock = new object();
 
+        internal Simulator Simulator { get; }
+        internal int ActiveOperations { get; set; }
         internal LoadStationsPopulationFile LoadStationsPopulationFile { get; private set; }
         public Dictionary<int, ContainerHandlingStation> ContainerStations { get; } = new Dictionary<int, ContainerHandlingStation>();
         public Collection<Container> Containers { get; } = new Collection<Container>();
@@ -38,7 +44,7 @@ namespace Orts.Simulation.World
 
         public ContainerManager(Simulator simulator)
         {
-            this.simulator = simulator;
+            Simulator = simulator;
         }
 
         public void LoadPopulationFromFile(string fileName)
@@ -48,8 +54,43 @@ namespace Orts.Simulation.World
 
         public ContainerHandlingStation CreateContainerStation(WorldPosition shapePosition, int trackItemId, PickupObject pickupObject)
         {
-            FuelPickupItem trackItem = simulator.FuelManager.FuelPickupItems[trackItemId];
-            return new ContainerHandlingStation(shapePosition, trackItem, pickupObject);
+            FuelPickupItem trackItem = Simulator.FuelManager.FuelPickupItems[trackItemId];
+            return new ContainerHandlingStation(this, shapePosition, trackItem, pickupObject);
+        }
+
+        internal void RegisterStation(WorldPosition shapePosition, int trackItemId, PickupObject pickupObject)
+        {
+            // World-file discovery is parallel and station construction can also preload shared inventory.
+            lock (registrationLock)
+                ContainerStations.Add(trackItemId, CreateContainerStation(shapePosition, trackItemId, pickupObject));
+        }
+
+        internal void RegisterRestoredWagonContainer(Container container)
+        {
+            lock (registrationLock)
+                Containers.Add(container);
+        }
+
+        internal async ValueTask<SaveStateMap<int, ContainerStationSaveState>> CaptureStationsAsync()
+        {
+            Dictionary<int, ContainerStationSaveState> snapshots = new Dictionary<int, ContainerStationSaveState>(ContainerStations.Count);
+            foreach ((int trackItemId, ContainerHandlingStation station) in ContainerStations.OrderBy(entry => entry.Key))
+                snapshots.Add(trackItemId, await station.Snapshot().ConfigureAwait(false));
+            return SaveStateMap<int, ContainerStationSaveState>.Capture(snapshots);
+        }
+
+        internal async ValueTask RestoreStationsAsync(SaveStateMap<int, ContainerStationSaveState> snapshots)
+        {
+            if (snapshots == null || snapshots.Count != ContainerStations.Count)
+                throw new InvalidDataException("The saved container stations do not match the route.");
+            foreach ((int trackItemId, ContainerHandlingStation station) in ContainerStations)
+            {
+                if (!snapshots.TryGetValue(trackItemId, out ContainerStationSaveState snapshot) || snapshot == null)
+                    throw new InvalidDataException("The saved container stations do not match the route.");
+                station.ValidateRestore(snapshot);
+            }
+            foreach ((int trackItemId, ContainerStationSaveState snapshot) in snapshots)
+                await ContainerStations[trackItemId].RestoreInventoryAsync(snapshot).ConfigureAwait(false);
         }
 
         public void Update()
