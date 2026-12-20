@@ -27,6 +27,7 @@
 
 ## Bug Fixes
 
+- Resume drops invalid train reservations before relinking signals and rejects detectable changes to the saved signal and track-circuit layout before applying that state. Older saves do not contain a complete route fingerprint, so some same-count edits remain undetectable.
 - Timetable Resume no longer restores a formed player train twice when it belongs to both the simulator and AI rosters.
 - Timetable Resume restores the active turntable controller and keeps fully boarded cars in position as the bridge resumes rotating.
 - Toolbox content folders remain selectable before loading a route, using stable folder and route identities in the startup browser.

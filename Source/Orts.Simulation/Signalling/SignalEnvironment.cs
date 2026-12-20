@@ -296,28 +296,10 @@ namespace Orts.Simulation.Signalling
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             List<TrackCircuitSection> sections = TrackCircuitSection.TrackCircuitList;
-            if (sections.Count != (saveState.TrackCircuitSections.IsDefault ? 0 : saveState.TrackCircuitSections.Length))
-                throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuits do not match.");
-            if (!occupationDirections.IsDefault)
-            {
-                for (int i = 0; i < sections.Count; i++)
-                {
-                    if (sections[i].Index != saveState.TrackCircuitSections[i].Index)
-                        throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuit order does not match.");
-                }
-            }
+            ValidateRestoreTopology(saveState, sections);
 
-            // Snapshot omits the collection for routes with no signals.
-            if (Signals != null && Signals.Count == (saveState.Signals.IsDefault ? 0 : saveState.Signals.Length))
-            {
-                if (Signals.Count > 0)
-                    await Signals.RestoreCollectionOnExistingInstances(saveState.Signals).ConfigureAwait(false);
-            }
-            else
-            {
-                throw new InvalidDataException("Cannot resume route due to altered data: Signals do not match.");
-
-            }
+            if (Signals.Count > 0)
+                await Signals.RestoreCollectionOnExistingInstances(saveState.Signals).ConfigureAwait(false);
 
             if (sections.Count > 0)
             {
@@ -332,6 +314,43 @@ namespace Orts.Simulation.Signalling
             DeadlockInfo.GlobalDeadlockIndex = saveState.GlobalDeadlockIndex;
 
             await DeadlockInfoList.RestoreDictionaryCreateNewInstances(saveState.DeadlockDetails?.ToDictionary()).ConfigureAwait(false);
+        }
+
+        private void ValidateRestoreTopology(SignalEnvironmentSaveState saveState, List<TrackCircuitSection> sections)
+        {
+            if (sections.Count != (saveState.TrackCircuitSections.IsDefault ? 0 : saveState.TrackCircuitSections.Length))
+                throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuits do not match.");
+            if (Signals == null || Signals.Count != (saveState.Signals.IsDefault ? 0 : saveState.Signals.Length))
+                throw new InvalidDataException("Cannot resume route due to altered data: Signals do not match.");
+
+            for (int i = 0; i < Signals.Count; i++)
+            {
+                SignalSaveState signal = saveState.Signals[i];
+                if (signal == null || Signals[i].Index != signal.SignalIndex)
+                    throw new InvalidDataException("Cannot resume route due to altered data: Signal order does not match.");
+            }
+
+            for (int i = 0; i < sections.Count; i++)
+            {
+                TrackCircuitSection section = sections[i];
+                TrackCircuitSectionSaveState savedSection = saveState.TrackCircuitSections[i];
+                if (savedSection == null || section.Index != savedSection.Index)
+                    throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuit order does not match.");
+
+                TrackCircuitPinMatrix activePins = savedSection.ActivePins;
+                if (activePins == null || activePins.DirectionCount != 2 || activePins.LocationCount != 2)
+                    throw new InvalidDataException($"Cannot resume route: saved TrackCircuit {section.Index} has invalid pin dimensions.");
+
+                // An inactive pin describes switch alignment, not the underlying graph.
+                for (int direction = 0; direction < activePins.DirectionCount; direction++)
+                    for (int location = 0; location < activePins.LocationCount; location++)
+                    {
+                        TrackCircuitPinSaveState savedPin = activePins[direction, location];
+                        TrackPin routePin = section.Pins[(TrackDirection)direction, (SignalLocation)location];
+                        if (savedPin.Link >= 0 && (savedPin.Link != routePin.Link || savedPin.Direction != routePin.Direction))
+                            throw new InvalidDataException($"Cannot resume route due to altered data: TrackCircuit {section.Index} links do not match.");
+                    }
+            }
         }
 
         /// <summary>

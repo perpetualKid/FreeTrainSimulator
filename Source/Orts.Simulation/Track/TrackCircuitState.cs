@@ -104,7 +104,6 @@ namespace Orts.Simulation.Track
                     // check if reserved section is on train's route except when train is in explorer or manual mode
                     if (reservedTrain.ValidRoutes[TrainReserved.Direction].Count > 0 && reservedTrain.ControlMode != TrainControlMode.Explorer && reservedTrain.ControlMode != TrainControlMode.Manual)
                     {
-                        _ = reservedTrain.ValidRoutes[TrainReserved.Direction].GetRouteIndex(sectionIndex, reservedTrain.PresentPosition[Direction.Forward].RouteListIndex);
                         validreserve = reservedTrain.ValidRoutes[TrainReserved.Direction].GetRouteIndex(sectionIndex, reservedTrain.PresentPosition[Direction.Forward].RouteListIndex) >= 0;
                     }
 
@@ -115,6 +114,7 @@ namespace Orts.Simulation.Track
                     else
                     {
                         Trace.TraceInformation("Invalid reservation for train : {0} [{1}], section : {2} not restored", reservedTrain.Name, TrainReserved.Direction, sectionIndex);
+                        TrainReserved = null;
                     }
                 }
                 else
