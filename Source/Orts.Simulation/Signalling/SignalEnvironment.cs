@@ -319,23 +319,27 @@ namespace Orts.Simulation.Signalling
         private void ValidateRestoreTopology(SignalEnvironmentSaveState saveState, List<TrackCircuitSection> sections)
         {
             if (sections.Count != (saveState.TrackCircuitSections.IsDefault ? 0 : saveState.TrackCircuitSections.Length))
-                throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuits do not match.");
+                throw new SavedRouteTopologyMismatchException("Cannot resume route due to altered data: TrackCircuits do not match.");
             if (Signals == null || Signals.Count != (saveState.Signals.IsDefault ? 0 : saveState.Signals.Length))
-                throw new InvalidDataException("Cannot resume route due to altered data: Signals do not match.");
+                throw new SavedRouteTopologyMismatchException("Cannot resume route due to altered data: Signals do not match.");
 
             for (int i = 0; i < Signals.Count; i++)
             {
                 SignalSaveState signal = saveState.Signals[i];
-                if (signal == null || Signals[i].Index != signal.SignalIndex)
-                    throw new InvalidDataException("Cannot resume route due to altered data: Signal order does not match.");
+                if (signal == null)
+                    throw new InvalidDataException($"Cannot resume route: saved signal {i} is missing.");
+                if (Signals[i].Index != signal.SignalIndex)
+                    throw new SavedRouteTopologyMismatchException("Cannot resume route due to altered data: Signal order does not match.");
             }
 
             for (int i = 0; i < sections.Count; i++)
             {
                 TrackCircuitSection section = sections[i];
                 TrackCircuitSectionSaveState savedSection = saveState.TrackCircuitSections[i];
-                if (savedSection == null || section.Index != savedSection.Index)
-                    throw new InvalidDataException("Cannot resume route due to altered data: TrackCircuit order does not match.");
+                if (savedSection == null)
+                    throw new InvalidDataException($"Cannot resume route: saved TrackCircuit {i} is missing.");
+                if (section.Index != savedSection.Index)
+                    throw new SavedRouteTopologyMismatchException("Cannot resume route due to altered data: TrackCircuit order does not match.");
 
                 TrackCircuitPinMatrix activePins = savedSection.ActivePins;
                 if (activePins == null || activePins.DirectionCount != 2 || activePins.LocationCount != 2)
@@ -348,7 +352,7 @@ namespace Orts.Simulation.Signalling
                         TrackCircuitPinSaveState savedPin = activePins[direction, location];
                         TrackPin routePin = section.Pins[(TrackDirection)direction, (SignalLocation)location];
                         if (savedPin.Link >= 0 && (savedPin.Link != routePin.Link || savedPin.Direction != routePin.Direction))
-                            throw new InvalidDataException($"Cannot resume route due to altered data: TrackCircuit {section.Index} links do not match.");
+                            throw new SavedRouteTopologyMismatchException($"Cannot resume route due to altered data: TrackCircuit {section.Index} links do not match.");
                     }
             }
         }

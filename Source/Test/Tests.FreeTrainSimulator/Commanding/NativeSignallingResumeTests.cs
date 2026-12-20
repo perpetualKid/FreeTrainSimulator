@@ -107,9 +107,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 errorText = "links do not match";
             }
 
-            InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => environment.Restore(snapshot).AsTask()).ConfigureAwait(false);
+            SavedRouteTopologyMismatchException error = await Assert.ThrowsExactlyAsync<SavedRouteTopologyMismatchException>(() => environment.Restore(snapshot).AsTask()).ConfigureAwait(false);
             StringAssert.Contains(error.Message, errorText);
             Assert.AreEqual(SignalHoldState.None, signal.HoldState);
+        }
+
+        [TestMethod]
+        public async Task ResumeDoesNotClassifyMissingSignalAsRouteMismatchAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ResumeDoesNotClassifyMissingSignalAsRouteMismatchAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Simulation simulator = await StartSignalExploreAsync(new SyntheticPathFixture(TestContext), true, Direction.Forward).ConfigureAwait(false);
+            SignalEnvironment environment = simulator.SignalEnvironment;
+            SignalEnvironmentSaveState snapshot = await environment.Snapshot().ConfigureAwait(false);
+
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => environment.Restore(snapshot with { Signals = [null] }).AsTask()).ConfigureAwait(false);
         }
     }
 }

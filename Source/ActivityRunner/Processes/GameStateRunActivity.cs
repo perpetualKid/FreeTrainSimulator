@@ -53,6 +53,7 @@ using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Commanding;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Multiplayer;
+using Orts.Simulation.Signalling;
 
 namespace Orts.ActivityRunner.Processes
 {
@@ -189,6 +190,12 @@ namespace Orts.ActivityRunner.Processes
                 Trace.TraceInformation("Activity loading canceled during shutdown.");
                 return;
             }
+            catch (SavedRouteTopologyMismatchException error) when (profileSelections?.GamePlayAction == GamePlayAction.SingleplayerResume)
+            {
+                Trace.TraceWarning($"Saved route topology did not match during Resume: {error}");
+                ExitLaunchWithError(CatalogManager.Catalog.GetString("This save cannot be resumed because its signalling or track layout does not match the installed route. Use the original route version or start a new game."));
+                return;
+            }
             catch (Exception error) when (!Debugger.IsAttached)
             {
                 Trace.WriteLine(new FatalException(error));
@@ -303,7 +310,7 @@ namespace Orts.ActivityRunner.Processes
                 or ArgumentException or NotSupportedException or KeyNotFoundException or MissingTrackNodeException)
             {
                 Trace.TraceError($"Command journal playback failed for '{journal.Path}': {error}");
-                ExitRecovery(journal.Mode switch
+                ExitLaunchWithError(journal.Mode switch
                 {
                     ActivityLaunchRequest.JournalMode.Recover => catalog.GetString("Could not recover the command journal from '{0}'. Check the log for details.", journal.Path),
                     ActivityLaunchRequest.JournalMode.Continue => catalog.GetString("Could not continue the closed session from '{0}'. Check the log for details.", journal.Path),
@@ -329,7 +336,7 @@ namespace Orts.ActivityRunner.Processes
                     catch (Exception error) when (error is IOException or InvalidDataException or InvalidOperationException or ArgumentException or IndexOutOfRangeException)
                     {
                         Trace.TraceError($"Could not restore the Exact Continue viewer for '{journal.Path}': {error}");
-                        ExitRecovery(catalog.GetString("Could not continue the closed session from '{0}'. Check the log for details.", journal.Path));
+                        ExitLaunchWithError(catalog.GetString("Could not continue the closed session from '{0}'. Check the log for details.", journal.Path));
                         return;
                     }
                     if (Game.UserSettings.RecoveryRecording)
@@ -365,7 +372,7 @@ namespace Orts.ActivityRunner.Processes
             return simulator;
         }
 
-        private void ExitRecovery(string message)
+        private void ExitLaunchWithError(string message)
         {
             Trace.TraceError(message);
             if (Game.UserSettings.ErrorDialogEnabled)
