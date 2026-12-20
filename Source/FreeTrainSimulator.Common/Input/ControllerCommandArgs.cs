@@ -1,4 +1,4 @@
-﻿namespace FreeTrainSimulator.Common
+﻿namespace FreeTrainSimulator.Common.Input
 {
 #pragma warning disable CA1052 // Static holder types should be Static or NotInheritable
     public class ControllerCommandArgs

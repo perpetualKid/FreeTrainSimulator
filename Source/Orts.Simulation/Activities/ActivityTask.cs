@@ -23,7 +23,7 @@ using System.Text;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common.Snapshots;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Signalling;

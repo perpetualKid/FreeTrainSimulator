@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Graphics.MapView;
 using FreeTrainSimulator.Graphics.MapView.Widgets;

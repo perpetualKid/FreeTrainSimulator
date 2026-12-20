@@ -20,7 +20,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common.Snapshots;
 using FreeTrainSimulator.Models.SaveState;
 
 using Orts.Formats.Msts.Models;

@@ -28,7 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common.Snapshots;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Signalling;
@@ -53,9 +53,7 @@ namespace Orts.Simulation.Signalling
     /// <summary>
     /// Class Signals
     /// </summary>
-    public class SignalEnvironment :
-        ISaveStateApi<SignalEnvironmentSaveState>,
-        ISaveStateRestoreApi<DeadlockInfoSaveState, DeadlockInfo>
+    public class SignalEnvironment : ISaveStateApi<SignalEnvironmentSaveState>
     {
         private const double SignalPlacementTolerance = 2.5;
 

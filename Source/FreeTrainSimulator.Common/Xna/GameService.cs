@@ -1,6 +1,6 @@
 using Microsoft.Xna.Framework;
 
-namespace FreeTrainSimulator.Common
+namespace FreeTrainSimulator.Common.Xna
 {
     /// <summary>
     /// Provides a dual-mode service accessor: game-scoped via <see cref="Game.Services"/> when a <see cref="Game"/>

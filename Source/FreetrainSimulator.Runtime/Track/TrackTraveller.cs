@@ -6,7 +6,6 @@ using System.Linq;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Track;
@@ -23,7 +22,7 @@ namespace FreeTrainSimulator.Runtime.Track
     /// Each instance is immutable; <see cref="Move"/> and <see cref="InitializeTraveller"/> return new instances
     /// rather than mutating state, enabling snapshot and look-ahead semantics.
     /// </summary>
-    public readonly record struct TrackTraveller : ISaveStateApi<TrackTravellerSaveState>
+    public readonly record struct TrackTraveller
     {
         /// <summary>The <see cref="VectorNode"/> (track node) the traveller is currently on, or <see langword="null"/> if not on track.</summary>
         public VectorNode CurrentNode { get; private init; }
@@ -487,16 +486,6 @@ namespace FreeTrainSimulator.Runtime.Track
                 TrackDataBaseType = TrackDataBaseType,
             });
         }
-
-        /// <summary>
-        /// Not supported. <see cref="TrackTraveller"/> is a <see langword="readonly record struct"/>;
-        /// <see langword="this"/> cannot be reassigned by an instance method.
-        /// Use the static <see cref="InitializeTraveller(TrackTravellerSaveState)"/> factory.
-        /// </summary>
-        /// <exception cref="NotSupportedException">Always thrown.</exception>
-        public ValueTask Restore(TrackTravellerSaveState saveState)
-            => throw new NotSupportedException(
-                $"{nameof(TrackTraveller)} is immutable. Use the static {nameof(InitializeTraveller)} factory to restore.");
 
         /// <summary>
         /// Restores a <see cref="TrackTraveller"/> from a previously taken <see cref="TrackTravellerSaveState"/>,

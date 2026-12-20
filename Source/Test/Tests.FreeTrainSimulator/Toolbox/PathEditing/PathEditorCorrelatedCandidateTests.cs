@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows.Threading;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics;

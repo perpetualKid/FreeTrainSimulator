@@ -8,6 +8,7 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;

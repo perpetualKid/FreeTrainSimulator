@@ -2,7 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
+using FreeTrainSimulator.Common.Snapshots;
 using FreeTrainSimulator.Models.SaveState;
 
 using MemoryPack;

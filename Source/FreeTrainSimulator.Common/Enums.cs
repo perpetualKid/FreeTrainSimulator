@@ -1653,45 +1653,6 @@ namespace FreeTrainSimulator.Common
 #pragma warning restore CA1700 // Do not name enum values 'Reserved'
     }
 
-    public enum TimetableFormationCommand                                           //enum to indicate type of form sequence
-    {
-        TerminationFormed,
-        TerminationTriggered,
-        Detached,
-        Created,
-        None,
-    }
-
-    public enum TriggerActivationType
-    {
-        Start,
-        Dispose,
-        StationStop,
-        StationDepart,
-    }
-
-    public enum DetachPositionInfo
-    {
-        Start,
-        Station,
-        Section,
-        End,
-        Activation,
-    }
-
-    public enum TransferUnits
-    {
-        OnlyPower,
-        LeadingPower,
-        AllLeadingPower,
-        TrailingPower,
-        AllTrailingPower,
-        NonPower,
-        UnitsAtFront,
-        UnitsAtEnd,
-        Consists
-    }
-
     public enum MovingTableState
     {
         WaitingMovingTableAvailability,
@@ -1762,15 +1723,6 @@ namespace FreeTrainSimulator.Common
         MovingTableRestart,
     }
 
-
-    public static class PoolAccessState
-    {
-        // used to indicate access state to pool, combined with storage index
-        // values are <0, value >= 0 is returned storage index
-        public const int PoolClaimed = -1;
-        public const int PoolOverflow = -2;
-        public const int PoolInvalid = -3;
-    }
 
     public enum PoolExitDirection
     {

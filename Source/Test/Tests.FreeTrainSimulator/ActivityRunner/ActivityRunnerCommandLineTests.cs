@@ -3,6 +3,7 @@ using System.CommandLine;
 using System.IO;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Launch;
 
 using GetText;
 

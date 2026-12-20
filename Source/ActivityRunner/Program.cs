@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Launch;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Native;
 using FreeTrainSimulator.Models.Recovery;

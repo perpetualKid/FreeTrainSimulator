@@ -7,22 +7,8 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
-namespace FreeTrainSimulator.Common.Api
+namespace FreeTrainSimulator.Common.Snapshots
 {
-    public interface ISaveStateApi<T> where T : class
-    {
-        public ValueTask<T> Snapshot();
-        public ValueTask Restore(T saveState);
-        public virtual T CreateRuntimeTarget() => default(T);
-    }
-
-    public interface ISaveStateRestoreApi<TSaveState, TRuntime>
-            where TSaveState : class
-            where TRuntime : ISaveStateApi<TSaveState>
-    {
-        public virtual TRuntime CreateRuntimeTarget(TSaveState saveState) => default(TRuntime);
-    }
-
     public static class SaveStateCollectionExtension
     {
         private static void AddAll<T>(this ICollection<T> collection, IEnumerable<T> source)

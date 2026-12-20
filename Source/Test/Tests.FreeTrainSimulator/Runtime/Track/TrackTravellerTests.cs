@@ -2,6 +2,7 @@ using System;
 using System.Collections.Immutable;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;

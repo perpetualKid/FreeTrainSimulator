@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace FreeTrainSimulator.Common
+namespace FreeTrainSimulator.Common.Launch
 {
     public static class ActivityRunnerLaunchArguments
     {

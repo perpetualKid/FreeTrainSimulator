@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Linq;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Track;
 
