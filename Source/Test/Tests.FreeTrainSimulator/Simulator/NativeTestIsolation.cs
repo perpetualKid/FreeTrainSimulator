@@ -140,6 +140,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                     throw new InvalidOperationException($"Native worker architecture {RuntimeInformation.ProcessArchitecture} does not match testhost {request.Architecture}.");
                 Type fixture = request.Fixture == typeof(CabControlCommandingTests).FullName ? typeof(CabControlCommandingTests)
                     : request.Fixture == typeof(NativeReplaySchedulerTests).FullName ? typeof(NativeReplaySchedulerTests)
+                    : request.Fixture == typeof(TimetablePathCacheTests).FullName ? typeof(TimetablePathCacheTests)
                     : throw new InvalidDataException($"Unknown native fixture: {request.Fixture}.");
                 MethodInfo method = fixture.GetMethod(request.Method, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
                 if (method == null || (!method.IsDefined(typeof(TestMethodAttribute)) && method.Name != nameof(NativeReplaySchedulerTests.RunPhysicsScenarioAsync)))

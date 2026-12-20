@@ -29,12 +29,11 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Shim;
+using FreeTrainSimulator.Runtime;
 using FreeTrainSimulator.Runtime.Track;
 
 using Orts.Formats.Msts;
@@ -88,6 +87,7 @@ namespace Orts.Simulation.Timetables
         private readonly Dictionary<int, string> trainRouteCrossRef = new Dictionary<int, string>();                               // path name referenced from train index    
 
         private bool binaryPaths;
+        private string pathCacheTrackFingerprint;
 
         public static int? PlayerTrainOriginalStartTime { get; private set; } // Set by TimetableInfo.ProcessTimetable() and read by AI.PrerunAI()
 
@@ -1103,93 +1103,36 @@ namespace Orts.Simulation.Timetables
 
             if (!Paths.TryGetValue(formedpathFilefull, out AIPath outPath))
             {
-                // try to load binary path if required
-                bool binaryloaded = false;
-                string formedpathFilefullBinary = RuntimeInfo.GetCacheFilePath("Path", formedpathFilefull);
-
-                if (binaryPaths && File.Exists(formedpathFilefullBinary))
+                try
                 {
-                    var binaryLastWriteTime = File.GetLastWriteTime(formedpathFilefullBinary);
-                    if (binaryLastWriteTime < File.GetLastWriteTime(simulator.RouteFolder.TrackDatabaseFile(simulator.RouteModel.RouteKey)) ||
-                        File.Exists(formedpathFilefull) && binaryLastWriteTime < File.GetLastWriteTime(formedpathFilefull))
-                    {
-                        File.Delete(formedpathFilefullBinary);
-                    }
-                    else
+                    string pathId = Path.GetFileNameWithoutExtension(formedpathFilefull);
+                    PathModel pathModel = Task.Run(async () => await simulator.RouteModel.PathModel(pathId, CancellationToken.None).ConfigureAwait(false)).GetAwaiter().GetResult();
+                    if (binaryPaths)
                     {
                         try
                         {
-                            AiPathSaveState saveState = SaveStateBase.FromFile<AiPathSaveState>(formedpathFilefullBinary, CancellationToken.None).Result;
-                            string cachePath = saveState.ExpectedPath;
-                            if (cachePath != formedpathFilefull)
-                            {
-                                Trace.TraceWarning($"Expected cache file for '{formedpathFilefull}'; got '{cachePath}' in {formedpathFilefullBinary}");
-                            }
-                            else
-                            {
-                                outPath = new AIPath();
-                                outPath.Restore(saveState).AsTask().Wait();
-
-                                if (outPath.Nodes != null)
-                                {
-                                    Paths.Add(formedpathFilefull, outPath);
-                                    binaryloaded = true;
-                                }
-                            }
+                            string cachePath = RuntimeInfo.GetCacheFilePath(AiPathCacheFile.CacheType, pathModel.Hierarchy());
+                            pathCacheTrackFingerprint ??= AiPathCacheFile.TrackFingerprint(RuntimeDataResolver.Instance);
+                            outPath = AiPathCacheFile.LoadOrBuild(cachePath, pathModel, pathCacheTrackFingerprint);
                         }
-                        catch (Exception ex) when (ex is Exception)
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException or MemoryPack.MemoryPackSerializationException)
                         {
-                            binaryloaded = false;
+                            Trace.TraceWarning("Unable to use timetable path cache for '{0}': {1}", formedpathFilefull, error.Message);
                         }
                     }
-                }
-
-                if (!binaryloaded)
-                {
-                    try
-                    {
-                        //outPath = new AIPath(formedpathFilefull, true);
-                        PathModel pathModel = Task.Run(async () => await simulator.RouteModel.PathModel(Path.GetFileNameWithoutExtension(formedpathFilefull), CancellationToken.None).ConfigureAwait(false)).Result;
-                        outPath = new AIPath(pathModel, true);
-                        validPath = outPath.Nodes != null;
-
-                        if (validPath)
-                        {
-                            try
-                            {
-                                Paths.Add(formedpathFilefull, outPath);
-                            }
-                            catch (Exception e)
-                            {
-                                validPath = false;
-                                if (!reportedPaths.Contains(formedpathFilefull))
-                                {
-                                    Trace.TraceInformation(new FileLoadException(formedpathFilefull, e).ToString());
-                                    reportedPaths.Add(formedpathFilefull);
-                                }
-                            }
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        validPath = false;
-                        if (!reportedPaths.Contains(formedpathFilefull))
-                        {
-                            Trace.TraceInformation(new FileLoadException(formedpathFilefull, e).ToString());
-                            reportedPaths.Add(formedpathFilefull);
-                        }
-                    }
-
+                    outPath ??= new AIPath(pathModel, true);
+                    validPath = outPath.Nodes != null;
                     if (validPath)
+                        Paths.Add(formedpathFilefull, outPath);
+                }
+                catch (Exception e)
+                {
+                    validPath = false;
+                    if (!reportedPaths.Contains(formedpathFilefull))
                     {
-                        if (!binaryloaded && binaryPaths)
-                        {
-                                AiPathSaveState saveState = outPath.Snapshot().AsTask().Result;
-                                saveState.ExpectedPath = formedpathFilefull;
-                                SaveStateBase.ToFile(formedpathFilefullBinary, saveState, CancellationToken.None).AsTask().Wait();
-                        }
+                        Trace.TraceInformation(new FileLoadException(formedpathFilefull, e).ToString());
+                        reportedPaths.Add(formedpathFilefull);
                     }
-                    // report path load failure
                 }
             }
             return outPath;

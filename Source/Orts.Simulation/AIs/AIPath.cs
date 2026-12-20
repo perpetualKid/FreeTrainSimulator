@@ -24,24 +24,22 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime;
 using FreeTrainSimulator.Runtime.Track;
 
 namespace Orts.Simulation.AIs
 {
-    public class AIPath : ISaveStateApi<AiPathSaveState>
+    public class AIPath
     {
         public AIPathNode FirstNode { get; }    // path starting node
         //public AIPathNode LastVisitedNode; not used anymore
@@ -441,30 +439,35 @@ namespace Orts.Simulation.AIs
             return connectors.TrackNodeConnectors[stemPin].Link != vectorIndex;
         }
 
-        public async ValueTask<AiPathSaveState> Snapshot()
+        internal ImmutableArray<AiPathCacheNode> CaptureCacheNodes() => Nodes.Select(node => node.CaptureCacheNode()).ToImmutableArray();
+
+        internal AIPath(string pathName, ImmutableArray<AiPathCacheNode> cachedNodes)
         {
-            return new AiPathSaveState()
+            if (cachedNodes.IsDefaultOrEmpty)
+                throw new InvalidDataException("Cached timetable path has no nodes.");
+
+            PathName = pathName;
+            for (int index = 0; index < cachedNodes.Length; index++)
             {
-                AiPathNodeSaveStates = await Nodes.SnapshotCollection<AiPathNodeSaveState, AIPathNode>().ConfigureAwait(false),
-            };
-        }
+                AiPathCacheNode node = cachedNodes[index];
+                if (node == null || node.NextMainNodeIndex < -1 || node.NextMainNodeIndex >= cachedNodes.Length
+                    || node.NextSidingNodeIndex < -1 || node.NextSidingNodeIndex >= cachedNodes.Length)
+                    throw new InvalidDataException($"Invalid cached timetable path node {index}.");
 
-        public async ValueTask Restore(AiPathSaveState saveState)
-        {
-            ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
-
-            await Nodes.RestoreCollectionCreateNewItems(saveState.AiPathNodeSaveStates).ConfigureAwait(false);
-
-            foreach (AiPathNodeSaveState saveNode in saveState.AiPathNodeSaveStates)
-            {
-                AIPathNode result = Nodes.Where(node => node.Index == saveNode.Index).FirstOrDefault();
-                result.NextMainNode = Nodes[saveNode.NextMainNodeIndex];
-                result.NextSidingNode = Nodes[saveNode.NextSidingNodeIndex];
+                Nodes.Add(new AIPathNode(node, index));
             }
+
+            for (int index = 0; index < cachedNodes.Length; index++)
+            {
+                AiPathCacheNode node = cachedNodes[index];
+                Nodes[index].NextMainNode = node.NextMainNodeIndex < 0 ? null : Nodes[node.NextMainNodeIndex];
+                Nodes[index].NextSidingNode = node.NextSidingNodeIndex < 0 ? null : Nodes[node.NextSidingNodeIndex];
+            }
+            FirstNode = Nodes[0];
         }
     }
 
-    public class AIPathNode : ISaveStateApi<AiPathNodeSaveState>
+    public class AIPathNode
     {
         private readonly int trackNodeIndexHint = -1;
         private (int VectorIndex, TrackDirection Direction)? incomingTrack;
@@ -545,39 +548,35 @@ namespace Orts.Simulation.AIs
         }
 
 
-        public ValueTask<AiPathNodeSaveState> Snapshot()
+        internal AiPathCacheNode CaptureCacheNode() => new AiPathCacheNode
         {
-            return ValueTask.FromResult(new AiPathNodeSaveState()
-            {
-                Index = Index,
-                NodeType = Type,
-                WaitTime = WaitTimeS,
-                WaitUntil = WaitUntil,
-                NextMainNodeIndex = NextMainNode == null ? -1 : NextMainNode.Index,
-                NextMainTrackVectorNodeIndex = NextMainTVNIndex,
-                NextSidingNodeIndex = NextSidingNode == null ? -1 : NextSidingNode.Index,
-                NextSidingTrackVectorNodeIndex = NextSidingTVNIndex,
-                JunctionIndex = JunctionIndex,
-                FacingJunction = IsFacingPoint,
-                Location = Location,
-            });
-        }
+            NodeType = Type,
+            WaitTime = WaitTimeS,
+            WaitUntil = WaitUntil,
+            NextMainNodeIndex = NextMainNode?.Index ?? -1,
+            NextMainTrackVectorNodeIndex = NextMainTVNIndex,
+            NextSidingNodeIndex = NextSidingNode?.Index ?? -1,
+            NextSidingTrackVectorNodeIndex = NextSidingTVNIndex,
+            JunctionIndex = JunctionIndex,
+            FacingJunction = IsFacingPoint,
+            Location = Location,
+            TrackNodeIndexHint = trackNodeIndexHint,
+            IncomingTrack = incomingTrack,
+        };
 
-        public ValueTask Restore(AiPathNodeSaveState saveState)
+        internal AIPathNode(AiPathCacheNode node, int index)
         {
-            ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
-
-            Index = saveState.Index;
-            Type = saveState.NodeType;
-            WaitTimeS = saveState.WaitTime;
-            WaitUntil = saveState.WaitUntil;
-            NextMainTVNIndex = saveState.NextMainTrackVectorNodeIndex;
-            NextSidingTVNIndex = saveState.NextSidingTrackVectorNodeIndex;
-            JunctionIndex = saveState.JunctionIndex;
-            IsFacingPoint = saveState.FacingJunction;
-            Location = saveState.Location;
-
-            return ValueTask.CompletedTask;
+            Index = index;
+            Type = node.NodeType;
+            WaitTimeS = node.WaitTime;
+            WaitUntil = node.WaitUntil;
+            NextMainTVNIndex = node.NextMainTrackVectorNodeIndex;
+            NextSidingTVNIndex = node.NextSidingTrackVectorNodeIndex;
+            JunctionIndex = node.JunctionIndex;
+            IsFacingPoint = node.FacingJunction;
+            Location = node.Location;
+            trackNodeIndexHint = node.TrackNodeIndexHint;
+            incomingTrack = node.IncomingTrack;
         }
 
         /// <summary>

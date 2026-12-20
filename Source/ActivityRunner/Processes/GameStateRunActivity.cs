@@ -32,7 +32,6 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Native;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.Imported.State;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
@@ -720,20 +719,20 @@ namespace Orts.ActivityRunner.Processes
                 //                profileSelections.GamePlayAction,
                 //                profileSelections.ActivityType,
                 profileSelections.GameSaveFile).ToUpperInvariant();
-            loadingDataFilePath = RuntimeInfo.GetCacheFilePath("Load", loadingDataKey);
-
-            // The loading of the cached data doesn't matter if anything goes wrong; we'll simply have no progress bar.
-            LoadingDataState loadingData = null;
+            LoadingProgressCacheEntry loadingData = null;
+            loadingDataFilePath = null;
             try
             {
-                if (File.Exists(loadingDataFilePath))
-                    loadingData = await LoadingDataState.FromFile<LoadingDataState>(loadingDataFilePath, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
+                loadingDataFilePath = RuntimeInfo.GetCacheFilePath("Load", loadingDataKey);
+                loadingData = await LoadingProgressCacheFile.ReadAsync(loadingDataFilePath, loadingDataKey, loadingSampleCount, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException || exception is ArgumentException || exception is MemoryPackSerializationException)
-            { }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning("Unable to open the loading progress cache: {0}", error.Message);
+            }
 
             loadingStart = DateTime.UtcNow;
-            loadingBytesExpected = loadingData?.Samples?.ToList() ?? (EnumerableExtension.PresetCollection<long>(100) as List<long>);
+            loadingBytesExpected = loadingData?.Samples.ToList() ?? (EnumerableExtension.PresetCollection<long>(100) as List<long>);
             loadingBytesActual = new List<long>(loadingSampleCount);
             // Using the cached loading time, pick a sample rate that will get us ~100 samples. Clamp to 100ms < x < 10,000ms.
             loadingBytesSampleRate = TimeSpan.FromMilliseconds(Math.Clamp((loadingData?.LoadingDuration.TotalMilliseconds) ?? 0 / loadingSampleCount, 100, 10000));
@@ -802,21 +801,16 @@ namespace Orts.ActivityRunner.Processes
             for (int i = 0; i < loadingSampleCount; i++)
                 loadingBytesExpected[i] = loadingBytesExpected[i] > 0 ? loadingBytesExpected[i] * 9 / 10 + bytesActual[i] / 10 : bytesActual[i];
 
-            // Like loading, saving the loading cache data doesn't matter if it fails. We'll just have no data to show progress with.
-            try
+            if (loadingDataFilePath != null)
             {
-                LoadingDataState loadingData = new LoadingDataState()
+                LoadingProgressCacheEntry loadingData = new LoadingProgressCacheEntry
                 {
                     DataKey = loadingDataKey,
                     LoadingDuration = loadingTime,
-                    Samples = new System.Collections.ObjectModel.Collection<long>(loadingBytesExpected),
+                    Samples = loadingBytesExpected.ToImmutableArray(),
                 };
-                await LoadingDataState.ToFile(loadingDataFilePath, loadingData, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
-                for (int i = 0; i < loadingSampleCount; i++)
-                    loadingData.Samples.Add(loadingBytesExpected[i]);
+                await LoadingProgressCacheFile.WriteAsync(loadingDataFilePath, loadingData, Game.LoaderProcess.CancellationToken).ConfigureAwait(false);
             }
-            catch (Exception exception) when (exception is UnauthorizedAccessException || exception is IOException || exception is DirectoryNotFoundException || exception is NotSupportedException || exception is ObjectDisposedException)
-            { }
 
             //releasing resources only needed during load
             //separatorLine = null;

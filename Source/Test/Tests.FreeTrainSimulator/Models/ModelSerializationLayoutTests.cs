@@ -60,8 +60,6 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(ActivityEventSaveState)] = ["TimesTriggered", "Enabled", "ActivationLevel"],
             [typeof(ActivitySaveState)] = ["Tasks", "CurrentTask", "PreviousTrainSpeed", "Completed", "Succeeded", "StartTime", "Events", "TriggeredEvent", "LogStationStops", "StationStopFile", "DeferredCompletionEvent"],
             [typeof(ActivityTaskSaveState)] = ["Completed", "CompletedAt", "Message", "ScheduledArrival", "ScheduledDeparture", "ActualArrival", "ActualDeparture", "PlatformEnd1", "PlatformEnd2", "BooardingTime", "BoardingEndTime", "TimerCheck", "Arrived", "ReadyToDepart", "DistanceToSignal"],
-            [typeof(AiPathNodeSaveState)] = ["Index", "NodeType", "WaitTime", "WaitUntil", "NextMainNodeIndex", "NextMainTrackVectorNodeIndex", "NextSidingNodeIndex", "NextSidingTrackVectorNodeIndex", "JunctionIndex", "FacingJunction", "Location"],
-            [typeof(AiPathSaveState)] = ["AiPathNodeSaveStates", "ExpectedPath"],
             [typeof(AiTrainSaveState)] = ["PlayerLocomotiveIndex", "StartTime", "MaxAcceleration", "MaxDeceleration", "PowerState", "Alpha10", "MovementState", "Efficiency", "MaxVelocity", "UnconditionalAttach", "DoorsCloseAdvance", "DoorsOpenDelay", "LevelCrossingHornPattern", "TrafficItemSaveStates"],
             [typeof(AttachInfoSaveState)] = ["TrainNumber", "TrainName", "StationPlatformReference", "FirstToArrive", "Reverse", "Valid", "ReadyToAttach"],
             [typeof(AuthoritySaveState)] = ["EndAuthorityType", "LastReservedSection", "Distance"],

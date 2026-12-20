@@ -6,7 +6,7 @@ using MemoryPack;
 
 namespace FreeTrainSimulator.Common.Api
 {
-    // Raw MemoryPack helpers for standalone state files, not framed game saves.
+    // Retained for script compatibility. Native saves and application caches have their own file codecs.
     public abstract class SaveStateBase
     {
         public static async ValueTask<T> FromFile<T>(string fileName, CancellationToken cancellationToken) where T : SaveStateBase
