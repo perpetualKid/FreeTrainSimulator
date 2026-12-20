@@ -260,6 +260,12 @@ namespace Orts.ActivityRunner.Processes
                 return;
             }
 
+            if (simulator.HasUncapturableTimetableTurntable)
+            {
+                simulator.Confirmer.Message(ConfirmLevel.Warning, Viewer.Catalog.GetString("Game save is not available while a timetable turntable lacks train position data."));
+                return;
+            }
+
             // Prefix with the activity filename so that, when resuming from the Menu.exe, we can quickly find those Saves 
             // that are likely to match the previously chosen route and activity.
             // Append the current date and time, so that each file is unique.

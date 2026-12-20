@@ -164,6 +164,7 @@ namespace Orts.Simulation.Physics
 
             return saveState with
             {
+                ActionItemType = ActionItemType.ClearMovingTable,
                 OriginalMaxTrainSpeed = OriginalMaxTrainSpeedMpS,
 
             };

@@ -17,6 +17,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -114,6 +115,7 @@ namespace Orts.Simulation.World
 #pragma warning restore CA1002 // Do not expose generic lists
         private protected Matrix animationXNAMatrix = Matrix.Identity;
         private protected List<Matrix> relativeCarPositions;
+        private ImmutableArray<TrainOnTableItem> savedOccupants;
         private protected Vector3 relativeFrontTravellerXNALocation;
         private protected Vector3 relativeRearTravellerXNALocation;
         private protected Vector3 finalFrontTravellerXNALocation;
@@ -159,9 +161,24 @@ namespace Orts.Simulation.World
             finalFrontTravellerXNALocation = saveState.FinalFrontTraveller;
             finalRearTravellerXNALocation = saveState.FinalRearTraveller;
             TrainsOnMovingTable.Clear();
-            TrainsOnMovingTable.AddRange(saveState.TrainsOnTable.Select((item) => new TrainOnMovingTable(item.TrainNumber, item.FrontOnBoard, item.RearOnBoard)));
-            WaitingTrains = new Queue<int>(saveState.WaitingTrains);
+            savedOccupants = saveState.TrainsOnTable;
+            relativeCarPositions = null;
+            WaitingTrains = saveState.WaitingTrains.IsDefaultOrEmpty ? new Queue<int>() : new Queue<int>(saveState.WaitingTrains);
             return ValueTask.CompletedTask;
+        }
+
+        internal void RestoreTrainOccupants(TrainList trains)
+        {
+            if (savedOccupants.IsDefaultOrEmpty)
+                return;
+
+            foreach (TrainOnTableItem occupant in savedOccupants)
+            {
+                Train train = trains.GetTrainByNumber(occupant.TrainNumber)
+                    ?? throw new InvalidDataException($"Moving table occupant {occupant.TrainNumber} is not an active train.");
+                TrainsOnMovingTable.Add(new TrainOnMovingTable(occupant.TrainNumber, occupant.FrontOnBoard, occupant.RearOnBoard, train));
+            }
+            savedOccupants = default;
         }
 
         public virtual void Update()
@@ -290,7 +307,7 @@ namespace Orts.Simulation.World
         public abstract void GeneralComputeTarget(bool clockwise);
         public abstract void GeneralStartContinuous(bool clockwise);
 
-        public void ReInitTrainPositions(Matrix animationXNAMatrix)
+        public virtual void ReInitTrainPositions(Matrix animationXNAMatrix)
         {
             this.animationXNAMatrix = animationXNAMatrix;
             if (this == Simulator.Instance.ActiveMovingTable && TrainsOnMovingTable.Count == 1)

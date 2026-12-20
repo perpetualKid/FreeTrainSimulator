@@ -27,6 +27,8 @@
 
 ## Bug Fixes
 
+- Timetable Resume no longer restores a formed player train twice when it belongs to both the simulator and AI rosters.
+- Timetable Resume restores the active turntable controller and keeps fully boarded cars in position as the bridge resumes rotating.
 - Toolbox content folders remain selectable before loading a route, using stable folder and route identities in the startup browser.
 - Container cranes now use the imported rail track reference when matching a wagon, preventing a crash when starting a transfer on a native route.
 - Toolbox opens paths with uninitialized node collections in repair mode without crashing, retaining the empty-path diagnostic.
@@ -45,5 +47,7 @@
   - Contrib.TrackViewer
 
 ## Known Issues
+
+- Timetable saves made while a train was aboard a rotating turntable before bridge-relative car positions were recorded cannot be resumed in that state. Save before boarding or after clearing the table. Routes with ambiguous saved moving-table UIDs cannot safely restore those tables.
 
 - Toolbox settings are stored with the current profile only, not copied when cloning profiles

@@ -153,7 +153,15 @@ namespace Orts.Simulation.AIs
         public void BeforeSnapshot()
         {
             RemoveTrains();   // remove trains waiting to be removed
-            AddTrains();      // add trains waiting to be added
+            if (simulator.TimetableMode)
+            {
+                RemoveFromAITrains();
+                AddTTTrains();
+            }
+            else
+            {
+                AddTrains();
+            }
         }
 
         // prerun for activity mode

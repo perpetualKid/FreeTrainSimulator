@@ -39,7 +39,7 @@ namespace Tests.FreeTrainSimulator.Simulator
         /// <summary>The serialized and reloaded synthetic infrastructure.</summary>
         public TrackModel Track { get; }
         /// <summary>The geometry definitions used by every synthetic section.</summary>
-        public TrackSectionModel Sections { get; }
+        public TrackSectionModel Sections { get; set; }
         /// <summary>The generated consist filename resolved by the public explore workflow.</summary>
         public string ConsistFile { get; }
 

@@ -302,7 +302,7 @@ namespace Orts.Simulation.Timetables
             CreateFromPool = timetableTrainSaveState.CreatedFromPool;
             CreateInPool = timetableTrainSaveState.CreatedInPool;
             ForcedConsistName = timetableTrainSaveState.ConsistName;
-            CreatePoolDirection = timetableTrainSaveState.PoolExitDirection;
+            CreatePoolDirection = timetableTrainSaveState.CreatePoolDirection;
 
             MaxAccelMpSSP = timetableTrainSaveState.MaxAccelerationPassenger;
             MaxAccelMpSSF = timetableTrainSaveState.MaxAccelerationFreight;
@@ -336,9 +336,12 @@ namespace Orts.Simulation.Timetables
             PoolStorageIndex = timetableTrainSaveState.PoolStorageIndex;
             PoolExitDirection = timetableTrainSaveState.PoolExitDirection;
 
-            
+            ActiveTurntable = null;
             if (timetableTrainSaveState.TrainOnTurntableSaveState != null)
+            {
+                ActiveTurntable = new TimetableTurntableControl(this);
                 await ActiveTurntable.Restore(timetableTrainSaveState.TrainOnTurntableSaveState).ConfigureAwait(false);
+            }
 
             FormedOf = timetableTrainSaveState.FormedFromTrainNumber;
             FormedOfType = timetableTrainSaveState.TimetableFormationCommand;

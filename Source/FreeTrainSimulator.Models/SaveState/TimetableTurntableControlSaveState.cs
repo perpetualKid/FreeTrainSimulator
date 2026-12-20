@@ -1,6 +1,10 @@
-﻿using FreeTrainSimulator.Common;
+﻿using System.Collections.Immutable;
+
+using FreeTrainSimulator.Common;
 
 using MemoryPack;
+
+using Microsoft.Xna.Framework;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
@@ -24,5 +28,7 @@ namespace FreeTrainSimulator.Models.SaveState
         public int? TrainNumber { get; init; }
         public bool FrontOnBoard { get; init; }
         public bool RearOnBoard { get; init; }
+        /// <summary>Car poses in consist order relative to the animated bridge, when fully aboard.</summary>
+        public ImmutableArray<Matrix> TableRelativeCarPositions { get; init; }
     }
 }

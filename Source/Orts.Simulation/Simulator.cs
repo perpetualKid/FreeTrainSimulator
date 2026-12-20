@@ -118,7 +118,6 @@ namespace Orts.Simulation
         private string exploreConsist;
         private string timeTableFile;
         private bool playerSwitchOngoing;
-        private MovingTable activeMovingTable;
 
         public static ICatalog Catalog { get; private set; }
 
@@ -270,6 +269,8 @@ namespace Orts.Simulation
             => CameraPresentationRequested?.Invoke(this, new CameraPresentationRequestedEventArgs(request, clockTime));
 
         public MovingTable ActiveMovingTable { get; set; }
+
+        public bool HasUncapturableTimetableTurntable => TimetableMode && MovingTables.OfType<TurnTable>().Any(table => table.HasUncapturableCarPositions);
 
         // Replay functionality!
         public CommandLog Log { get; set; }
@@ -529,7 +530,7 @@ namespace Orts.Simulation
                 TimetableFile = timeTableFile,
                 SignalEnvironmentSaveState = await SignalEnvironment.Snapshot().ConfigureAwait(false),
                 MovingTables = await MovingTables.SnapshotImmutableArray<MovingTableSaveState, MovingTable>().ConfigureAwait(false),
-                ActiveMovingTable = MovingTables.IndexOf(activeMovingTable),
+                ActiveMovingTable = MovingTables.IndexOf(ActiveMovingTable),
                 Activity = ActivityRun == null ? null : await ActivityRun.Snapshot().ConfigureAwait(false),
                 Trains = await SaveTrains().ConfigureAwait(false),
                 TimetableTrains = await AI.AITrains.SnapshotImmutableArray<TrainSaveState, Train>().ConfigureAwait(false),
@@ -566,20 +567,33 @@ namespace Orts.Simulation
             timeTableFile = saveState.TimetableFile;
             TimetableMode = !string.IsNullOrEmpty(timeTableFile);
 
-            PoolHolder = new Poolholder();
-            await PoolHolder.Pools.RestoreDictionaryCreateNewInstances(saveState.TimeTablePools?.ToDictionary(), PoolHolder).ConfigureAwait(false);
             SignalEnvironment = new SignalEnvironment(false, CancellationToken.None);
             if (signalCheckpoint != null && (SignalEnvironment.UsesScriptedSignals || !JournalSignalTopology.Capture(SignalEnvironment).AsSpan().SequenceEqual(signalCheckpoint.TopologyDigest.AsSpan())))
                 throw new InvalidDataException("Cannot restore the journal baseline: route signal topology has changed.");
             await SignalEnvironment.Restore(saveState.SignalEnvironmentSaveState, occupationDirections).ConfigureAwait(false);
 
-            MovingTables.AddRange(MovingTableFile.ReadTurntableFile(Path.Combine(RouteFolder.OpenRailsRouteFolder, "turntables.dat")));
-            await Parallel.ForEachAsync(MovingTables, async (movingTable, cancellationToken) =>
-            {
-                await movingTable.Restore(saveState.MovingTables.Where(t => t.Index == movingTable.UID).Single()).ConfigureAwait(false);
-            }).ConfigureAwait(false);
+            PoolHolder = new Poolholder();
+            await PoolHolder.Pools.RestoreDictionaryCreateNewInstances(saveState.TimeTablePools?.ToDictionary(), PoolHolder).ConfigureAwait(false);
 
-            activeMovingTable = saveState.ActiveMovingTable >= 0 && saveState.ActiveMovingTable < MovingTables.Count ? MovingTables[saveState.ActiveMovingTable] : null;
+            MovingTables.AddRange(MovingTableFile.ReadTurntableFile(Path.Combine(RouteFolder.OpenRailsRouteFolder, "turntables.dat")));
+            if (TimetableMode && !saveState.MovingTables.IsDefaultOrEmpty &&
+                !MovingTables.Select(table => table.UID).SequenceEqual(saveState.MovingTables.Select(table => table.Index)))
+                throw new InvalidDataException("Cannot restore timetable moving tables: the route table order or identities have changed.");
+
+            if (MovingTables.Count > 0)
+            {
+                ILookup<int, MovingTableSaveState> savedTablesByUid = (saveState.MovingTables.IsDefault ? ImmutableArray<MovingTableSaveState>.Empty : saveState.MovingTables).ToLookup(table => table.Index);
+                foreach (IGrouping<int, MovingTable> tablesWithUid in MovingTables.GroupBy(table => table.UID))
+                {
+                    MovingTableSaveState[] savedTables = savedTablesByUid[tablesWithUid.Key].ToArray();
+                    // Older snapshots have only a tile-local UID. Never guess which bridge owns the state.
+                    if (savedTables.Length != 1 || tablesWithUid.Count() != 1)
+                        throw new InvalidDataException($"Cannot uniquely match saved moving table UID {tablesWithUid.Key} to the route.");
+                    await tablesWithUid.Single().Restore(savedTables[0]).ConfigureAwait(false);
+                }
+            }
+
+            ActiveMovingTable = saveState.ActiveMovingTable >= 0 && saveState.ActiveMovingTable < MovingTables.Count ? MovingTables[saveState.ActiveMovingTable] : null;
             if (ActivityRun != null && saveState.Activity != null)
             {
                 await ActivityRun.Restore(saveState.Activity).ConfigureAwait(false);
@@ -587,15 +601,37 @@ namespace Orts.Simulation
             await ContainerManager.RestoreStationsAsync(saveState.ContainerStations).ConfigureAwait(false);
 
             Trains = new TrainList(this);
+            ImmutableArray<TrainSaveState> activeAiStates = saveState.TimetableTrains;
+            int sharedPlayerIndex = -1;
+            if (TimetableMode && !saveState.Trains.IsDefaultOrEmpty && !activeAiStates.IsDefaultOrEmpty)
+            {
+                TrainSaveState player = saveState.Trains.FirstOrDefault(state => state?.TrainNumber == 0);
+                TrainSaveState aiPlayer = activeAiStates.FirstOrDefault(state => state?.TrainNumber == 0);
+                if (player != null && aiPlayer != null)
+                {
+                    if (player.TimetableTrainSaveState == null || aiPlayer.TimetableTrainSaveState == null ||
+                        player.AiTrainSaveState == null || aiPlayer.AiTrainSaveState == null ||
+                        player.TrainType != aiPlayer.TrainType || !StringComparer.OrdinalIgnoreCase.Equals(player.TrainName, aiPlayer.TrainName) ||
+                        player.TimetableTrainSaveState.OriginalAiTrainNumber != aiPlayer.TimetableTrainSaveState.OriginalAiTrainNumber)
+                        throw new InvalidDataException("Conflicting active timetable train identity for number 0.");
+
+                    // Restore the player only once; the AI roster also owns that same runtime object.
+                    sharedPlayerIndex = activeAiStates.IndexOf(aiPlayer);
+                    activeAiStates = activeAiStates.RemoveAt(sharedPlayerIndex);
+                }
+            }
             await Trains.RestoreCollectionCreateNewItems(saveState.Trains, this).ConfigureAwait(false);
             AI ??= new AI(this);
-            await AI.AITrains.RestoreCollectionCreateNewItems(saveState.TimetableTrains, this).ConfigureAwait(false);
+            await AI.AITrains.RestoreCollectionCreateNewItems(activeAiStates, this).ConfigureAwait(false);
             await AI.StartList.RestoreCollectionCreateNewItems(saveState.TimetableStartTrains, this).ConfigureAwait(false);
             StartReference.AddRange(AI.StartList.Select(t => t.Number));
             await AI.AutoGenTrains.RestoreCollectionCreateNewItems(saveState.TimetableAutoGeneratedTrains, this).ConfigureAwait(false);
             foreach (AITrain train in AI.AutoGenTrains)
                 AutoGenDictionary.Add(train.Number, train);
+            TTTrain sharedPlayer = sharedPlayerIndex >= 0 ? (TTTrain)Trains.Find(train => train.Number == 0) : null;
             Trains.AddRange(AI.AITrains);
+            if (sharedPlayer != null)
+                AI.AITrains.Insert(sharedPlayerIndex, sharedPlayer);
 
             if (PlayerLocomotive?.Train is AITrain aiTrain)
                 aiTrain.AI = AI;
@@ -640,12 +676,20 @@ namespace Orts.Simulation
                     (Trains[0], Trains[playerIndex]) = (Trains[playerIndex], Trains[0]);
                 }
 
-                PlayerLocomotive = Trains[0].LeadLocomotive;
+                if (PlayerLocomotive?.Train != Trains[0])
+                    PlayerLocomotive = Trains[0].LeadLocomotive;
+                if (Trains[0] is TTTrain timetablePlayer)
+                    timetablePlayer.AI = AI;
             }
 
             // Find original player train
             OriginalPlayerTrain = Trains.Find(item => item.Number == 0);
             OriginalPlayerTrain ??= AI.AITrains.Where(item => item.Number == 0).FirstOrDefault();
+
+            foreach (MovingTable table in MovingTables)
+                table.RestoreTrainOccupants(Trains);
+            foreach (TTTrain train in Trains.OfType<TTTrain>())
+                train.ActiveTurntable?.BindRestoredTable(this);
 
             SignalEnvironment.RestoreTrains(Trains, signalCheckpoint?.OwnerDirections ?? default, signalCheckpoint == null);
             if (signalCheckpoint == null)

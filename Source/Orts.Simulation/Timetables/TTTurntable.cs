@@ -1274,9 +1274,10 @@ namespace Orts.Simulation.Timetables
         private TimetableTurntablePool parentPool;                  // parent pool
         private string poolName;                                    // parent pool name
 
-        private TTTrain parentTrain;                         // train linked to turntable actions
+        private readonly TTTrain parentTrain;                // train linked to turntable actions
 
         private TrainOnMovingTable trainOnTable;            // class for train on table information
+        private ImmutableArray<Matrix> savedCarPositions;
         private int reqTurntableExit;                              // index of required exit
         private bool reqReverseFormation;                          // train exits table in reverse formation
         private float clearingDistanceM;                           // distance for train to move to clear turntable
@@ -1331,6 +1332,7 @@ namespace Orts.Simulation.Timetables
                 TrainNumber = trainOnTable?.Train.Number,
                 FrontOnBoard = trainOnTable?.FrontOnBoard ?? false,
                 RearOnBoard = trainOnTable?.BackOnBoard ?? false,
+                TableRelativeCarPositions = parentTurntable?.CaptureCarPositions(parentTrain) ?? default,
             });
         }
 
@@ -1339,10 +1341,7 @@ namespace Orts.Simulation.Timetables
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
 
             parentIndex = saveState.ParentIndex;
-            parentTurntable = null;  // cannot be restored as turntables are restored later
-
             poolName = saveState.PoolName;
-            parentPool = Simulator.Instance.PoolHolder.Pools[poolName] as TimetableTurntablePool;
 
             MovingTableState = saveState.MovingTableState;
             MovingTableAction = saveState.MovingTableAction;
@@ -1357,11 +1356,27 @@ namespace Orts.Simulation.Timetables
             originalSpeedLimitMpS = saveState.TrainSpeedLimit;
             stopPositionOnTurntableM = saveState.StopPositionOnTurntable;
 
-            if (saveState.TrainNumber.HasValue)
-            {
-                trainOnTable = new TrainOnMovingTable(saveState.TrainNumber.Value, saveState.FrontOnBoard, saveState.RearOnBoard, parentTrain);
-            }
+            trainOnTable = saveState.TrainNumber.HasValue
+                ? new TrainOnMovingTable(parentTrain.Number, saveState.FrontOnBoard, saveState.RearOnBoard, parentTrain)
+                : null;
+            savedCarPositions = saveState.TableRelativeCarPositions;
             return ValueTask.CompletedTask;
+        }
+
+        internal void BindRestoredTable(Simulator simulator)
+        {
+            if (parentIndex < 0 || parentIndex >= simulator.MovingTables.Count ||
+                simulator.MovingTables[parentIndex] is not TurnTable table || string.IsNullOrEmpty(poolName) ||
+                !simulator.PoolHolder.Pools.TryGetValue(poolName, out TimetablePool pool) ||
+                pool is not TimetableTurntablePool turntablePool || turntablePool.AdditionalTurntableDetails.TurntableIndex != parentIndex)
+                throw new InvalidDataException($"Cannot bind timetable train {parentTrain.Number} to turntable {parentIndex} in pool '{poolName}'.");
+
+            parentTurntable = table;
+            parentPool = turntablePool;
+            // Approaching players may track their ends locally before the world table records an occupant.
+            trainOnTable = table.TrainsOnMovingTable.Find(occupant => ReferenceEquals(occupant.Train, parentTrain)) ?? trainOnTable;
+            table.RestoreCarPositions(parentTrain, savedCarPositions);
+            savedCarPositions = default;
         }
 
         /// <summary>

@@ -18,6 +18,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
 
@@ -38,6 +39,7 @@ using Orts.Simulation.Multiplayer;
 using Orts.Simulation.Multiplayer.Messaging;
 using Orts.Simulation.Physics;
 using Orts.Simulation.RollingStocks;
+using Orts.Simulation.Timetables;
 
 namespace Orts.Simulation.World
 {
@@ -347,6 +349,8 @@ namespace Orts.Simulation.World
         // Computing position of cars relative to center of platform
         public void ComputeTrainPosition(Train train)
         {
+            carPositionsUseBridgeFrame = bridgeFrameInitialized;
+            restoreCarPositionsOnShapeLoad = false;
             saveForwardConnected = ForwardConnected ^ !trackNodesOrientation[ConnectedTrackEnd];
             saveRearConnected = RearConnected;
             Matrix invAnimationXNAMatrix = Matrix.Invert(animationXNAMatrix);
@@ -377,22 +381,67 @@ namespace Orts.Simulation.World
             position = worldPosition.SetTranslation(centerCoordinates.X, centerCoordinates.Y, centerCoordinates.Z);
         }
 
+        private bool CarriesTrain(Train train) => TrainsOnMovingTable.Count == 1 &&
+            ReferenceEquals(TrainsOnMovingTable[0].Train, train) && TrainsOnMovingTable[0].FrontOnBoard &&
+            TrainsOnMovingTable[0].BackOnBoard && train.ControlMode == TrainControlMode.TurnTable;
+
+        private bool bridgeFrameInitialized;
+        private bool carPositionsUseBridgeFrame;
+        private bool restoreCarPositionsOnShapeLoad;
+
+        internal bool HasUncapturableCarPositions => TrainsOnMovingTable.Count == 1 &&
+            TrainsOnMovingTable[0].Train is TTTrain train && train.ActiveTurntable != null && CarriesTrain(train) &&
+            (!carPositionsUseBridgeFrame || relativeCarPositions?.Count != train.Cars.Count);
+
+        internal ImmutableArray<Matrix> CaptureCarPositions(Train train) =>
+            CarriesTrain(train) && carPositionsUseBridgeFrame && relativeCarPositions?.Count == train.Cars.Count ? [.. relativeCarPositions] : default;
+
+        internal void RestoreCarPositions(Train train, ImmutableArray<Matrix> positions)
+        {
+            if (!CarriesTrain(train))
+                return;
+            if (positions.IsDefaultOrEmpty || positions.Length != train.Cars.Count)
+                throw new InvalidDataException($"Cannot resume timetable train {train.Number}: the save has no complete bridge-relative car positions.");
+
+            relativeCarPositions = [.. positions];
+            carPositionsUseBridgeFrame = true;
+            restoreCarPositionsOnShapeLoad = true;
+        }
+
+        public override void ReInitTrainPositions(Matrix animationXNAMatrix)
+        {
+            bridgeFrameInitialized = true;
+            if (restoreCarPositionsOnShapeLoad && TrainsOnMovingTable.Count == 1 && TrainsOnMovingTable[0].Train is TTTrain train &&
+                train.ActiveTurntable != null && CarriesTrain(train) && relativeCarPositions?.Count == train.Cars.Count)
+            {
+                // Train.Restore placed the cars on the entry track. Use their bridge-relative poses,
+                // not the entry-track poses, at the saved angle, even for a non-selected table.
+                this.animationXNAMatrix = animationXNAMatrix;
+                ApplyCarPositions(train, animationXNAMatrix, true);
+            }
+            else
+            {
+                base.ReInitTrainPositions(animationXNAMatrix);
+            }
+        }
+
+        private void ApplyCarPositions(Train train, Matrix animationMatrix, bool useTableTile)
+        {
+            for (int i = 0; i < train.Cars.Count; i++)
+            {
+                TrainCar car = train.Cars[i];
+                car.UpdateWorldPosition(new WorldPosition(useTableTile ? WorldPosition.Tile : car.WorldPosition.Tile, relativeCarPositions[i] * animationMatrix));
+                car.UpdateFreightAnimationDiscretePositions();
+            }
+        }
+
         public void RotateTrain(Matrix animationXNAMatrix)
         {
-            if ((RotationDirection != Rotation.None || GoToTarget || GoToAutoTarget) && TrainsOnMovingTable.Count == 1 && TrainsOnMovingTable[0].FrontOnBoard &&
-                TrainsOnMovingTable[0].BackOnBoard && TrainsOnMovingTable[0].Train.ControlMode == TrainControlMode.TurnTable)
+            if ((RotationDirection != Rotation.None || GoToTarget || GoToAutoTarget) && TrainsOnMovingTable.Count == 1)
             {
-                // Rotate together also train
-                int relativeCarPositions = 0;
-                foreach (TrainCar traincar in TrainsOnMovingTable[0].Train.Cars)
-                {
-                    if (base.relativeCarPositions != null)
-                    {
-                        traincar.UpdateWorldPosition(new WorldPosition(traincar.WorldPosition.Tile, Matrix.Multiply(base.relativeCarPositions[relativeCarPositions], animationXNAMatrix)));
-                        traincar.UpdateFreightAnimationDiscretePositions();
-                        relativeCarPositions++;
-                    }
-                }
+                Train train = TrainsOnMovingTable[0].Train;
+                if (CarriesTrain(train) && relativeCarPositions?.Count == train.Cars.Count)
+                    ApplyCarPositions(train, animationXNAMatrix, false);
             }
         }
 
