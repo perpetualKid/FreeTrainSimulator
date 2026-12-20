@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.IO;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
@@ -159,14 +160,13 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal static async Task<JournalSegmentBaseline> ReadAsync(string path, CancellationToken cancellationToken)
         {
-            FileStream stream = new FileStream(ResolvePath(path), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous);
-            await using (stream.ConfigureAwait(false))
+            return await FileIO.ReadAsync(ResolvePath(path), FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous, static async (stream, token) =>
             {
-                await RecoveryBaselineHeaderCodec.SkipAsync(stream, cancellationToken).ConfigureAwait(false);
-                JournalSegmentBaseline baseline = await JournalSnapshotFile.ReadPayloadAsync<JournalSegmentBaseline>(stream, cancellationToken).ConfigureAwait(false);
+                await RecoveryBaselineHeaderCodec.SkipAsync(stream, token).ConfigureAwait(false);
+                JournalSegmentBaseline baseline = await JournalSnapshotFile.ReadPayloadAsync<JournalSegmentBaseline>(stream, token).ConfigureAwait(false);
                 baseline?.ValidateCheckpointState();
                 return baseline;
-            }
+            }, cancellationToken).ConfigureAwait(false);
         }
 
         internal void ValidateCheckpointState()

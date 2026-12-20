@@ -25,6 +25,42 @@ namespace Tests.Orts.Commanding
         private static readonly int[] expected = new int[] { 0 };
 
         [TestMethod]
+        public async Task ContinuationCollisionPreservesDestinationAndCanRetryPendingCommitAsync()
+        {
+            DirectoryInfo folder = Directory.CreateTempSubdirectory("fts-rollover-collision-");
+            string path = Path.Combine(folder.FullName, "0001.journal");
+            string continuation = JournalFile.ContinuationPath(path, 1);
+            CancellationToken token = TestContext.CancellationToken;
+            try
+            {
+                using (FileStream stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.Asynchronous))
+                {
+                    JournalFile writer = await JournalFile.CreateAsync(stream, Guid.NewGuid(), Guid.NewGuid(), 100, null, true, 1, token).ConfigureAwait(false);
+                    await writer.AppendAsync(100, [new JournalThrottlePercentInput(100, 10)], [0], [1], token).ConfigureAwait(false);
+                    await File.WriteAllTextAsync(continuation, "collision", token).ConfigureAwait(false);
+
+                    await Assert.ThrowsAsync<IOException>(() => writer.AppendAsync(100, [new JournalThrottlePercentInput(100, 20)], [0], [1], token)).ConfigureAwait(false);
+                    Assert.AreEqual("collision", await File.ReadAllTextAsync(continuation, token).ConfigureAwait(false));
+                    Assert.IsEmpty(Directory.GetFiles(folder.FullName, "*.tmp"));
+
+                    File.Delete(continuation);
+                    await writer.RetryPendingAsync(token).ConfigureAwait(false);
+                }
+
+                List<JournalBatch> batches = new List<JournalBatch>();
+                JournalScanResult scan = await JournalFile.ScanAsync(path, batches.Add, token).ConfigureAwait(false);
+                Assert.HasCount(2, scan.Files);
+                Assert.HasCount(2, batches);
+                Assert.AreEqual(2L, batches[1].FirstSequence);
+                Assert.AreEqual(20f, ((JournalThrottlePercentInput)batches[1].Inputs[0]).Percent);
+            }
+            finally
+            {
+                folder.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public async Task RolloverPreservesFrameOrderAndDoesNotSkipAGapAsync()
         {
             DirectoryInfo folder = Directory.CreateTempSubdirectory("fts-rollover-");

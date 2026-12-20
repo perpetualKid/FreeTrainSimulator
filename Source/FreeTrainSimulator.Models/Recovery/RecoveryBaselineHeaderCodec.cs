@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.IO;
 using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
@@ -122,20 +123,19 @@ namespace FreeTrainSimulator.Models.Recovery
             {
                 if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException($"Unexpected reparse point at '{path}'.");
-                FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 0, FileOptions.Asynchronous);
                 // Disable read-ahead so browsing does not read into the snapshot.
-                await using (stream.ConfigureAwait(false))
+                return await FileIO.ReadAsync(path, FileShare.Read | FileShare.Delete, 0, FileOptions.Asynchronous, async (stream, token) =>
                 {
-                    int length = await ReadLengthAsync(stream, cancellationToken).ConfigureAwait(false);
+                    int length = await ReadLengthAsync(stream, token).ConfigureAwait(false);
                     if (length == 0)
                         return null;
-                 
+
                     byte[] bytes = new byte[length];
-                    await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
+                    await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
                     RecoverySummary summary = Decode(bytes, Path.GetFileName(sessionFolder));
-                    cancellationToken.ThrowIfCancellationRequested();
+                    token.ThrowIfCancellationRequested();
                     return summary;
-                }
+                }, cancellationToken).ConfigureAwait(false);
             }
             catch (FileNotFoundException)
             {

@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
-using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.IO;
 using FreeTrainSimulator.Models.Recovery;
 
 using MemoryPack;
@@ -23,48 +23,26 @@ namespace Orts.Simulation.Commanding.Journaling
                 : payload;
         }
 
-        internal static async Task PublishAsync(string path, ReadOnlyMemory<byte> prefix, byte[] payload, bool overwrite, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string temporary = path + $".{Guid.NewGuid():N}.tmp";
-            bool created = false;
-            try
+        internal static Task PublishAsync(string path, ReadOnlyMemory<byte> prefix, byte[] payload, bool overwrite, CancellationToken cancellationToken) =>
+            FileIO.PublishWithDiskFlushAsync(path, FileAccess.Write, overwrite, async (stream, token) =>
             {
-                FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
-                await using (stream.ConfigureAwait(false))
-                {
-                    created = true;
-                    await stream.WriteAsync(prefix, cancellationToken).ConfigureAwait(false);
-                    await stream.WriteAsync(payload, cancellationToken).ConfigureAwait(false);
-                    await stream.WriteAsync(SHA256.HashData(payload), cancellationToken).ConfigureAwait(false);
-                    await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-                }
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, path, overwrite);
-                created = false;
-            }
-            finally
-            {
-                if (created)
-                    File.Delete(temporary);
-            }
-        }
+                await stream.WriteAsync(prefix, token).ConfigureAwait(false);
+                await stream.WriteAsync(payload, token).ConfigureAwait(false);
+                await stream.WriteAsync(SHA256.HashData(payload), token).ConfigureAwait(false);
+            }, cancellationToken);
 
         internal static Task<T> ReadAsync<T>(string path, ReadOnlyMemory<byte> signature, CancellationToken cancellationToken) where T : class => ReadAsync<T>(path, signature, default, cancellationToken);
 
-        internal static async Task<T> ReadAsync<T>(string path, ReadOnlyMemory<byte> signature, ReadOnlyMemory<byte> expectedHash, CancellationToken cancellationToken) where T : class
-        {
-            FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous);
-            await using (stream.ConfigureAwait(false))
+        internal static Task<T> ReadAsync<T>(string path, ReadOnlyMemory<byte> signature, ReadOnlyMemory<byte> expectedHash, CancellationToken cancellationToken) where T : class =>
+            FileIO.ReadAsync(path, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous, async (stream, token) =>
             {
                 byte[] actualSignature = new byte[signature.Length];
-                await stream.ReadExactlyAsync(actualSignature, cancellationToken).ConfigureAwait(false);
-                
+                await stream.ReadExactlyAsync(actualSignature, token).ConfigureAwait(false);
+
                 return !signature.Span.SequenceEqual(actualSignature)
                     ? throw new InvalidDataException("Unknown recovery snapshot format or version.")
-                    : await ReadPayloadAsync<T>(stream, expectedHash, cancellationToken).ConfigureAwait(false);
-            }
-        }
+                    : await ReadPayloadAsync<T>(stream, expectedHash, token).ConfigureAwait(false);
+            }, cancellationToken);
 
         internal static Task<T> ReadPayloadAsync<T>(FileStream stream, CancellationToken cancellationToken) where T : class => ReadPayloadAsync<T>(stream, default, cancellationToken);
 

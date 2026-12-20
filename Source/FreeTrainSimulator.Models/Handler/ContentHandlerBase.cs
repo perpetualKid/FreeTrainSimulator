@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.IO;
 using FreeTrainSimulator.Models.Base;
 
 using MemoryPack;
@@ -32,42 +33,32 @@ namespace FreeTrainSimulator.Models.Handler
 
         internal protected static async Task<TModel> FromFile<TContainer>(string name, TContainer parent, CancellationToken cancellationToken, bool resolveName = true) where TContainer : ModelBase
         {
-            string targetFileName = name;
-            if (resolveName)
-                targetFileName = ModelFileResolver<TModel>.FilePath(name, parent) + SaveStateExtension;
-
-            TModel model = null;
-            if (File.Exists(targetFileName))
-            {
-                try
-                {
-                    using (FileStream saveFile = new FileStream(targetFileName, FileMode.Open, FileAccess.Read))
-                    {
-                        model = await MemoryPackSerializer.DeserializeAsync<TModel>(saveFile, null, cancellationToken).ConfigureAwait(false);
-                    }
-                    model?.Initialize(parent);
-                }
-                catch (MemoryPackSerializationException) { }
-            }
-            return model;
+            string path = resolveName ? ModelFileResolver<TModel>.FilePath(name, parent) + SaveStateExtension : name;
+            return await ReadModelAsync<TModel>(path, parent, ignoreSerializationErrors: true, cancellationToken).ConfigureAwait(false);
         }
 
         internal protected static async Task<TExtendedModel> FromFile<TExtendedModel, TContainer>(string name, TContainer parent, CancellationToken cancellationToken, bool resolveName = true) where TExtendedModel : TModel where TContainer : ModelBase
         {
-            string targetFileName = name;
-            if (resolveName)
-                targetFileName = ModelFileResolver<TModel>.FilePath<TContainer>(name, parent) + SaveStateExtension;
+            string path = resolveName ? ModelFileResolver<TModel>.FilePath<TContainer>(name, parent) + SaveStateExtension : name;
+            return await ReadModelAsync<TExtendedModel>(path, parent, ignoreSerializationErrors: false, cancellationToken).ConfigureAwait(false);
+        }
 
-            TExtendedModel model = null;
-            if (File.Exists(targetFileName))
+        private static async Task<TActual> ReadModelAsync<TActual>(string path, ModelBase parent, bool ignoreSerializationErrors, CancellationToken cancellationToken) where TActual : TModel
+        {
+            if (!File.Exists(path))
+                return null;
+
+            TActual model = null;
+            try
             {
-                using (FileStream saveFile = new FileStream(targetFileName, FileMode.Open, FileAccess.Read))
-                {
-                    model = await MemoryPackSerializer.DeserializeAsync<TExtendedModel>(saveFile, null, cancellationToken).ConfigureAwait(false);
-                }
+                model = await FileIO.ReadAsync(path, FileShare.Read, 4096, FileOptions.None, DeserializeAsync, cancellationToken).ConfigureAwait(false);
                 model?.Initialize(parent);
             }
+            catch (MemoryPackSerializationException) when (ignoreSerializationErrors) { }
             return model;
+
+            static async Task<TActual> DeserializeAsync(FileStream stream, CancellationToken token) =>
+                await MemoryPackSerializer.DeserializeAsync<TActual>(stream, null, token).ConfigureAwait(false);
         }
 
         internal protected static async Task<TActual> ToFile<TActual>(TActual model, CancellationToken cancellationToken) where TActual : TModel
@@ -76,66 +67,21 @@ namespace FreeTrainSimulator.Models.Handler
             cancellationToken.ThrowIfCancellationRequested();
 
             string targetFileName = ModelFileResolver<TModel>.FilePath(model) + SaveStateExtension;
-            string temporaryFileName = $"{targetFileName}.{Guid.NewGuid():N}.tmp";
-            bool committed = false;
-
             model.RefreshModel();
 
             try
             {
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(targetFileName));
 
-                using (FileStream saveFile = new FileStream(temporaryFileName, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    await MemoryPackSerializer.SerializeAsync(saveFile, model, null, cancellationToken).ConfigureAwait(false);
-                    await saveFile.FlushAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                cancellationToken.ThrowIfCancellationRequested();
-                PromoteTemporaryFile(temporaryFileName, targetFileName);
-                committed = true;
+                await FileIO.PublishOrReplaceAsync(targetFileName,
+                    (stream, token) => MemoryPackSerializer.SerializeAsync(stream, model, null, token), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 Trace.TraceError(ex.Message);
                 throw;
             }
-            finally
-            {
-                if (!committed)
-                    DeleteTemporaryFile(temporaryFileName);
-            }
             return model;
-        }
-
-        private static void PromoteTemporaryFile(string temporaryFileName, string targetFileName)
-        {
-            if (File.Exists(targetFileName))
-            {
-                File.Replace(temporaryFileName, targetFileName, null);
-                return;
-            }
-
-            try
-            {
-                File.Move(temporaryFileName, targetFileName);
-            }
-            catch (IOException) when (File.Exists(targetFileName))
-            {
-                File.Replace(temporaryFileName, targetFileName, null);
-            }
-        }
-
-        private static void DeleteTemporaryFile(string temporaryFileName)
-        {
-            try
-            {
-                File.Delete(temporaryFileName);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                Trace.TraceWarning($"Failed to delete temporary model file '{temporaryFileName}': {ex}");
-            }
         }
 
         internal protected static Task Create<TActual, TContainer>(TActual model, TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase where TActual : TModel

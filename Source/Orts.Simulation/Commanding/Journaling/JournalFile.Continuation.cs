@@ -4,7 +4,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.IO;
 
 using MemoryPack;
 
@@ -76,7 +76,6 @@ namespace Orts.Simulation.Commanding.Journaling
         {
             long nextPart = partNumber + 1;
             string path = ContinuationPath(stream.Name, nextPart);
-            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             JournalContinuationHeader header = new JournalContinuationHeader
             {
                 SessionId = Header.SessionId,
@@ -92,31 +91,16 @@ namespace Orts.Simulation.Commanding.Journaling
             payload.CopyTo(frame.AsSpan(FramePrefixBytes));
             SealFrame(frame, false);
 
-            bool created = false;
-            try
+            await FileIO.PublishWithDiskFlushAsync(path, FileAccess.Write, overwrite: false, async (destination, token) =>
             {
-                FileStream destination = OpenPart(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                await using (destination.ConfigureAwait(false))
-                {
-                    created = true;
-                    await destination.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
-                    await destination.WriteAsync(pendingFrame, cancellationToken).ConfigureAwait(false);
-                    await destination.FlushToDiskAsync(cancellationToken).ConfigureAwait(false);
-                }
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, path);
-                created = false;
-                partNumber = nextPart;
-                firstBatchInPart = nextBatch;
-                firstSequenceInPart = nextSequence;
-                partStarted = developmentRolloverClock?.GetTimestamp() ?? 0;
-                acknowledgedOffset = frame.Length + pendingFrame.Length;
-            }
-            finally
-            {
-                if (created)
-                    File.Delete(temporary);
-            }
+                await destination.WriteAsync(frame, token).ConfigureAwait(false);
+                await destination.WriteAsync(pendingFrame, token).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
+            partNumber = nextPart;
+            firstBatchInPart = nextBatch;
+            firstSequenceInPart = nextSequence;
+            partStarted = developmentRolloverClock?.GetTimestamp() ?? 0;
+            acknowledgedOffset = frame.Length + pendingFrame.Length;
         }
     }
 }

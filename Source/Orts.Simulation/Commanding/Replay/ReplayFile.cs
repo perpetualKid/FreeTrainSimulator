@@ -2,7 +2,6 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -10,6 +9,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.IO;
 using FreeTrainSimulator.Online.Operations;
 
 using MemoryPack;
@@ -91,17 +91,9 @@ namespace Orts.Simulation.Commanding.Replay
             return entries;
         }
 
-        internal static async Task WriteAsync(string filePath, IReadOnlyList<IReplayEntry> entries, bool cameraHistoryOmitted, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string destination = Path.GetFullPath(filePath);
-            string temporary = Path.Combine(Path.GetDirectoryName(destination), $"{Guid.NewGuid():N}{FileNameExtensions.ReplayFile}.tmp");
-            bool created = false;
-            try
-            {
-                FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
-                created = true;
-                await using (stream.ConfigureAwait(false))
+        internal static Task WriteAsync(string filePath, IReadOnlyList<IReplayEntry> entries, bool cameraHistoryOmitted, CancellationToken cancellationToken) =>
+            FileIO.PublishWithDiskFlushAsync(filePath, FileAccess.Write, overwrite: true,
+                async (stream, token) =>
                 {
                     byte[] prefix = new byte[FrameHeaderBytes];
                     // Older readers reject a negative count rather than replaying without the camera restriction.
@@ -111,10 +103,10 @@ namespace Orts.Simulation.Commanding.Replay
                         Version = VersionInfo.Version,
                         EntryCount = storedCount,
                     });
-                    await WriteFrameAsync(stream, prefix.AsMemory(1), header, cancellationToken).ConfigureAwait(false);
+                    await WriteFrameAsync(stream, prefix.AsMemory(1), header, token).ConfigureAwait(false);
                     foreach (IReplayEntry entry in entries)
                     {
-                        cancellationToken.ThrowIfCancellationRequested();
+                        token.ThrowIfCancellationRequested();
                         prefix[0] = (byte)GetKind(entry);
                         byte[] payload = entry switch
                         {
@@ -169,40 +161,20 @@ namespace Orts.Simulation.Commanding.Replay
                             ReplayEntry<EndOfTrainMountRequest> mount => MemoryPackSerializer.Serialize(mount),
                             _ => throw new NotSupportedException($"Unsupported replay entry: {entry.GetType().Name}."),
                         };
-                        await WriteFrameAsync(stream, prefix, payload, cancellationToken).ConfigureAwait(false);
+                        await WriteFrameAsync(stream, prefix, payload, token).ConfigureAwait(false);
                     }
-                    await stream.FlushToDiskAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-                }
-                cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, destination, overwrite: true);
-                created = false;
-            }
-            finally
-            {
-                if (created)
-                {
-                    try
-                    {
-                        File.Delete(temporary);
-                    }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                    {
-                        Trace.TraceWarning($"Could not clean up temporary replay file {temporary}: {error.Message}");
-                    }
-                }
-            }
-        }
+                }, cancellationToken);
 
         internal static async Task<(Collection<IReplayEntry> Entries, bool CameraHistoryOmitted)> ReadAsync(string filePath, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            return await FileIO.ReadAsync(filePath, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan, async (stream, token) =>
             {
                 if (stream.Length > MaxFileBytes)
                     throw new InvalidDataException("Replay exceeds the supported file size.");
                 byte[] prefix = new byte[FrameHeaderBytes];
                 byte[] buffer = new byte[MaxPayloadBytes];
-                int headerLength = await ReadFrameAsync(stream, prefix.AsMemory(1), buffer, cancellationToken).ConfigureAwait(false);
+                int headerLength = await ReadFrameAsync(stream, prefix.AsMemory(1), buffer, token).ConfigureAwait(false);
                 ReplayFileHeader header = Decode<ReplayFileHeader>(buffer.AsSpan(0, headerLength));
                 if (!NuGetVersion.TryParse(header.Version, out NuGetVersion minimumVersion))
                     throw new InvalidDataException("Replay header does not contain a valid application version.");
@@ -218,7 +190,7 @@ namespace Orts.Simulation.Commanding.Replay
                 List<IReplayEntry> entries = new List<IReplayEntry>(count);
                 for (int index = 0; index < count; index++)
                 {
-                    int length = await ReadFrameAsync(stream, prefix, buffer, cancellationToken).ConfigureAwait(false);
+                    int length = await ReadFrameAsync(stream, prefix, buffer, token).ConfigureAwait(false);
                     EntryKind kind = (EntryKind)prefix[0];
                     ReadOnlySpan<byte> payload = buffer.AsSpan(0, length);
                     entries.Add(kind switch
@@ -279,7 +251,7 @@ namespace Orts.Simulation.Commanding.Replay
                     throw new InvalidDataException("Unexpected bytes after the final replay entry.");
                 ValidateSession(filePath, entries);
                 return (new Collection<IReplayEntry>(entries), header.EntryCount < 0);
-            }
+            }, cancellationToken).ConfigureAwait(false);
         }
 
         private static async ValueTask WriteFrameAsync(FileStream stream, Memory<byte> prefix, byte[] payload, CancellationToken cancellationToken)
