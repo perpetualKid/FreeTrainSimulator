@@ -28,6 +28,7 @@
 ## Bug Fixes
 
 - Toolbox content folders remain selectable before loading a route, using stable folder and route identities in the startup browser.
+- Container cranes now use the imported rail track reference when matching a wagon, preventing a crash when starting a transfer on a native route.
 - Toolbox opens paths with uninitialized node collections in repair mode without crashing, retaining the empty-path diagnostic.
 - Undocked Toolbox tool windows keep refreshing when routes or paths change, including the Path Editor list and Path Chart.
 - Activity Runner cancels loading and waits for workers before disposing the game, preventing viewer initialization against disposed graphics and input resources when closing during loading.
