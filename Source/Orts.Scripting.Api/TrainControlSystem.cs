@@ -4,7 +4,6 @@ using System.IO.Pipelines;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Api;
 
 using MemoryPack;
 
@@ -528,7 +527,7 @@ namespace Orts.Scripting.Api
         public virtual void HandleEvent(PowerSupplyEvent evt, string message) { }
 
         #region Save State API
-        public abstract class TrainControlSystemSaveState : SaveStateBase
+        public abstract class TrainControlSystemSaveState
         { }
 
         internal protected virtual void OnSnapshot()
