@@ -61,7 +61,7 @@ namespace Tests.FreeTrainSimulator.Simulator
 
             Simulation simulator = await current.CreateSimulator(current.Track with { TrackDatabase = database }, false, TestContext.CancellationToken).ConfigureAwait(false);
 
-            Assert.IsTrue(simulator.FuelManager.FuelPickupItems.ContainsKey(0));
+            Assert.AreEqual(1, simulator.FuelManager.FuelPickupItems[0].TrackNodeIndex);
         }
 
         /// <summary>Bounded Toolbox reversal retains its selected track through guarded save, reload, and public startup.</summary>

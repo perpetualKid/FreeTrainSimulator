@@ -110,6 +110,8 @@ namespace Orts.Simulation.World
             ArgumentNullException.ThrowIfNull(pickupObject);
 
             containerManager = manager;
+            TrackNodeIndex = item.TrackNodeIndex;
+            TrackNode = item.TrackNode;
             worldPosition = shapePosition;
             MaxStackedContainers = pickupObject.MaxStackedContainers;
             stackLocationsLength = pickupObject.StackLocationsLength;

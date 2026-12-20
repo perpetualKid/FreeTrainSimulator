@@ -53,11 +53,11 @@ namespace Orts.Simulation.World
 
         private static Dictionary<int, FuelPickupItem> GetFuelPickupItemsFromDB(TrackDatabase trackDatabase)
         {
-            return (from selector in trackDatabase.TrackItemSelectors.Values
-                    where !selector.TrackItems.IsDefaultOrEmpty
-                    from itemRef in selector.TrackItems.Distinct()
+            return (from selector in trackDatabase.TrackItemSelectors
+                    where !selector.Value.TrackItems.IsDefaultOrEmpty
+                    from itemRef in selector.Value.TrackItems.Distinct()
                     where trackDatabase.TrackItems[itemRef] is PickupTrackItem
-                    select new KeyValuePair<int, FuelPickupItem>(itemRef, new FuelPickupItem(trackDatabase.TrackItems[itemRef].Location)))
+                    select new KeyValuePair<int, FuelPickupItem>(itemRef, new FuelPickupItem(trackDatabase.TrackItems[itemRef].Location) { TrackNodeIndex = selector.Key }))
                     .ToDictionary(_ => _.Key, _ => _.Value);
         }
 
@@ -102,6 +102,7 @@ namespace Orts.Simulation.World
 
         internal ref readonly WorldLocation Location => ref location;
         public TrackNode TrackNode { get; protected set; }
+        public int? TrackNodeIndex { get; internal init; }
 
         public FuelPickupItem(in WorldLocation location)
         {
@@ -109,15 +110,17 @@ namespace Orts.Simulation.World
         }
 
         public FuelPickupItem(TrackNode trackNode, in WorldLocation location)
+            : this(location)
         {
             TrackNode = trackNode;
-            this.location = location;
+            TrackNodeIndex = trackNode?.Index;
         }
 
         public FuelPickupItem(TrackNode trackNode, TrackItem trackItem)
         {
             ArgumentNullException.ThrowIfNull(trackItem);
             TrackNode = trackNode;
+            TrackNodeIndex = trackNode?.Index;
             location = trackItem.Location;
         }
 
