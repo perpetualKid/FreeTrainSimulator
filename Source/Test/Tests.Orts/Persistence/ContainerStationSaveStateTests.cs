@@ -20,6 +20,8 @@ namespace Tests.Orts.Persistence
     [TestClass]
     public sealed class ContainerStationSaveStateTests
     {
+        private static readonly string[] ExpectedStackOrder = ["bottom", "top"];
+
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
@@ -55,7 +57,7 @@ namespace Tests.Orts.Persistence
 
             Assert.IsNull(station.StackLocations[0].Containers);
             Assert.IsEmpty(station.StackLocations[1].Containers);
-            Assert.AreSequenceEqual(new[] { "bottom", "top" }, station.StackLocations[2].Containers.Select(container => container.Name).ToArray());
+            Assert.AreSequenceEqual(ExpectedStackOrder, station.StackLocations[2].Containers.Select(container => container.Name));
             Assert.AreEqual(2, station.Containers.Count);
             Assert.AreSame(station.StackLocations[2].Containers[0], station.Containers[0]);
             Assert.AreSame(station.StackLocations[2].Containers[1], station.Containers[1]);

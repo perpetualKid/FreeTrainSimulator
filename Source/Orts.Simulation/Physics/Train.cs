@@ -825,7 +825,7 @@ namespace Orts.Simulation.Physics
             DisplayMessage = saveState.DisplayMessage;
             Delay = saveState.Delay;
 
-            PassedSignalSpeeds = SaveStateMap.Thaw(saveState.PassedSignalSpeedsEntries) ?? throw new ArgumentNullException(nameof(saveState.PassedSignalSpeedsEntries));
+            PassedSignalSpeeds = SaveStateMap.Thaw(saveState.PassedSignalSpeedsEntries) ?? throw new InvalidDataException("Train save state is missing passed signal speeds.");
 
             lastSignalsPassed.FromArray(saveState.LastPassedSignals.ToArray());
 

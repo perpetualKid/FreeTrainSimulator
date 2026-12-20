@@ -15,6 +15,9 @@ namespace Tests.Orts.Commanding
     [TestClass]
     public sealed class WorldSaveSnapshotWireTests
     {
+        private static readonly int[] ExpectedStationKeys = [71, 3];
+        private static readonly string[] ExpectedPoolKeys = ["Zulu", "alpha"];
+
         [TestMethod]
         public void GameSavePayloadOwnsItsLaunchSelections()
         {
@@ -75,8 +78,8 @@ namespace Tests.Orts.Commanding
             byte[] bytes = MemoryPackSerializer.Serialize(snapshot);
             Assert.AreEqual("b949e5a03f4b76958745e5fbadeb8e063b475b68c160fedc015f7fe5268c82c4", Convert.ToHexStringLower(SHA256.HashData(bytes)));
             SimulatorSaveState restored = MemoryPackSerializer.Deserialize<SimulatorSaveState>(bytes);
-            Assert.AreSequenceEqual(new[] { 71, 3 }, restored.ContainerStations.Keys.ToArray());
-            Assert.AreSequenceEqual(new[] { "Zulu", "alpha" }, restored.TimeTablePools.Keys.ToArray());
+            Assert.AreSequenceEqual(ExpectedStationKeys, restored.ContainerStations.Keys);
+            Assert.AreSequenceEqual(ExpectedPoolKeys, restored.TimeTablePools.Keys);
         }
 
         [TestMethod]

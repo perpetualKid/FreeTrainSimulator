@@ -17,12 +17,14 @@ namespace FreeTrainSimulator.Models.SaveState
         public TrackCircuitPinMatrix ActivePins { get; init; }
 
         // Preserve the rectangular array formatter and both dimensions on the wire.
+#pragma warning disable CA1814
         [MemoryPackInclude]
         private TrackCircuitPinSaveState[,] SerializedActivePins
         {
             get => ActivePins?.ToArray();
             init => ActivePins = value == null ? null : new TrackCircuitPinMatrix(value);
         }
+#pragma warning restore CA1814
 
         public int JunctionSetManual { get; init; }
         public int JunctionLastRoute { get; init; }

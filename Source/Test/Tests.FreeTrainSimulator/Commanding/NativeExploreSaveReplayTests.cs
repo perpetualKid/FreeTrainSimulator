@@ -48,6 +48,8 @@ namespace Tests.FreeTrainSimulator.Commanding
         private const float CheckpointBrake = 0.25f;
         private const float TargetBrake = 0.45f;
         private const float ExploreBrakeTolerance = 0.001f;
+        private static readonly int[] ExpectedAttachKeys = [12, 3, 2];
+        private static readonly int[] ExpectedAttachTrainNumbers = [21, 22];
 
         [TestMethod]
         public async Task TimetableSnapshotPreservesDelaySlotsAndOwnsPendingListsAsync()
@@ -78,15 +80,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(7, restored.DelayedStartSettings[DelayedStartType.PathRestart].RandomPart);
             Assert.AreEqual(29, restored.DelayedStartSettings[DelayedStartType.StationRestart].FixedPart);
             Assert.AreEqual(11, restored.DelayedStartSettings[DelayedStartType.StationRestart].RandomPart);
-            Assert.AreSequenceEqual(new[] { 12, 3, 2 }, timetable.NeedAttachEntries.Select(entry => entry.Key));
-            Assert.AreSequenceEqual(new[] { 21, 22 }, restored.NeedAttach[12]);
+            Assert.AreSequenceEqual(ExpectedAttachKeys, timetable.NeedAttachEntries.Select(entry => entry.Key));
+            Assert.AreSequenceEqual(ExpectedAttachTrainNumbers, restored.NeedAttach[12]);
             Assert.IsEmpty(restored.NeedAttach[3]);
             Assert.IsNull(restored.NeedAttach[2]);
 
             restored.NeedAttach[12].Clear();
             TTTrain restoredAgain = new TTTrain();
             await restoredAgain.Restore(state).ConfigureAwait(false);
-            Assert.AreSequenceEqual(new[] { 21, 22 }, restoredAgain.NeedAttach[12]);
+            Assert.AreSequenceEqual(ExpectedAttachTrainNumbers, restoredAgain.NeedAttach[12]);
         }
 
         [TestMethod]

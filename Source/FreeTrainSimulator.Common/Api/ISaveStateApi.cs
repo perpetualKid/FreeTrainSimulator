@@ -54,8 +54,8 @@ namespace FreeTrainSimulator.Common.Api
             where TRuntime : ISaveStateApi<TSaveState> =>
             ImmutableCollectionsMarshal.AsImmutableArray(await SnapshotItems<TSaveState, TRuntime>(source).ConfigureAwait(false));
 
-        // A default immutable array represents a null collection on the wire.
-        private static ICollection<T> RestoreItems<T>(ImmutableArray<T> saveStates) => saveStates.IsDefault ? null : saveStates;
+        // The restore overloads only read the backing array, which is null for an absent collection.
+        private static T[] RestoreItems<T>(ImmutableArray<T> saveStates) => ImmutableCollectionsMarshal.AsArray(saveStates);
 
         public static ValueTask RestoreCollectionCreateNewItems<TSaveState, TRuntime>(this ICollection<TRuntime> target, ImmutableArray<TSaveState> saveStates)
             where TSaveState : class

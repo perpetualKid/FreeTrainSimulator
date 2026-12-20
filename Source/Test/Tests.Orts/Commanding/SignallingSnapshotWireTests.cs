@@ -17,7 +17,9 @@ namespace Tests.Orts.Commanding
         [TestMethod]
         public void SectionRetainsRectangularPinsAndDictionaryOrder()
         {
+#pragma warning disable CA1814 // Exercise the original rectangular pin encoding.
             TrackCircuitPinSaveState[,] pins = new TrackCircuitPinSaveState[2, 3];
+#pragma warning restore CA1814
             pins[0, 2] = new TrackCircuitPinSaveState { Link = 29, Direction = TrackDirection.Reverse };
             pins[1, 0] = new TrackCircuitPinSaveState { Link = -1, Direction = (TrackDirection)(-1) };
             LegacyCircuitSection legacy = new LegacyCircuitSection
@@ -134,7 +136,9 @@ namespace Tests.Orts.Commanding
     internal sealed partial class LegacyCircuitSection
     {
         public int Index { get; init; }
+#pragma warning disable CA1814 // The reference model must retain the original wire type.
         public TrackCircuitPinSaveState[,] ActivePins { get; init; }
+#pragma warning restore CA1814
         public int JunctionSetManual { get; init; }
         public int JunctionLastRoute { get; init; }
         public LegacyCircuitState TrackCircuitState { get; init; }

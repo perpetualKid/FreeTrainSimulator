@@ -8,7 +8,9 @@ using System.Linq;
 namespace FreeTrainSimulator.Models.SaveState
 {
     /// <summary>An owned map of immutable snapshot values, in the original dictionary enumeration order.</summary>
+#pragma warning disable CA1710 // This snapshot map has no mutable dictionary API.
     public sealed class SaveStateMap<TKey, T> : IReadOnlyDictionary<TKey, T>
+#pragma warning restore CA1710
     {
         private readonly Dictionary<TKey, T> entries;
 
@@ -27,11 +29,13 @@ namespace FreeTrainSimulator.Models.SaveState
         public IEnumerator<KeyValuePair<TKey, T>> GetEnumerator() => entries.GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
+#pragma warning disable CA1000 // The destination snapshot type determines which projection Capture accepts.
         public static SaveStateMap<TKey, T> Capture(Dictionary<TKey, T> source) =>
-            Capture(source, value => value);
+            Capture(source, static value => value);
 
         public static SaveStateMap<TKey, T> Capture<TSource>(Dictionary<TKey, TSource> source, Func<TSource, T> freeze) =>
             source == null ? null : new SaveStateMap<TKey, T>(source.ToDictionary(entry => entry.Key, entry => freeze(entry.Value), source.Comparer));
+#pragma warning restore CA1000
 
         public Dictionary<TKey, T> ToDictionary() => ToDictionary(value => value);
 

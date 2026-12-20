@@ -378,7 +378,7 @@ namespace Orts.Simulation.Timetables
             NeedStationTransfer = new Dictionary<int, List<int>>();
             await NeedStationTransfer.RestoreListDictionary(SaveStateMap.ThawCollections(timetableTrainSaveState.NeedStationTransferEntries)).ConfigureAwait(false);
 
-            NeedTrainTransfer = SaveStateMap.Thaw(timetableTrainSaveState.NeedTrainTransferEntries) ?? throw new ArgumentNullException(nameof(timetableTrainSaveState.NeedTrainTransferEntries));
+            NeedTrainTransfer = SaveStateMap.Thaw(timetableTrainSaveState.NeedTrainTransferEntries) ?? throw new InvalidDataException("Timetable train save state is missing pending train transfers.");
 
             DelayedStartSettings.FromArray(timetableTrainSaveState.DelayedStarts.Select(
                 static delay => new DelayedStart(delay.FixedPart, delay.RandomPart)).ToArray());

@@ -96,8 +96,12 @@ namespace Orts.Simulation.Commanding.Journaling
         }
 
         internal static Task<ValidatedJournalPrefix> ReadRecoveryToCutoffAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs,
-            Func<string, string, (string JournalPath, string BaselinePath)> resolvePair, double recoveryMarginSeconds, CancellationToken cancellationToken) =>
-            ReadPlaybackPrefixAsync(retainedPairs, resolvePair, new ScanRequest { RecoveryMarginSeconds = recoveryMarginSeconds }, cancellationToken);
+            Func<string, string, (string JournalPath, string BaselinePath)> resolvePair, double recoveryMarginSeconds, CancellationToken cancellationToken)
+        {
+            if (!double.IsFinite(recoveryMarginSeconds) || recoveryMarginSeconds < 0)
+                throw new ArgumentOutOfRangeException(nameof(recoveryMarginSeconds));
+            return ReadPlaybackPrefixAsync(retainedPairs, resolvePair, new ScanRequest { RecoveryMarginSeconds = recoveryMarginSeconds }, cancellationToken);
+        }
 
         internal static Task<ValidatedJournalPrefix> ReadMarkerReplayAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs,
             Func<string, string, (string JournalPath, string BaselinePath)> resolvePair, MarkerReplay replay, CancellationToken cancellationToken) =>
@@ -189,17 +193,13 @@ namespace Orts.Simulation.Commanding.Journaling
         private async Task ScanPrefixAsync(IReadOnlyList<(string JournalPath, string BaselinePath)> retainedPairs, Func<string, string, (string JournalPath, string BaselinePath)> resolvePair)
         {
             ArgumentNullException.ThrowIfNull(retainedPairs);
-            double recoveryMarginSeconds = request.RecoveryMarginSeconds;
-
-            if (!double.IsFinite(recoveryMarginSeconds) || recoveryMarginSeconds < 0)
-                throw new ArgumentOutOfRangeException(nameof(recoveryMarginSeconds));
             cancellationToken.ThrowIfCancellationRequested();
 
             int pairCount = retainedPairs.Count;
             if (pairCount is <= 0 or > RecoveryCatalog.MaxRetainedPairs)
                 throw new ArgumentException($"Supply between 1 and {RecoveryCatalog.MaxRetainedPairs} retained journal pairs.", nameof(retainedPairs));
             if (Start.Segment < 1 || Start.Segment > pairCount)
-                throw new ArgumentOutOfRangeException("startSegment", "The starting segment must exist in the retained chain.");
+                throw new ArgumentException("The retained chain does not contain the requested starting segment.", nameof(retainedPairs));
 
             for (int index = 0; index < pairCount; index++)
             {
