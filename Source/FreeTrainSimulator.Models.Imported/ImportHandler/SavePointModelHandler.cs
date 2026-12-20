@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -15,12 +14,28 @@ using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 
+using Microsoft.Extensions.Logging;
+
 namespace FreeTrainSimulator.Models.Imported.ImportHandler
 {
     // Savepoints models are transient, not persisted
-    internal class SavePointModelHandler : ContentHandlerBase<SavePointModel>
+    internal partial class SavePointModelHandler : ContentHandlerBase<SavePointModel>
     {
         internal const string SourceNameKey = "MstsSourceRoute";
+
+        private static ILogger Logger => ImportLogging.CreateLogger(typeof(SavePointModelHandler));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Skipping savepoint file {FilePath}: unsupported native save format or version.")]
+        private static partial void LogUnsupportedSaveFormat(ILogger logger, string filePath);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Could not read savepoint file {FilePath}.")]
+        private static partial void LogSaveReadFailure(ILogger logger, string filePath, Exception exception);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Savepoint file {FilePath} is not a valid save point file.")]
+        private static partial void LogInvalidSave(ILogger logger, string filePath, Exception exception);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Savepoint file {FilePath} refers to non-existing file.")]
+        private static partial void LogMissingSave(ILogger logger, string filePath);
 
         public static Task<SavePointModel> GetCore(SavePointModel savePointModel, CancellationToken cancellationToken)
         {
@@ -95,7 +110,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                     GameSaveHeader saveState = await GameSaveFile.ReadHeaderAsync(filePath, cancellationToken).ConfigureAwait(false);
                     if (saveState == null)
                     {
-                        Trace.TraceWarning($"Skipping savepoint file {filePath}: unsupported native save format or version.");
+                        LogUnsupportedSaveFormat(Logger, filePath);
                         return null;
                     }
                     SavePointModel result = new SavePointModel()
@@ -118,13 +133,13 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException && error is not InvalidDataException)
                 {
-                    Trace.TraceWarning($"Could not read savepoint file {filePath}: {error.Message}");
+                    LogSaveReadFailure(Logger, filePath, error);
                     return null;
                 }
                 catch (InvalidDataException error)
                 {
                     //not a valid savepoint
-                    Trace.TraceWarning($"Savepoint file {filePath} is not a valid save point file: {error.Message}");
+                    LogInvalidSave(Logger, filePath, error);
 
                     DateTime createdTime = DateTime.MinValue;
                     string[] nameParts = Path.GetFileNameWithoutExtension(filePath).Split(' ');
@@ -158,7 +173,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             }
             else
             {
-                Trace.TraceWarning($"Savepoint file {filePath} refers to non-existing file.");
+                LogMissingSave(Logger, filePath);
                 return null;
             }
         }

@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -12,10 +11,15 @@ using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
 
+using Microsoft.Extensions.Logging;
+
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails
 {
-    internal sealed class WeatherModelHandler : ContentHandlerBase<WeatherModelHeader>
+    internal sealed partial class WeatherModelHandler : ContentHandlerBase<WeatherModelHeader>
     {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Weather file {FilePath} refers to non-existing file.")]
+        private static partial void LogMissingWeatherFile(ILogger logger, string filePath);
+
         internal const string SourceNameKey = "ORSourceWeather";
 
         public static async Task<ImmutableArray<WeatherModelHeader>> ExpandPathModels(RouteModelHeader routeModel, CancellationToken cancellationToken)
@@ -68,7 +72,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails
             }
             else
             {
-                Trace.TraceWarning($"Weather file {filePath} refers to non-existing file.");
+                LogMissingWeatherFile(ImportLogging.CreateLogger(typeof(WeatherModelHandler)), filePath);
                 return null;
             }
         }

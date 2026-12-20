@@ -1,21 +1,18 @@
 ﻿using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Info;
-using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
 
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler
 {
-    public static class ContentModelConverter
+    public static partial class ContentModelConverter
     {
         public static async Task<ContentModel> SetupContent(ContentModel contentModel, bool refresh, IProgress<int> progressClient, CancellationToken cancellationToken)
         {
@@ -25,11 +22,12 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
 
+                ILogger logger = ImportLogging.CreateLogger(typeof(ContentModelConverter));
                 int folderCount = contentModel.ContentFolders.Length;
                 int completedCount = 0;
                 await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
                 {
-                    _ = await ConvertContent(folderModel, refresh, cancellationToken).ConfigureAwait(false);
+                    _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
                     _ = Interlocked.Increment(ref completedCount);
                     progressClient?.Report(completedCount * 100 / folderCount);
                 }).ConfigureAwait(false);
@@ -45,26 +43,26 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
 
+                ILogger logger = ImportLogging.CreateLogger(typeof(ContentModelConverter));
                 await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
                 {
-                    _ = await ConvertContent(folderModel, refresh, cancellationToken).ConfigureAwait(false);
+                    _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
                 }).ConfigureAwait(false);
             }
             return contentModel;
         }
 
-        private static async Task<FolderModel> ConvertContent(FolderModel folderModel, bool refresh, CancellationToken cancellationToken)
+        private static async Task<FolderModel> ConvertContent(FolderModel folderModel, bool refresh, ILogger logger, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
 
-            ILogger logger = ApplicationSession.Current?.LoggerFactory.CreateLogger(typeof(ContentModelConverter).FullName) ?? NullLogger.Instance;
             using (logger.BeginScope("Import folder={FolderId}", folderModel.Id))
             {
-                return await ConvertFolder(folderModel, refresh, cancellationToken).ConfigureAwait(false);
+                return await ConvertFolder(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        private static async Task<FolderModel> ConvertFolder(FolderModel folderModel, bool refresh, CancellationToken cancellationToken)
+        private static async Task<FolderModel> ConvertFolder(FolderModel folderModel, bool refresh, ILogger logger, CancellationToken cancellationToken)
         {
             if (VersionInfo.Compare(folderModel.Version) > 0 || refresh)
             {
@@ -79,10 +77,9 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
                 await Parallel.ForEachAsync(routes, cancellationToken, async (routeModel, iterationCancellationToken) =>
                 {
-                    ILogger logger = ApplicationSession.Current?.LoggerFactory.CreateLogger(typeof(ContentModelConverter).FullName) ?? NullLogger.Instance;
                     using (logger.BeginScope("Import route={RouteId}", routeModel.Id))
                     {
-                        _ = await ConvertContent(routeModel, refresh, iterationCancellationToken).ConfigureAwait(false);
+                        _ = await ConvertContent(routeModel, refresh, logger, iterationCancellationToken).ConfigureAwait(false);
                     }
                 }).ConfigureAwait(false);
             }
@@ -90,7 +87,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             return folderModel;
         }
 
-        private static async Task<RouteModelHeader> ConvertContent(RouteModelHeader routeModel, bool refresh, CancellationToken cancellationToken)
+        private static async Task<RouteModelHeader> ConvertContent(RouteModelHeader routeModel, bool refresh, ILogger logger, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
 
@@ -106,12 +103,12 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 if (modelVersionUpgradeRequired)
                 {
-                    Trace.TraceInformation($"Migrating persisted route '{routeModel.Id}' in place due to version upgrade.");
+                    LogPersistedRouteUpgrade(logger, routeModel.Id);
                     return await RouteModelImportHandler.RefreshPersistedRouteModel(routeModel, cancellationToken).ConfigureAwait(false);
                 }
 
                 if (sourceBacked)
-                    Trace.TraceWarning($"Preserving source-backed route '{routeModel.Id}' although its MSTS source is unavailable; version is already current.");
+                    LogUnavailableRouteSource(logger, routeModel.Id);
                 return routeModel;
             }
 
@@ -130,5 +127,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
             return routeModel;
         }
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Migrating persisted route '{RouteId}' in place due to version upgrade.")]
+        private static partial void LogPersistedRouteUpgrade(ILogger logger, string routeId);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Preserving source-backed route '{RouteId}' although its MSTS source is unavailable; version is already current.")]
+        private static partial void LogUnavailableRouteSource(ILogger logger, string routeId);
     }
 }

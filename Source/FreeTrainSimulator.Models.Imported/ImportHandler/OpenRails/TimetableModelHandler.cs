@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -13,13 +12,18 @@ using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
 
+using Microsoft.Extensions.Logging;
+
 using Orts.Formats.OpenRails.Files;
 using Orts.Formats.OpenRails.Models;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails
 {
-    internal class TimetableModelHandler : ContentHandlerBase<TimetableModel>
+    internal partial class TimetableModelHandler : ContentHandlerBase<TimetableModel>
     {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Timetable file {FilePath} refers to non-existing file.")]
+        private static partial void LogMissingTimetableFile(ILogger logger, string filePath);
+
         internal const string SourceNameKey = "OrSourceRoute";
 
         public static async Task<ImmutableArray<TimetableModel>> ExpandTimetableModels(RouteModelHeader routeModel, CancellationToken cancellationToken)
@@ -110,7 +114,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails
             }
             else
             {
-                Trace.TraceWarning($"Timetable file {filePath} refers to non-existing file.");
+                LogMissingTimetableFile(ImportLogging.CreateLogger(typeof(TimetableModelHandler)), filePath);
                 return null;
             }
         }

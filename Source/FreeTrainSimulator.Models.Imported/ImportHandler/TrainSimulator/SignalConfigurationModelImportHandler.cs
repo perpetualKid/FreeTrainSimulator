@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +11,7 @@ using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Signalling;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 
 using Orts.Formats.Msts;
@@ -19,8 +19,16 @@ using Orts.Formats.Msts.Files;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
-    internal class SignalConfigurationModelImportHandler : ContentHandlerBase<SignalConfigurationModel>
+    internal partial class SignalConfigurationModelImportHandler : ContentHandlerBase<SignalConfigurationModel>
     {
+        private static ILogger Logger => ImportLogging.CreateLogger(typeof(SignalConfigurationModelImportHandler));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Signal configuration file not found: {FilePath}")]
+        private static partial void LogMissingSignalConfiguration(ILogger logger, string filePath);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Missing or invalid signal light {LightName} for signal type {SignalType} in {FilePath}")]
+        private static partial void LogInvalidSignalLight(ILogger logger, string lightName, string signalType, string filePath);
+
         internal const string SourceNameKey = "ScriptFilesPath";
 
         public static Task<SignalConfigurationModel> ExpandSignalConfigurationModel(RouteModelHeader routeModel, CancellationToken cancellationToken)
@@ -40,7 +48,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 
             if (!System.IO.File.Exists(sigcfgFile))
             {
-                Trace.TraceWarning($"Signal Configuration File not found: {sigcfgFile}");
+                LogMissingSignalConfiguration(Logger, sigcfgFile);
                 return null;
             }
 
@@ -109,7 +117,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     {
                         if (!signalConfigurationFile.LightsTable.TryGetValue(light.Name, out Orts.Formats.Msts.Models.LightTableEntry colorEntry))
                         {
-                            Trace.TraceWarning($"Missing or invalid signal light {light.Name} for signal type {signalType.Value.Name} in {sigcfgFile}");
+                            LogInvalidSignalLight(Logger, light.Name, signalType.Value.Name, sigcfgFile);
                         }
                         return new SignalLight(light.Position, colorEntry?.Color ?? Color.Black)
                         {

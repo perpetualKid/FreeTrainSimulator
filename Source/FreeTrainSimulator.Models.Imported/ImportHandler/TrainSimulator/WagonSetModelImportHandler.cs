@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -12,12 +11,22 @@ using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
 
+using Microsoft.Extensions.Logging;
+
 using Orts.Formats.Msts.Files;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
-    internal sealed class WagonSetModelImportHandler : ContentHandlerBase<WagonSetModel>
+    internal sealed partial class WagonSetModelImportHandler : ContentHandlerBase<WagonSetModel>
     {
+        private static ILogger Logger => ImportLogging.CreateLogger(typeof(WagonSetModelImportHandler));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Consist file {FilePath} refers to consist Id {ConsistId}. Renaming to {SourceName}.")]
+        private static partial void LogConsistRename(ILogger logger, string filePath, string consistId, string sourceName);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Consist file {FilePath} refers to non-existing file.")]
+        private static partial void LogMissingConsistFile(ILogger logger, string filePath);
+
         internal const string SourceNameKey = "MstsSourceConsist";
 
         public static WagonSetModel Missing = new WagonSetModel()
@@ -111,7 +120,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 //this is the case where a file may have been renamed but not the consist id, ie. in case of copy cloning, so adopting the filename as id
                 if (string.IsNullOrEmpty(wagonSetModel.Id) || !string.Equals(wagonSetModel.Tags[SourceNameKey].Trim(), wagonSetModel.Id, StringComparison.OrdinalIgnoreCase))
                 {
-                    Trace.TraceWarning($"Consist file {filePath} refers to consist Id {wagonSetModel.Id}. Renaming to {wagonSetModel.Tags[SourceNameKey]}");
+                    LogConsistRename(Logger, filePath, wagonSetModel.Id, wagonSetModel.Tags[SourceNameKey]);
                     wagonSetModel = wagonSetModel with { Id = wagonSetModel.Tags[SourceNameKey] };
                 }
                 await Create(wagonSetModel, folderModel, cancellationToken).ConfigureAwait(false);
@@ -119,7 +128,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             }
             else
             {
-                Trace.TraceWarning($"Consist file {filePath} refers to non-existing file.");
+                LogMissingConsistFile(Logger, filePath);
                 return null;
             }
         }

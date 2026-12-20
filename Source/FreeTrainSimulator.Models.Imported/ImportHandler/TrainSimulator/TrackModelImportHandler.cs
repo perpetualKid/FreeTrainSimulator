@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -22,7 +21,7 @@ using Orts.Formats.Msts.Models;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
-    internal class TrackModelImportHandler : ContentHandlerBase<TrackModel>
+    internal partial class TrackModelImportHandler : ContentHandlerBase<TrackModel>
     {
         public static Task<TrackModel> ExpandTrackModel(RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
@@ -49,7 +48,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     tdbFile = routeModel.MstsRouteFolder().TrackDatabaseFile(routeModelExtended.RouteKey);
                     if (!System.IO.File.Exists(tdbFile))
                     {
-                        Trace.TraceError($"Track Database File not found in {tdbFile}");
+                        LogMissingTrackDatabase(Logger, tdbFile);
                         return;
                     }
                 trackDB = new TrackDatabaseFile(tdbFile).TrackDB;
@@ -59,7 +58,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     rdbFile = routeModel.MstsRouteFolder().RoadTrackDatabaseFile(routeModelExtended.RouteKey);
                     if (!System.IO.File.Exists(rdbFile))
                     {
-                        Trace.TraceInformation($"Road Database File not found in {rdbFile}");
+                        LogMissingRoadDatabase(Logger, rdbFile);
                         return;
                     }
                     roadTrackDB = new RoadDatabaseFile(rdbFile).RoadTrackDB;
@@ -122,7 +121,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 
             if (result.Length <= result[^1].NodeIndex)
             {
-                Trace.TraceError($"Non-consecutive tracknode indexes found in track database {trackdatabaseFile}");
+                LogNonConsecutiveNodeIndices(Logger, trackdatabaseFile);
             }
             return result;
         }
@@ -158,14 +157,14 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     case VectorNode vectorNode:
                         if (vectorNode.VectorSections.Length == 0)
                         {
-                            Trace.TraceWarning($"Vector Node #{vectorNode.NodeIndex} in track database {trackdatabaseFile} has no vector sections.");
+                            LogEmptyVectorNode(Logger, vectorNode.NodeIndex, trackdatabaseFile);
                         }
                         else
                         {
                             for (int i = 0; i < vectorNode.VectorSections.Length; i++)
                             {
                                 if (!trackSections.TrackSections.ContainsKey(vectorNode.VectorSections[i].NodeIndex))
-                                    Trace.TraceWarning($"Vector Node #{vectorNode.NodeIndex} Section {i} SectionIndex {vectorNode.VectorSections[i].NodeIndex} in track database {trackdatabaseFile} not found.");
+                                    LogMissingVectorSection(Logger, vectorNode.NodeIndex, i, vectorNode.VectorSections[i].NodeIndex, trackdatabaseFile);
                             }
                         }
                         break;
@@ -175,7 +174,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 
             if (result.Length <= result[^1].NodeIndex)
             {
-                Trace.TraceError($"Non-consecutive tracknode indexes found in track database {trackdatabaseFile}");
+                LogNonConsecutiveNodeIndices(Logger, trackdatabaseFile);
             }
             return result;
         }
@@ -185,7 +184,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             if (!trackSections.TrackShapes.TryGetValue(junctionNode.ShapeIndex, out Track.TrackShape trackShape) ||
                 !trackSections.TrackShapePaths.TryGetValue(junctionNode.ShapeIndex, out ImmutableArray<TrackShapePath> shapePaths))
             {
-                Trace.TraceWarning($"Track Shape Node #{junctionNode.ShapeIndex} not found for Junction Node {junctionNode.Index} in track database {trackdatabaseFile}, can not determine switch characteristics.");
+                LogMissingJunctionShape(Logger, junctionNode.ShapeIndex, junctionNode.Index, trackdatabaseFile);
                 shapePaths = ImmutableArray<TrackShapePath>.Empty;
             }
 
@@ -286,7 +285,6 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                         {
                             TrackItemIndex = trackItem.TrackItemId,
                         });
-                        //Trace.TraceWarning($"Track {trackItem.GetType().Name} #{trackItem.TrackItemId} in track database {trackdatabaseFile} has no (valid) location nor is related to a track vector.");
                         continue;
                     }
                     else
@@ -300,7 +298,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                             {
                                 TrackItemIndex = trackItem.TrackItemId,
                             });
-                            Trace.TraceWarning($"Track {trackItem.GetType().Name} #{trackItem.TrackItemId} in track database {trackdatabaseFile} has no valid location and references non-vector node #{trackNodeIndex}; preserving its index with an empty item.");
+                            LogTrackItemReferencesNonVectorNode(Logger, trackItem.GetType().Name, trackItem.TrackItemId, trackdatabaseFile, trackNodeIndex);
                             continue;
                         }
                         float distance = trackItem.SData1;
@@ -477,7 +475,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                         {
                             TrackItemIndex = trackItem.TrackItemId,
                         });
-                        Trace.TraceWarning($"{trackItem.GetType().Name} Index #{trackItem.TrackItemId} not supported for Track Items in track database {trackdatabaseFile}");
+                        LogUnsupportedTrackItem(Logger, trackItem.GetType().Name, trackItem.TrackItemId, trackdatabaseFile);
                         break;
                 }
             }
@@ -512,13 +510,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                             {
                                 case int n when n < 0:
                                     endName = startName;
-                                    Trace.TraceWarning($"Siding Item pair in track database {trackdatabaseFile} has inconsistent naming " +
-                                        $"from Source Id {start.TrackItemIndex} name \"{start.SidingName}\" to Target id {end.TrackItemIndex} name \"{end.SidingName}\". Using {startName}");
+                                    LogInconsistentSidingNames(Logger, trackdatabaseFile, start.TrackItemIndex, start.SidingName, end.TrackItemIndex, end.SidingName, startName);
                                     break;
                                 case int n when n > 0:
                                     startName = endName;
-                                    Trace.TraceWarning($"Siding Item pair in track database {trackdatabaseFile} has inconsistent naming " +
-                                        $"from Source Id {start.TrackItemIndex} name \"{start.SidingName}\" to Target id {end.TrackItemIndex} name \"{end.SidingName}\". Using {endName}");
+                                    LogInconsistentSidingNames(Logger, trackdatabaseFile, start.TrackItemIndex, start.SidingName, end.TrackItemIndex, end.SidingName, endName);
                                     break;
                                 case 0:
                                     break;
@@ -529,8 +525,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     }
                     else
                     {
-                        Trace.TraceWarning($"Siding Item pair in track database {trackdatabaseFile} has inconsistent linking " +
-                            $"from Source Id {start.TrackItemIndex} to target {start.LinkedSidingItem} vs Target id {end.TrackItemIndex} to source {end.LinkedSidingItem}.");
+                        LogInconsistentSidingLinks(Logger, trackdatabaseFile, start.TrackItemIndex, start.LinkedSidingItem, end.TrackItemIndex, end.LinkedSidingItem);
                     }
                 }
             }
@@ -550,14 +545,14 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                         _ = sidingItemMappings.Remove(end.TrackItemIndex);
                         trackItems[start.TrackItemIndex] = start with { LinkedSidingItem = end.TrackItemIndex };
                         trackItems[end.TrackItemIndex] = end with { LinkedSidingItem = start.TrackItemIndex };
-                        Trace.TraceWarning($"Matching Siding Items in track database {trackdatabaseFile} by Name {start.SidingName} Id {start.TrackItemIndex} to target {start.LinkedSidingItem} vs Target id {item.Value.TrackItemIndex} to source {item.Value.LinkedSidingItem}.");
+                        LogSidingPairMatchedByName(Logger, trackdatabaseFile, start.SidingName, start.TrackItemIndex, start.LinkedSidingItem, end.TrackItemIndex, end.LinkedSidingItem);
                         match = true;
                         break;
                     }
                 }
                 if (!match)
                 {
-                    Trace.TraceWarning($"Linked Siding Item {start.LinkedSidingItem} for Siding Item {start.TrackItemIndex} not found in track database {trackdatabaseFile}.");
+                    LogLinkedSidingMissing(Logger, start.LinkedSidingItem, start.TrackItemIndex, trackdatabaseFile);
                     trackItems[start.TrackItemIndex] = new EmptyTrackItem() { TrackItemIndex = start.TrackItemIndex };
                 }
             }
@@ -590,16 +585,14 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                                     case int n when n < 0:
                                         endName = startName;
                                         end = end with { StationName = endName };
-                                        Trace.TraceWarning($"Platform Item pair in track database {trackdatabaseFile} has inconsistent naming " +
-                                            $"from Source Id {start.TrackItemIndex} name \"{start.PlatformName}\" at station \"{start.StationName}\" " +
-                                            $"to Target id {end.TrackItemIndex} name \"{end.PlatformName}\" at station \"{end.StationName}\". Using {startName}");
+                                        LogInconsistentPlatformNames(Logger, trackdatabaseFile, start.TrackItemIndex, start.PlatformName, start.StationName,
+                                            end.TrackItemIndex, end.PlatformName, end.StationName, startName);
                                         break;
                                     case int n when n > 0:
                                         startName = endName;
                                         start = start with { StationName = startName };
-                                        Trace.TraceWarning($"Platform Item pair in track database {trackdatabaseFile} has inconsistent naming " +
-                                            $"from Source Id {start.TrackItemIndex} name \"{start.PlatformName}\" at station \"{start.StationName}\" " +
-                                            $"to Target id {end.TrackItemIndex} name \"{end.PlatformName}\" at station \"{end.StationName}\". Using {endName}");
+                                        LogInconsistentPlatformNames(Logger, trackdatabaseFile, start.TrackItemIndex, start.PlatformName, start.StationName,
+                                            end.TrackItemIndex, end.PlatformName, end.StationName, endName);
                                         break;
                                     case 0:
                                         break;
@@ -614,16 +607,14 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                                     case int n when n < 0:
                                         endName = startName;
                                         end = end with { StationName = endName };
-                                        Trace.TraceWarning($"Platform Item pair in track database {trackdatabaseFile} has inconsistent naming " +
-                                            $"from Source Id {start.TrackItemIndex} name \"{start.PlatformName}\" at station \"{start.StationName}\" " +
-                                            $"to Target id {end.TrackItemIndex} name \"{end.PlatformName}\" at station \"{end.StationName}\". Using {startName}");
+                                        LogInconsistentPlatformNames(Logger, trackdatabaseFile, start.TrackItemIndex, start.PlatformName, start.StationName,
+                                            end.TrackItemIndex, end.PlatformName, end.StationName, startName);
                                         break;
                                     case int n when n > 0:
                                         startName = endName;
                                         start = start with { StationName = startName };
-                                        Trace.TraceWarning($"Platform Item pair in track database {trackdatabaseFile} has inconsistent naming " +
-                                            $"from Source Id {start.TrackItemIndex} name \"{start.PlatformName}\" at station \"{start.StationName}\" " +
-                                            $"to Target id {end.TrackItemIndex} name \"{end.PlatformName}\" at station \"{end.StationName}\". Using {endName}");
+                                        LogInconsistentPlatformNames(Logger, trackdatabaseFile, start.TrackItemIndex, start.PlatformName, start.StationName,
+                                            end.TrackItemIndex, end.PlatformName, end.StationName, endName);
                                         break;
                                     case 0:
                                         break;
@@ -635,8 +626,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     }
                     else
                     {
-                        Trace.TraceWarning($"Platform Item pair in track database {trackdatabaseFile} has inconsistent linking " +
-                            $"from Source Id {start.TrackItemIndex} to target {start.LinkedPlatformItem} vs Target id {end.TrackItemIndex} to source {end.LinkedPlatformItem}.");
+                        LogInconsistentPlatformLinks(Logger, trackdatabaseFile, start.TrackItemIndex, start.LinkedPlatformItem, end.TrackItemIndex, end.LinkedPlatformItem);
                     }
                 }
             }
@@ -656,16 +646,15 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                         _ = platformItemMappings.Remove(end.TrackItemIndex);
                         trackItems[start.TrackItemIndex] = start with { LinkedPlatformItem = end.TrackItemIndex };
                         trackItems[end.TrackItemIndex] = end with { LinkedPlatformItem = start.TrackItemIndex };
-                        Trace.TraceWarning($"Matching Platform Items in track database {trackdatabaseFile} by Name " +
-                                            $"from Source Id {start.TrackItemIndex} name \"{start.PlatformName}\" at station \"{start.StationName}\" " +
-                                            $"to Target id {end.TrackItemIndex} name \"{end.PlatformName}\" at station \"{end.StationName}\".");
+                        LogPlatformPairMatchedByName(Logger, trackdatabaseFile, start.TrackItemIndex, start.PlatformName, start.StationName,
+                            end.TrackItemIndex, end.PlatformName, end.StationName);
                         match = true;
                         break;
                     }
                 }
                 if (!match)
                 {
-                    Trace.TraceWarning($"Linked Platform Item {start.LinkedPlatformItem} for Platform Item {start.TrackItemIndex} not found in track database {trackdatabaseFile}.");
+                    LogLinkedPlatformMissing(Logger, start.LinkedPlatformItem, start.TrackItemIndex, trackdatabaseFile);
                     trackItems[start.TrackItemIndex] = new EmptyTrackItem() { TrackItemIndex = start.TrackItemIndex };
                 }
             }

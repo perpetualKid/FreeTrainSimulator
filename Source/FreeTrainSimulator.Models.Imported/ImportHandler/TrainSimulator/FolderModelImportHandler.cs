@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security;
@@ -12,12 +11,24 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
-    internal sealed class FolderModelImportHandler : ContentHandlerBase<FolderModel>
+    internal sealed partial class FolderModelImportHandler : ContentHandlerBase<FolderModel>
     {
+        private static ILogger Logger => ImportLogging.CreateLogger(typeof(FolderModelImportHandler));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Folder refresh merge for '{ContentModelId}': configured={ConfiguredCount}, legacy={LegacyCount}, merged={MergedCount}")]
+        private static partial void LogFolderRefreshMerge(ILogger logger, string contentModelId, int configuredCount, int legacyCount, int mergedCount);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Could not import existing content folders.")]
+        private static partial void LogFolderDiscoveryFailure(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Invalid content path '{ContentPath}' for folder '{FolderId}'. Falling back to Id merge key.")]
+        private static partial void LogInvalidFolderPath(ILogger logger, string contentPath, string folderId, Exception exception);
+
         private const string importKey = "$Import";
         private const string ortsFoldersKey = "SOFTWARE\\OpenRails\\ORTS\\Folders";
 
@@ -67,7 +78,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             // ContentModel is the singleton hierarchy root and intentionally has an empty Id
             // (its descriptor persists as 'Content\.content.save'), so label it for readable diagnostics.
             string contentModelId = string.IsNullOrEmpty(contentModel.Id) ? "content root" : contentModel.Id;
-            Trace.TraceInformation($"Folder refresh merge for '{contentModelId}': configured={contentModel.ContentFolders.Length}, legacy={legacyFolders.Length}, merged={result.Length}");
+            LogFolderRefreshMerge(Logger, contentModelId, contentModel.ContentFolders.Length, legacyFolders.Length, result.Length);
 
             string key = contentModel.Hierarchy();
             modelSetTaskCache[key] = Task.FromResult(result);
@@ -119,7 +130,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             }
             catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or ObjectDisposedException)
             {
-                Trace.TraceWarning($"Could not import existing content folders {ex.Message}.");
+                LogFolderDiscoveryFailure(Logger, ex);
             }
 
             return folderModels.ToImmutableArray();
@@ -138,7 +149,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 }
                 catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
                 {
-                    Trace.TraceWarning($"Invalid content path '{folderModel.ContentPath}' for folder '{folderModel.Id}'. Falling back to Id merge key.");
+                    LogInvalidFolderPath(Logger, folderModel.ContentPath, folderModel.Id, ex);
                 }
             }
 

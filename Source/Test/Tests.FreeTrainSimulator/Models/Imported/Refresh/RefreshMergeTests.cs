@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -16,6 +17,7 @@ using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
 
 using MemoryPack;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
@@ -24,7 +26,7 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
     public class RefreshMergeTests
     {
         [TestMethod]
-        public async Task ConvertContentRefreshesModelNativeRouteWhenRouteVersionIsOutdated()
+        public async Task ConvertContentRefreshesOutdatedRouteAndLogsScopedRouteDecisions()
         {
             string uniqueSuffix = Guid.NewGuid().ToString("N");
             ContentModel contentModel = new ContentModel();
@@ -47,14 +49,31 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
             routeModel.Initialize(folderModel);
 
             await SaveRouteModelAsync(routeModel, CancellationToken.None).ConfigureAwait(false);
+            RouteModel unavailableRoute = new RouteModel(WorldLocation.None)
+            {
+                Id = $"Route-Unavailable-{uniqueSuffix}",
+                Name = "Unavailable Source Route",
+                Version = VersionInfo.Version,
+                Tags = new Dictionary<string, string>
+                {
+                    { RouteModelImportHandler.SourceNameKey, $"MissingRoute-{uniqueSuffix}" },
+                }.ToImmutableDictionary(),
+            };
+            unavailableRoute.Initialize(folderModel);
+            await SaveRouteModelAsync(unavailableRoute, CancellationToken.None).ConfigureAwait(false);
 
             // Exercise folder discovery and conversion without discovering real installations from the registry.
             MethodInfo convertFolderMethod = typeof(ContentModelConverter).GetMethod(nameof(ContentModelConverter.ConvertContent),
-                BindingFlags.Static | BindingFlags.NonPublic, new[] { typeof(FolderModel), typeof(bool), typeof(CancellationToken) })
+                BindingFlags.Static | BindingFlags.NonPublic, [typeof(FolderModel), typeof(bool), typeof(ILogger), typeof(CancellationToken)])
                 ?? throw new MissingMethodException(typeof(ContentModelConverter).FullName, nameof(ContentModelConverter.ConvertContent));
-            Func<FolderModel, bool, CancellationToken, Task<FolderModel>> convertFolder =
-                convertFolderMethod.CreateDelegate<Func<FolderModel, bool, CancellationToken, Task<FolderModel>>>();
-            _ = await convertFolder(folderModel, true, CancellationToken.None).ConfigureAwait(false);
+            Func<FolderModel, bool, ILogger, CancellationToken, Task<FolderModel>> convertFolder =
+                convertFolderMethod.CreateDelegate<Func<FolderModel, bool, ILogger, CancellationToken, Task<FolderModel>>>();
+            CapturingLogger logger = new CapturingLogger();
+            _ = await convertFolder(folderModel, true, logger, CancellationToken.None).ConfigureAwait(false);
+
+            Assert.HasCount(2, logger.Entries);
+            AssertRouteLog(logger, LogLevel.Information, 1, folderModel.Id, routeModel.Id);
+            AssertRouteLog(logger, LogLevel.Warning, 2, folderModel.Id, unavailableRoute.Id);
 
             RouteModel refreshedRoute = await RouteModelHandler.GetExtended(routeModel.Id, folderModel, CancellationToken.None).ConfigureAwait(false);
             Assert.IsNotNull(refreshedRoute);
@@ -193,6 +212,34 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
             Assert.IsTrue(mergedFolders.Any(folder => string.Equals(folder.Id, configuredOnlyFolder.Id, StringComparison.OrdinalIgnoreCase)));
             Assert.IsTrue(mergedFolders.Any(folder => string.Equals(folder.Id, legacyOnlyFolder.Id, StringComparison.OrdinalIgnoreCase)));
             Assert.IsFalse(mergedFolders.Any(folder => string.Equals(folder.Id, legacySharedFolder.Id, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        private static void AssertRouteLog(CapturingLogger logger, LogLevel level, int eventId, string folderId, string routeId)
+        {
+            (LogLevel Level, EventId EventId, string RouteId, ImmutableArray<string> Scopes) entry = logger.Entries.Single(entry => entry.EventId.Id == eventId);
+            Assert.AreEqual(level, entry.Level);
+            Assert.AreEqual(routeId, entry.RouteId);
+            CollectionAssert.AreEqual(new[] { $"Import folder={folderId}", $"Import route={routeId}" }, entry.Scopes.ToArray());
+        }
+
+        private sealed class CapturingLogger : ILogger
+        {
+            private readonly LoggerExternalScopeProvider scopes = new LoggerExternalScopeProvider();
+
+            internal ConcurrentQueue<(LogLevel Level, EventId EventId, string RouteId, ImmutableArray<string> Scopes)> Entries { get; } = new();
+
+            public IDisposable BeginScope<TState>(TState state) where TState : notnull => scopes.Push(state);
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
+            {
+                IEnumerable<KeyValuePair<string, object>> properties = Assert.IsInstanceOfType<IEnumerable<KeyValuePair<string, object>>>(state);
+                string routeId = Assert.IsInstanceOfType<string>(properties.Single(property => property.Key == "RouteId").Value);
+                ImmutableArray<string>.Builder activeScopes = ImmutableArray.CreateBuilder<string>();
+                scopes.ForEachScope(static (scope, destination) => destination.Add(scope?.ToString()), activeScopes);
+                Entries.Enqueue((logLevel, eventId, routeId, activeScopes.ToImmutable()));
+            }
         }
 
         private static async Task SaveRouteModelAsync(RouteModel routeModel, CancellationToken cancellationToken)

@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -14,12 +13,25 @@ using FreeTrainSimulator.Models.Imported.Shim;
 
 using FreeTrainSimulator.Runtime.Track;
 
+using Microsoft.Extensions.Logging;
+
 using Orts.Formats.Msts.Files;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
-    internal sealed class PathModelImportHandler : ContentHandlerBase<PathModelHeader>
+    internal sealed partial class PathModelImportHandler : ContentHandlerBase<PathModelHeader>
     {
+        private static ILogger Logger => ImportLogging.CreateLogger(typeof(PathModelImportHandler));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Found duplicate path file '{FilePath}' for base file name '{BaseFileName}' differing only by whitespace. Ignoring this file.")]
+        private static partial void LogDuplicatePathFile(ILogger logger, string filePath, string baseFileName);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Path file {FilePath} refers to path Id {PathId}. Renaming to {SourceName}.")]
+        private static partial void LogPathRename(ILogger logger, string filePath, string pathId, string sourceName);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Path file {FilePath} refers to non-existing file.")]
+        private static partial void LogMissingPathFile(ILogger logger, string filePath);
+
         internal const string SourceNameKey = "MstsSourcePath";
 
         // MSTS ships with 7 unfinished paths, which cannot be used as they reference tracks that do not exist.
@@ -54,7 +66,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     {
                         if (string.Equals(Path.GetFileNameWithoutExtension(file), item.Key, StringComparison.OrdinalIgnoreCase))
                             continue;
-                        Trace.TraceWarning($"Found duplicate file \"{file}\" for same base file name ({item.Key}) differ by whitespace only. Ignoring this file.");
+                        LogDuplicatePathFile(Logger, file, item.Key);
                         pathFiles.Remove(file);
                     }
                 }
@@ -104,7 +116,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 //this is the case where a file may have been renamed but not the path id, ie. in case of copy cloning, so adopting the filename as path id
                 if (string.IsNullOrEmpty(pathModel.Id) || !string.Equals(pathModel.Tags[SourceNameKey].Trim(), pathModel.Id, StringComparison.OrdinalIgnoreCase))
                 {
-                    Trace.TraceWarning($"Path file {filePath} refers to path Id {pathModel.Id}. Renaming to {pathModel.Tags[SourceNameKey]}");
+                    LogPathRename(Logger, filePath, pathModel.Id, pathModel.Tags[SourceNameKey]);
                     pathModel = pathModel with { Id = pathModel.Tags[SourceNameKey] };
                 }
                 await Create(pathModel, routeModel, cancellationToken).ConfigureAwait(false);
@@ -112,7 +124,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             }
             else
             {
-                Trace.TraceWarning($"Path file {filePath} refers to non-existing file.");
+                LogMissingPathFile(Logger, filePath);
                 return null;
             }
         }

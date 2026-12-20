@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -13,14 +12,27 @@ using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
 
+using Microsoft.Extensions.Logging;
+
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Models;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
-    internal sealed class RouteModelImportHandler : ContentHandlerBase<RouteModelHeader>
+    internal sealed partial class RouteModelImportHandler : ContentHandlerBase<RouteModelHeader>
     {
+        private static ILogger Logger => ImportLogging.CreateLogger(typeof(RouteModelImportHandler));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Route refresh merge for folder '{FolderId}': imported={ImportedCount}, preserved={PreservedCount}, merged={MergedCount}")]
+        private static partial void LogRouteRefreshMerge(ILogger logger, string folderId, int importedCount, int preservedCount, int mergedCount);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Unable to resolve source route for '{RouteId}'.")]
+        private static partial void LogSourceRouteResolutionFailure(ILogger logger, string routeId, Exception exception);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Route folder {RouteName} refers to non-existing route.")]
+        private static partial void LogMissingRoute(ILogger logger, string routeName);
+
         internal const string SourceNameKey = "MstsSourceRoute";
 
         public static async Task<ImmutableArray<RouteModelHeader>> ExpandRouteModels(FolderModel folderModel, CancellationToken cancellationToken)
@@ -73,7 +85,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     modelTaskCache[persistedRoute.Hierarchy()] = Task.FromResult(persistedRoute);
             }
 
-            Trace.TraceInformation($"Route refresh merge for folder '{folderModel.Id}': imported={importedRoutes.Count}, preserved={result.Length - importedRoutes.Count}, merged={result.Length}");
+            LogRouteRefreshMerge(Logger, folderModel.Id, importedRoutes.Count, result.Length - importedRoutes.Count, result.Length);
 
             string key = folderModel.Hierarchy();
             modelSetTaskCache[key] = Task.FromResult(result);
@@ -128,7 +140,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             }
             catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException or DirectoryNotFoundException)
             {
-                Trace.TraceWarning($"Unable to resolve source route for '{routeModel.Id}': {ex.Message}");
+                LogSourceRouteResolutionFailure(Logger, routeModel.Id, ex);
                 return false;
             }
         }
@@ -223,7 +235,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             }
             else
             {
-                Trace.TraceWarning($"Route folder {routeFolder.RouteName} refers to non-existing route.");
+                LogMissingRoute(Logger, routeFolder.RouteName);
                 return null;
             }
         }

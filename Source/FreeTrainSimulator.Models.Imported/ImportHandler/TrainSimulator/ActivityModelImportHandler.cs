@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -13,12 +12,31 @@ using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
 
+using Microsoft.Extensions.Logging;
+
 using Orts.Formats.Msts.Files;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
-    internal sealed class ActivityModelImportHandler : ContentHandlerBase<ActivityModelHeader>
+    internal sealed partial class ActivityModelImportHandler : ContentHandlerBase<ActivityModelHeader>
     {
+        private static ILogger Logger => ImportLogging.CreateLogger(typeof(ActivityModelImportHandler));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not read activity file {FilePath}.")]
+        private static partial void LogActivityFileUnavailable(ILogger logger, string filePath, Exception exception);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Could not read activity file {FilePath}.")]
+        private static partial void LogActivityReadError(ILogger logger, string filePath, Exception exception);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Could not read service file {FilePath} for activity {ActivityName}.")]
+        private static partial void LogServiceFileUnavailable(ILogger logger, string filePath, string activityName, Exception exception);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Error, Message = "Could not read service file {FilePath} for activity {ActivityName}.")]
+        private static partial void LogServiceReadError(ILogger logger, string filePath, string activityName, Exception exception);
+
+        [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "Activity file {FilePath} refers to non-existing file.")]
+        private static partial void LogMissingActivityFile(ILogger logger, string filePath);
+
         internal const string SourceNameKey = "MstsSourceActivity";
 
         public static async Task<ImmutableArray<ActivityModelHeader>> ExpandActivityModels(RouteModelHeader routeModel, CancellationToken cancellationToken)
@@ -68,12 +86,12 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
                 {
-                    Trace.TraceWarning($"Could not read activity file {filePath} with reason {ex.Message}.");
+                    LogActivityFileUnavailable(Logger, filePath, ex);
                     return null;
                 }
                 catch (Exception ex) when (ex is SystemException)
                 {
-                    Trace.TraceError($"Could not read activity file {filePath} with reason {ex.Message}.");
+                    LogActivityReadError(Logger, filePath, ex);
                     return null;
                 }
 
@@ -84,12 +102,12 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
                 {
-                    Trace.TraceWarning($"Could not read service file {filePath} for activity {activityFile.Activity.Header.Name} with reason {ex.Message}.");
+                    LogServiceFileUnavailable(Logger, filePath, activityFile.Activity.Header.Name, ex);
                     return null;
                 }
                 catch (Exception ex) when (ex is SystemException)
                 {
-                    Trace.TraceError($"Could not read service file {filePath} for activity {activityFile.Activity.Header.Name} with reason {ex.Message}.");
+                    LogServiceReadError(Logger, filePath, activityFile.Activity.Header.Name, ex);
                     return null;
                 }
 
@@ -135,7 +153,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             }
             else
             {
-                Trace.TraceWarning($"Activity file {filePath} refers to non-existing file.");
+                LogMissingActivityFile(Logger, filePath);
                 return null;
             }
         }
