@@ -112,7 +112,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             if (membership == "conflict")
             {
                 InvalidDataException exception = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => resumed.Restore(saved).AsTask()).ConfigureAwait(false);
-                StringAssert.Contains(exception.Message, "Conflicting active timetable train identity");
+                Assert.Contains("Conflicting active timetable train identity", exception.Message, System.StringComparison.Ordinal);
                 return;
             }
             await resumed.Restore(saved).ConfigureAwait(false);
@@ -145,7 +145,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 resumed.AI.TrainsToRemoveFromAI.Add(canonical);
                 resumed.AI.TrainsToAdd.Add(canonical);
                 SimulatorSaveState nextSave = await resumed.Snapshot().ConfigureAwait(false);
-                Assert.AreSequenceEqual(new[] { 0, 7 }, nextSave.TimetableTrains.Select(train => train.TrainNumber));
+                Assert.AreSequenceEqual(expected, nextSave.TimetableTrains.Select(train => train.TrainNumber));
                 Assert.AreSame(canonical, resumed.AI.AITrains[0]);
                 Assert.IsEmpty(resumed.AI.TrainsToRemoveFromAI);
                 resumed.Update(0.125);
@@ -154,5 +154,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreSame(canonical, resumed.Trains.Single(train => train.Number == 0));
             }
         }
+
+        private static readonly int[] expected = new[] { 0, 7 };
     }
 }

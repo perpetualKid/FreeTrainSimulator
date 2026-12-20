@@ -11,7 +11,6 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.SaveState;
-using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Track;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -30,6 +29,9 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        private static readonly int[] expectedArray2917 = new[] { 29, 17 };
+
+
         [TestMethod]
         [DataRow(true)]
         [DataRow(false)]
@@ -141,7 +143,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreEqual(phase, control.MovingTableState);
             Assert.AreEqual(MovingTableAction.FromAccess, control.MovingTableAction);
             Assert.AreSame(resumed.MovingTables[0], resumed.ActiveMovingTable);
-            Assert.AreSequenceEqual(new[] { 29, 17 }, table.WaitingTrains);
+            Assert.AreSequenceEqual(expectedArray2917, table.WaitingTrains);
             TimetableTurntablePool restoredPool = Assert.IsInstanceOfType<TimetableTurntablePool>(resumed.PoolHolder.Pools[poolName]);
             TrackCircuitSection section = restoredPool.AdditionalTurntableDetails.AccessPaths[0].AccessPath[0].TrackCircuitSection;
             Assert.AreSame(TrackCircuitSection.TrackCircuitList[section.Index], section);
@@ -198,7 +200,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsFalse(departing.MovingTables[1].InUse);
 
                 InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => RestoreTimetableAsync(source, missingPoses, token)).ConfigureAwait(false);
-                StringAssert.Contains(error.Message, "bridge-relative car positions");
+                Assert.Contains("bridge-relative car positions", error.Message, System.StringComparison.Ordinal);
                 return;
             }
             else
@@ -214,7 +216,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             control.RemoveTrainFromTurntable();
             Assert.IsFalse(table.InUse);
             Assert.IsEmpty(table.TrainsOnMovingTable);
-            Assert.AreSequenceEqual(new[] { 29, 17 }, table.WaitingTrains);
+            Assert.AreSequenceEqual(expectedArray2917, table.WaitingTrains);
             Assert.AreEqual(18f, (await train.Snapshot().ConfigureAwait(false)).TrainMaximumSpeed);
 
             SimulatorSaveState reordered = save.Payload.Simulator with
@@ -222,7 +224,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 MovingTables = [.. save.Payload.Simulator.MovingTables.Reverse()],
             };
             InvalidDataException orderError = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => RestoreTimetableAsync(source, reordered, token)).ConfigureAwait(false);
-            StringAssert.Contains(orderError.Message, "table order or identities have changed");
+            Assert.Contains("table order or identities have changed", orderError.Message, StringComparison.Ordinal);
 
             void AssertCarPoseAt(float angle)
             {

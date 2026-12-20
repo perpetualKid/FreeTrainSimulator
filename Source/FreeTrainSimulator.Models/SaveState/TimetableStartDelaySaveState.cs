@@ -4,7 +4,7 @@ namespace FreeTrainSimulator.Models.SaveState
 {
     // MemoryPack persists these unmanaged values in declaration order.
     [StructLayout(LayoutKind.Sequential)]
-    public readonly struct TimetableStartDelaySaveState
+    public readonly record struct TimetableStartDelaySaveState
     {
         /// <summary>Fixed component of the timetable start delay, in seconds.</summary>
         public int FixedPart { get; init; }

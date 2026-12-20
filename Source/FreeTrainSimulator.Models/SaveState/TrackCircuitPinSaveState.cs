@@ -6,7 +6,7 @@ namespace FreeTrainSimulator.Models.SaveState
 {
     // MemoryPack persists these unmanaged values in declaration order.
     [StructLayout(LayoutKind.Sequential)]
-    public readonly struct TrackCircuitPinSaveState
+    public readonly record struct TrackCircuitPinSaveState
     {
         /// <summary>Index of the linked circuit section, or -1 for an inactive pin.</summary>
         public int Link { get; init; }

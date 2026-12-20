@@ -293,6 +293,7 @@ namespace Tests.Orts.Commanding
                 PathId = "fixture-path",
                 WagonSetId = "fixture-consist",
             };
+#pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
             SimulatorSaveState simulator = new SimulatorSaveState
             {
                 ClockTime = Clock,
@@ -351,6 +352,7 @@ namespace Tests.Orts.Commanding
                     },
                 ],
             };
+#pragma warning restore CA1814 // Prefer jagged arrays over multidimensional
             Guid sessionId = new Guid("00112233-4455-6677-8899-aabbccddeeff");
             Guid baselineId = new Guid("12345678-1234-5678-9abc-def012345678");
             JournalSegmentBaseline baseline = new JournalSegmentBaseline(sessionId, baselineId, Clock, "fixture-folder/fixture-route", selections, simulator, 42.75)

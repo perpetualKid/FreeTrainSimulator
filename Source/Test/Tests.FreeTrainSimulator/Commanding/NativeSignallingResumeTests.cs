@@ -108,7 +108,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
 
             SavedRouteTopologyMismatchException error = await Assert.ThrowsExactlyAsync<SavedRouteTopologyMismatchException>(() => environment.Restore(snapshot).AsTask()).ConfigureAwait(false);
-            StringAssert.Contains(error.Message, errorText);
+            Assert.Contains(errorText, error.Message, System.StringComparison.Ordinal);
             Assert.AreEqual(SignalHoldState.None, signal.HoldState);
         }
 

@@ -44,7 +44,7 @@ namespace Tests.FreeTrainSimulator.Simulator
 
             Assert.IsFalse(File.Exists(cacheFile));
             AIPath cold = Load(source.Id);
-            byte[] original = File.ReadAllBytes(cacheFile);
+            byte[] original = await File.ReadAllBytesAsync(cacheFile).ConfigureAwait(false);
             File.SetLastWriteTimeUtc(cacheFile, DateTime.UnixEpoch);
             DateTime cachedTime = File.GetLastWriteTimeUtc(cacheFile);
             AIPath warm = Load(source.Id);
@@ -53,9 +53,9 @@ namespace Tests.FreeTrainSimulator.Simulator
 
             byte[] damaged = (byte[])original.Clone();
             damaged[^1] ^= 1;
-            File.WriteAllBytes(cacheFile, damaged);
+            await File.WriteAllBytesAsync(cacheFile, damaged).ConfigureAwait(false);
             AssertGraph(cold, Load(source.Id));
-            Assert.AreSequenceEqual(original, File.ReadAllBytes(cacheFile));
+            Assert.AreSequenceEqual(original, await File.ReadAllBytesAsync(cacheFile).ConfigureAwait(false));
 
             using (FileStream locked = File.Open(cacheFile, FileMode.Open, FileAccess.Read, FileShare.None))
             {
@@ -64,7 +64,7 @@ namespace Tests.FreeTrainSimulator.Simulator
 
             PathModel renamed = await PathModelHandler.UpdatePath(source with { Name = "Changed path name" }, fixture.Route, token).ConfigureAwait(false);
             AIPath updated = Load(renamed.Id);
-            byte[] updatedBytes = File.ReadAllBytes(cacheFile);
+            byte[] updatedBytes = await File.ReadAllBytesAsync(cacheFile).ConfigureAwait(false);
             Assert.AreEqual(renamed.Name, updated.PathName);
             Assert.IsFalse(original.SequenceEqual(updatedBytes), "Changing native path data must invalidate the cache.");
 
@@ -76,7 +76,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             await fixture.CreateSimulator(fixture.Track with { TrackDatabase = database }, false, token).ConfigureAwait(false);
             Assert.IsTrue(RuntimeDataResolver.Instance.TrackWorld.TrackDatabase.TrackItemSelectors.ContainsKey(1));
             AssertGraph(updated, Load(renamed.Id));
-            byte[] trackBytes = File.ReadAllBytes(cacheFile);
+            byte[] trackBytes = await File.ReadAllBytesAsync(cacheFile).ConfigureAwait(false);
             Assert.IsFalse(updatedBytes.SequenceEqual(trackBytes), "Changing the native rail database must invalidate the cache.");
 
             await TrackSectionsModelHandler.Create(fixture.Sections with { TrackSections = fixture.Sections.TrackSections.Add(2, new TrackSection { SectionIndex = 2, Length = 75 }) }, fixture.Route, token).ConfigureAwait(false);
@@ -85,7 +85,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             await RuntimeDataResolver.Initialize(resolver.RouteData, resolver.MetricUnits, resolver.RuntimeReferenceResolver, token).ConfigureAwait(false);
             Assert.IsTrue(RuntimeDataResolver.Instance.TrackSections.TrackSections.ContainsKey(2));
             AssertGraph(updated, Load(renamed.Id));
-            Assert.IsFalse(trackBytes.SequenceEqual(File.ReadAllBytes(cacheFile)), "Changing native track sections must invalidate the cache.");
+            Assert.IsFalse(trackBytes.SequenceEqual(await File.ReadAllBytesAsync(cacheFile).ConfigureAwait(false)), "Changing native track sections must invalidate the cache.");
         }
 
         // Simulate infrastructure reload without changing the route identity or its disk cache key.

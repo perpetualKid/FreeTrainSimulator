@@ -192,8 +192,11 @@ namespace Orts.Simulation.Commanding.Journaling
                 await AppendPendingFrameAsync(stream, retry, cancellationToken).ConfigureAwait(false);
             else
             {
-                await using (FileStream part = OpenPart(ContinuationPath(stream.Name, partNumber), FileMode.Open, FileAccess.Write, FileShare.None))
+                FileStream part = OpenPart(ContinuationPath(stream.Name, partNumber), FileMode.Open, FileAccess.Write, FileShare.None);
+                await using (part.ConfigureAwait(false))
+                { 
                     await AppendPendingFrameAsync(part, retry, cancellationToken).ConfigureAwait(false);
+                }
             }
             lastCommitChecksum = pendingFrame.Span[^SHA256.HashSizeInBytes..].ToArray();
             committedClock = pendingClock;
