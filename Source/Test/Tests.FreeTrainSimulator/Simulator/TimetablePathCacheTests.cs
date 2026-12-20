@@ -85,7 +85,8 @@ namespace Tests.FreeTrainSimulator.Simulator
             await RuntimeDataResolver.Initialize(resolver.RouteData, resolver.MetricUnits, resolver.RuntimeReferenceResolver, token).ConfigureAwait(false);
             Assert.IsTrue(RuntimeDataResolver.Instance.TrackSections.TrackSections.ContainsKey(2));
             AssertGraph(updated, Load(renamed.Id));
-            Assert.IsFalse(trackBytes.SequenceEqual(await File.ReadAllBytesAsync(cacheFile).ConfigureAwait(false)), "Changing native track sections must invalidate the cache.");
+            byte[] sectionBytes = await File.ReadAllBytesAsync(cacheFile, token).ConfigureAwait(false);
+            Assert.IsFalse(trackBytes.SequenceEqual(sectionBytes), "Changing native track sections must invalidate the cache.");
         }
 
         // Simulate infrastructure reload without changing the route identity or its disk cache key.
