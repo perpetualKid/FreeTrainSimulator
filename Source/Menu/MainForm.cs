@@ -32,7 +32,6 @@ using System.Windows.Forms;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
-using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Settings;
@@ -472,11 +471,6 @@ namespace FreeTrainSimulator.Menu
                         ModelConverterProgress progressForm = null;
                         try
                         {
-                            // adding another trace listener specifically for content import messages
-                            string logFileName = RuntimeInfo.LogFile(ProfileUserSettings.LogFilePath, "{Product} Content Import.txt");
-                            LoggingUtil.InitLogging(logFileName, ProfileUserSettings.LogLevel, false, false);
-                            //the listener will be automatically closed at the end of import when ProfileChanged is raised
-
                             ProfileModel currentProfile = SelectedProfile;
                             SelectedProfile = null;
                             // Replace progressForm creation and its following block.
@@ -631,6 +625,7 @@ namespace FreeTrainSimulator.Menu
                 return;
 
             ProfileUserSettings.LogLevel = checkBoxWarnings.Checked ? TraceEventType.Verbose : TraceEventType.Critical;
+            FreeTrainSimulator.Common.Logging.ApplicationSession.Current?.SetLogLevel(ProfileUserSettings.LogLevel);
             ProfileUserSettings.MultiplayerUser = textBoxMPUser.Text;
 
             string[] mpHost = textBoxMPHost.Text.Split(':');
@@ -1197,7 +1192,7 @@ namespace FreeTrainSimulator.Menu
 
         private void ToolStripButtonLogFolder_Click(object sender, EventArgs e)
         {
-            SystemInfo.OpenFolder(ProfileUserSettings.LogFilePath);
+            SystemInfo.OpenFolder(RuntimeInfo.SessionsFolder);
         }
 
         #region setup profiles

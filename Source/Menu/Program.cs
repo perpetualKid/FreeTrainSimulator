@@ -23,6 +23,7 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Launch;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
 
@@ -34,6 +35,11 @@ namespace FreeTrainSimulator.Menu
     {
         [STAThread]  // requred for use of the DirectoryBrowserDialog in the main form.
         private static void Main()
+        {
+            ApplicationSession.Run(RunMenu);
+        }
+
+        private static void RunMenu()
         {
 //            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();
@@ -50,6 +56,7 @@ namespace FreeTrainSimulator.Menu
                 }
                 catch (Exception error)
                 {
+                    ApplicationSession.Current.ReportCrash(error);
                     MessageBox.Show(error.ToString(), $"{RuntimeInfo.ProductName} {VersionInfo.Version}");
                     throw;
                 }

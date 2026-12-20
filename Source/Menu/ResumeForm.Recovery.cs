@@ -196,7 +196,7 @@ namespace FreeTrainSimulator.Menu
             {
                 recoveryLoader = loader;
                 CancellationToken token = loader.Token;
-                string folder = RuntimeInfo.RecoveryFolder;
+                string folder = RuntimeInfo.SessionsFolder;
                 recoveryCandidates = [];
                 recoverySummaries.Clear();
                 linkedCheckpoints = null;

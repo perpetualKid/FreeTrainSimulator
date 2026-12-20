@@ -27,7 +27,9 @@ namespace Orts.ContentManager
         /// The main entry point for the application.
         /// </summary>
         [STAThread]
-        private static void Main()
+        private static void Main() => FreeTrainSimulator.Common.Logging.ApplicationSession.Run(RunContentManager);
+
+        private static void RunContentManager()
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             Application.EnableVisualStyles();

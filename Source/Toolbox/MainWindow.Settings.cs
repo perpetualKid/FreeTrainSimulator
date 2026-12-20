@@ -239,16 +239,7 @@ namespace FreeTrainSimulator.Toolbox
             public void ApplyEnableLogging(bool value)
             {
                 shell.userSettings.LogLevel = value ? TraceEventType.Verbose : TraceEventType.Critical;
-                if (value)
-                {
-                    shell.logFileName = RuntimeInfo.LogFile(shell.userSettings.LogFilePath, shell.userSettings.LogFileName);
-                    LoggingUtil.InitLogging(shell.logFileName, shell.userSettings.LogLevel, false, true);
-                    shell.toolboxSettings.Log();
-                }
-                else
-                {
-                    LoggingUtil.StopLogging();
-                }
+                ApplicationSession.Current?.SetLogLevel(shell.userSettings.LogLevel);
             }
 
             public void ApplyLanguage(string language)

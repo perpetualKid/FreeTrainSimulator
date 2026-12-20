@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -39,7 +38,7 @@ namespace Orts.ActivityRunner.Processes
         {
             // Append to CSV file in format suitable for Excel
             string summaryFileName = Path.Combine(RuntimeInfo.UserDataFolder, "TestingSummary.csv");
-            LoggingTraceListener traceListener = Trace.Listeners.OfType<LoggingTraceListener>().FirstOrDefault();
+            ApplicationSession session = ApplicationSession.Current;
             // Could fail if already opened by Excel
             try
             {
@@ -47,9 +46,9 @@ namespace Orts.ActivityRunner.Processes
                 {
                     // Route, Activity, Passed, Errors, Warnings, Infos, Load ClockTime, Frame Rate
                     writer.WriteLine($"{Simulator.Instance.RouteModel?.Name?.Replace(",", ";", StringComparison.OrdinalIgnoreCase)},{Simulator.Instance.ActivityModel?.Name?.Replace(",", ";", StringComparison.OrdinalIgnoreCase)},{(passed ? "Yes" : "No")}," +
-                        $"{traceListener?.EventCount(TraceEventType.Critical) ?? 0 + traceListener?.EventCount(TraceEventType.Error) ?? 0}," +
-                        $"{traceListener?.EventCount(TraceEventType.Warning) ?? 0}," +
-                        $"{traceListener?.EventCount(TraceEventType.Information) ?? 0},{loadTime:F1},{MetricCollector.Instance.Metrics[SlidingMetric.FrameRate].SmoothedValue:F1}");
+                        $"{(session?.TraceEventCount(TraceEventType.Critical) ?? 0) + (session?.TraceEventCount(TraceEventType.Error) ?? 0)}," +
+                        $"{session?.TraceEventCount(TraceEventType.Warning) ?? 0}," +
+                        $"{session?.TraceEventCount(TraceEventType.Information) ?? 0},{loadTime:F1},{MetricCollector.Instance.Metrics[SlidingMetric.FrameRate].SmoothedValue:F1}");
                 }
             }
             catch (IOException) { }// Ignore any errors

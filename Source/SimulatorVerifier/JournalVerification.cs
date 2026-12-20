@@ -68,7 +68,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     if (Guid.TryParseExact(pathText, "N", out Guid sessionId))
                     {
                         expectedSession ??= sessionId;
-                        pathText = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
+                        pathText = Path.Combine(RuntimeInfo.SessionsFolder, sessionId.ToString("N"));
                     }
                     if (!Directory.Exists(pathText))
                         throw new DirectoryNotFoundException("Trusted handoff replay requires a recovery session folder, session ID, or bound destination save.");
@@ -238,7 +238,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
         private static ImmutableArray<(string JournalPath, string BaselinePath)> ResolveJournalPairs(string pathText, bool exactMarker)
         {
             bool sessionIdProvided = Guid.TryParseExact(pathText, "N", out Guid sessionId);
-            string path = sessionIdProvided ? Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N")) : Path.GetFullPath(pathText);
+            string path = sessionIdProvided ? Path.Combine(RuntimeInfo.SessionsFolder, sessionId.ToString("N")) : Path.GetFullPath(pathText);
             bool sessionFolder = sessionIdProvided || Directory.Exists(path);
             if (!sessionFolder && Path.GetFileName(pathText) == pathText && !Path.HasExtension(pathText) && !File.Exists(path))
                 throw new FileNotFoundException($"No journal file or session folder found at '{path}'. If you meant a recovery session ID, copy the full 32 hexadecimal characters from the Recovery folder. Otherwise, check the path.", path);

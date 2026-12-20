@@ -170,14 +170,9 @@ namespace FreeTrainSimulator.Toolbox
             userSettings = await currentProfile.LoadSettingsModel<ProfileUserSettingsModel>(CancellationToken.None).ConfigureAwait(true);
             toolboxSettings = await currentProfile.LoadSettingsModel<ProfileToolboxSettingsModel>(CancellationToken.None).ConfigureAwait(true);
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
-            if (userSettings.LogLevel != TraceEventType.Critical)
-            {
-                logFileName = RuntimeInfo.LogFile(userSettings.LogFilePath, userSettings.LogFileName);
-                LoggingUtil.InitLogging(logFileName, userSettings.LogLevel, false, false);
-                toolboxSettings.Log();
-            }
-            else if (isProfileReopen)
-                LoggingUtil.StopLogging();
+            ApplicationSession.Current?.SetLogLevel(userSettings.LogLevel);
+            logFileName = ApplicationSession.Current?.LogPath;
+            Trace.TraceInformation($"Stored Toolbox dock layout length: {toolboxSettings.DockLayoutJson?.Length ?? 0} characters.");
             ApplyWpfLanguage(userSettings.Language);
             await LoadDockLayoutAsync().ConfigureAwait(true);
             SynchronizeMapDocument();

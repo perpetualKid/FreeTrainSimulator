@@ -347,7 +347,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Guid beforeSplit = Guid.NewGuid();
             Guid pinned = Guid.NewGuid();
             const string profileName = "Rollover Explore";
-            string recoveryRoot = Path.Combine(directory.FullName, "Recovery");
+            string recoveryRoot = Path.Combine(directory.FullName, "Sessions");
             string sessionRoot = Path.Combine(recoveryRoot, sessionId.ToString("N"));
             (string JournalPath, string BaselinePath) root = RetainedPair(sessionRoot, "0001");
             string checkpointPath = Path.Combine(directory.FullName, "Pinned" + FileNameExtensions.SaveFile);
@@ -437,7 +437,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandLog.ExportCheckpointSavePackAsync(checkpointPath, packPath, recoveryRoot, token).ConfigureAwait(false);
                 await SavePackFile.ImportAsync(packPath, importedRoot, token).ConfigureAwait(false);
                 string importedSave = Path.Combine(importedRoot, Path.GetFileName(checkpointPath));
-                string absentRecovery = Path.Combine(importedRoot, "Recovery");
+            string absentRecovery = Path.Combine(importedRoot, "Sessions");
 
                 ZipArchive archive;
                 await using ((archive = await ZipFile.OpenReadAsync(Path.ChangeExtension(importedSave, FileNameExtensions.JournalReplayFile), token).ConfigureAwait(false)).ConfigureAwait(false))
@@ -554,7 +554,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Guid sessionId = Guid.NewGuid();
             Guid zeroClockDestination = Guid.NewGuid();
             Guid destination = Guid.NewGuid();
-            string recoveryRoot = Path.Combine(directory.FullName, "Recovery");
+            string recoveryRoot = Path.Combine(directory.FullName, "Sessions");
             string sessionRoot = Path.Combine(recoveryRoot, sessionId.ToString("N"));
             (string JournalPath, string BaselinePath) root = RetainedPair(sessionRoot, "0001");
             (string JournalPath, string BaselinePath) successor = RetainedPair(sessionRoot, "0002");
@@ -717,7 +717,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Guid earlyMarker = Guid.NewGuid();
             Guid destination = Guid.NewGuid();
             const string profileName = "Long Rollover Explore";
-            string recoveryRoot = Path.Combine(directory.FullName, "Recovery");
+            string recoveryRoot = Path.Combine(directory.FullName, "Sessions");
             string sessionRoot = Path.Combine(recoveryRoot, sessionId.ToString("N"));
             (string JournalPath, string BaselinePath) root = RetainedPair(sessionRoot, "0001");
             try
@@ -822,7 +822,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string importedRoot = directory.CreateSubdirectory("Imported").FullName;
                 await SavePackFile.ImportAsync(packPath, importedRoot, token).ConfigureAwait(false);
                 string importedSave = Path.Combine(importedRoot, Path.GetFileName(checkpointPath));
-                string absentRecovery = Path.Combine(importedRoot, "Recovery");
+                string absentRecovery = Path.Combine(importedRoot, "Sessions");
                 int portableEntries;
                 ZipArchive archive = await ZipFile.OpenReadAsync(Path.ChangeExtension(importedSave, FileNameExtensions.JournalReplayFile), token).ConfigureAwait(false);
                 await using (archive.ConfigureAwait(false))
@@ -932,7 +932,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             Guid earlyMarker = Guid.NewGuid();
             Guid finalMarker = Guid.NewGuid();
             const string profileName = "Pair Ceiling Explore";
-            string recoveryRoot = Path.Combine(directory.FullName, "Recovery");
+            string recoveryRoot = Path.Combine(directory.FullName, "Sessions");
             string sessionRoot = Path.Combine(recoveryRoot, sessionId.ToString("N"));
             string checkpointPath = Path.Combine(directory.FullName, "Pinned" + FileNameExtensions.SaveFile);
             CommandJournalRecording recording = null;
@@ -1025,7 +1025,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandLog.ExportCheckpointSavePackAsync(checkpointPath, packPath, recoveryRoot, token).ConfigureAwait(false);
                 await SavePackFile.ImportAsync(packPath, importedRoot, token).ConfigureAwait(false);
                 string importedSave = Path.Combine(importedRoot, Path.GetFileName(checkpointPath));
-                string absentRecovery = Path.Combine(importedRoot, "Recovery");
+                string absentRecovery = Path.Combine(importedRoot, "Sessions");
                 Simulation portable = await CommandLog.ReplayBoundJournalMarkerAsync(importedSave, absentRecovery, profileName, true, InitializeAsync, token).ConfigureAwait(false);
                 await CommandJournalRecovery.AdvanceToMarkerAsync(portable, token).ConfigureAwait(false);
                 Assert.AreEqual(ReplayPlaybackState.Complete, portable.Log.Status);

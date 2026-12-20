@@ -331,9 +331,9 @@ namespace Orts.ActivityRunner.Processes
             // Copy the logfile to the save folder
             string logName = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.TextReport);
 
-            string logFileName = RuntimeInfo.LogFile(Game.UserSettings.LogFilePath, Game.UserSettings.LogFileName);
+            string logFileName = FreeTrainSimulator.Common.Logging.ApplicationSession.Current?.LogPath;
 
-            if (File.Exists(logFileName))
+            if (Game.UserSettings.LogLevel != TraceEventType.Critical && File.Exists(logFileName))
             {
                 try
                 {

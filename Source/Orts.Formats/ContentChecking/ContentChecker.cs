@@ -19,11 +19,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.IO;
-using System.Text;
 using System.Threading;
-
-using FreeTrainSimulator.Common.Logging;
 
 using Microsoft.Xna.Framework.Graphics;
 
@@ -57,6 +55,7 @@ namespace Orts.Formats.ContentChecking
         /// Checks files or recursive filename wildcard patterns and writes parser diagnostics and a summary.
         /// Scans are serialized because the legacy parsers use process-wide trace listeners; unrelated
         /// trace events emitted during a scan can also appear in its report. Existing listeners are retained.
+        /// The report's verbosity and severity counts are independent of application session logging.
         /// </summary>
         /// <param name="files">Files or filename wildcard patterns; directory wildcards are not supported.</param>
         /// <param name="verbose">Whether to include informational trace messages.</param>
@@ -75,8 +74,7 @@ namespace Orts.Formats.ContentChecking
 
             lock (checkLock)
             {
-                using (LoggingTraceListener traceListener = new LoggingTraceListener(new BorrowedTextWriter(output),
-                    verbose ? TraceEventType.Information : TraceEventType.Warning))
+                using (ReportTraceListener traceListener = new ReportTraceListener(output, verbose))
                 {
                     Trace.Listeners.Add(traceListener);
                     try
@@ -202,7 +200,7 @@ namespace Orts.Formats.ContentChecking
 
         }
 
-        private void ShowTracingReport(LoggingTraceListener traceListener)
+        private void ShowTracingReport(ReportTraceListener traceListener)
         {
             output.WriteLine();
             output.WriteLine("Loader summary");
@@ -210,9 +208,9 @@ namespace Orts.Formats.ContentChecking
             output.WriteLine("  Files skipped: {0}", filesSkipped);
             output.WriteLine("  Files failed:  {0}", filesFailed);
             output.WriteLine();
-            output.WriteLine("  Errors:        {0}", traceListener.EventCount(TraceEventType.Critical) + traceListener.EventCount(TraceEventType.Error));
-            output.WriteLine("  Warnings:      {0}", traceListener.EventCount(TraceEventType.Warning));
-            output.WriteLine("  Informations:  {0}", traceListener.EventCount(TraceEventType.Information));
+            output.WriteLine("  Errors:        {0}", traceListener.Errors);
+            output.WriteLine("  Warnings:      {0}", traceListener.Warnings);
+            output.WriteLine("  Informations:  {0}", traceListener.Information);
             output.WriteLine();
         }
 
@@ -230,32 +228,78 @@ namespace Orts.Formats.ContentChecking
             }
         }
 
-        private sealed class BorrowedTextWriter : TextWriter
+        private sealed class ReportTraceListener : TraceListener
         {
-            [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The caller owns this writer; disposing the adapter must leave it open.")]
+            [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "The report writer belongs to the caller.")]
             private readonly TextWriter writer;
+            private readonly bool verbose;
+            private bool startNewLine = true;
 
-            public override Encoding Encoding => writer.Encoding;
+            public int Errors { get; private set; }
+            public int Warnings { get; private set; }
+            public int Information { get; private set; }
 
-            public BorrowedTextWriter(TextWriter writer)
+            public ReportTraceListener(TextWriter writer, bool verbose)
             {
                 this.writer = writer;
+                this.verbose = verbose;
             }
 
-            public override void Write(string value)
+            public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id) =>
+                TraceEvent(eventCache, source, eventType, id, string.Empty, null);
+
+            public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string message) =>
+                TraceEvent(eventCache, source, eventType, id, message, null);
+
+            public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string format, params object[] args)
             {
-                writer.Write(value);
+                switch (eventType)
+                {
+                    case TraceEventType.Critical:
+                    case TraceEventType.Error:
+                        Errors++;
+                        break;
+                    case TraceEventType.Warning:
+                        Warnings++;
+                        break;
+                    case TraceEventType.Information when verbose:
+                        Information++;
+                        break;
+                    default:
+                        return;
+                }
+
+                if (startNewLine)
+                    writer.WriteLine();
+                string message = args?.Length > 0 ? string.Format(CultureInfo.InvariantCulture, format, args) : format;
+                writer.WriteLine("{0}: {1}", eventType, message);
+                startNewLine = false;
             }
 
-            public override void WriteLine(string value)
+            public override void Write(string message)
             {
-                writer.WriteLine(value);
+                if (verbose)
+                {
+                    writer.Write(message);
+                    startNewLine = true;
+                }
             }
 
-            protected override void Dispose(bool disposing)
+            public override void WriteLine(string message)
             {
-                // Disposing this adapter must not close the caller-owned writer.
-                base.Dispose(disposing);
+                if (verbose)
+                {
+                    writer.WriteLine(message);
+                    startNewLine = false;
+                }
+            }
+
+            public override void WriteLine(object value)
+            {
+                if (value is Exception error)
+                    TraceEvent(null, null, TraceEventType.Error, 0, error.ToString());
+                else
+                    base.WriteLine(value);
             }
         }
     }

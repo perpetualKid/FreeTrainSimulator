@@ -202,11 +202,21 @@ namespace Tests.Orts.Formats.ContentChecking
                 try
                 {
                     TraceListener[] listeners = Trace.Listeners.Cast<TraceListener>().ToArray();
-                    ContentChecker.CheckFiles(new string[] { wave }, verbose, AdditionType.None, output, null, file => Trace.TraceInformation("WAV inspection information"));
+                    ContentChecker.CheckFiles(new string[] { wave }, verbose, AdditionType.None, output, null, _ =>
+                    {
+                        Trace.TraceInformation("WAV inspection information");
+                        Trace.TraceWarning("WAV inspection warning");
+                        Trace.WriteLine(new InvalidDataException("WAV inspection exception"));
+                    });
 
                     Assert.AreSequenceEqual(listeners, Trace.Listeners.Cast<TraceListener>().ToArray());
                     Assert.Contains("WAV inspection information", hostOutput.ToString());
-                    Assert.AreEqual(expectedInformation, output.ToString().Contains("WAV inspection information", StringComparison.Ordinal));
+                    string report = output.ToString();
+                    Assert.AreEqual(expectedInformation, report.Contains("WAV inspection information", StringComparison.Ordinal));
+                    Assert.Contains($"Informations:  {(expectedInformation ? 1 : 0)}", report);
+                    Assert.Contains("Warnings:      1", report);
+                    Assert.Contains("Errors:        1", report);
+                    Assert.Contains("System.IO.InvalidDataException: WAV inspection exception", report);
                     output.Write("still open");
                     Assert.EndsWith("still open", output.ToString());
                 }

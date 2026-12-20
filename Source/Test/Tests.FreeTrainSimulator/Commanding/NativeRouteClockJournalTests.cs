@@ -37,7 +37,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CancellationToken token = TestContext.CancellationToken;
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-clock-shift-");
             Guid session = Guid.NewGuid();
-            string recoveryRoot = directory.CreateSubdirectory("Recovery").FullName;
+            string recoveryRoot = directory.CreateSubdirectory("Sessions").FullName;
             string folder = Directory.CreateDirectory(Path.Combine(recoveryRoot, session.ToString("N"))).FullName;
             (string JournalPath, string BaselinePath) root = RetainedPair(folder, "0001");
             (string JournalPath, string BaselinePath) successor = RetainedPair(folder, "0002");
@@ -111,7 +111,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await CommandLog.ExportCheckpointSavePackAsync(backwardSave, packPath, recoveryRoot, token).ConfigureAwait(false);
                 await SavePackFile.ImportAsync(packPath, importedRoot, token).ConfigureAwait(false);
                 string importedSave = Path.Combine(importedRoot, Path.GetFileName(backwardSave));
-                Simulation portable = await CommandLog.ReplayBoundJournalMarkerAsync(importedSave, Path.Combine(importedRoot, "Recovery"), live.UserSettings.Name, true, InitializeAsync, token).ConfigureAwait(false);
+                Simulation portable = await CommandLog.ReplayBoundJournalMarkerAsync(importedSave, Path.Combine(importedRoot, "Sessions"), live.UserSettings.Name, true, InitializeAsync, token).ConfigureAwait(false);
                 await CommandJournalRecovery.AdvanceToMarkerAsync(portable, token).ConfigureAwait(false);
                 Assert.AreEqual(backwardsClock, portable.ClockTime);
                 Assert.AreEqual(startGameTime + 0.25, portable.GameTime);

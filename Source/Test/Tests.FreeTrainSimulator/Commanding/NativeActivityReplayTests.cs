@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
@@ -438,6 +439,9 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private async Task AssertAuthoredActivitySnapshotAsync(bool journal, bool traffic, string verifierExecutable)
         {
+            Assert.IsTrue(NativeTestIsolation.IsWorkerProcess);
+            Assert.AreEqual(Environment.GetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable), RuntimeInfo.UserDataFolder);
+            Directory.CreateDirectory(RuntimeInfo.UserDataFolder);
             CancellationToken token = TestContext.CancellationToken;
             string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext, Path.Combine(dataRoot, "NativeContent"));
@@ -511,7 +515,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             if (journal)
             {
                 Guid sessionId = Guid.NewGuid();
-                string recoveryRoot = Path.Combine(dataRoot, "Recovery");
+                string recoveryRoot = Path.Combine(dataRoot, "Sessions");
                 string journalPath = CreateSessionJournalPath(sessionId);
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
                 string popupSavePath = Path.Combine(dataRoot, "authored-popup" + FileNameExtensions.SaveFile);

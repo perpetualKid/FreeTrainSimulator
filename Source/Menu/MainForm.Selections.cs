@@ -33,12 +33,7 @@ namespace FreeTrainSimulator.Menu
 
             ProfileUserSettings = await profileUserSettingsTask.ConfigureAwait(false);
 
-            if (ProfileUserSettings.LogLevel != TraceEventType.Critical)
-            {
-                string logFileName = RuntimeInfo.LogFile(ProfileUserSettings.LogFilePath, ProfileUserSettings.LogFileName);
-                LoggingUtil.InitLogging(logFileName, ProfileUserSettings.LogLevel, false, false);
-                ProfileUserSettings.Log();
-            }
+            ApplicationSession.Current?.SetLogLevel(ProfileUserSettings.LogLevel);
 
             LoadLanguage();
             LoadOptions();

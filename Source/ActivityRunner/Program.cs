@@ -10,6 +10,7 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Launch;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Native;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.Settings;
@@ -34,13 +35,15 @@ namespace Orts.ActivityRunner
         /// <summary>
         /// The main entry point for the application.
         /// </summary>
-        private static async Task Main(string[] args)
+        private static Task Main(string[] args) => ApplicationSession.RunAsync(() => RunAsync(args));
+
+        private static async Task RunAsync(string[] args)
         {
             if (args.Length == 3 && args[0] == ActivityRunnerLaunchArguments.ExportSavePackCommand)
             {
                 try
                 {
-                    await CommandLog.ExportCheckpointSavePackAsync(args[1], args[2], RuntimeInfo.RecoveryFolder, CancellationToken.None).ConfigureAwait(false);
+                    await CommandLog.ExportCheckpointSavePackAsync(args[1], args[2], RuntimeInfo.SessionsFolder, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
                 {
@@ -134,18 +137,55 @@ namespace Orts.ActivityRunner
             }
 
             ProfileUserSettingsModel userSettings = await profile.LoadSettingsModel<ProfileUserSettingsModel>(CancellationToken.None).ConfigureAwait(false);
+            ApplicationSession.Current.SetLogLevel(userSettings.LogLevel);
             userSettings.MultiPlayer = commandLine.MultiplayerClient;
 
             //enables loading of dll for specific architecture(32 or 64bit) from distinct folders, useful when both versions require same name (as for soft_oal.dll)
             string path = Path.Combine(RuntimeInfo.ApplicationFolder, "Native", (Environment.Is64BitProcess) ? "x64" : "x86");
             NativeMethods.SetDllDirectory(path);
 
-            using (GameHost game = new GameHost(userSettings))
+            try
             {
+                using (GameHost game = new GameHost(userSettings))
+                {
 #pragma warning disable CA2000 // Dispose objects before losing scope
-                game.PushState(new GameStateRunActivity(launchRequest, commandLine.ShortJournalRollover, commandLine.InterimJournalCheckpoints));
+                    game.PushState(new GameStateRunActivity(launchRequest, commandLine.ShortJournalRollover, commandLine.InterimJournalCheckpoints));
 #pragma warning restore CA2000 // Dispose objects before losing scope
-                game.Run();
+                    game.Run();
+                }
+            }
+            finally
+            {
+                ExportTestLog(userSettings);
+            }
+        }
+
+        internal static void ExportTestLog(ProfileUserSettingsModel userSettings)
+        {
+            if (!string.Equals(userSettings.Parent?.Id, ProfileModel.TestingProfile, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            string path = ApplicationSession.Current?.LogPath;
+            if (path == null)
+                return;
+
+            try
+            {
+                Directory.CreateDirectory(userSettings.LogFilePath);
+                using (FileStream destination = new FileStream(RuntimeInfo.LogFile(userSettings.LogFilePath, userSettings.LogFileName), FileMode.Append, FileAccess.Write, FileShare.Read))
+                {
+                    using (FileStream source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                        source.CopyTo(destination);
+                    if (ApplicationSession.Current.CrashPath != null)
+                    {
+                        using (FileStream crash = File.OpenRead(ApplicationSession.Current.CrashPath))
+                            crash.CopyTo(destination);
+                    }
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Trace.TraceWarning($"Could not update the combined activity test log: {error.Message}");
             }
         }
 

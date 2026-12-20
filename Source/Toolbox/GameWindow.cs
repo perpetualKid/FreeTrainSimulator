@@ -764,16 +764,7 @@ namespace FreeTrainSimulator.Toolbox
         internal void UpdateLoggingPreference(bool enabled)
         {
             ToolboxUserSettings.LogLevel = enabled ? TraceEventType.Verbose : TraceEventType.Critical;
-            if (enabled)
-            {
-                LogFileName = RuntimeInfo.LogFile(ToolboxUserSettings.LogFilePath, ToolboxUserSettings.LogFileName);
-                LoggingUtil.InitLogging(LogFileName, ToolboxUserSettings.LogLevel, false, true);
-                ToolboxSettings.Log();
-            }
-            else
-            {
-                LoggingUtil.StopLogging();
-            }
+            ApplicationSession.Current?.SetLogLevel(ToolboxUserSettings.LogLevel);
         }
 
         internal void UpdateFontOutlinePreference(bool fontOutline)

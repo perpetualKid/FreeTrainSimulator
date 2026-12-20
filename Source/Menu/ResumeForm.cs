@@ -296,7 +296,7 @@ namespace FreeTrainSimulator.Menu
             try
             {
                 ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)> discovered =
-                    await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync(candidates, RuntimeInfo.RecoveryFolder, profileSelectionsModel.ActivityType, token).ConfigureAwait(true);
+                    await SaveTimelineCatalog.DiscoverLocalReplayCheckpointsAsync(candidates, RuntimeInfo.SessionsFolder, profileSelectionsModel.ActivityType, token).ConfigureAwait(true);
                 if (discovered.IsEmpty)
                     return;
                 ImmutableArray<ProfileModel> profiles = await ((ProfileModel)null).GetProfiles(token).ConfigureAwait(true);

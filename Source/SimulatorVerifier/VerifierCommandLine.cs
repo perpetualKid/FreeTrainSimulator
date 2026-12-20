@@ -44,7 +44,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
             {
                 EnableDefaultExceptionHandler = false,
             };
-            return await parseResult.InvokeAsync(configuration, CancellationToken.None).ConfigureAwait(false);
+            return await Common.Logging.ApplicationSession.RunAsync(() => parseResult.InvokeAsync(configuration, CancellationToken.None)).ConfigureAwait(false);
         }
 
         private static RootCommand CreateRootCommand()

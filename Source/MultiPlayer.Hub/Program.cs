@@ -17,7 +17,9 @@ namespace Multiplayer.Hub
 {
     internal sealed class Program
     {
-        private static async Task Main(string[] args)
+        private static Task Main(string[] args) => FreeTrainSimulator.Common.Logging.ApplicationSession.RunAsync(() => RunAsync(args));
+
+        private static async Task RunAsync(string[] args)
         {
             Console.Title = ThisAssembly.AssemblyName;
 
@@ -38,6 +40,7 @@ namespace Multiplayer.Hub
             }).ConfigureLogging((discard, logging) =>
             {
                 _ = logging.SetMinimumLevel(LogLevel.Warning);
+                FreeTrainSimulator.Common.Logging.ApplicationSession.Current.AddFileLogging(logging);
 
             });
             _ = builder.Services.AddGrpc();  // MagicOnion depends on ASP.NET Core gRPC service.

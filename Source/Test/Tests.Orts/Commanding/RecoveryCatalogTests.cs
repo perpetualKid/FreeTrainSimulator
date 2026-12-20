@@ -79,6 +79,19 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
+        public void DiagnosticsOnlyFolderDoesNotAppearInRecoveryOrTimeline()
+        {
+            string logOnly = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            File.WriteAllText(Path.Combine(logOnly, "session.log"), "Started without recording.");
+            string recorded = CreateSessionFolder(Guid.NewGuid().ToString("N"));
+            WritePair(recorded, "0001", DateTime.UtcNow);
+
+            Assert.AreEqual(recorded, RecoveryCatalog.DiscoverCandidates(recoveryFolder).Single().FolderPath);
+            Assert.AreEqual(recorded, RecoveryCatalog.DiscoverTimelineCandidates(recoveryFolder).Single().FolderPath);
+            Assert.IsFalse(File.Exists(Path.ChangeExtension(logOnly, ".lock")));
+        }
+
+        [TestMethod]
         public void ExcludesSessionWhileAnyJournalIsExclusivelyHeld()
         {
             string folder = CreateSessionFolder(Guid.NewGuid().ToString("N"));

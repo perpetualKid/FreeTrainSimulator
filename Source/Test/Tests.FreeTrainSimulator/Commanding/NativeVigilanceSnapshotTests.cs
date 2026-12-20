@@ -386,7 +386,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CancellationToken token = TestContext.CancellationToken;
             Guid sessionId = Guid.NewGuid();
             string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
-            string directory = Path.Combine(dataRoot, "Recovery", sessionId.ToString("N"));
+            string directory = Path.Combine(dataRoot, "Sessions", sessionId.ToString("N"));
             string profileName = "VerifierVigilance" + sessionId.ToString("N");
             Directory.CreateDirectory(directory);
             CommandJournalRecording recording = null;

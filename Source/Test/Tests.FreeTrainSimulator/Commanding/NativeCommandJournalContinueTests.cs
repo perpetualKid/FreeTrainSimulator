@@ -33,7 +33,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-continue-");
             Guid sessionId = Guid.NewGuid();
             Guid baselineId = Guid.NewGuid();
-            DirectoryInfo recovery = directory.CreateSubdirectory("Recovery");
+            DirectoryInfo recovery = directory.CreateSubdirectory("Sessions");
             string folder = recovery.CreateSubdirectory(sessionId.ToString("N")).FullName;
             string journal = Path.Combine(folder, "0001.journal");
             string baseline = Path.ChangeExtension(journal, ".baseline");

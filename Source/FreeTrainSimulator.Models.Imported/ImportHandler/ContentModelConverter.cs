@@ -5,9 +5,13 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler
 {
@@ -23,7 +27,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
                 int folderCount = contentModel.ContentFolders.Length;
                 int completedCount = 0;
-                await Parallel.ForEachAsync(contentModel.ContentFolders, async (folderModel, cancellationToken) =>
+                await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
                 {
                     _ = await ConvertContent(folderModel, refresh, cancellationToken).ConfigureAwait(false);
                     _ = Interlocked.Increment(ref completedCount);
@@ -41,7 +45,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
 
-                await Parallel.ForEachAsync(contentModel.ContentFolders, async (folderModel, cancellationToken) =>
+                await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
                 {
                     _ = await ConvertContent(folderModel, refresh, cancellationToken).ConfigureAwait(false);
                 }).ConfigureAwait(false);
@@ -53,6 +57,15 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
 
+            ILogger logger = ApplicationSession.Current?.LoggerFactory.CreateLogger(typeof(ContentModelConverter).FullName) ?? NullLogger.Instance;
+            using (logger.BeginScope("Import folder={FolderId}", folderModel.Id))
+            {
+                return await ConvertFolder(folderModel, refresh, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private static async Task<FolderModel> ConvertFolder(FolderModel folderModel, bool refresh, CancellationToken cancellationToken)
+        {
             if (VersionInfo.Compare(folderModel.Version) > 0 || refresh)
             {
                 Task<ImmutableArray<RouteModelHeader>> routesTask =
@@ -66,7 +79,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
                 await Parallel.ForEachAsync(routes, cancellationToken, async (routeModel, iterationCancellationToken) =>
                 {
-                    _ = await ConvertContent(routeModel, refresh, iterationCancellationToken).ConfigureAwait(false);
+                    ILogger logger = ApplicationSession.Current?.LoggerFactory.CreateLogger(typeof(ContentModelConverter).FullName) ?? NullLogger.Instance;
+                    using (logger.BeginScope("Import route={RouteId}", routeModel.Id))
+                    {
+                        _ = await ConvertContent(routeModel, refresh, iterationCancellationToken).ConfigureAwait(false);
+                    }
                 }).ConfigureAwait(false);
             }
 

@@ -139,7 +139,8 @@ namespace Orts.ActivityRunner.Processes
 
             try
             {
-                InitLogging(Game.UserSettings.Parent.Id == ProfileModel.TestingProfile);
+                if (Game.UserSettings.LogLevel != TraceEventType.Critical)
+                    Game.UserSettings.Log();
                 if (launchRequest is ActivityLaunchRequest.Journal journal)
                 {
                     await LoadCommandJournalAsync(journal).ConfigureAwait(false);
@@ -198,7 +199,7 @@ namespace Orts.ActivityRunner.Processes
             }
             catch (Exception error) when (!Debugger.IsAttached)
             {
-                Trace.WriteLine(new FatalException(error));
+                ApplicationSession.Current?.ReportCrash(error);
                 if (Game.UserSettings.ErrorDialogEnabled)
                 {
                     // If we had a load error but the inner error is one we handle here specially, unwrap it and discard the extra file information.
@@ -233,7 +234,7 @@ namespace Orts.ActivityRunner.Processes
                     else
                     {
                         string errorSummary = error.GetType().FullName + ": " + error.Message;
-                        string logFile = RuntimeInfo.LogFile(Game.UserSettings.LogFilePath, Game.UserSettings.LogFileName);
+                        string logFile = ApplicationSession.Current?.CrashPath ?? ApplicationSession.Current?.LogPath;
                         DialogResult openTracker = MessageBox.Show($"A fatal error has occured and {RuntimeInfo.ProductName} cannot continue.\n\n" +
                                 $"    {errorSummary}\n\n" +
                                 $"This error may be due to bad data or a bug. You can help improve {RuntimeInfo.ProductName} by reporting this error in our bug tracker at https://github.com/perpetualKid/FreeTrainSimulator/issues and attaching the log file {logFile}.\n\n" +
@@ -244,6 +245,7 @@ namespace Orts.ActivityRunner.Processes
                     }
                 }
                 // Make sure we quit after handling an error.
+                Program.ExportTestLog(Game.UserSettings);
                 Game.Exit();
                 Environment.Exit(-1);
             }
@@ -264,8 +266,8 @@ namespace Orts.ActivityRunner.Processes
             try
             {
                 string journalFolder = exactContinue || journal.Mode == ActivityLaunchRequest.JournalMode.Recover ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(journal.Path)) : null;
-                using (FileStream sessionLease = journalFolder != null && string.Equals(Path.GetDirectoryName(journalFolder), RuntimeInfo.RecoveryFolder, StringComparison.OrdinalIgnoreCase)
-                    && Guid.TryParseExact(Path.GetFileName(journalFolder), "N", out Guid sessionId) && sessionId != Guid.Empty ? RecoverySessionLease.AcquireSessionReadLease(RuntimeInfo.RecoveryFolder, sessionId) : null)
+                using (FileStream sessionLease = journalFolder != null && string.Equals(Path.GetDirectoryName(journalFolder), RuntimeInfo.SessionsFolder, StringComparison.OrdinalIgnoreCase)
+                    && Guid.TryParseExact(Path.GetFileName(journalFolder), "N", out Guid sessionId) && sessionId != Guid.Empty ? RecoverySessionLease.AcquireSessionReadLease(RuntimeInfo.SessionsFolder, sessionId) : null)
                 {
                     switch (journal.Mode)
                     {
@@ -284,7 +286,7 @@ namespace Orts.ActivityRunner.Processes
                         case ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint:
                             string checkpointPath = Path.GetFullPath(journal.Path);
                             Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                            simulator = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, RuntimeInfo.RecoveryFolder, Game.UserSettings.Name,
+                            simulator = await CommandLog.ReplayBoundJournalMarkerAsync(checkpointPath, RuntimeInfo.SessionsFolder, Game.UserSettings.Name,
                                 journal.Mode == ActivityLaunchRequest.JournalMode.ReplayPortableCheckpoint, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
                             if (simulator.ActivityType == ActivityType.Activity && simulator.ActivityFile.Activity.Traffic != null)
                             {
@@ -298,7 +300,7 @@ namespace Orts.ActivityRunner.Processes
                         case ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave:
                             string destinationPath = Path.GetFullPath(journal.Path);
                             Directory.SetCurrentDirectory(AppContext.BaseDirectory);
-                            simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destinationPath, RuntimeInfo.UserDataFolder, RuntimeInfo.RecoveryFolder,
+                            simulator = await CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(destinationPath, RuntimeInfo.UserDataFolder, RuntimeInfo.SessionsFolder,
                                 Game.UserSettings.Name, InitializeRecoveryExploreAsync, cancellationToken).ConfigureAwait(false);
                             break;
                         default:
@@ -426,12 +428,12 @@ namespace Orts.ActivityRunner.Processes
 
         private async Task StartCommandJournalAsync(ProfileSelectionsModel profileSelections, bool journalOnlyReplay)
         {
-            Guid sessionId = Guid.NewGuid();
+            Guid sessionId = ApplicationSession.Current?.Id ?? Guid.NewGuid();
             FileStream sessionLease = null;
             try
             {
-                sessionLease = RecoverySessionLease.AcquireSessionLease(RuntimeInfo.RecoveryFolder, sessionId);
-                string sessionFolder = Path.Combine(RuntimeInfo.RecoveryFolder, sessionId.ToString("N"));
+                sessionLease = RecoverySessionLease.AcquireSessionLease(RuntimeInfo.SessionsFolder, sessionId);
+                string sessionFolder = Path.Combine(RuntimeInfo.SessionsFolder, sessionId.ToString("N"));
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");
@@ -685,16 +687,6 @@ namespace Orts.ActivityRunner.Processes
             Viewer.Initialize(preservePlayerTrainData: launchRequest is ActivityLaunchRequest.Journal journal
                 && journal.Mode is ActivityLaunchRequest.JournalMode.ReplayFromPreviousSave or ActivityLaunchRequest.JournalMode.Continue);
             Game.LoaderProcess.CancellationToken.ThrowIfCancellationRequested();
-        }
-
-        private void InitLogging(bool appendLog = false)
-        {
-            if (Game.UserSettings.LogLevel != TraceEventType.Critical)
-            {
-                string logFileName = RuntimeInfo.LogFile(Game.UserSettings.LogFilePath, Game.UserSettings.LogFileName);
-                LoggingUtil.InitLogging(logFileName, Game.UserSettings.LogLevel, !Debugger.IsAttached, appendLog);
-                Game.UserSettings.Log();
-            }
         }
 
         #region Loading progress indication calculations

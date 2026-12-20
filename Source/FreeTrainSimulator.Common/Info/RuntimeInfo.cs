@@ -55,7 +55,7 @@ namespace FreeTrainSimulator.Common.Info
 
         public static string LogFilesFolder { get; } = Path.Combine(UserDataFolder, "Logs");
 
-        public static string RecoveryFolder { get; } = Path.Combine(UserDataFolder, "Recovery");
+        public static string SessionsFolder { get; } = Path.Combine(UserDataFolder, "Sessions");
 
         /// <summary>
         /// returns the common program root. While this may be same as <see cref="ApplicationFolder"/>
@@ -80,11 +80,6 @@ namespace FreeTrainSimulator.Common.Info
         }
 
         public static string LogFile(string path, string fileNameTemplate) => Path.Combine(path, LoggingUtil.CustomizeLogFileName(fileNameTemplate));
-
-        static RuntimeInfo()
-        {
-            Directory.CreateDirectory(LogFilesFolder);
-        }
 
         public static string GetCacheFilePath(string cacheType, string key)
         {

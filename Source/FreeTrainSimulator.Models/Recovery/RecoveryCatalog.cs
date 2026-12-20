@@ -81,7 +81,7 @@ namespace FreeTrainSimulator.Models.Recovery
             {
                 foreach (string folder in Directory.EnumerateDirectories(recoveryFolder))
                 {
-                    if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out _))
+                    if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out _) || !File.Exists(Path.Combine(folder, "0001.journal")))
                         continue;
 
                     try

@@ -528,7 +528,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
-                DirectoryInfo recovery = directory.CreateSubdirectory("Recovery");
+                DirectoryInfo recovery = directory.CreateSubdirectory("Sessions");
                 Guid sessionId = Guid.NewGuid();
                 DirectoryInfo origin = recovery.CreateSubdirectory(sessionId.ToString("N"));
                 ProfileSelectionsModel selections = new ProfileSelectionsModel { ActivityType = ActivityType.Explorer, FolderName = "Test content" };
@@ -636,7 +636,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await GameSaveFile.PublishNewAsync(dedicatedSave, snapshot, token).ConfigureAwait(false);
                 await GameSaveFile.PublishNewAsync(nestedSave, snapshot, token).ConfigureAwait(false);
                 Guid sessionId = Guid.NewGuid();
-                DirectoryInfo recovery = directory.CreateSubdirectory("Recovery");
+                DirectoryInfo recovery = directory.CreateSubdirectory("Sessions");
                 DirectoryInfo session = recovery.CreateSubdirectory(sessionId.ToString("N"));
                 byte[] baseline = [.. RecoveryBaselineHeaderCodec.EncodeWithoutSummary(), .. new byte[33]];
                 await File.WriteAllBytesAsync(Path.Combine(session.FullName, "0001.baseline"), baseline, token).ConfigureAwait(false);
@@ -685,7 +685,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
-                DirectoryInfo recovery = directory.CreateSubdirectory("Recovery");
+                DirectoryInfo recovery = directory.CreateSubdirectory("Sessions");
                 Guid sessionId = Guid.NewGuid();
                 Guid missingSessionId = Guid.NewGuid();
                 DirectoryInfo session = recovery.CreateSubdirectory(sessionId.ToString("N"));

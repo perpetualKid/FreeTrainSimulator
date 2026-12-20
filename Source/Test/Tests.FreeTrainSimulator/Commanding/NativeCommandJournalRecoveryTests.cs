@@ -20,6 +20,7 @@ using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
 using FreeTrainSimulator.Models.Recovery;
+using global::FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -771,17 +772,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsNull(shutdown.GetValue(game));
                 Assert.AreEqual(increase ? 1f : -1f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
 
-                if (blockPublication)
-                    await File.WriteAllTextAsync(RuntimeInfo.RecoveryFolder, "Publication blocked by test", token).ConfigureAwait(false);
-                try
-                {
+                using ApplicationSession applicationSession = ApplicationSession.Start();
+                Assert.AreEqual(Path.Combine(RuntimeInfo.UserDataFolder, "Sessions", applicationSession.Id.ToString("N"), "session.log"), applicationSession.LogPath);
+                Assert.IsTrue(File.Exists(applicationSession.LogPath));
+                using (FileStream blockingLease = blockPublication ? RecoverySessionLease.AcquireSessionLease(RuntimeInfo.SessionsFolder, applicationSession.Id) : null)
                     TriggerKey(viewer, key, KeyEventType.KeyPressed);
-                }
-                finally
-                {
-                    if (blockPublication)
-                        File.Delete(RuntimeInfo.RecoveryFolder);
-                }
+                string branchJournal = Path.Combine(applicationSession.Folder, "0001.journal");
                 Assert.IsFalse(recovered.Log.ReplayOwnsInput);
                 Assert.IsFalse(recovered.GamePaused);
                 if (recordingEnabled && !blockPublication)
@@ -790,7 +786,6 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsEmpty(recovered.Log.ReplayHistory);
                     Assert.IsInstanceOfType<Action<bool>>(shutdown.GetValue(game));
                     continuation = Assert.IsInstanceOfType<CommandJournalRecording>(typeof(CommandLog).GetField("commandJournalRecording", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(recovered.Log));
-                    string branchJournal = Path.Combine(Directory.GetDirectories(RuntimeInfo.RecoveryFolder).Single(), "0001.journal");
                     Assert.IsTrue(File.Exists(branchJournal));
                     Assert.IsTrue(File.Exists(Path.ChangeExtension(branchJournal, ".baseline")));
                 }
@@ -799,7 +794,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsFalse(recovered.Log.JournalOnlyReplay);
                     Assert.HasCount(1, recovered.Log.ReplayHistory);
                     Assert.IsNull(shutdown.GetValue(game));
-                    Assert.IsFalse(Directory.Exists(RuntimeInfo.RecoveryFolder));
+                    Assert.IsFalse(File.Exists(branchJournal));
+                    Assert.IsTrue(File.Exists(applicationSession.LogPath));
                 }
                 recovered.Update(0.25);
                 Assert.AreEqual(start + 0.5, recovered.ClockTime);
@@ -1085,7 +1081,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             CancellationToken token = TestContext.CancellationToken;
             string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
             Guid sessionId = Guid.NewGuid();
-            string sessionRoot = Path.Combine(dataRoot, "Recovery", sessionId.ToString("N"));
+            string sessionRoot = Path.Combine(dataRoot, "Sessions", sessionId.ToString("N"));
             string tornSession = Path.Combine(sessionRoot, "torn");
             Directory.CreateDirectory(sessionRoot);
             try
@@ -1181,11 +1177,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(0.75f, beforeState.Brake, 0.001f);
                 Assert.AreEqual(0.85f, afterState.Brake, 0.001f);
                 ILookup<Guid, SaveTimelineCheckpoint> checkpoints = await SaveTimelineCatalog.DiscoverAsync(dataRoot,
-                    RecoveryCatalog.DiscoverCandidates(Path.Combine(dataRoot, "Recovery")), token).ConfigureAwait(false);
+                    RecoveryCatalog.DiscoverCandidates(Path.Combine(dataRoot, "Sessions")), token).ConfigureAwait(false);
                 SaveTimelineCheckpoint listedCheckpoint = checkpoints[sessionId].Single(candidate => candidate.SavePath == checkpointPath);
                 Assert.AreEqual(checkpointPath, listedCheckpoint.SavePath);
                 Assert.IsTrue(listedCheckpoint.HasMarkerLink);
-                string recoveryRoot = Path.Combine(dataRoot, "Recovery");
+                string recoveryRoot = Path.Combine(dataRoot, "Sessions");
                 File.SetLastWriteTimeUtc(earlierSave, DateTime.UtcNow.AddMinutes(1)); // File time cannot decide marker order.
                 await AssertSaveRangeAsync(sameClockSave, beforeState, afterState).ConfigureAwait(false);
                 await AssertSaveRangeAsync(checkpointPath, handoffState, beforeState).ConfigureAwait(false);
@@ -1514,7 +1510,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string importedSave = Path.Combine(importedRoot, Path.GetFileName(checkpointPath));
                 string importedReplay = Path.ChangeExtension(importedSave, FileNameExtensions.JournalReplayFile);
                 Assert.IsTrue(File.Exists(importedReplay));
-                string absentRecovery = Path.Combine(importedRoot, "Recovery");
+                string absentRecovery = Path.Combine(importedRoot, "Sessions");
                 string repack = Path.Combine(sessionRoot, "repacked.savepack");
                 await CommandLog.ExportCheckpointSavePackAsync(importedSave, repack, absentRecovery, token).ConfigureAwait(false);
                 string reimportRoot = Directory.CreateDirectory(Path.Combine(sessionRoot, "reimported")).FullName;

@@ -6,9 +6,6 @@ namespace FreeTrainSimulator.SimulatorVerifier
 {
     internal static class Program
     {
-        private static async Task<int> Main(string[] args)
-        {
-            return await VerifierCommandLine.InvokeAsync(args).ConfigureAwait(false);
-        }
+        private static Task<int> Main(string[] args) => VerifierCommandLine.InvokeAsync(args);
     }
 }
