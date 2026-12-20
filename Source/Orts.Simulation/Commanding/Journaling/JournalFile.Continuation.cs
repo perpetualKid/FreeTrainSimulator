@@ -91,7 +91,7 @@ namespace Orts.Simulation.Commanding.Journaling
             payload.CopyTo(frame.AsSpan(FramePrefixBytes));
             SealFrame(frame, false);
 
-            await FileIO.PublishWithDiskFlushAsync(path, FileAccess.Write, overwrite: false, async (destination, token) =>
+            await FileStreamOperations.PublishWithDiskFlushAsync(path, FileAccess.Write, overwrite: false, async (destination, token) =>
             {
                 await destination.WriteAsync(frame, token).ConfigureAwait(false);
                 await destination.WriteAsync(pendingFrame, token).ConfigureAwait(false);

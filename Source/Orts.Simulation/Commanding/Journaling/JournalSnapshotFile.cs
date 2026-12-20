@@ -24,7 +24,7 @@ namespace Orts.Simulation.Commanding.Journaling
         }
 
         internal static Task PublishAsync(string path, ReadOnlyMemory<byte> prefix, byte[] payload, bool overwrite, CancellationToken cancellationToken) =>
-            FileIO.PublishWithDiskFlushAsync(path, FileAccess.Write, overwrite, async (stream, token) =>
+            FileStreamOperations.PublishWithDiskFlushAsync(path, FileAccess.Write, overwrite, async (stream, token) =>
             {
                 await stream.WriteAsync(prefix, token).ConfigureAwait(false);
                 await stream.WriteAsync(payload, token).ConfigureAwait(false);
@@ -34,7 +34,7 @@ namespace Orts.Simulation.Commanding.Journaling
         internal static Task<T> ReadAsync<T>(string path, ReadOnlyMemory<byte> signature, CancellationToken cancellationToken) where T : class => ReadAsync<T>(path, signature, default, cancellationToken);
 
         internal static Task<T> ReadAsync<T>(string path, ReadOnlyMemory<byte> signature, ReadOnlyMemory<byte> expectedHash, CancellationToken cancellationToken) where T : class =>
-            FileIO.ReadAsync(path, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous, async (stream, token) =>
+            FileStreamOperations.ReadAsync(path, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous, async (stream, token) =>
             {
                 byte[] actualSignature = new byte[signature.Length];
                 await stream.ReadExactlyAsync(actualSignature, token).ConfigureAwait(false);

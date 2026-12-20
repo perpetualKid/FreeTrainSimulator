@@ -86,12 +86,12 @@ namespace FreeTrainSimulator.Models.SaveState
 
         /// <summary>Reads a native save in the current format.</summary>
         public static Task<GameSaveState> ReadAsync(string path, CancellationToken cancellationToken) =>
-            FileIO.ReadAsync(path, FileShare.Read, 4096, FileOptions.Asynchronous, ReadSaveAsync, cancellationToken);
+            FileStreamOperations.ReadAsync(path, FileShare.Read, 4096, FileOptions.Asynchronous, ReadSaveAsync, cancellationToken);
 
         /// <summary>Reads the bounded discovery block without decoding the restore payload or validating journal bindings.</summary>
         /// <summary>Reads only browse metadata. Returns null for an unrecognized save format or unsupported version.</summary>
         public static Task<GameSaveHeader> ReadHeaderAsync(string path, CancellationToken cancellationToken) =>
-            FileIO.ReadAsync(path, FileShare.Read, 4096, FileOptions.Asynchronous,
+            FileStreamOperations.ReadAsync(path, FileShare.Read, 4096, FileOptions.Asynchronous,
                 (stream, token) => ReadHeaderAsync(stream, skipUnsupportedFormat: true, token), cancellationToken);
 
         private static async ValueTask WriteSaveAsync(FileStream stream, GameSaveState snapshot, CancellationToken cancellationToken)
@@ -241,7 +241,7 @@ namespace FreeTrainSimulator.Models.SaveState
         {
             int legacyLength = TimelineSignature.Length + GuidSize;
             int markerLength = MarkerTimelineSignature.Length + 2 * GuidSize + SHA256.HashSizeInBytes;
-            byte[] payload = await FileIO.ReadAsync(path, FileShare.Read, 0, FileOptions.Asynchronous, async (stream, token) =>
+            byte[] payload = await FileStreamOperations.ReadAsync(path, FileShare.Read, 0, FileOptions.Asynchronous, async (stream, token) =>
             {
                 long length = stream.Length;
                 if (length != legacyLength && length != markerLength)
@@ -271,7 +271,7 @@ namespace FreeTrainSimulator.Models.SaveState
                 Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), cancellationToken).ConfigureAwait(false);
             if (checkpointId == Guid.Empty)
                 throw new InvalidDataException("The save has no marker binding.");
-            return await FileIO.ReadAsync(savePath, FileShare.Read, 4096, FileOptions.Asynchronous, async (stream, token) =>
+            return await FileStreamOperations.ReadAsync(savePath, FileShare.Read, 4096, FileOptions.Asynchronous, async (stream, token) =>
             {
                 byte[] observed = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
                 if (!observed.AsSpan().SequenceEqual(digest))
@@ -286,6 +286,6 @@ namespace FreeTrainSimulator.Models.SaveState
         }
 
         private static Task PublishFileAsync(string path, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken) =>
-            FileIO.PublishWithDiskFlushAsync(path, FileAccess.ReadWrite, overwrite: false, write, cancellationToken);
+            FileStreamOperations.PublishWithDiskFlushAsync(path, FileAccess.ReadWrite, overwrite: false, write, cancellationToken);
     }
 }

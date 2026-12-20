@@ -10,7 +10,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Common
 {
     [TestClass]
-    public sealed class FileIOPublicationTests
+    public sealed class FileStreamOperationsPublicationTests
     {
         [TestMethod]
         [DataRow(false)]
@@ -36,12 +36,12 @@ namespace Tests.FreeTrainSimulator.Common
                     if (cancel)
                     {
                         _ = await Assert.ThrowsAsync<OperationCanceledException>(() =>
-                            FileIO.PublishOrReplaceAsync(destination, WritePartialAsync, cancellation.Token)).ConfigureAwait(false);
+                            FileStreamOperations.PublishOrReplaceAsync(destination, WritePartialAsync, cancellation.Token)).ConfigureAwait(false);
                     }
                     else
                     {
                         IOException observed = await Assert.ThrowsExactlyAsync<IOException>(() =>
-                            FileIO.PublishOrReplaceAsync(destination, WritePartialAsync, cancellation.Token)).ConfigureAwait(false);
+                            FileStreamOperations.PublishOrReplaceAsync(destination, WritePartialAsync, cancellation.Token)).ConfigureAwait(false);
                         Assert.AreSame(failure, observed);
                     }
                 }

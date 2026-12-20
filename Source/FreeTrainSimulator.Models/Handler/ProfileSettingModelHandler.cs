@@ -39,7 +39,7 @@ namespace FreeTrainSimulator.Models.Handler
 
             try
             {
-                return await FileIO.ReadAsync(targetFileName, FileShare.Read, 4096, FileOptions.None, ReadSettingsAsync, cancellationToken).ConfigureAwait(false);
+                return await FileStreamOperations.ReadAsync(targetFileName, FileShare.Read, 4096, FileOptions.None, ReadSettingsAsync, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is MemoryPackSerializationException or InvalidDataException or EndOfStreamException)
             {
@@ -80,7 +80,7 @@ namespace FreeTrainSimulator.Models.Handler
             {
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(targetFileName));
 
-                await FileIO.PublishOrReplaceAsync(targetFileName,
+                await FileStreamOperations.PublishOrReplaceAsync(targetFileName,
                     (stream, token) => MemoryPackSerializer.SerializeAsync(stream, model, null, token), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)

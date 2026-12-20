@@ -51,7 +51,7 @@ namespace FreeTrainSimulator.Models.Handler
             TActual model = null;
             try
             {
-                model = await FileIO.ReadAsync(path, FileShare.Read, 4096, FileOptions.None, DeserializeAsync, cancellationToken).ConfigureAwait(false);
+                model = await FileStreamOperations.ReadAsync(path, FileShare.Read, 4096, FileOptions.None, DeserializeAsync, cancellationToken).ConfigureAwait(false);
                 model?.Initialize(parent);
             }
             catch (MemoryPackSerializationException) when (ignoreSerializationErrors) { }
@@ -73,7 +73,7 @@ namespace FreeTrainSimulator.Models.Handler
             {
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(targetFileName));
 
-                await FileIO.PublishOrReplaceAsync(targetFileName,
+                await FileStreamOperations.PublishOrReplaceAsync(targetFileName,
                     (stream, token) => MemoryPackSerializer.SerializeAsync(stream, model, null, token), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)

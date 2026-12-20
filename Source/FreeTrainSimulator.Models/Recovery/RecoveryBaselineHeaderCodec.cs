@@ -124,7 +124,7 @@ namespace FreeTrainSimulator.Models.Recovery
                 if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
                     throw new InvalidDataException($"Unexpected reparse point at '{path}'.");
                 // Disable read-ahead so browsing does not read into the snapshot.
-                return await FileIO.ReadAsync(path, FileShare.Read | FileShare.Delete, 0, FileOptions.Asynchronous, async (stream, token) =>
+                return await FileStreamOperations.ReadAsync(path, FileShare.Read | FileShare.Delete, 0, FileOptions.Asynchronous, async (stream, token) =>
                 {
                     int length = await ReadLengthAsync(stream, token).ConfigureAwait(false);
                     if (length == 0)

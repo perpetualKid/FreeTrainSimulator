@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace FreeTrainSimulator.Common.IO
 {
-    public static class FileIO
+    public static class FileStreamOperations
     {
         /// <summary>Runs the reader with one read-only file handle, disposed before the returned task completes.</summary>
         /// <remarks>The callback must finish using the stream before returning and must not pass ownership to its result.</remarks>

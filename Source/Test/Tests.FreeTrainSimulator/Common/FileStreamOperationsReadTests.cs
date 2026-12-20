@@ -9,7 +9,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Common
 {
     [TestClass]
-    public sealed class FileIOReadTests
+    public sealed class FileStreamOperationsReadTests
     {
         [TestMethod]
         public async Task HandleStaysOpenAcrossAwaitAndIsReleasedAfterReadFailure()
@@ -20,7 +20,7 @@ namespace Tests.FreeTrainSimulator.Common
             {
                 await File.WriteAllBytesAsync(path, [42]).ConfigureAwait(false);
                 await Assert.ThrowsExactlyAsync<EndOfStreamException>(() =>
-                    FileIO.ReadAsync(path, FileShare.Read, 0, FileOptions.Asynchronous, ReadTruncatedAsync, CancellationToken.None)).ConfigureAwait(false);
+                    FileStreamOperations.ReadAsync(path, FileShare.Read, 0, FileOptions.Asynchronous, ReadTruncatedAsync, CancellationToken.None)).ConfigureAwait(false);
 
                 using (FileStream exclusive = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                 {

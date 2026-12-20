@@ -160,7 +160,7 @@ namespace Orts.Simulation.Commanding.Journaling
 
         internal static async Task<JournalSegmentBaseline> ReadAsync(string path, CancellationToken cancellationToken)
         {
-            return await FileIO.ReadAsync(ResolvePath(path), FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous, static async (stream, token) =>
+            return await FileStreamOperations.ReadAsync(ResolvePath(path), FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous, static async (stream, token) =>
             {
                 await RecoveryBaselineHeaderCodec.SkipAsync(stream, token).ConfigureAwait(false);
                 JournalSegmentBaseline baseline = await JournalSnapshotFile.ReadPayloadAsync<JournalSegmentBaseline>(stream, token).ConfigureAwait(false);

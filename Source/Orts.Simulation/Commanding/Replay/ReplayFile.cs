@@ -92,7 +92,7 @@ namespace Orts.Simulation.Commanding.Replay
         }
 
         internal static Task WriteAsync(string filePath, IReadOnlyList<IReplayEntry> entries, bool cameraHistoryOmitted, CancellationToken cancellationToken) =>
-            FileIO.PublishWithDiskFlushAsync(filePath, FileAccess.Write, overwrite: true,
+            FileStreamOperations.PublishWithDiskFlushAsync(filePath, FileAccess.Write, overwrite: true,
                 async (stream, token) =>
                 {
                     byte[] prefix = new byte[FrameHeaderBytes];
@@ -168,7 +168,7 @@ namespace Orts.Simulation.Commanding.Replay
         internal static async Task<(Collection<IReplayEntry> Entries, bool CameraHistoryOmitted)> ReadAsync(string filePath, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            return await FileIO.ReadAsync(filePath, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan, async (stream, token) =>
+            return await FileStreamOperations.ReadAsync(filePath, FileShare.Read, 4096, FileOptions.Asynchronous | FileOptions.SequentialScan, async (stream, token) =>
             {
                 if (stream.Length > MaxFileBytes)
                     throw new InvalidDataException("Replay exceeds the supported file size.");
