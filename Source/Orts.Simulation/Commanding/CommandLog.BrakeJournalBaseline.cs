@@ -127,6 +127,7 @@ namespace Orts.Simulation.Commanding
 
             simulator.PlayerLocomotive = locomotive;
             simulator.Log.MarkReplayHistoryUnavailable();
+            simulator.InitializeDrivingSession(baseline.ProfileSelections, baseline.DrivingSession);
             return simulator;
         }
     }

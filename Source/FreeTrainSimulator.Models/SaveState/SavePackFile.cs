@@ -83,15 +83,21 @@ namespace FreeTrainSimulator.Models.SaveState
         }
 
         /// <summary>Imports complete files one at a time; cancellation does not roll back completed entries.</summary>
-        public static async Task ImportAsync(string packPath, string destinationFolder, CancellationToken cancellationToken)
+        public static Task ImportAsync(string packPath, string destinationFolder, CancellationToken cancellationToken) =>
+            ImportAsync(packPath, destinationFolder, null, null, cancellationToken);
+
+        public static async Task ImportAsync(string packPath, string destinationFolder, string contentFolderName, string routeId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            bool mappedImport = contentFolderName != null;
+            if (mappedImport != (routeId != null))
+                throw new ArgumentException("Import requires both a destination content folder and route.");
             destinationFolder = Path.GetFullPath(destinationFolder);
             ZipArchive archive = await OpenBoundedArchiveAsync(packPath, cancellationToken).ConfigureAwait(false);
             await using (archive.ConfigureAwait(false))
             {
                 ValidateEntries(archive, cancellationToken);
-                HashSet<string> importedSaves = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                Dictionary<string, string> importedSaves = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 HashSet<string> packagedSaves = archive.Entries.Where(entry => HasExtension(entry, FileNameExtensions.SaveFile))
                     .Select(entry => entry.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach (ZipArchiveEntry entry in archive.Entries)
@@ -103,31 +109,28 @@ namespace FreeTrainSimulator.Models.SaveState
                         await source.DisposeAsync().ConfigureAwait(false);
                     }
                 }
-                foreach (ZipArchiveEntry entry in archive.Entries.Where(entry => !IsSaveAssociation(entry)))
+                foreach (ZipArchiveEntry entry in archive.Entries.Where(entry => HasExtension(entry, FileNameExtensions.SaveFile)))
                 {
-                    if (!HasExtension(entry, FileNameExtensions.SaveFile)
-                        && (!IsSaveMedia(entry.Name) || !packagedSaves.Contains(Path.ChangeExtension(entry.Name, FileNameExtensions.SaveFile))))
-                    {
-                        LogIgnoredSavePackFile(ApplicationSession.GetLogger(typeof(SavePackFile)), entry.Name);
-                        continue;
-                    }
-                    string destination = Path.Combine(destinationFolder, entry.Name);
-                    await ExtractEntryAsync(entry, destination, cancellationToken).ConfigureAwait(false);
-                    if (HasExtension(entry, FileNameExtensions.SaveFile))
-                    {
-                        importedSaves.Add(entry.Name);
-                    }
+                    string stem = Path.GetFileNameWithoutExtension(entry.Name);
+                    string destination = Path.Combine(destinationFolder, mappedImport
+                        ? $"{stem[..Math.Min(stem.Length, 180)]} {Guid.NewGuid():N}{FileNameExtensions.SaveFile}" : entry.Name);
+                    await ExtractEntryAsync(entry, destination, contentFolderName, routeId, cancellationToken).ConfigureAwait(false);
+                    importedSaves.Add(entry.Name, destination);
                 }
 
-                // An association can only accompany a snapshot from this pack, never one already installed.
-                foreach (ZipArchiveEntry entry in archive.Entries.Where(IsSaveAssociation))
+                foreach (ZipArchiveEntry entry in archive.Entries.Where(entry => !HasExtension(entry, FileNameExtensions.SaveFile)))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     string saveName = Path.ChangeExtension(entry.Name, FileNameExtensions.SaveFile);
-                    if (importedSaves.Contains(saveName))
-                        await ExtractEntryAsync(entry, Path.Combine(destinationFolder, entry.Name), cancellationToken).ConfigureAwait(false);
-                    else
+                    if ((IsSaveAssociation(entry) || IsSaveMedia(entry.Name)) && importedSaves.TryGetValue(saveName, out string savePath))
+                    {
+                        string destination = mappedImport ? Path.ChangeExtension(savePath, Path.GetExtension(entry.Name)) : Path.Combine(destinationFolder, entry.Name);
+                        await ExtractEntryAsync(entry, destination, null, null, cancellationToken).ConfigureAwait(false);
+                    }
+                    else if (IsSaveAssociation(entry))
                         LogUnmatchedReplayAssociation(ApplicationSession.GetLogger(typeof(SavePackFile)), entry.Name);
+                    else
+                        LogIgnoredSavePackFile(ApplicationSession.GetLogger(typeof(SavePackFile)), entry.Name);
                 }
             }
         }
@@ -243,7 +246,7 @@ namespace FreeTrainSimulator.Models.SaveState
                 throw new InvalidDataException("The save pack does not contain a snapshot.");
         }
 
-        private static async Task ExtractEntryAsync(ZipArchiveEntry entry, string destination, CancellationToken cancellationToken)
+        private static async Task ExtractEntryAsync(ZipArchiveEntry entry, string destination, string contentFolderName, string routeId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             string temporary = Path.Combine(Path.GetDirectoryName(destination), $"{Guid.NewGuid():N}.tmp");
@@ -263,9 +266,33 @@ namespace FreeTrainSimulator.Models.SaveState
 
                 File.SetLastWriteTimeUtc(temporary, entry.LastWriteTime.UtcDateTime);
                 cancellationToken.ThrowIfCancellationRequested();
-                File.Move(temporary, destination, overwrite: true);
+                if (contentFolderName != null)
+                {
+                    GameSaveHeader header = await GameSaveFile.ReadHeaderAsync(temporary, cancellationToken).ConfigureAwait(false);
+                    if (header == null || !string.Equals(header.Route, routeId, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"Save '{entry.Name}' does not belong to route '{routeId}'.");
+                    if (header.MultiplayerGame)
+                        throw new InvalidDataException("Multiplayer saves cannot be mapped to another content folder. Import this pack without changing its folder association.");
+
+                    await ImportedSaveFolder.PublishAsync(destination, routeId, contentFolderName, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        File.Move(temporary, destination, overwrite: false);
+                    }
+                    catch (IOException)
+                    {
+                        DeleteTemporaryFile(Path.ChangeExtension(destination, ImportedSaveFolder.Extension));
+                        throw;
+                    }
+                }
+                else
+                {
+                    if (HasExtension(entry, FileNameExtensions.SaveFile) && File.Exists(Path.ChangeExtension(destination, ImportedSaveFolder.Extension)))
+                        throw new InvalidDataException("A locally mapped save already uses this filename. Move or delete that copy before importing without a mapping.");
+                    File.Move(temporary, destination, overwrite: true);
+                }
                 created = false;
-                if (HasExtension(entry, FileNameExtensions.SaveFile))
+                if (contentFolderName == null && HasExtension(entry, FileNameExtensions.SaveFile))
                 {
                     DeleteReplacedAssociation(destination, FileNameExtensions.TimelineFile);
                     DeleteReplacedAssociation(destination, FileNameExtensions.JournalReplayFile);
@@ -321,7 +348,7 @@ namespace FreeTrainSimulator.Models.SaveState
 
         private static bool IsSaveAssociationName(string path) => HasExtension(path, FileNameExtensions.TimelineFile) || HasExtension(path, FileNameExtensions.JournalReplayFile) || HasExtension(path, FileNameExtensions.ReplayFile);
 
-        private static bool IsSaveMedia(string path) => HasExtension(path, ".png") || HasExtension(path, FileNameExtensions.TextReport);
+        private static bool IsSaveMedia(string path) => HasExtension(path, FileNameExtensions.ImageFile) || HasExtension(path, FileNameExtensions.TextReport);
 
         private static void DeleteReplacedAssociation(string savePath, string extension)
         {

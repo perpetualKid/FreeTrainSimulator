@@ -141,6 +141,34 @@ namespace Orts.Simulation
         // after Simulator.Update() is complete, the simulator state matches this time
 
         public ProfileUserSettingsModel UserSettings { get; }
+        /// <summary>The driving session carried across saves and journal runs.</summary>
+        public DrivingSessionMetadata DrivingSession { get; private set; }
+
+        /// <summary>Adopts an identity from a verified source or initializes an untagged driving session.</summary>
+        public void InitializeDrivingSession(ProfileSelectionsModel selections, DrivingSessionMetadata inherited)
+        {
+            if (inherited != null && inherited.SessionId != Guid.Empty)
+            {
+                DrivingSession = inherited;
+                return;
+            }
+
+            DrivingSession ??= new DrivingSessionMetadata
+            {
+                SessionId = Guid.NewGuid(),
+                FolderName = selections.FolderName,
+                RouteId = selections.RouteId,
+                Mode = selections.ActivityType,
+                ScenarioId = selections.ActivityType switch
+                {
+                    ActivityType.Activity => selections.ActivityId,
+                    ActivityType.TimeTable => selections.TimetableSet,
+                    ActivityType.Explorer or ActivityType.ExploreActivity => selections.PathId,
+                    _ => null,
+                },
+            };
+        }
+
         private bool? advancedAdhesionOverride;
         public bool AdvancedAdhesionEnabled
         {
@@ -550,6 +578,22 @@ namespace Orts.Simulation
 
         public ValueTask Restore(SimulatorSaveState saveState) => Restore(saveState, null, default, null);
 
+        internal ImportedSaveAssets ImportedSaveAssets { get; private set; }
+
+        /// <summary>Restores an imported standalone snapshot using assets from the selected local route and content folder.</summary>
+        public async ValueTask RestoreImportedSaveAsync(SimulatorSaveState saveState)
+        {
+            ImportedSaveAssets = new ImportedSaveAssets(RouteFolder);
+            try
+            {
+                await Restore(saveState).ConfigureAwait(false);
+            }
+            finally
+            {
+                ImportedSaveAssets = null;
+            }
+        }
+
         internal async ValueTask Restore(SimulatorSaveState saveState, double? retainedGameTime, ImmutableArray<ImmutableArray<Direction>> occupationDirections, JournalSignalCheckpoint signalCheckpoint)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
@@ -563,8 +607,18 @@ namespace Orts.Simulation
             advancedAdhesionOverride = saveState.AdvancedAdhesionEnabled ?? advancedAdhesionOverride;
             Season = saveState.Season;
             WeatherType = saveState.Weather;
-            UserWeatherFile = saveState.WeatherFile;
-            timeTableFile = saveState.TimetableFile;
+            if (ImportedSaveAssets == null)
+            {
+                UserWeatherFile = saveState.WeatherFile;
+                timeTableFile = saveState.TimetableFile;
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(timeTableFile) != string.IsNullOrEmpty(saveState.TimetableFile))
+                    throw new InvalidDataException("The imported snapshot does not match the selected timetable mode.");
+                // A timetable launch has already resolved its local timetable from the saved selections.
+                UserWeatherFile = string.IsNullOrEmpty(saveState.WeatherFile) ? saveState.WeatherFile : ImportedSaveAssets.ResolveWeather(saveState.WeatherFile);
+            }
             TimetableMode = !string.IsNullOrEmpty(timeTableFile);
 
             SignalEnvironment = new SignalEnvironment(false, CancellationToken.None);

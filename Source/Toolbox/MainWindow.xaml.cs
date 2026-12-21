@@ -539,7 +539,7 @@ namespace FreeTrainSimulator.Toolbox
             Microsoft.Win32.SaveFileDialog dialog = new Microsoft.Win32.SaveFileDialog
             {
                 AddExtension = true,
-                DefaultExt = ".png",
+                DefaultExt = FileNameExtensions.ImageFile,
                 FileName = $"{RuntimeInfo.ApplicationName} {DateTime.Now.ToString("yyyy-MM-dd hh-mm-ss", System.Globalization.CultureInfo.CurrentCulture)}",
                 Filter = "Image files (*.png)|*.png",
                 InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),

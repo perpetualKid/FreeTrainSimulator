@@ -10,6 +10,8 @@ namespace FreeTrainSimulator.Models.SaveState
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
     public sealed partial record GameSaveHeader
     {
+        [MemoryPackIgnore]
+        public string ImportedFolderName { get; init; }
         public string GameVersion { get; init; }
         public string Route { get; init; }
         public string Path { get; init; }
@@ -19,5 +21,8 @@ namespace FreeTrainSimulator.Models.SaveState
         public WorldLocation InitialLocation { get; init; }
         public WorldLocation PlayerLocation { get; init; }
         public bool DebriefEvaluation { get; init; }
+
+        /// <summary>The driving session that produced this save, when known.</summary>
+        public DrivingSessionMetadata DrivingSession { get; init; }
     }
 }

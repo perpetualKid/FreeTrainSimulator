@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.IO;
 using FreeTrainSimulator.Common.Logging;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
@@ -29,7 +30,12 @@ namespace FreeTrainSimulator.Models.Recovery
             Encode(sessionId, selections, profileName, routeName, pathName, consistName, false);
 
         /// <summary>Encodes a root prefix, optionally marking it as available for replay but not crash recovery.</summary>
-        public static byte[] Encode(Guid sessionId, ProfileSelectionsModel selections, string profileName, string routeName, string pathName, string consistName, bool replayOnly)
+        public static byte[] Encode(Guid sessionId, ProfileSelectionsModel selections, string profileName, string routeName, string pathName, string consistName, bool replayOnly) =>
+            Encode(sessionId, selections, profileName, routeName, pathName, consistName, replayOnly, null);
+
+        /// <summary>Encodes a root prefix with the driving session that owns the journal.</summary>
+        public static byte[] Encode(Guid sessionId, ProfileSelectionsModel selections, string profileName, string routeName, string pathName, string consistName, bool replayOnly,
+            DrivingSessionMetadata drivingSession)
         {
             ArgumentNullException.ThrowIfNull(selections);
             
@@ -47,6 +53,7 @@ namespace FreeTrainSimulator.Models.Recovery
                     Season = selections.Season,
                     Weather = selections.Weather,
                     ProfileName = ValidName(profileName) ? profileName : null,
+                    DrivingSession = drivingSession,
                 },
             };
             byte[] metadata = MemoryPackSerializer.Serialize(header);

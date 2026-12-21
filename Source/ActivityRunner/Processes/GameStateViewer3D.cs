@@ -372,6 +372,7 @@ namespace Orts.ActivityRunner.Processes
                 InitialLocation = simulator.InitialLocation,
                 PlayerLocation = simulator.Trains[0].FrontLocation,
                 DebriefEvaluation = evaluation != null,
+                DrivingSession = simulator.DrivingSession,
             };
             GameSavePayload payload = new GameSavePayload
             {

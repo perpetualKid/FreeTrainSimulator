@@ -39,6 +39,8 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(Directory.Exists(RuntimeInfo.SessionsFolder));
         }
 
+        private static readonly string[] expectedArray0 = new[] { "Route, Activity, Passed, Errors, Warnings, Infos, Load Time, FPS", "Route,First,Yes,0,0,0,1.0,40.0", "Route,Second,No,1,0,0,2.0,30.0" };
+
         [TestMethod]
         public async Task RecoveryRunLocationUsesCurrentLaunchOrFreshFallbackAsync()
         {
@@ -95,8 +97,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 string secondLog = await File.ReadAllTextAsync(Path.Combine(folder, "simulatorverifier-002.log"), token).ConfigureAwait(false);
                 string thirdLog = await File.ReadAllTextAsync(Path.Combine(folder, "simulatorverifier-003.log"), token).ConfigureAwait(false);
-                StringAssert.Contains(secondLog, $"session {session.SessionId}, launch 2, parent launch 1");
-                StringAssert.Contains(thirdLog, $"session {session.SessionId}, launch 3, parent launch 1");
+                Assert.Contains($"session {session.SessionId}, launch 2, parent launch 1", secondLog);
+                Assert.Contains($"session {session.SessionId}, launch 3, parent launch 1", thirdLog);
 
                 File.Delete(Path.Combine(folder, ".launches", "003"));
                 string crashPath = Path.Combine(folder, "simulatorverifier-004.crash.txt");
@@ -149,29 +151,33 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(Path.Combine(session.Folder, "TestingLog.txt"), detailsPath);
 
                 using (StreamWriter summary = ActivityTestReports.OpenSummaryForAppend(summaryPath))
-                    summary.WriteLine("Route,First,Yes,0,0,0,1.0,40.0");
+                {
+                    await summary.WriteLineAsync("Route,First,Yes,0,0,0,1.0,40.0").ConfigureAwait(false);
+                }
                 long previousLength = new FileInfo(summaryPath).Length;
                 using (StreamWriter summary = ActivityTestReports.OpenSummaryForAppend(summaryPath))
                 {
                     Assert.AreEqual(previousLength, summary.BaseStream.Position);
-                    summary.WriteLine("Route,Second,No,1,0,0,2.0,30.0");
+                    await summary.WriteLineAsync("Route,Second,No,1,0,0,2.0,30.0").ConfigureAwait(false);
                 }
 
                 string[] lines = await File.ReadAllLinesAsync(summaryPath, token).ConfigureAwait(false);
-                CollectionAssert.AreEqual(new[] { "Route, Activity, Passed, Errors, Warnings, Infos, Load Time, FPS", "Route,First,Yes,0,0,0,1.0,40.0", "Route,Second,No,1,0,0,2.0,30.0" }, lines);
+                Assert.AreSequenceEqual(expectedArray0, lines);
 
                 const string earlierDiagnostics = "Earlier launch diagnostics\n";
                 await File.WriteAllTextAsync(detailsPath, earlierDiagnostics, token).ConfigureAwait(false);
                 session.ReportCrash(new InvalidOperationException("Activity test failed"));
                 string launchLog;
                 using (FileStream logStream = File.Open(session.LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (StreamReader logReader = new StreamReader(logStream))
                 {
-                    launchLog = await logReader.ReadToEndAsync(token).ConfigureAwait(false);
+                    using (StreamReader logReader = new StreamReader(logStream))
+                    {
+                        launchLog = await logReader.ReadToEndAsync(token).ConfigureAwait(false);
+                    }
+                    string crashReport = await File.ReadAllTextAsync(session.CrashPath, token).ConfigureAwait(false);
+                    ActivityTestReports.AppendLaunchDiagnostics(session);
+                    Assert.AreEqual(earlierDiagnostics + launchLog + crashReport, await File.ReadAllTextAsync(detailsPath, token).ConfigureAwait(false));
                 }
-                string crashReport = await File.ReadAllTextAsync(session.CrashPath, token).ConfigureAwait(false);
-                ActivityTestReports.AppendLaunchDiagnostics(session);
-                Assert.AreEqual(earlierDiagnostics + launchLog + crashReport, await File.ReadAllTextAsync(detailsPath, token).ConfigureAwait(false));
             }
         }
 
@@ -206,7 +212,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 {
                     ImmutableArray<SavePointModel> saves = await SavePointModelHandler.ExpandSavePointModels(route, "Incomplete", token).ConfigureAwait(false);
                     Assert.HasCount(1, saves);
-                    Assert.AreEqual(false, saves[0].ValidState);
+                    Assert.IsFalse(saves[0].ValidState);
                 }
                 int warnings = session.DiagnosticEventCount(TraceEventType.Warning);
                 Assert.AreEqual(1, warnings);
@@ -221,10 +227,10 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Assert.IsFalse(ApplicationSession.GetLogger(typeof(ContentModelConverter)).IsEnabled(LogLevel.Warning));
             string log = await File.ReadAllTextAsync(logPath, token).ConfigureAwait(false);
-            StringAssert.Contains(log, $"[Information] {typeof(ApplicationSession).FullName} (LogSessionStarted): Started ");
-            StringAssert.Contains(log, $"[Warning] {typeof(SavePointModelHandler).FullName} (LogInvalidSave) => Import folder={folder.Id} => Import route={route.Id}: Savepoint file {savePath}");
-            StringAssert.Contains(log, "System.IO.InvalidDataException: The native save header is missing or incomplete.");
-            StringAssert.Contains(log, "at FreeTrainSimulator.Models.SaveState.GameSaveFile.ReadHeaderAsync");
+            Assert.Contains($"[Information] {typeof(ApplicationSession).FullName} (LogSessionStarted): Started ", log);
+            Assert.Contains($"[Warning] {typeof(SavePointModelHandler).FullName} (LogInvalidSave) => Import folder={folder.Id} => Import route={route.Id}: Savepoint file {savePath}", log);
+            Assert.Contains("System.IO.InvalidDataException: The native save header is missing or incomplete.", log);
+            Assert.Contains("at FreeTrainSimulator.Models.SaveState.GameSaveFile.ReadHeaderAsync", log);
             Assert.IsFalse(log.Contains("[Warning] LegacyTrace", StringComparison.Ordinal));
             Assert.IsFalse(log.Contains("Filtered", StringComparison.Ordinal));
         }

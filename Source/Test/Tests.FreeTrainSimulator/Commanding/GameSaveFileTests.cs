@@ -37,7 +37,21 @@ namespace Tests.FreeTrainSimulator.Commanding
                 CancellationToken token = TestContext.CancellationToken;
                 GameSaveState snapshot = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader { Route = "Test route", Path = "Test path", GameTime = 42, DebriefEvaluation = true },
+                    Metadata = new GameSaveHeader
+                    {
+                        Route = "Test route",
+                        Path = "Test path",
+                        GameTime = 42,
+                        DebriefEvaluation = true,
+                        DrivingSession = new DrivingSessionMetadata
+                        {
+                            SessionId = Guid.NewGuid(),
+                            FolderName = "Test folder",
+                            RouteId = "test-route",
+                            Mode = ActivityType.Activity,
+                            ScenarioId = "test-activity",
+                        },
+                    },
                     Payload = new GameSavePayload
                     {
                         Simulator = new SimulatorSaveState { ClockTime = 42 },
@@ -744,6 +758,121 @@ namespace Tests.FreeTrainSimulator.Commanding
                     await GameSaveFile.PublishTimelineLinkAsync(path, id, token).ConfigureAwait(false);
                     return path;
                 }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task BrowsesDrivingSessionHeadersWithoutValidPayloadsAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-browse-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string first = Path.Combine(directory.FullName, "first" + FileNameExtensions.SaveFile);
+                string second = Path.Combine(directory.CreateSubdirectory("Saves").FullName, "second" + FileNameExtensions.SaveFile);
+                string legacy = Path.Combine(directory.FullName, "legacy" + FileNameExtensions.SaveFile);
+                DrivingSessionMetadata session = new DrivingSessionMetadata
+                {
+                    SessionId = Guid.NewGuid(), FolderName = "First installation", RouteId = "same-route",
+                    Mode = ActivityType.Activity, ScenarioId = "same-activity",
+                };
+                DrivingSessionMetadata other = session with { SessionId = Guid.NewGuid(), FolderName = "Second installation" };
+                await WriteHeaderWithBrokenPayloadAsync(first, session).ConfigureAwait(false);
+                await WriteHeaderWithBrokenPayloadAsync(second, other).ConfigureAwait(false);
+                await WriteHeaderWithBrokenPayloadAsync(legacy, null).ConfigureAwait(false);
+
+                ImmutableDictionary<string, GameSaveHeader> headers = await SaveBrowseCatalog.DiscoverAsync(directory.FullName, token).ConfigureAwait(false);
+                Assert.HasCount(3, headers);
+                Assert.AreEqual(session, headers[first].DrivingSession);
+                Assert.AreEqual(other, headers[second].DrivingSession);
+                Assert.AreEqual("same-route", headers[legacy].Route);
+                Assert.IsNull(headers[legacy].DrivingSession);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveFile.ReadAsync(first, token)).ConfigureAwait(false);
+
+                async Task WriteHeaderWithBrokenPayloadAsync(string path, DrivingSessionMetadata metadata)
+                {
+                    await GameSaveFile.PublishNewAsync(path, new GameSaveState
+                    {
+                        Metadata = new GameSaveHeader { Route = "same-route", DrivingSession = metadata },
+                        Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                    }, token).ConfigureAwait(false);
+                    using (FileStream stream = File.Open(path, FileMode.Open, FileAccess.ReadWrite))
+                    {
+                        // Keep the framing and bounded header, but replace the payload with a single invalid byte.
+                        byte[] prefix = new byte[16];
+                        stream.ReadExactly(prefix);
+                        int headerLength = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(prefix.AsSpan(12));
+                        stream.Position += headerLength;
+                        stream.WriteByte(255);
+                        stream.SetLength(stream.Position);
+                    }
+                }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task MapsOnlyTheImportedCopyToTheSelectedFolderAsync()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-mapped-pack-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                string original = Path.Combine(directory.FullName, "renamed checkpoint" + FileNameExtensions.SaveFile);
+                string pack = Path.Combine(directory.FullName, "shared" + FileNameExtensions.SavePackFile);
+                DrivingSessionMetadata session = new DrivingSessionMetadata { SessionId = Guid.NewGuid(), FolderName = "Folder A", RouteId = "route", Mode = ActivityType.Explorer };
+                await GameSaveFile.PublishNewAsync(original, new GameSaveState
+                {
+                    Metadata = new GameSaveHeader { Route = "route", DrivingSession = session },
+                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                }, token).ConfigureAwait(false);
+                Guid run = Guid.NewGuid();
+                await GameSaveFile.PublishTimelineLinkAsync(original, run, token).ConfigureAwait(false);
+                await SavePackFile.ExportAsync(pack, original, token).ConfigureAwait(false);
+
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SavePackFile.ImportAsync(pack, directory.FullName, "Folder B", "different-route", token)).ConfigureAwait(false);
+                await SavePackFile.ImportAsync(pack, directory.FullName, "Folder B", "route", token).ConfigureAwait(false);
+
+                ImmutableDictionary<string, GameSaveHeader> headers = await SaveBrowseCatalog.DiscoverAsync(directory.FullName, token).ConfigureAwait(false);
+                Assert.HasCount(2, headers);
+                string copy = headers.Keys.Single(path => path != original);
+                Assert.IsEmpty(SaveFileResolver.EnumerateSaveFiles(directory.FullName, "route", includeDedicatedFolder: true));
+                Assert.AreSequenceEqual(new[] { copy }, SaveFileResolver.EnumerateMappedSaveFiles(directory.FullName));
+                Assert.IsNull(headers[original].ImportedFolderName);
+                Assert.AreEqual("Folder B", headers[copy].ImportedFolderName);
+                Assert.AreEqual(session, headers[copy].DrivingSession);
+                Assert.AreSequenceEqual(await File.ReadAllBytesAsync(original, token).ConfigureAwait(false), await File.ReadAllBytesAsync(copy, token).ConfigureAwait(false));
+                Assert.AreEqual((run, false), await GameSaveFile.ReadTimelineLinkAsync(Path.ChangeExtension(copy, FileNameExtensions.TimelineFile), token).ConfigureAwait(false));
+
+                DeletedSaveStore trash = new DeletedSaveStore(directory.FullName, Path.Combine(directory.FullName, "Save Trash"));
+                trash.Delete(copy);
+                Assert.IsNull(await ImportedSaveFolder.ReadAsync(copy, "route", token).ConfigureAwait(false));
+                trash.Restore(trash.EnumerateDeletedSaves().Single());
+                Assert.AreEqual("Folder B", await ImportedSaveFolder.ReadAsync(copy, "route", token).ConfigureAwait(false));
+
+                await SavePackFile.ExportAsync(pack, copy, token).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SavePackFile.ImportAsync(pack, directory.FullName, token)).ConfigureAwait(false);
+                Assert.AreEqual("Folder B", await ImportedSaveFolder.ReadAsync(copy, "route", token).ConfigureAwait(false));
+                string otherUser = directory.CreateSubdirectory("other-user").FullName;
+                await SavePackFile.ImportAsync(pack, otherUser, token).ConfigureAwait(false);
+                Assert.IsNull(await ImportedSaveFolder.ReadAsync(Path.Combine(otherUser, Path.GetFileName(copy)), "route", token).ConfigureAwait(false));
+
+                string multiplayer = Path.Combine(directory.FullName, "multiplayer" + FileNameExtensions.SaveFile);
+                await GameSaveFile.PublishNewAsync(multiplayer, new GameSaveState
+                {
+                    Metadata = new GameSaveHeader { Route = "route", MultiplayerGame = true },
+                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState() },
+                }, token).ConfigureAwait(false);
+                await SavePackFile.ExportAsync(pack, multiplayer, token).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SavePackFile.ImportAsync(pack, otherUser, "Folder B", "route", token)).ConfigureAwait(false);
+                Assert.IsEmpty(SaveFileResolver.EnumerateMappedSaveFiles(otherUser));
             }
             finally
             {

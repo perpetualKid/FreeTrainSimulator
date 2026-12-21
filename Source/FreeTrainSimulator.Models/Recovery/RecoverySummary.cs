@@ -1,6 +1,7 @@
 using System;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.SaveState;
 
 using MemoryPack;
 
@@ -37,6 +38,9 @@ namespace FreeTrainSimulator.Models.Recovery
 
         /// <summary>The original profile name, when available.</summary>
         public string ProfileName { get; init; }
+
+        /// <summary>The driving session that produced the journal, when known.</summary>
+        public DrivingSessionMetadata DrivingSession { get; init; }
 
         internal RecoverySummary()
         {

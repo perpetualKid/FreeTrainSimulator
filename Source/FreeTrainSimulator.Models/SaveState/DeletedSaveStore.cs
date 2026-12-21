@@ -17,7 +17,8 @@ namespace FreeTrainSimulator.Models.SaveState
         private const string RestorePending = "restore.pending";
         private const string Stored = "stored";
         private const string RootLayout = "Root";
-        private static readonly string[] saveExtensions = [FileNameExtensions.ReplayFile, FileNameExtensions.TimelineFile, FileNameExtensions.JournalReplayFile, FileNameExtensions.TextReport, ".png", FileNameExtensions.SaveFile];
+        private static readonly string[] saveExtensions = [FileNameExtensions.ReplayFile, FileNameExtensions.TimelineFile, FileNameExtensions.JournalReplayFile, 
+            ImportedSaveFolder.Extension, FileNameExtensions.TextReport, FileNameExtensions.ImageFile, FileNameExtensions.SaveFile];
 
         private readonly string userDataFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(userDataFolder));
         private readonly string deletedSaveFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(deletedSaveFolder));

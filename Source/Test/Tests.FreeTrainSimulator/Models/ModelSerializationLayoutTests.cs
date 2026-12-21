@@ -52,7 +52,7 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(WeatherModelHeader)] = ["Id", "Name", "Version", "Tags"],
 
             [typeof(RecoverySummary).Assembly.GetType("FreeTrainSimulator.Models.Recovery.RecoveryBaselineHeader", throwOnError: true)] = ["SessionId", "Mode", "Summary"],
-            [typeof(RecoverySummary)] = ["ContentFolderName", "RouteName", "PathName", "ConsistName", "StartTime", "Season", "Weather", "ProfileName"],
+            [typeof(RecoverySummary)] = ["ContentFolderName", "RouteName", "PathName", "ConsistName", "StartTime", "Season", "Weather", "ProfileName", "DrivingSession"],
 
             [typeof(AccessPathDetailSaveState)] = ["AccessPath", "AccessTraveller", "AccessPathName", "TableExitIndex", "TableVectorIndex", "TableMiddleEntry", "TableMiddleExit", "TableApproachOffset"],
             [typeof(ActionItemSaveState)] = ["ActionItemType", "Distance", "MaxSpeedLimit", "MaxSpeedSignal", "MaxTempSpeedLimit", "TrackSectionIndex", "RequiredSpeed", "ActivateDistance", "InsertedDistance", "RequestedTablePath", "NextActionType", "OriginalMaxTrainSpeed", "SignalItemSaveState"],
@@ -86,12 +86,13 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(DieselEngineSaveState)] = ["DieselEngineState", "Rpm", "OutputPower", "DieselTemperature", "GovernorEnabled", "GearboxSaveState"],
             [typeof(DieselLocomotiveSaveState)] = ["GearboxControllerSaveState", "DieselLevel", "EngineSaveStates"],
             [typeof(DoorSaveState)] = ["DoorState", "Locked"],
+            [typeof(DrivingSessionMetadata)] = ["SessionId", "FolderName", "RouteId", "Mode", "ScenarioId"],
             [typeof(DynamicWeatherPropertyState)] = ["Timer", "ChangeRate", "Value", "TransitionTime"],
             [typeof(DynamicWeatherSaveState)] = ["Overcast", "Fog", "PrecipitationIntensity", "PrecipitationLiquidity", "FogDistanceIncreasing", "StableWeatherTimer", "PrecipitationIntensityDelayTimer"],
             [typeof(EndOfTrainSaveState)] = ["DeviceId", "EndOfTrainState"],
             [typeof(FreightAnimationSaveState)] = ["IntakeOffset", "IntakeWidth", "PickupType", "Offset", "LoadingAreaLength", "AboveLoadingAreaLength", "LoadPosition", "Loaded", "Container"],
             [typeof(FreightAnimationsSetSaveState)] = ["FreightWeight", "FreightType", "FreightAnimations", "EmptyAnimations"],
-            [typeof(GameSaveHeader)] = ["GameVersion", "Route", "Path", "MultiplayerGame", "GameTime", "RealSaveTime", "InitialLocation", "PlayerLocation", "DebriefEvaluation"],
+            [typeof(GameSaveHeader)] = ["GameVersion", "Route", "Path", "MultiplayerGame", "GameTime", "RealSaveTime", "InitialLocation", "PlayerLocation", "DebriefEvaluation", "DrivingSession"],
             [typeof(GameSavePayload)] = ["Simulator", "Viewer", "Evaluation", "ProfileSelections"],
             [typeof(GearBoxSaveState)] = ["GearIndex", "NextGearIndex", "GearedUp", "GearedDown", "ClutchActive", "ClutchValue", "ManualGearUp", "ManualGearDown", "ManualGearChange", "ManualGearTimer"],
             [typeof(LocomotiveSaveState)] = ["Bell", "Sander", "Wiper", "VacuumExhauster", "OdometerResetPosition", "OdometerCountingForward", "OdometerCountingUp", "OdometerVisible", "MainReservoirPressure", "CompressorActive", "VacuumMainReservoirVacuum", "VacuumExhausterActive", "TrainBrakePipeLeak", "AverageForce", "AxleSpeed", "CabLight", "RearCab", "PowerReduction", "ScoopBroken", "WaterScoopDown", "CurrentTrackSandBoxCapacity", "AdhesionFilter", "GenericItem1", "GenericItem2", "CalculatedCarHeaterSteamUsage", "RemoteControlGroup", "DistributedPowerUnitId", "PreviousGearBoxNotch", "PreviousChangedGearBoxNotch", "CurrentLocomotiveSteamHeatBoilerWaterCapacity", "ThrottleController", "TrainBrakeController", "EngineBrakeController", "BrakemanBrakeController", "DynamicBrakeController", "SteamHeatController", "TrainControlSystemSaveState", "AxleSaveState", "CruiseControlSaveState", "PowerSupplySaveState", "ControlTrailerSaveState", "DieselLocomotiveSaveState", "SteamLocomotiveSaveState", "ManualBell", "BellState", "EmergencyPushButtonLatched", "LocalThrottlePercent", "CombinedDynamicBrakeEngaged", "CombinedDynamicBrakeCommandStartTime", "CombinedDynamicBrakeControllerStartTime", "CombinedLocalDynamicBrakePercent", "CombinedDynamicBrakeForce", "SelectedTrainType", "CabSpringReturn"],

@@ -23,9 +23,11 @@ namespace FreeTrainSimulator.Menu
         private CancellationTokenSource recoveryLoader;
         private ImmutableArray<RecoveryCandidate> recoveryCandidates = ImmutableArray<RecoveryCandidate>.Empty;
         private readonly Dictionary<string, RecoverySummary> recoverySummaries = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, ListViewItem> recoveryRows = new(StringComparer.Ordinal);
+        private readonly HashSet<string> continuableRuns = new(StringComparer.Ordinal);
         private ImmutableArray<ProfileModel> recoveryProfiles = ImmutableArray<ProfileModel>.Empty;
         private ILookup<Guid, SaveTimelineCheckpoint> linkedCheckpoints;
+        private ImmutableDictionary<string, GameSaveHeader> browsableSaves = ImmutableDictionary<string, GameSaveHeader>.Empty;
+        private ImmutableHashSet<string> portableBrowseReplays = ImmutableHashSet<string>.Empty;
         private ImmutableArray<SaveTimelineCheckpoint> selectedRunCheckpoints = [];
         private bool recoveryLoaded;
         private string recoveryCurrentProfile;
@@ -42,17 +44,19 @@ namespace FreeTrainSimulator.Menu
         {
             recoveryCurrentProfile = profileName;
             savesTab.Text = catalog.GetString("Saves and replays");
-            recoveryTab.Text = catalog.GetString("Recovery (preview)");
+            recoveryTab.Text = catalog.GetString("Sessions and recovery");
             manualSavesUnavailable.Text = catalog.GetString("Select a route and scenario in the launcher to browse manual saves.");
-            recoveryProfile.Text = catalog.GetString("Profile: {0}. Select a run to see its saved checkpoints or recover from the journal.", profileName);
+            recoveryProfile.Text = catalog.GetString("Profile: {0}. Browse saved games and journal recordings by driving session.", profileName);
             recoveryFolderLabel.Text = recoveryFolderFilter.AccessibleName = catalog.GetString("Filter by content folder");
             recoveryRouteLabel.Text = recoveryRouteFilter.AccessibleName = catalog.GetString("Filter by route");
+            recoveryScenarioLabel.Text = recoveryScenarioFilter.AccessibleName = catalog.GetString("Filter by activity, path, or mode");
             recoveryFolderColumn.Text = catalog.GetString("Content folder");
             recoveryRouteColumn.Text = catalog.GetString("Route");
             recoveryModeColumn.Text = catalog.GetString("Mode");
-            recoveryPathColumn.Text = catalog.GetString("Path");
+            recoveryPathColumn.Text = catalog.GetString("Activity or path");
             recoveryConsistColumn.Text = catalog.GetString("Consist");
-            recoveryRecordedColumn.Text = catalog.GetString("Last recorded");
+            recoveryRecordedColumn.Text = catalog.GetString("Last updated");
+            recoverySourceColumn.Text = catalog.GetString("Source");
             recoverSession.Text = catalog.GetString("Recover");
             continueSession.Text = catalog.GetString("Exact Continue");
             continueSession.Click += (_, _) =>
@@ -74,6 +78,7 @@ namespace FreeTrainSimulator.Menu
 
             recoveryFolderFilter.TextChanged += (_, _) => RefreshRecoveryRows();
             recoveryRouteFilter.TextChanged += (_, _) => RefreshRecoveryRows();
+            recoveryScenarioFilter.TextChanged += (_, _) => RefreshRecoveryRows();
             recoverySessions.SelectedIndexChanged += (_, _) => UpdateRecoverySelection();
             recoverSession.Click += (_, _) => SelectRecoverySession(profileName);
 
@@ -109,14 +114,16 @@ namespace FreeTrainSimulator.Menu
             {
                 if (!replayCheckpoint.Enabled || checkpointList.SelectedIndex < 0)
                     return;
-                string recordingProfile = ResolveRecordingProfile(currentProfile);
-                if (recordingProfile == null)
-                    return;
                 string path = selectedRunCheckpoints[checkpointList.SelectedIndex].SavePath;
+                bool portable = RecoverySelection == null && portableBrowseReplays.Contains(path);
+                string recordingProfile = portable ? null : ResolveRecordingProfile(currentProfile);
+                if (!portable && recordingProfile == null)
+                    return;
                 if (!CheckpointFileAvailable(path))
                     return;
                 SelectedReplayCheckpointPath = path;
                 SelectedRecoveryProfile = recordingProfile;
+                SelectedCheckpointPlayback = portable ? CheckpointPlayback.FromOrigin : CheckpointPlayback.Seek;
                 DialogResult = DialogResult.OK;
             };
         }
@@ -136,7 +143,9 @@ namespace FreeTrainSimulator.Menu
             int index = checkpointList.SelectedIndex;
             bool selected = index >= 0 && index < selectedRunCheckpoints.Length;
             resumeCheckpoint.Enabled = selected;
-            replayCheckpoint.Enabled = selected && selectedRunCheckpoints[index].HasMarkerLink && ResolveRecordingProfile(currentProfile) != null;
+            bool portable = selected && RecoverySelection == null && portableBrowseReplays.Contains(selectedRunCheckpoints[index].SavePath);
+            replayCheckpoint.Text = portable ? catalog.GetString("Replay from start") : catalog.GetString("Replay to checkpoint");
+            replayCheckpoint.Enabled = portable || (selected && selectedRunCheckpoints[index].HasMarkerLink && ResolveRecordingProfile(currentProfile) != null);
         }
 
         private void SelectLinkedCheckpoint()
@@ -162,7 +171,7 @@ namespace FreeTrainSimulator.Menu
         }
 
         private RecoveryCandidate RecoverySelection => recoverySessions.SelectedItems.Count == 1
-            ? (RecoveryCandidate)recoverySessions.SelectedItems[0].Tag : null;
+            ? recoverySessions.SelectedItems[0].Tag as RecoveryCandidate : null;
 
         private void SelectRecoverySession(string currentProfile)
         {
@@ -198,6 +207,7 @@ namespace FreeTrainSimulator.Menu
                 string folder = RuntimeInfo.SessionsFolder;
                 recoveryCandidates = [];
                 recoverySummaries.Clear();
+                continuableRuns.Clear();
                 linkedCheckpoints = null;
                 ++checkpointCatalogVersion;
                 RefreshRecoveryRows();
@@ -210,28 +220,19 @@ namespace FreeTrainSimulator.Menu
                         .ThenBy(candidate => candidate.FolderPath, StringComparer.Ordinal)
                         .ToImmutableArray(), token).ConfigureAwait(true);
                     token.ThrowIfCancellationRequested();
-                    RefreshRecoveryRows();
                     foreach (RecoveryCandidate candidate in recoveryCandidates)
                     {
-                        RecoverySummary summary = await Task.Run(() => RecoveryCatalog.ReadSummaryAsync(candidate, token), token).ConfigureAwait(true);
+                        (RecoverySummary summary, bool canContinue) = await Task.Run(async () =>
+                        {
+                            RecoverySummary details = await RecoveryCatalog.ReadSummaryAsync(candidate, token).ConfigureAwait(false);
+                            return (details, details?.Mode is ActivityType.Explorer or ActivityType.ExploreActivity && RecoveryCatalog.ContinueAvailable(candidate));
+                        }, token).ConfigureAwait(true);
                         token.ThrowIfCancellationRequested();
                         recoverySummaries.Add(candidate.FolderPath, summary);
-                        if (recoveryRows.TryGetValue(candidate.FolderPath, out ListViewItem item))
-                        {
-                            if (MatchesRecoveryFilters(summary))
-                                PopulateRecoveryRow(item, candidate, summary);
-                            else
-                            {
-                                item.Remove();
-                                recoveryRows.Remove(candidate.FolderPath);
-                            }
-                        }
-                        if (string.Equals(candidate.FolderPath, RecoverySelection?.FolderPath, StringComparison.Ordinal))
-                            UpdateRecoverySelection();
+                        if (canContinue)
+                            continuableRuns.Add(candidate.FolderPath);
                     }
-                    recoveryStatus.Text = recoveryCandidates.IsEmpty
-                        ? catalog.GetString("No recovery candidates were found. Active, incomplete, or incompatible sessions are not listed.")
-                        : string.Empty;
+                    recoveryStatus.Text = string.Empty;
                     await RefreshLinkedCheckpointsAsync(token).ConfigureAwait(true);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -241,7 +242,11 @@ namespace FreeTrainSimulator.Menu
                 {
                     LogReadRecoverySessionsFailed(Logger, folder, error);
                     if (!token.IsCancellationRequested)
-                        recoveryStatus.Text = catalog.GetString("Could not read the recovery folder. Check the log for details.");
+                    {
+                        await RefreshLinkedCheckpointsAsync(token).ConfigureAwait(true);
+                        if (!token.IsCancellationRequested)
+                            recoveryStatus.Text = catalog.GetString("Could not read the recovery folder. Check the log for details.");
+                    }
                 }
                 finally
                 {
@@ -260,12 +265,26 @@ namespace FreeTrainSimulator.Menu
             ImmutableArray<RecoveryCandidate> candidates = recoveryCandidates;
             try
             {
-                ILookup<Guid, SaveTimelineCheckpoint> checkpoints = await Task.Run(() =>
-                    SaveTimelineCatalog.DiscoverAsync(RuntimeInfo.UserDataFolder, candidates, includeDedicatedFolder: true, token), token).ConfigureAwait(true);
+                (ImmutableDictionary<string, GameSaveHeader> saves, ILookup<Guid, SaveTimelineCheckpoint> checkpoints, ImmutableHashSet<string> portable) = await Task.Run(async () =>
+                {
+                    ImmutableDictionary<string, GameSaveHeader> headers = await SaveBrowseCatalog.DiscoverAsync(RuntimeInfo.UserDataFolder, token).ConfigureAwait(false);
+                    ILookup<Guid, SaveTimelineCheckpoint> links = await SaveTimelineCatalog.DiscoverAsync(RuntimeInfo.UserDataFolder, candidates, includeDedicatedFolder: true, token).ConfigureAwait(false);
+                    ImmutableHashSet<string>.Builder portablePaths = ImmutableHashSet.CreateBuilder<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach ((string path, GameSaveHeader header) in headers)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (!header.MultiplayerGame && header.ImportedFolderName == null && HasPortableReplay(path, header.DrivingSession?.Mode))
+                            portablePaths.Add(path);
+                    }
+                    return (headers, links, portablePaths.ToImmutable());
+                }, token).ConfigureAwait(true);
                 if (!token.IsCancellationRequested && version == checkpointCatalogVersion)
                 {
+                    browsableSaves = saves;
+                    portableBrowseReplays = portable;
                     linkedCheckpoints = checkpoints;
-                    UpdateCheckpointPicker(RecoverySelection);
+                    RefreshRecoveryRows();
+                    recoveryStatus.Text = candidates.IsEmpty && saves.IsEmpty ? catalog.GetString("No saved games or journal recordings were found.") : string.Empty;
                 }
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -277,7 +296,7 @@ namespace FreeTrainSimulator.Menu
                 if (!token.IsCancellationRequested && version == checkpointCatalogVersion)
                 {
                     linkedCheckpoints = null;
-                    UpdateCheckpointPicker(RecoverySelection);
+                    RefreshRecoveryRows();
                     recoveryStatus.Text = catalog.GetString("Could not list saved checkpoints. You can still recover from the journal.");
                 }
             }
@@ -285,22 +304,46 @@ namespace FreeTrainSimulator.Menu
 
         private void RefreshRecoveryRows()
         {
-            string selectedFolder = RecoverySelection?.FolderPath;
+            string selectedKey = recoverySessions.SelectedItems.Count == 1 ? recoverySessions.SelectedItems[0].Name : null;
             recoverySessions.BeginUpdate();
             try
             {
                 recoverySessions.Items.Clear();
-                recoveryRows.Clear();
+                recoverySessions.Groups.Clear();
+                Dictionary<Guid, ListViewGroup> groups = new Dictionary<Guid, ListViewGroup>();
+                HashSet<string> attachedSaves = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (RecoveryCandidate candidate in recoveryCandidates)
                 {
                     _ = recoverySummaries.TryGetValue(candidate.FolderPath, out RecoverySummary summary);
-                    if (!MatchesRecoveryFilters(summary))
+                    DrivingSessionMetadata session = summary?.DrivingSession;
+                    if (!MatchesRecoveryFilters(session, summary, null))
                         continue;
-                    ListViewItem item = new ListViewItem(new string[recoverySessions.Columns.Count]) { Tag = candidate };
+                    attachedSaves.UnionWith(GetRunCheckpoints(candidate).Select(checkpoint => checkpoint.SavePath));
+                    ListViewItem item = new ListViewItem(new string[recoverySessions.Columns.Count]) { Tag = candidate, Name = candidate.FolderPath };
                     PopulateRecoveryRow(item, candidate, summary);
-                    recoveryRows.Add(candidate.FolderPath, item);
-                    recoverySessions.Items.Add(item);
-                    item.Selected = string.Equals(candidate.FolderPath, selectedFolder, StringComparison.Ordinal);
+                    AddSessionRow(item, session, groups, selectedKey);
+                }
+
+                foreach (IGrouping<(string Session, string Folder), KeyValuePair<string, GameSaveHeader>> group in browsableSaves
+                    .Where(save => !save.Value.MultiplayerGame && !attachedSaves.Contains(save.Key)
+                        && MatchesRecoveryFilters(save.Value.DrivingSession, null, save.Value))
+                    .OrderByDescending(save => save.Value.RealSaveTime)
+                    .ThenBy(save => save.Key, StringComparer.OrdinalIgnoreCase)
+                    .GroupBy(save => (save.Value.DrivingSession?.SessionId is Guid id && id != Guid.Empty ? id.ToString("N") : save.Key,
+                        save.Value.ImportedFolderName ?? save.Value.DrivingSession?.FolderName)))
+                {
+                    GameSaveHeader header = group.First().Value;
+                    DrivingSessionMetadata session = header.DrivingSession;
+                    ListViewItem item = new ListViewItem([
+                        group.Key.Folder ?? catalog.GetString("Unknown content folder"),
+                        session?.RouteId ?? header.Route ?? catalog.GetString("Unknown route"),
+                        GetModeLabel(session?.Mode), session?.ScenarioId ?? header.Path ?? string.Empty,
+                        string.Empty, header.RealSaveTime.ToLocalTime().ToString("g", CultureInfo.CurrentCulture), catalog.GetString("Saved games")])
+                    {
+                        Name = group.First().Key,
+                        Tag = group.Select(save => new SaveTimelineCheckpoint { SavePath = save.Key, HasMarkerLink = false }).ToImmutableArray(),
+                    };
+                    AddSessionRow(item, session, groups, selectedKey);
                 }
             }
             finally
@@ -310,24 +353,52 @@ namespace FreeTrainSimulator.Menu
             UpdateRecoverySelection();
         }
 
-        private bool MatchesRecoveryFilters(RecoverySummary summary) => summary == null
-            || (summary.RouteName.Contains(recoveryRouteFilter.Text.Trim(), StringComparison.CurrentCultureIgnoreCase)
-                && summary.ContentFolderName.Contains(recoveryFolderFilter.Text.Trim(), StringComparison.CurrentCultureIgnoreCase));
+        private void AddSessionRow(ListViewItem item, DrivingSessionMetadata session, Dictionary<Guid, ListViewGroup> groups, string selectedKey)
+        {
+            Guid id = session?.SessionId ?? Guid.Empty;
+            if (!groups.TryGetValue(id, out ListViewGroup group))
+            {
+                group = new ListViewGroup(id == Guid.Empty ? catalog.GetString("Driving session unknown")
+                    : catalog.GetString("Driving session: {0}", id.ToString("N")));
+                groups.Add(id, group);
+                recoverySessions.Groups.Add(group);
+            }
+            item.Group = group;
+            recoverySessions.Items.Add(item);
+            item.Selected = string.Equals(item.Name, selectedKey, StringComparison.Ordinal);
+        }
+
+        private bool MatchesRecoveryFilters(DrivingSessionMetadata session, RecoverySummary summary, GameSaveHeader save)
+        {
+            string folder = recoveryFolderFilter.Text.Trim();
+            string route = recoveryRouteFilter.Text.Trim();
+            string scenario = recoveryScenarioFilter.Text.Trim();
+            return (folder.Length == 0 || ContainsFilter(save?.ImportedFolderName ?? session?.FolderName ?? summary?.ContentFolderName, folder))
+                && (route.Length == 0 || ContainsFilter(session?.RouteId, route) || ContainsFilter(summary?.RouteName ?? save?.Route, route))
+                && (scenario.Length == 0 || ContainsFilter(session?.ScenarioId, scenario) || ContainsFilter(summary?.PathName ?? save?.Path, scenario)
+                    || ContainsFilter(GetModeLabel(session?.Mode ?? summary?.Mode), scenario));
+        }
+
+        private static bool ContainsFilter(string value, string filter) => value?.Contains(filter, StringComparison.CurrentCultureIgnoreCase) == true;
+
+        private string GetModeLabel(ActivityType? mode) => mode switch
+        {
+            ActivityType.Activity => catalog.GetString("Activity"),
+            ActivityType.ExploreActivity => catalog.GetString("Explore in Activity Mode"),
+            ActivityType.Explorer => catalog.GetString("Explore"),
+            ActivityType.TimeTable => catalog.GetString("Timetable"),
+            _ => string.Empty,
+        };
 
         private void PopulateRecoveryRow(ListViewItem item, RecoveryCandidate candidate, RecoverySummary summary)
         {
             item.Text = summary?.ContentFolderName ?? catalog.GetString("Unknown content folder");
             item.SubItems[1].Text = summary?.RouteName ?? catalog.GetString("Unknown route");
-            item.SubItems[2].Text = summary?.Mode switch
-            {
-                ActivityType.Activity => catalog.GetString("Activity"),
-                ActivityType.ExploreActivity => catalog.GetString("Explore in Activity Mode"),
-                ActivityType.Explorer => catalog.GetString("Explore"),
-                _ => string.Empty,
-            };
-            item.SubItems[3].Text = summary?.PathName ?? string.Empty;
+            item.SubItems[2].Text = GetModeLabel(summary?.Mode);
+            item.SubItems[3].Text = summary?.PathName ?? summary?.DrivingSession?.ScenarioId ?? string.Empty;
             item.SubItems[4].Text = summary?.ConsistName ?? string.Empty;
             item.SubItems[5].Text = candidate.LastWriteUtc.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+            item.SubItems[6].Text = catalog.GetString("Journal recording");
         }
 
         private void UpdateRecoverySelection()
@@ -338,7 +409,7 @@ namespace FreeTrainSimulator.Menu
                 recoverySummaries.TryGetValue(candidate.FolderPath, out summary);
             recoverSession.Enabled = candidate?.RecoverAvailable == true && recoverySummaries.ContainsKey(candidate.FolderPath);
             continueSession.Enabled = summary?.Mode is ActivityType.Explorer or ActivityType.ExploreActivity
-                && ResolveRecordingProfile(recoveryCurrentProfile) != null && RecoveryCatalog.ContinueAvailable(candidate);
+                && ResolveRecordingProfile(recoveryCurrentProfile) != null && continuableRuns.Contains(candidate.FolderPath);
             if (candidate == null)
                 recoveryDetails.Text = string.Empty;
             else if (summary == null)
@@ -358,11 +429,22 @@ namespace FreeTrainSimulator.Menu
             UpdateCheckpointPicker(candidate);
         }
 
+        private ImmutableArray<SaveTimelineCheckpoint> GetRunCheckpoints(RecoveryCandidate candidate)
+        {
+            if (linkedCheckpoints == null || candidate == null || !Guid.TryParseExact(Path.GetFileName(candidate.FolderPath), "N", out Guid runId))
+                return [];
+
+            _ = recoverySummaries.TryGetValue(candidate.FolderPath, out RecoverySummary summary);
+            return [.. linkedCheckpoints[runId].Where(checkpoint => browsableSaves.TryGetValue(checkpoint.SavePath, out GameSaveHeader save)
+                && !save.MultiplayerGame && save.ImportedFolderName == null
+                && (save.DrivingSession == null || save.DrivingSession.SessionId == summary?.DrivingSession?.SessionId))];
+        }
+
         private void UpdateCheckpointPicker(RecoveryCandidate candidate)
         {
-            selectedRunCheckpoints = linkedCheckpoints != null && candidate != null
-                && Guid.TryParseExact(Path.GetFileName(candidate.FolderPath), "N", out Guid sessionId)
-                ? [.. linkedCheckpoints[sessionId]] : [];
+            selectedRunCheckpoints = recoverySessions.SelectedItems.Count == 1
+                && recoverySessions.SelectedItems[0].Tag is ImmutableArray<SaveTimelineCheckpoint> saves
+                ? saves : GetRunCheckpoints(candidate);
 
             checkpointList.Items.Clear();
             foreach (SaveTimelineCheckpoint checkpoint in selectedRunCheckpoints)

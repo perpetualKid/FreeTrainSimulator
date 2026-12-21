@@ -72,11 +72,11 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
-        // Pre-migration hashes from dcea1896e (camera), b60f9905a (cab), e2a30f9a7 (weather), and 7425ba67a (activity).
-        [DataRow(false, false, false, "8e071a1aa03eeb928ca03993ad45e14fe1a86602714091855b8cfb06744dd6ba", "bc74ca75618c28ddbb67331ee5c0a71418786cc694546e698280b1a618716bc7")]
-        [DataRow(true, false, false, "f0449c6efc3a76d34b67f117806b91f07afba725e14bffe0474ba06a69079df0", "cbab155d4b717bd227f9575f0a983788f21943f8963f2de21b69ddf7bded0ffc")]
-        [DataRow(true, true, false, "cdd6522f75df0fe63471f24c9718849e96a06611123ede59bab8be94eb097b3a", "472a7db8433853820e0c37da90d53abd275d5337f6830ac63c275e9a8ea00193")]
-        [DataRow(false, false, true, "a2c07dbc7b92a463d15238c485c0a8e055d912208dbf2bac8053c741d3ebeb8c", "7a8d3326bcf7ccc5030fefb9330fc03058c526bdcea67b8ff879033fca5bed57")]
+        // Includes the trailing optional driving-session descriptor in the save header and journal baseline.
+        [DataRow(false, false, false, "3a88d97b4cf5bfa56d049409229e563373991fed46cff55c7f3cc6a76a851e65", "f93789b209bef88e039b4ded8a65a62a018252671bd8e02b22cc70d42cc1fdf7")]
+        [DataRow(true, false, false, "921d9992e637a4663e92aaf8d0d04b60827c1c433fae478bd3392bed5530b5a1", "d3f51a1d18036ebcf9a5f876bd46a1cdf6d7351bdb4c0ec982c5e5251fb7a405")]
+        [DataRow(true, true, false, "af2d646a32245301a6e0803bf145d9402d5f7293b3480cba247a984f21c2fb17", "d10f9623776c9b1517227de1d1745c55ccebc2c9a1e5d9a400fc48bbc1af4317")]
+        [DataRow(false, false, true, "55718c8479fb172a4d01f28541d90ca586636195aa87d58e6363d034ffb57a21", "bfa0a398d48c749af1f0610b8af3f3f81ff29f5ba6d10ade17ae195711539f8c")]
         public async Task SaveAndContinueKeepWireLayoutAsync(bool includeCab, bool includeWeather, bool includeActivity, string expectedSaveHash, string expectedContinueHash)
         {
             CameraSaveState camera = new CameraSaveState
@@ -281,7 +281,7 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
-        public void SnapshotBytesMatchBeforeNativeSaveOwnershipMove()
+        public async Task SnapshotBytesMatchBeforeNativeSaveOwnershipMoveAsync()
         {
             const double Clock = 12345.625;
             WorldLocation initialLocation = new WorldLocation(3, -4, 1.5f, 2.25f, -3.75f);
@@ -369,11 +369,33 @@ namespace Tests.Orts.Commanding
             JournalCheckpoint checkpoint = new JournalCheckpoint(sessionId, baselineId, 2, Clock, brake);
             JournalRecoverySnapshot recovery = new JournalRecoverySnapshot(checkpoint, baseline.RouteHierarchy, baseline.PathName, initialLocation, simulator);
 
-            // Produced with the legacy DTOs on development at f2f24c55a. Journal hashes cover the embedded payload, not file framing.
+            // Unchanged payload hashes were produced with the legacy DTOs at f2f24c55a.
             byte[] simulatorBytes = MemoryPackSerializer.Serialize(simulator);
             Assert.AreEqual("6aa950e8f84e80ffb68e7a010d5756e2676500bfb5d2eb97558c1f4b5d9a3829", Hash(simulatorBytes), nameof(SimulatorSaveState));
-            Assert.AreEqual("71103e2f0bcf2f35b81e9b7165f7e7a8385c3b8afe1759d3ceaadc845f77069e", Hash(JournalSnapshotFile.Freeze(baseline)), nameof(JournalSegmentBaseline));
+            byte[] baselineBytes = JournalSnapshotFile.Freeze(baseline);
+            Assert.AreEqual("ca6e06289762fe21a29d91fe3c79cdd88f58b42edd4ef7c6380d58ff0a23bab4", Hash(baselineBytes), nameof(JournalSegmentBaseline));
             Assert.AreEqual("f3da629f3ddef045a6d0f8b5778052f6964269061ff73030a07e669696c3eac4", Hash(JournalRecoverySnapshotFile.Freeze(recovery)), nameof(JournalRecoverySnapshot));
+
+            // The pre-change hash pins the exact bytes, independent of the current reader's acceptance.
+            Assert.AreEqual(byte.MaxValue, baselineBytes[^1]); // MemoryPack null object header for DrivingSession.
+            byte[] previousBaselineBytes = baselineBytes[..^1];
+            previousBaselineBytes[0]--;
+            Assert.AreEqual("71103e2f0bcf2f35b81e9b7165f7e7a8385c3b8afe1759d3ceaadc845f77069e", Hash(previousBaselineBytes));
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-previous-baseline-");
+            try
+            {
+                string path = Path.Combine(directory.FullName, "0001.baseline");
+                CancellationToken token = TestContext.CancellationToken;
+                await JournalSnapshotFile.PublishAsync(path, RecoveryBaselineHeaderCodec.EncodeWithoutSummary(), previousBaselineBytes, overwrite: false, token).ConfigureAwait(false);
+                JournalSegmentBaseline previousBaseline = await JournalSegmentBaseline.ReadAsync(path, token).ConfigureAwait(false);
+                Assert.IsNull(previousBaseline.DrivingSession);
+                Assert.AreEqual(baseline.BaselineId, previousBaseline.BaselineId);
+                Assert.AreSequenceEqual(simulatorBytes, MemoryPackSerializer.Serialize(previousBaseline.Snapshot));
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
 
             TrainSaveState originalTrain = simulator.TimetableTrains[0];
             TrainSaveState restoredTrain = MemoryPackSerializer.Deserialize<SimulatorSaveState>(simulatorBytes).TimetableTrains[0];

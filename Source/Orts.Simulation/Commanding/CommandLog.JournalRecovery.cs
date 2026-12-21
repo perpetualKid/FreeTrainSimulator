@@ -83,6 +83,8 @@ namespace Orts.Simulation.Commanding
             IEnumerable<string> previousSaveLinks, bool export, CancellationToken cancellationToken)
         {
             (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
+            if (!export && await ImportedSaveFolder.ReadAsync(savePath, snapshot.Payload.ProfileSelections?.RouteId, cancellationToken).ConfigureAwait(false) != null)
+                throw new InvalidDataException("Journal checkpoint replay is not available for a mapped save import.");
             bool authoredActivity = snapshot.Payload.ProfileSelections?.ActivityType == ActivityType.Activity;
             if (snapshot.Metadata.MultiplayerGame || snapshot.Payload.Viewer == null || snapshot.Payload.ProfileSelections == null
                 || !(JournalSegmentBaseline.IsExploreMode(snapshot.Payload.ProfileSelections.ActivityType)
@@ -112,6 +114,8 @@ namespace Orts.Simulation.Commanding
                     {
                         (Guid candidateSession, Guid candidateMarker) = await GameSaveFile.ReadTimelineMarkerAsync(linkPath, cancellationToken).ConfigureAwait(false);
                         if (candidateSession != sessionId || candidateMarker == Guid.Empty || candidateMarker == checkpointId)
+                            continue;
+                        if (await ImportedSaveFolder.ReadAsync(candidatePath, snapshot.Payload.ProfileSelections.RouteId, cancellationToken).ConfigureAwait(false) != null)
                             continue;
                         if (!savePaths.TryGetValue(candidateMarker, out List<string> paths))
                             savePaths.Add(candidateMarker, paths = []);
@@ -226,6 +230,8 @@ namespace Orts.Simulation.Commanding
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
             (Guid sessionId, Guid startMarker, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
+            if (await ImportedSaveFolder.ReadAsync(savePath, snapshot.Payload.ProfileSelections?.RouteId, cancellationToken).ConfigureAwait(false) != null)
+                throw new InvalidDataException("Journal checkpoint replay is not available for a mapped save import.");
             if (expectedSessionId.HasValue && expectedSessionId.Value != sessionId)
                 throw new InvalidDataException("The starting and destination saves do not belong to the same journal session.");
             if (snapshot.Metadata.MultiplayerGame || snapshot.Payload.Viewer == null || snapshot.Payload.ProfileSelections == null

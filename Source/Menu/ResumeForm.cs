@@ -235,6 +235,8 @@ namespace FreeTrainSimulator.Menu
                 // (e.g. Short Passenger Run shrtpass.act) but belong to a different route,
                 // so pick only the activities for the current route.
                 Where(s => string.Equals(s.Route, route.Id, StringComparison.OrdinalIgnoreCase)).
+                Where(s => (s.ImportedFolderName == null || string.Equals(s.ImportedFolderName, route.Parent.Name, StringComparison.OrdinalIgnoreCase))
+                    && (s.DrivingSession == null || MatchesSelectedScenario(s.DrivingSession, s.ImportedFolderName))).
                 // In case you receive a SavePack where the activity is recognised but the route has been renamed.
                 // Checks the route is not in your list of routes.
                 // If so, add it with a warning.
@@ -279,6 +281,21 @@ namespace FreeTrainSimulator.Menu
             }
         }
 
+        private bool MatchesSelectedScenario(DrivingSessionMetadata session, string importedFolderName)
+        {
+            if (!string.Equals(importedFolderName ?? session.FolderName, route.Parent.Name, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(session.RouteId, route.Id, StringComparison.OrdinalIgnoreCase)
+                || session.Mode != profileSelectionsModel.ActivityType)
+                return false;
+
+            return session.Mode switch
+            {
+                ActivityType.Activity => string.Equals(session.ScenarioId, activity?.Id, StringComparison.OrdinalIgnoreCase),
+                ActivityType.TimeTable => string.Equals(session.ScenarioId, timeTable?.Id, StringComparison.OrdinalIgnoreCase),
+                _ => true,
+            };
+        }
+
         private int localReplayCatalogVersion;
         private bool loadingLocalReplayCatalog;
 
@@ -290,7 +307,7 @@ namespace FreeTrainSimulator.Menu
             localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
             if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel current)
                 UpdateSaveReplayActions(current);
-            ImmutableArray<string> candidates = [.. savePoints.Where(save => save.ValidState != false)
+            ImmutableArray<string> candidates = [.. savePoints.Where(save => save.ValidState != false && save.ImportedFolderName == null)
                 .Select(save => save.SourceFile())];
             try
             {
@@ -466,6 +483,8 @@ namespace FreeTrainSimulator.Menu
         {
             if (multiplayer || savePoint == null || savePoint.ValidState == false)
                 return SaveReplaySource.None;
+            if (savePoint.ImportedFolderName != null)
+                return !fromPrevious && HasLegacyReplay(savePoint) ? SaveReplaySource.Manual : SaveReplaySource.None;
 
             string path = savePoint.SourceFile();
             if (useManualReplay?.Checked == true && HasLegacyReplay(savePoint))
@@ -500,10 +519,12 @@ namespace FreeTrainSimulator.Menu
         private static bool HasLegacyReplay(SavePointModel savePoint) =>
             File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.ReplayFile));
 
-        private bool HasPortableReplay(SavePointModel savePoint) =>
-            profileSelectionsModel.ActivityType != ActivityType.Activity
-            && File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.JournalReplayFile))
-            && File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.TimelineFile));
+        private bool HasPortableReplay(SavePointModel savePoint) => savePoint.ImportedFolderName == null
+            && HasPortableReplay(savePoint.SourceFile(), profileSelectionsModel.ActivityType);
+
+        private static bool HasPortableReplay(string savePath, ActivityType? mode) => mode != ActivityType.Activity
+            && File.Exists(Path.ChangeExtension(savePath, FileNameExtensions.JournalReplayFile))
+            && File.Exists(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile));
 
         private void ButtonReplayFromPreviousSave_Click(object sender, EventArgs e) => SelectSaveReplay(true);
 
@@ -538,11 +559,11 @@ namespace FreeTrainSimulator.Menu
         private async void ButtonImportExportSaves_Click(object sender, EventArgs e)
         {
             SavePointModel savePoint = saveBindingSource.Current as SavePointModel;
-            using (ImportExportSaveForm form = new ImportExportSaveForm(savePoint, profileSelectionsModel.ActivityType, catalog))
+            using (ImportExportSaveForm form = new ImportExportSaveForm(savePoint, profileSelectionsModel.ActivityType, route, catalog))
             {
                 form.ShowDialog();
             }
-            await LoadSavePointsAsync().ConfigureAwait(true);
+            await RefreshAfterSaveMovesAsync().ConfigureAwait(true);
         }
 
         /*

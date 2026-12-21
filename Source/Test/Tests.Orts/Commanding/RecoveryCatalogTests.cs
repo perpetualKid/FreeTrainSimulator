@@ -112,7 +112,7 @@ namespace Tests.Orts.Commanding
             Assert.IsTrue(RecoverySessionStorage.IsManagedSessionFolder(recoveryFolder, flat));
             using (RecoverySessionLease.AcquireSessionLease(shared, firstId))
             {
-                CollectionAssert.AreEquivalent(new[] { second, flat }, RecoveryCatalog.DiscoverCandidates(recoveryFolder).Select(candidate => candidate.FolderPath).ToArray());
+                Assert.AreSequenceEqual(new[] { second, flat }, RecoveryCatalog.DiscoverCandidates(recoveryFolder).Select(candidate => candidate.FolderPath).ToArray(), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
             }
             Assert.HasCount(3, RecoveryCatalog.DiscoverCandidates(recoveryFolder));
         }

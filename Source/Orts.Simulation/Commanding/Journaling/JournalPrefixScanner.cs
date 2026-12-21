@@ -588,7 +588,8 @@ namespace Orts.Simulation.Commanding.Journaling
                     (Guid sessionId, Guid markerId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(path, cancellationToken).ConfigureAwait(false);
                     if (sessionId == Replay.ExpectedSessionId && markerId == marker.CheckpointId && !snapshot.Metadata.MultiplayerGame && snapshot.Payload.Viewer != null
                         && snapshot.Payload.ProfileSelections != null && JournalSegmentBaseline.IsExploreMode(snapshot.Payload.ProfileSelections.ActivityType)
-                        && snapshot.Payload.Simulator?.ClockTime == marker.ClockTime)
+                        && snapshot.Payload.Simulator?.ClockTime == marker.ClockTime
+                        && await ImportedSaveFolder.ReadAsync(path, snapshot.Payload.ProfileSelections.RouteId, cancellationToken).ConfigureAwait(false) == null)
                         return;
                     Trace.TraceWarning($"Previous save '{path}' does not match its committed Explore marker.");
                 }

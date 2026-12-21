@@ -18,6 +18,10 @@ namespace FreeTrainSimulator.Models.Settings
     [ModelResolver(FileNameExtensions.SaveFile)]
     public sealed partial record SavePointModel : ModelBase
     {
+        [MemoryPackIgnore]
+        public SaveState.DrivingSessionMetadata DrivingSession { get; init; }
+        [MemoryPackIgnore]
+        public string ImportedFolderName { get; init; }
         public override RouteModelHeader Parent => _parent as RouteModelHeader;
 
         /// <summary>Name of the route for this save-point.</summary>

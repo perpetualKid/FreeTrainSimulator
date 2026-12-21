@@ -372,6 +372,95 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public async Task MappedImportsCannotParticipateInJournalCheckpointReplayAsync()
+        {
+            CancellationToken token = TestContext.CancellationToken;
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-mapped-journal-");
+            try
+            {
+                Simulation live = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Content"),
+                    TractionSwitchDevice.None, false, false, 0, "Mapped journal fixture").ConfigureAwait(false);
+                ProfileSelectionsModel selections = StartupSelections(live);
+                string profile = live.UserSettings.Name;
+                live.InitializeDrivingSession(selections, null);
+                Guid sessionId = Guid.NewGuid();
+                Guid earlierMarker = Guid.NewGuid();
+                Guid targetMarker = Guid.NewGuid();
+                string recoveryRoot = Path.Combine(directory.FullName, "Sessions");
+                string sessionFolder = Directory.CreateDirectory(Path.Combine(recoveryRoot, sessionId.ToString("N"))).FullName;
+                (string JournalPath, string BaselinePath) pair = RetainedPair(sessionFolder, "0001");
+                string earlier = Path.Combine(directory.FullName, "Earlier.save");
+                string target = Path.Combine(directory.FullName, "Target.save");
+                CommandJournalRecording recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(pair.JournalPath, pair.BaselinePath,
+                    sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
+                try
+                {
+                    live.Update(0.125);
+                    await PublishAsync(earlier, earlierMarker).ConfigureAwait(false);
+                    live.Update(0.125);
+                    await PublishAsync(target, targetMarker).ConfigureAwait(false);
+                }
+                finally
+                {
+                    Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
+                }
+
+                string pack = Path.Combine(directory.FullName, "Target.savepack");
+                Assert.AreEqual(profile, (await RecoveryCatalog.ReadOriginSummaryAsync(sessionFolder, token).ConfigureAwait(false))?.ProfileName);
+                await CommandLog.ExportCheckpointSavePackAsync(target, pack, recoveryRoot, token).ConfigureAwait(false);
+                string imported = directory.CreateSubdirectory("Imported").FullName;
+                await SavePackFile.ImportAsync(pack, imported, "Other registration", selections.RouteId, token).ConfigureAwait(false);
+                string mappedTarget = SaveFileResolver.EnumerateMappedSaveFiles(imported).Single();
+                await AssertMappedRejectedAsync(() => CommandLog.ReplayBoundJournalMarkerAsync(mappedTarget, recoveryRoot, profile, RejectRestore, token)).ConfigureAwait(false);
+                await AssertMappedRejectedAsync(() => CommandLog.ReplayBoundJournalMarkerAsync(mappedTarget, recoveryRoot, profile, true, RejectRestore, token)).ConfigureAwait(false);
+                await AssertMappedRejectedAsync(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(mappedTarget, directory.FullName, recoveryRoot, profile, RejectRestore, token)).ConfigureAwait(false);
+
+                string repack = Path.Combine(directory.FullName, "Repacked.savepack");
+                await CommandLog.ExportCheckpointSavePackAsync(mappedTarget, repack, recoveryRoot, token).ConfigureAwait(false);
+                string unpacked = directory.CreateSubdirectory("Repacked").FullName;
+                await SavePackFile.ImportAsync(repack, unpacked, token).ConfigureAwait(false);
+                Assert.AreSequenceEqual(await File.ReadAllBytesAsync(target, token).ConfigureAwait(false),
+                    await File.ReadAllBytesAsync(Path.Combine(unpacked, Path.GetFileName(mappedTarget)), token).ConfigureAwait(false));
+
+                await File.WriteAllTextAsync(Path.ChangeExtension(earlier, ".importfolder"), selections.RouteId + "\nOther registration", token).ConfigureAwait(false);
+                InvalidDataException noEarlierSave = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => CommandLog.ReplayFromPreviousBoundJournalMarkerAsync(
+                    target, directory.FullName, recoveryRoot, profile, RejectRestore, token)).ConfigureAwait(false);
+                Assert.Contains("No earlier linked save", noEarlierSave.Message);
+                await AssertMappedRejectedAsync(() => CommandLog.ReplayJournalFromBoundSaveAsync([pair], earlier, targetMarker, sessionId, RejectRestore, token)).ConfigureAwait(false);
+
+                async Task PublishAsync(string path, Guid marker)
+                {
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(marker));
+                    GameSaveState save = new GameSaveState
+                    {
+                        Metadata = new GameSaveHeader { Route = selections.RouteId },
+                        Payload = new GameSavePayload
+                        {
+                            ProfileSelections = selections,
+                            Simulator = await live.Snapshot().ConfigureAwait(false),
+                            Viewer = new ViewerSaveState(),
+                        },
+                    };
+                    byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(path, save, token).ConfigureAwait(false);
+                    await GameSaveFile.PublishMarkerTimelineLinkAsync(path, sessionId, marker, digest, token).ConfigureAwait(false);
+                }
+
+                static Task<Simulation> RejectRestore(ProfileSelectionsModel selections, CancellationToken cancellationToken) =>
+                    throw new AssertFailedException("Mapped checkpoint replay reached simulator initialization.");
+
+                static async Task AssertMappedRejectedAsync(Func<Task<Simulation>> replay)
+                {
+                    InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(replay).ConfigureAwait(false);
+                    Assert.Contains("mapped save import", error.Message);
+                }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
         public async Task ExploreJournalReplaysThroughExactSaveMarkersAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExploreJournalReplaysThroughExactSaveMarkersAsync), [], TestContext).ConfigureAwait(false))
@@ -1524,6 +1613,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(beforeState.Clock, imported.ClockTime);
                 Assert.AreEqual(beforeState.Brake, imported.PlayerLocomotive.TrainBrakeController.CurrentValue, 0.001f);
                 Assert.IsFalse(Directory.Exists(absentRecovery));
+
                 string extracted = Directory.CreateDirectory(Path.Combine(importedRoot, "extracted")).FullName;
                 await ZipFile.ExtractToDirectoryAsync(Path.ChangeExtension(reimportedSave, FileNameExtensions.JournalReplayFile), extracted, TestContext.CancellationToken).ConfigureAwait(false);
                 (string JournalPath, string BaselinePath)[] packedPairs = [RetainedPair(extracted, "0001"), RetainedPair(extracted, "0002")];

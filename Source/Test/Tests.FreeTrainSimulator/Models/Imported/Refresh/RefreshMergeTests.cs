@@ -219,7 +219,7 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
             (LogLevel Level, EventId EventId, string RouteId, ImmutableArray<string> Scopes) entry = logger.Entries.Single(entry => entry.EventId.Id == eventId);
             Assert.AreEqual(level, entry.Level);
             Assert.AreEqual(routeId, entry.RouteId);
-            CollectionAssert.AreEqual(new[] { $"Import folder={folderId}", $"Import route={routeId}" }, entry.Scopes.ToArray());
+            Assert.AreSequenceEqual(new[] { $"Import folder={folderId}", $"Import route={routeId}" }, entry.Scopes.ToArray());
         }
 
         private sealed class CapturingLogger : ILogger

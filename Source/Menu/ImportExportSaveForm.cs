@@ -9,6 +9,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Launch;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Imported.Shim;
+using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 
@@ -21,11 +22,12 @@ namespace FreeTrainSimulator.Menu
     {
         private readonly SavePointModel savePoint;
         private readonly ActivityType saveMode;
+        private readonly RouteModelHeader destinationRoute;
 
         private readonly ICatalog catalog;
         private bool transferInProgress;
 
-        internal ImportExportSaveForm(SavePointModel savePoint, ActivityType saveMode, ICatalog catalog)
+        internal ImportExportSaveForm(SavePointModel savePoint, ActivityType saveMode, RouteModelHeader destinationRoute, ICatalog catalog)
         {
             this.catalog = catalog;
             InitializeComponent();  // Needed so that setting StartPosition = CenterParent is respected.
@@ -34,6 +36,7 @@ namespace FreeTrainSimulator.Menu
 
             this.savePoint = savePoint;
             this.saveMode = saveMode;
+            this.destinationRoute = destinationRoute;
             if (!Directory.Exists(RuntimeInfo.SavePackFolder))
                 Directory.CreateDirectory(RuntimeInfo.SavePackFolder);
             UpdateFileList(null);
@@ -49,9 +52,17 @@ namespace FreeTrainSimulator.Menu
             if (ofdImportSave.ShowDialog() == DialogResult.OK)
             {
                 string path = ofdImportSave.FileName;
+                DialogResult destination = destinationRoute == null ? DialogResult.No : MessageBox.Show(this,
+                    catalog.GetString("Import a separate copy for route '{0}' in content folder '{1}'? Choose No to keep the pack's original folder association.",
+                        destinationRoute.Name, destinationRoute.Parent.Name), Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                if (destination == DialogResult.Cancel)
+                    return;
                 await TransferSavePackAsync(async () =>
                 {
-                    await SavePackFile.ImportAsync(path, RuntimeInfo.UserDataFolder, CancellationToken.None).ConfigureAwait(true);
+                    if (destination == DialogResult.Yes)
+                        await SavePackFile.ImportAsync(path, RuntimeInfo.UserDataFolder, destinationRoute.Parent.Name, destinationRoute.Id, CancellationToken.None).ConfigureAwait(true);
+                    else
+                        await SavePackFile.ImportAsync(path, RuntimeInfo.UserDataFolder, CancellationToken.None).ConfigureAwait(true);
                     return true;
                 },
                     catalog.GetString("Save Pack '{0}' imported successfully.", Path.GetFileNameWithoutExtension(path))).ConfigureAwait(true);

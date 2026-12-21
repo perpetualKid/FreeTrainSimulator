@@ -25,6 +25,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
 
 using Orts.Formats.OpenRails.Models;
+using Orts.ActivityRunner.Processes;
 using Orts.ActivityRunner.Viewer3D;
 using Orts.Simulation;
 using Orts.Simulation.Commanding.Journaling;
@@ -45,6 +46,113 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         private const double ExploreReplayStep = 0.125;
+
+        [TestMethod]
+        [DataRow("local")]
+        [DataRow("missing")]
+        [DataRow("invalid")]
+        public async Task ImportedSnapshotUsesOnlyDestinationStockAsync(string stock)
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-imported-stock-");
+            try
+            {
+                CancellationToken token = TestContext.CancellationToken;
+                Simulation source = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Source")).ConfigureAwait(false);
+                SimulatorSaveState snapshot = await source.Snapshot().ConfigureAwait(false);
+                string sourceEngine = source.PlayerLocomotive.WagFilePath;
+                Simulation local = await CreateExploreAsync(false, false, false, Path.Combine(directory.FullName, "Destination")).ConfigureAwait(false);
+                string destinationEngine = local.PlayerLocomotive.WagFilePath;
+                Assert.AreNotEqual(sourceEngine, destinationEngine);
+                Simulation restored = await Simulation.CreateAsync(local.UserSettings, local.RouteModel, token).ConfigureAwait(false);
+                restored.SetExplore(local.PlayerPath, local.ConsistFileName, TimeSpan.FromHours(12), SeasonType.Summer, WeatherType.Clear);
+                restored.BeforeRestore(source.PathName, source.InitialLocation);
+
+                if (stock == "invalid")
+                {
+                    int trainIndex = source.Trains.IndexOf(source.PlayerLocomotive.Train);
+                    int carIndex = source.PlayerLocomotive.Train.Cars.IndexOf(source.PlayerLocomotive);
+                    TrainSaveState train = snapshot.Trains[trainIndex];
+                    TrainCarSaveState car = train.TrainCars[carIndex];
+                    snapshot = snapshot with
+                    {
+                        Trains = snapshot.Trains.SetItem(trainIndex, train with
+                        {
+                            TrainCars = train.TrainCars.SetItem(carIndex, car with
+                            {
+                                WagonSaveState = car.WagonSaveState with { WagonFile = Path.Combine(directory.FullName, "OtherStock", "BridgeEngine.eng") },
+                            }),
+                        }),
+                    };
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => restored.RestoreImportedSaveAsync(snapshot).AsTask()).ConfigureAwait(false);
+                }
+                else if (stock == "missing")
+                {
+                    File.Delete(destinationEngine);
+                    FileNotFoundException error = await Assert.ThrowsExactlyAsync<FileNotFoundException>(() => restored.RestoreImportedSaveAsync(snapshot).AsTask()).ConfigureAwait(false);
+                    Assert.AreEqual(destinationEngine, error.FileName, ignoreCase: true);
+                    Assert.IsTrue(File.Exists(sourceEngine));
+                }
+                else
+                {
+                    await restored.RestoreImportedSaveAsync(snapshot).ConfigureAwait(false);
+                    Assert.AreEqual(destinationEngine, restored.OriginalPlayerTrain.LeadLocomotive.WagFilePath, ignoreCase: true);
+                }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("matching", true)]
+        [DataRow("untagged", true)]
+        [DataRow("other session", false)]
+        [DataRow("other folder", false)]
+        [DataRow("other route", false)]
+        [DataRow("other mode", false)]
+        [DataRow("other path", false)]
+        [DataRow("other activity", false)]
+        [DataRow("other timetable set", false)]
+        public void ManualReplayCheckpointMustMatchTheDestinationDrive(string variation, bool expectedMatch)
+        {
+            DrivingSessionMetadata identity = new DrivingSessionMetadata { SessionId = Guid.NewGuid() };
+            ProfileSelectionsModel target = new ProfileSelectionsModel
+            {
+                ActivityType = variation == "other activity" ? ActivityType.Activity : variation == "other timetable set" ? ActivityType.TimeTable : ActivityType.Explorer,
+                FolderName = "content",
+                RouteId = "route",
+                PathId = "path",
+                ActivityId = "activity",
+                TimetableSet = "set",
+                TimetableName = "weekday",
+                TimetableTrain = "player",
+            };
+            ProfileSelectionsModel earlier = variation switch
+            {
+                "other folder" => target with { FolderName = "other" },
+                "other route" => target with { RouteId = "other" },
+                "other mode" => target with { ActivityType = ActivityType.ExploreActivity },
+                "other path" => target with { PathId = "other" },
+                "other activity" => target with { ActivityId = "other" },
+                "other timetable set" => target with { TimetableSet = "other" },
+                _ => target with { },
+            };
+            DrivingSessionMetadata earlierIdentity = variation switch
+            {
+                "untagged" => null,
+                "other session" => identity with { SessionId = Guid.NewGuid() },
+                _ => identity,
+            };
+
+            Assert.AreEqual(expectedMatch, GameStateRunActivity.MatchesManualReplayCheckpoint(Save(target, identity), Save(earlier, earlierIdentity)));
+
+            static GameSaveState Save(ProfileSelectionsModel selections, DrivingSessionMetadata drivingSession) => new GameSaveState
+            {
+                Metadata = new GameSaveHeader { DrivingSession = drivingSession },
+                Payload = new GameSavePayload { ProfileSelections = selections, Simulator = new SimulatorSaveState { ClockTime = 42 } },
+            };
+        }
         private const float CheckpointBrake = 0.25f;
         private const float TargetBrake = 0.45f;
         private const float ExploreBrakeTolerance = 0.001f;

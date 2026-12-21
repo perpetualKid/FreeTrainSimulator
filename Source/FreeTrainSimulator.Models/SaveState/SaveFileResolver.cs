@@ -66,6 +66,11 @@ namespace FreeTrainSimulator.Models.SaveState
             return EnumerateFiles(userDataFolder, activityPrefix + "*" + FileNameExtensions.SaveFile, includeDedicatedFolder);
         }
 
+        /// <summary>Finds candidate imported save paths without relying on their archive filenames.</summary>
+        public static IEnumerable<string> EnumerateMappedSaveFiles(string userDataFolder) =>
+            EnumerateFiles(userDataFolder, "*" + ImportedSaveFolder.Extension, includeDedicatedFolder: true)
+                .Select(path => Path.ChangeExtension(path, FileNameExtensions.SaveFile)).Where(File.Exists);
+
         internal static IEnumerable<string> EnumerateTimelineLinks(string userDataFolder, bool includeDedicatedFolder) => EnumerateFiles(userDataFolder, "*" + FileNameExtensions.TimelineFile, includeDedicatedFolder);
 
         private static IEnumerable<string> EnumerateFiles(string userDataFolder, string pattern, bool includeDedicatedFolder)

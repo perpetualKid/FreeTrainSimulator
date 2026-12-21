@@ -786,10 +786,12 @@ namespace Orts.Simulation.Physics
             TrainType = saveState.TrainType;
             IsTilting = saveState.TrainTilting;
             ClaimState = saveState.ClaimState;
-            evaluateTrainSpeed = saveState.EvaluateTrainSpeed;
+            // A standalone import does not inherit output paths from another installation.
+            bool imported = Simulator.Instance?.ImportedSaveAssets != null;
+            evaluateTrainSpeed = !imported && saveState.EvaluateTrainSpeed;
             evaluationInterval = saveState.EvaluationIntervall;
             evaluationContent = saveState.EvaluationLogContents;
-            evaluationLogFile = saveState.EvaluationFile;
+            evaluationLogFile = imported ? null : saveState.EvaluationFile;
 
             if (saveState.RoutePathSaveState != null)
             {
@@ -894,7 +896,10 @@ namespace Orts.Simulation.Physics
         protected TrainCar CreateRuntimeTarget(TrainCarSaveState saveState)
         {
             ArgumentNullException.ThrowIfNull(saveState, nameof(saveState));
-            TrainCar result = RollingStock.Load(this, saveState.WagonSaveState.WagonFile, false);
+            string stockPath = saveState.WagonSaveState.WagonFile;
+            if (Simulator.Instance?.ImportedSaveAssets is ImportedSaveAssets importedAssets)
+                stockPath = importedAssets.ResolveStock(stockPath);
+            TrainCar result = RollingStock.Load(this, stockPath, false);
             Cars.Remove(result);// remove the loaded car, since it's added after restore is complete
             return result;
         }

@@ -49,6 +49,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 selections.StartTime = new TimeOnly(7, 28, 15);
                 selections.Season = SeasonType.Winter;
                 selections.Weather = WeatherType.Snow;
+                live.InitializeDrivingSession(selections, null);
+                Assert.AreNotEqual(Guid.Empty, live.DrivingSession.SessionId);
+                Assert.AreNotEqual(sessionId, live.DrivingSession.SessionId);
+                Assert.AreEqual(selections.PathId, live.DrivingSession.ScenarioId);
                 recording = await live.Log.StartRecoverableCommandJournalRecordingAsync(root.JournalPath, root.BaselinePath, sessionId, Guid.NewGuid(), selections, token).ConfigureAwait(false);
                 byte[] originalBaseline = await File.ReadAllBytesAsync(root.BaselinePath, token).ConfigureAwait(false);
                 Assert.AreSequenceEqual("FTSBASE4"u8.ToArray(), originalBaseline[..signatureLength]);
@@ -65,6 +69,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 (Simulation recovered, _) = await CommandLog.RecoverCommandJournalAsync([root, tip], 0, (launch, cancellationToken) => InitializeRetainedRecoveryAsync(live, launch, cancellationToken), token).ConfigureAwait(false);
                 await CommandJournalRecovery.AdvanceToCutoffAsync(recovered, token).ConfigureAwait(false);
+                Assert.AreEqual(live.DrivingSession, recovered.DrivingSession);
                 branchRecording = await recovered.Log.BranchRecoveredCommandJournalAsync(branch.JournalPath, branch.BaselinePath, branchId, token).ConfigureAwait(false);
                 Assert.IsTrue((await branchRecording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 Assert.IsEmpty(Directory.GetFiles(rootFolder, "*.summary"));
@@ -108,6 +113,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 (Simulation restoredWithoutSummary, _) = await CommandLog.RecoverCommandJournalAsync(RecoveryCatalog.DiscoverSessionPairs(rootFolder), 0, (launch, cancellationToken) => InitializeRetainedRecoveryAsync(live, launch, cancellationToken), token).ConfigureAwait(false);
                 await CommandJournalRecovery.AdvanceToCutoffAsync(restoredWithoutSummary, token).ConfigureAwait(false);
                 Assert.IsTrue(restoredWithoutSummary.Log.ReplayCutoff);
+                Assert.AreEqual(live.DrivingSession, restoredWithoutSummary.DrivingSession);
 
                 using (CancellationTokenSource cancellation = new CancellationTokenSource())
                 {
@@ -120,6 +126,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(selections.StartTime, actual.StartTime);
                     Assert.AreEqual(selections.Season, actual.Season);
                     Assert.AreEqual(selections.Weather, actual.Weather);
+                    Assert.AreEqual(live.DrivingSession, actual.DrivingSession);
                 }
             }
             finally

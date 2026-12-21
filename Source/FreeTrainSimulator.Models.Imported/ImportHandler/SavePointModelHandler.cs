@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -77,14 +78,16 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
             ConcurrentBag<SavePointModel> results = new ConcurrentBag<SavePointModel>();
 
-            IEnumerable<string> saveFiles = SaveFileResolver.EnumerateSaveFiles(RuntimeInfo.UserDataFolder, activityPrefix, includeDedicatedFolder: true);
+            IEnumerable<string> saveFiles = SaveFileResolver.EnumerateSaveFiles(RuntimeInfo.UserDataFolder, activityPrefix, includeDedicatedFolder: true)
+                .Union(SaveFileResolver.EnumerateMappedSaveFiles(RuntimeInfo.UserDataFolder), StringComparer.OrdinalIgnoreCase);
             await Parallel.ForEachAsync(saveFiles, cancellationToken, async (savePoint, token) =>
             {
                 Task<SavePointModel> modelTask = Cast(Convert(savePoint, routeModel, token));
 
                 SavePointModel savePointModel = await modelTask.ConfigureAwait(false);
 
-                if (null != savePointModel)
+                if (savePointModel != null && (savePointModel.ImportedFolderName == null
+                    || string.Equals(savePointModel.Route, routeModel.Id, StringComparison.OrdinalIgnoreCase)))
                 {
                     results.Add(savePointModel);
                     // This cache is keyed by the legacy stem, not by a physical save path.
@@ -120,6 +123,8 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                         Version = saveState.GameVersion,
                         ValidState = null,
                         Route = saveState.Route,
+                        DrivingSession = saveState.DrivingSession,
+                        ImportedFolderName = await ImportedSaveFolder.ReadAsync(filePath, saveState.Route, cancellationToken).ConfigureAwait(false),
                         Path = saveState.Path,
                         GameTime = new DateTime().AddSeconds(saveState.GameTime).TimeOfDay,
                         RealTime = saveState.RealSaveTime.ToLocalTime(),

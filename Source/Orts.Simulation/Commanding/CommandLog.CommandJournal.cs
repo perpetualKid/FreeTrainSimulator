@@ -334,7 +334,7 @@ namespace Orts.Simulation.Commanding
                         ? RecoveryBaselineHeaderCodec.Encode(sessionId, displaySelections, Simulator.UserSettings.Name, Simulator.RouteModel.Name,
                             authoredActivity ? Simulator.ActivityModel.Name : Simulator.PlayerPath?.Name,
                             authoredActivity ? Simulator.ActivityModel.ConsistId : Simulator.ExploreConsistName,
-                            authoredActivity && Simulator.ActivityFile.Activity.Traffic != null)
+                            authoredActivity && Simulator.ActivityFile.Activity.Traffic != null, baseline.DrivingSession)
                         : RecoveryBaselineHeaderCodec.EncodeWithoutSummary();
                     await baseline.PublishAsync(baselinePath, header, cancellationToken).ConfigureAwait(false);
                     baselinePublished = true;
@@ -444,6 +444,7 @@ namespace Orts.Simulation.Commanding
                     AuthoredActivityDigest = authoredActivity ? Simulator.AuthoredActivityDigest : default,
                     ExploreWeather = exploreWeather,
                     CapturesSlipperyTrackDraws = interim || successor ? recordsSlipperyTrackDraws : SupportsSlipperyTrackDraws(diesel),
+                    DrivingSession = Simulator.DrivingSession,
                     PathName = Simulator.PathName,
                     InitialLocation = Simulator.InitialLocation,
                     EngineBrakeMotion = engineBrakeMotion,

@@ -1,4 +1,6 @@
-﻿namespace FreeTrainSimulator.Common
+﻿using System.Globalization;
+
+namespace FreeTrainSimulator.Common
 {
     public static class FileNameExtensions
     {
@@ -38,5 +40,9 @@
         /// Compiled Shader File
         /// </summary>
         public const string CompiledShaderFile = ".mgfx";
+        /// <summary>
+        /// The file extension for PNG image files.
+        /// </summary>
+        public const string ImageFile = ".png";
     }
 }

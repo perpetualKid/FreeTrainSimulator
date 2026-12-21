@@ -383,7 +383,7 @@ namespace Orts.Simulation.Activities
             if (triggeredEvent != null)
                 simulator.GamePaused = true;
             // restore logging info
-            stationStopLogActive = saveState.LogStationStops;
+            stationStopLogActive = simulator.ImportedSaveAssets == null && saveState.LogStationStops;
             if (stationStopLogActive)
             {
                 stationStopLogFile = saveState.StationStopFile;

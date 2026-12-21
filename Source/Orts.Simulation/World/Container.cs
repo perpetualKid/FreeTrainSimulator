@@ -203,6 +203,12 @@ namespace Orts.Simulation.World
             BaseShapeFileFolderSlash = saveState.ShapeFileFolder;
             ShapeFileName = saveState.ShapeFileName;
             LoadFilePath = saveState.LoadFilePath;
+            if (Simulator.Instance?.ImportedSaveAssets is ImportedSaveAssets importedAssets)
+            {
+                (BaseShapeFileFolderSlash, ShapeFileName) = importedAssets.ResolveContainerShape(BaseShapeFileFolderSlash, ShapeFileName);
+                if (!string.IsNullOrEmpty(LoadFilePath))
+                    LoadFilePath = importedAssets.ResolveContainerLoad(LoadFilePath);
+            }
             IntrinsicShapeOffset = saveState.ShapeOffset;
             ContainerType = saveState.ContainerType;
             ComputeDimensions();

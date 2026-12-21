@@ -61,6 +61,9 @@ namespace Orts.Simulation.Commanding.Journaling
         /// <summary>Whether this segment captures native slippery-track redraws in the supported driving scope.</summary>
         public bool CapturesSlipperyTrackDraws { get; init; }
 
+        /// <summary>The driving session carried by this verified native snapshot.</summary>
+        public DrivingSessionMetadata DrivingSession { get; init; }
+
         public JournalSegmentBaseline(Guid sessionId, Guid baselineId, double clockTime, string routeHierarchy,
             ProfileSelectionsModel profileSelections, SimulatorSaveState snapshot, double? gameTime)
         {
