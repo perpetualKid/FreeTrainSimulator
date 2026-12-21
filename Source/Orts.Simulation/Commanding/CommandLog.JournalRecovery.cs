@@ -89,8 +89,8 @@ namespace Orts.Simulation.Commanding
                     || (authoredActivity && !portable && !export && previousSaveLinks == null)))
                 throw new InvalidDataException("This save mode does not support the requested checkpoint replay.");
 
-            string sessionFolder = Path.Combine(recoveryRoot, sessionId.ToString("N"));
-            using FileStream sessionLease = portable || export ? null : RecoverySessionLease.AcquireSessionReadLease(recoveryRoot, sessionId);
+            string sessionFolder = RecoverySessionStorage.ResolveSessionFolder(recoveryRoot, sessionId);
+            using FileStream sessionLease = portable || export ? null : RecoverySessionLease.AcquireSessionReadLease(Path.GetDirectoryName(sessionFolder), sessionId);
             RecoverySummary summary = await RecoveryCatalog.ReadOriginSummaryAsync(sessionFolder, cancellationToken).ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(summary?.ProfileName) || (requireProfile && !string.Equals(summary.ProfileName, profileName, StringComparison.OrdinalIgnoreCase)))

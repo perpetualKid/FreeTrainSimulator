@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,6 +11,7 @@ using System.Windows.Forms;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 
 using GetText;
 using GetText.WindowsForms;
@@ -174,9 +176,11 @@ namespace FreeTrainSimulator.Updater
         {
             // If /RELAUNCH=1 is set, we're expected to re-launch the main application when we're done.
             bool relaunchApplication = Environment.GetCommandLineArgs().Any(a => string.Equals(a, $"{UpdateManager.RelaunchCommandLine}1", StringComparison.OrdinalIgnoreCase));
-            if (relaunchApplication)
+            if (relaunchApplication && File.Exists(RuntimeInfo.LauncherPath))
             {
-                SystemInfo.OpenApplication(RuntimeInfo.LauncherPath);
+                ProcessStartInfo startInfo = new ProcessStartInfo(RuntimeInfo.LauncherPath);
+                ApplicationSession.ConfigureChildProcess(startInfo);
+                Process.Start(startInfo)?.Dispose();
             }
         }
     }

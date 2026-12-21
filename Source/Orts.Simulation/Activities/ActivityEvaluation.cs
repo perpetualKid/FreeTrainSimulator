@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Snapshots;
 using FreeTrainSimulator.Common.Info;
-using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime;
@@ -202,11 +201,11 @@ namespace Orts.Simulation.Activities
             Simulator simulator = Simulator.Instance;
 
             builder.AppendLine(CultureInfo.InvariantCulture, $"This is a Debrief Eval for {RuntimeInfo.ProductName}");
-            builder.AppendLine(LoggingUtil.SeparatorLine);
+            builder.AppendLine(FormatStrings.Markers.SeparatorLine);
             builder.AppendLine(CultureInfo.InvariantCulture, $"{"Version",-14}= {VersionInfo.Version}");
             builder.AppendLine(CultureInfo.InvariantCulture, $"{"Code Version",-14}= {VersionInfo.CodeVersion}");
             builder.AppendLine(CultureInfo.InvariantCulture, $"{"Debrief File",-14}= {ReportFileName.Replace(System.Environment.UserName, "********", StringComparison.OrdinalIgnoreCase)}");
-            builder.AppendLine(LoggingUtil.SeparatorLine);
+            builder.AppendLine(FormatStrings.Markers.SeparatorLine);
             builder.AppendLine();
             builder.AppendLine(CultureInfo.InvariantCulture, $"{string.Empty,10}Evalulation Debrief");
             builder.AppendLine(CultureInfo.InvariantCulture, $"{string.Empty,10}*******************");
@@ -426,7 +425,7 @@ namespace Orts.Simulation.Activities
             }
 
             builder.AppendLine();
-            builder.AppendLine(LoggingUtil.SeparatorLine);
+            builder.AppendLine(FormatStrings.Markers.SeparatorLine);
             builder.AppendLine();
 
             using (StreamWriter writer = new StreamWriter(ReportFileName, new FileStreamOptions() { Access = FileAccess.Write, Mode = FileMode.OpenOrCreate }))

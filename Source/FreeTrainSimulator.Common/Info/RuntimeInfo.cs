@@ -6,8 +6,6 @@ using System.IO.Hashing;
 using System.Reflection;
 using System.Text;
 
-using FreeTrainSimulator.Common.Logging;
-
 namespace FreeTrainSimulator.Common.Info
 {
     public static class RuntimeInfo
@@ -21,6 +19,7 @@ namespace FreeTrainSimulator.Common.Info
         public static readonly string ProductName = VersionInfo.ProductName();
 
         public const string WikiLink = "https://github.com/perpetualKid/FreeTrainSimulator/wiki";
+        public const string BugTrackerUrl = "https://github.com/perpetualKid/FreeTrainSimulator/issues";
         public const string WhatsNewLinkTemplate = "https://github.com/perpetualKid/FreeTrainSimulator/blob/gitcodeversion/WHATSNEW.md";
 
         /// <summary>
@@ -78,8 +77,6 @@ namespace FreeTrainSimulator.Common.Info
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ProductName)
                 : Path.GetFullPath(configuredRoot);
         }
-
-        public static string LogFile(string path, string fileNameTemplate) => Path.Combine(path, LoggingUtil.CustomizeLogFileName(fileNameTemplate));
 
         public static string GetCacheFilePath(string cacheType, string key)
         {

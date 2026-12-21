@@ -270,11 +270,11 @@ namespace Orts.ActivityRunner.Processes
                 string logFile = ApplicationSession.Current?.CrashPath ?? ApplicationSession.Current?.LogPath;
                 DialogResult openTracker = MessageBox.Show($"A fatal error has occured and {RuntimeInfo.ProductName} cannot continue.\n\n" +
                         $"    {errorSummary}\n\n" +
-                        $"This error may be due to bad data or a bug. You can help improve {RuntimeInfo.ProductName} by reporting this error in our bug tracker at {LoggingUtil.BugTrackerUrl} and attaching the log file {logFile}.\n\n" +
+                        $"This error may be due to bad data or a bug. You can help improve {RuntimeInfo.ProductName} by reporting this error in our bug tracker at {RuntimeInfo.BugTrackerUrl} and attaching the log file {logFile}.\n\n" +
                         ">>> Click OK to report this error on the GitHub bug tracker <<<",
                         $"{RuntimeInfo.ProductName} {VersionInfo.Version}", MessageBoxButtons.OKCancel, MessageBoxIcon.Error);
                 if (openTracker == DialogResult.OK)
-                    FreeTrainSimulator.Common.Info.SystemInfo.OpenBrowser(LoggingUtil.BugTrackerUrl);
+                    FreeTrainSimulator.Common.Info.SystemInfo.OpenBrowser(RuntimeInfo.BugTrackerUrl);
             }
             // Stop the world!
             Exit();

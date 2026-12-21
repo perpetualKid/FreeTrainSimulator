@@ -12,6 +12,7 @@ using System.Windows.Forms;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -23,15 +24,13 @@ namespace FreeTrainSimulator.Menu
 {
     public partial class TestingForm : Form
     {
-        private const string logFileName = "TestingLog.txt";
         private CancellationTokenSource ctsTestActivityLoader;
         private CancellationTokenSource ctsTestActivityRunner;
         private readonly SemaphoreSlim semaphoreSlim = new SemaphoreSlim(1);
         private readonly ContentModel contentModel;
         private readonly ProfileUserSettingsModel userSettings;
-        private bool clearedLogs;
-        private readonly string summaryFilePath = Path.Combine(RuntimeInfo.UserDataFolder, "TestingSummary.csv");
-        private string logFilePath;
+        private readonly string summaryFilePath = ActivityTestReports.SummaryPath(ApplicationSession.Current);
+        private readonly string logFilePath = ActivityTestReports.LogPath(ApplicationSession.Current);
 
         public TestingForm(ContentModel contentModel, ProfileUserSettingsModel userSettings)
         {
@@ -43,7 +42,6 @@ namespace FreeTrainSimulator.Menu
 
             this.contentModel = contentModel;
             this.userSettings = userSettings ?? throw new ArgumentNullException(nameof(userSettings));
-            logFilePath = Path.Combine(userSettings.LogFilePath, logFileName);
             UpdateButtons();
         }
 
@@ -82,8 +80,8 @@ namespace FreeTrainSimulator.Menu
 
         private void UpdateButtons()
         {
-            buttonTestAll.Enabled = ctsTestActivityRunner == null && gridTestActivities.RowCount > 0;
-            buttonTest.Enabled = ctsTestActivityRunner == null && gridTestActivities.SelectedRows.Count > 0;
+            buttonTestAll.Enabled = summaryFilePath != null && ctsTestActivityRunner == null && gridTestActivities.RowCount > 0;
+            buttonTest.Enabled = summaryFilePath != null && ctsTestActivityRunner == null && gridTestActivities.SelectedRows.Count > 0;
             buttonCancel.Enabled = ctsTestActivityRunner != null && !ctsTestActivityRunner.IsCancellationRequested;
             buttonSummary.Enabled = ctsTestActivityRunner == null && File.Exists(summaryFilePath);
             buttonDetails.Enabled = ctsTestActivityRunner == null && File.Exists(logFilePath);
@@ -155,6 +153,10 @@ namespace FreeTrainSimulator.Menu
             }
             catch (TaskCanceledException)
             { }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                LogTestReportAccessFailed(Logger, error);
+            }
 
             ctsTestActivityRunner.Dispose();
             ctsTestActivityRunner = null;
@@ -169,7 +171,6 @@ namespace FreeTrainSimulator.Menu
             {
                 Id = ProfileModel.TestingProfile,
                 Name = ProfileModel.TestingProfile,
-                LogFileName = logFileName,
                 LogLevel = TraceEventType.Verbose,
                 ErrorDialogEnabled = false,
                 PauseAtStart = false,
@@ -197,23 +198,14 @@ namespace FreeTrainSimulator.Menu
                 WorkingDirectory = Application.StartupPath
             };
 
-            if (!clearedLogs)
+            long summaryFilePosition;
+            using (StreamWriter writer = ActivityTestReports.OpenSummaryForAppend(summaryFilePath))
             {
-                using (StreamWriter writer = File.CreateText(summaryFilePath))
-                    await writer.WriteLineAsync("Route, Activity, Passed, Errors, Warnings, Infos, Load Time, FPS").ConfigureAwait(false);
-                try
-                {
-                    File.Delete(logFilePath);
-                }
-                catch (IOException) { };
-                clearedLogs = true;
+                summaryFilePosition = writer.BaseStream.Position;
             }
 
-            long summaryFilePosition = 0L;
-            using (StreamReader reader = File.OpenText(summaryFilePath))
-                summaryFilePosition = reader.BaseStream.Length;
-
             processStartInfo.Arguments = $"/Profile={ProfileModel.TestingProfile}";
+            ApplicationSession.ConfigureChildProcess(processStartInfo);
             bool passed = await RunProcessAsync(processStartInfo, cancellationToken).ConfigureAwait(false);
             string errors = string.Empty;
             string load = string.Empty;

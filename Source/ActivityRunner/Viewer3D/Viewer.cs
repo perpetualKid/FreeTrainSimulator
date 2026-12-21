@@ -1486,9 +1486,9 @@ namespace Orts.ActivityRunner.Viewer3D
             FileStream sessionLease = null;
             try
             {
-                Guid sessionId = FreeTrainSimulator.Common.Logging.ApplicationSession.Current?.Id ?? Guid.NewGuid();
-                sessionLease = FreeTrainSimulator.Models.Recovery.RecoverySessionLease.AcquireSessionLease(RuntimeInfo.SessionsFolder, sessionId);
-                string sessionFolder = Path.Combine(RuntimeInfo.SessionsFolder, sessionId.ToString("N"));
+                (Guid sessionId, string recoveryRoot) = FreeTrainSimulator.Common.Logging.ApplicationSession.GetRecoveryRunLocation();
+                sessionLease = FreeTrainSimulator.Models.Recovery.RecoverySessionLease.AcquireSessionLease(recoveryRoot, sessionId);
+                string sessionFolder = Path.Combine(recoveryRoot, sessionId.ToString("N"));
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 // Input and physics share the updater. Complete publication before releasing the triggering input.

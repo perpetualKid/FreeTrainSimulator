@@ -92,6 +92,32 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
+        public void ResolvesIndependentRunsInSharedAndFlatFolders()
+        {
+            string shared = CreateSessionFolder($"2026-12-21_06-11-42Z_{Guid.NewGuid():N}");
+            Guid firstId = Guid.NewGuid();
+            Guid secondId = Guid.NewGuid();
+            Guid flatId = Guid.NewGuid();
+            string first = Directory.CreateDirectory(Path.Combine(shared, firstId.ToString("N"))).FullName;
+            string second = Directory.CreateDirectory(Path.Combine(shared, secondId.ToString("N"))).FullName;
+            string flat = CreateSessionFolder(flatId.ToString("N"));
+            WritePair(first, "0001", DateTime.UtcNow);
+            WritePair(second, "0001", DateTime.UtcNow);
+            WritePair(flat, "0001", DateTime.UtcNow);
+
+            Assert.AreEqual(first, RecoverySessionStorage.ResolveSessionFolder(recoveryFolder, firstId));
+            Assert.AreEqual(second, RecoverySessionStorage.ResolveSessionFolder(recoveryFolder, secondId));
+            Assert.AreEqual(flat, RecoverySessionStorage.ResolveSessionFolder(recoveryFolder, flatId));
+            Assert.IsTrue(RecoverySessionStorage.IsManagedSessionFolder(recoveryFolder, first));
+            Assert.IsTrue(RecoverySessionStorage.IsManagedSessionFolder(recoveryFolder, flat));
+            using (RecoverySessionLease.AcquireSessionLease(shared, firstId))
+            {
+                CollectionAssert.AreEquivalent(new[] { second, flat }, RecoveryCatalog.DiscoverCandidates(recoveryFolder).Select(candidate => candidate.FolderPath).ToArray());
+            }
+            Assert.HasCount(3, RecoveryCatalog.DiscoverCandidates(recoveryFolder));
+        }
+
+        [TestMethod]
         public void ExcludesSessionWhileAnyJournalIsExclusivelyHeld()
         {
             string folder = CreateSessionFolder(Guid.NewGuid().ToString("N"));

@@ -18,6 +18,8 @@ namespace FreeTrainSimulator.Common
         public static class Markers
 #pragma warning restore CA1034 // Nested types should not be visible
         {
+            public static readonly string SeparatorLine = new string('-', 80);
+
             public const string ArrowUp = "▲"; // \u25B2
             public const string ArrowDown = "▼"; // \u25BC
             public const string ArrowRight = "►"; // \u25BA

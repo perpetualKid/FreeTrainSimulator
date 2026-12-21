@@ -237,11 +237,11 @@ namespace Orts.ActivityRunner.Processes
                         string logFile = ApplicationSession.Current?.CrashPath ?? ApplicationSession.Current?.LogPath;
                         DialogResult openTracker = MessageBox.Show($"A fatal error has occured and {RuntimeInfo.ProductName} cannot continue.\n\n" +
                                 $"    {errorSummary}\n\n" +
-                                $"This error may be due to bad data or a bug. You can help improve {RuntimeInfo.ProductName} by reporting this error in our bug tracker at https://github.com/perpetualKid/FreeTrainSimulator/issues and attaching the log file {logFile}.\n\n" +
+                                $"This error may be due to bad data or a bug. You can help improve {RuntimeInfo.ProductName} by reporting this error in our bug tracker at {RuntimeInfo.BugTrackerUrl} and attaching the log file {logFile}.\n\n" +
                                 ">>> Click OK to report this error on the GitHub bug tracker <<<",
                                 $"{RuntimeInfo.ProductName} {VersionInfo.Version}", MessageBoxButtons.OKCancel, MessageBoxIcon.Error);
                         if (openTracker == DialogResult.OK)
-                            SystemInfo.OpenBrowser("https://github.com/perpetualKid/FreeTrainSimulator/issues");
+                            SystemInfo.OpenBrowser(RuntimeInfo.BugTrackerUrl);
                     }
                 }
                 // Make sure we quit after handling an error.
@@ -266,8 +266,8 @@ namespace Orts.ActivityRunner.Processes
             try
             {
                 string journalFolder = exactContinue || journal.Mode == ActivityLaunchRequest.JournalMode.Recover ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(journal.Path)) : null;
-                using (FileStream sessionLease = journalFolder != null && string.Equals(Path.GetDirectoryName(journalFolder), RuntimeInfo.SessionsFolder, StringComparison.OrdinalIgnoreCase)
-                    && Guid.TryParseExact(Path.GetFileName(journalFolder), "N", out Guid sessionId) && sessionId != Guid.Empty ? RecoverySessionLease.AcquireSessionReadLease(RuntimeInfo.SessionsFolder, sessionId) : null)
+                using (FileStream sessionLease = journalFolder != null && RecoverySessionStorage.IsManagedSessionFolder(RuntimeInfo.SessionsFolder, journalFolder)
+                    && Guid.TryParseExact(Path.GetFileName(journalFolder), "N", out Guid sessionId) && sessionId != Guid.Empty ? RecoverySessionLease.AcquireSessionReadLease(Path.GetDirectoryName(journalFolder), sessionId) : null)
                 {
                     switch (journal.Mode)
                     {
@@ -428,12 +428,12 @@ namespace Orts.ActivityRunner.Processes
 
         private async Task StartCommandJournalAsync(ProfileSelectionsModel profileSelections, bool journalOnlyReplay)
         {
-            Guid sessionId = ApplicationSession.Current?.Id ?? Guid.NewGuid();
+            (Guid sessionId, string recoveryRoot) = ApplicationSession.GetRecoveryRunLocation();
             FileStream sessionLease = null;
             try
             {
-                sessionLease = RecoverySessionLease.AcquireSessionLease(RuntimeInfo.SessionsFolder, sessionId);
-                string sessionFolder = Path.Combine(RuntimeInfo.SessionsFolder, sessionId.ToString("N"));
+                sessionLease = RecoverySessionLease.AcquireSessionLease(recoveryRoot, sessionId);
+                string sessionFolder = Path.Combine(recoveryRoot, sessionId.ToString("N"));
                 Directory.CreateDirectory(sessionFolder);
                 string journalPath = Path.Combine(sessionFolder, "0001.journal");
                 string baselinePath = Path.ChangeExtension(journalPath, ".baseline");

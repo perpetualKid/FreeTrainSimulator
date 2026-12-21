@@ -161,12 +161,18 @@ namespace FreeTrainSimulator.Menu
                         }
                         if (toolIsConsole)
                         {
-                            _ = toolName.Equals("MultiPlayer Hub", StringComparison.OrdinalIgnoreCase)
-                                ? Process.Start("cmd", $"/k \"{toolPath}\" {ProfileUserSettings.MultiplayerPort}")
-                                : Process.Start("cmd", $"/k \"{toolPath}\"");
+                            ProcessStartInfo startInfo = toolName.Equals("MultiPlayer Hub", StringComparison.OrdinalIgnoreCase)
+                                ? new ProcessStartInfo("cmd", $"/k \"{toolPath}\" {ProfileUserSettings.MultiplayerPort}")
+                                : new ProcessStartInfo("cmd", $"/k \"{toolPath}\"");
+                            FreeTrainSimulator.Common.Logging.ApplicationSession.ConfigureChildProcess(startInfo);
+                            _ = Process.Start(startInfo);
                         }
                         else
-                            _ = Process.Start(toolPath);
+                        {
+                            ProcessStartInfo startInfo = new ProcessStartInfo(toolPath);
+                            FreeTrainSimulator.Common.Logging.ApplicationSession.ConfigureChildProcess(startInfo);
+                            _ = Process.Start(startInfo);
+                        }
                     }
                     )
                     { Tag = fileName };

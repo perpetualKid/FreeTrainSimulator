@@ -31,7 +31,8 @@ namespace FreeTrainSimulator.Models.Settings
         public ProfileRailDriverSettingsModel RailDriverSettings { get; set; }
         #region Logging
         public TraceEventType LogLevel { get; set; } = TraceEventType.Verbose;
-        public string LogFileName { get; set; } = "{Product} {Application} Log.txt";
+        // Retained in the serialized layout for existing profiles; log names are no longer configurable.
+        public string LogFileName { get; set; }
         public string LogFilePath { get; set; } = RuntimeInfo.LogFilesFolder;
         public bool ErrorDialogEnabled { get; set; } = true;
         public bool ShapeWarnings { get; set; }

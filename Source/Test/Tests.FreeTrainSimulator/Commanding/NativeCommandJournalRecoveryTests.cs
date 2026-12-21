@@ -773,11 +773,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(increase ? 1f : -1f, recovered.PlayerLocomotive.ThrottleController.UpdateValue);
 
                 using ApplicationSession applicationSession = ApplicationSession.Start();
-                Assert.AreEqual(Path.Combine(RuntimeInfo.UserDataFolder, "Sessions", applicationSession.Id.ToString("N"), "session.log"), applicationSession.LogPath);
+                Assert.AreEqual(applicationSession.Folder, Path.GetDirectoryName(applicationSession.LogPath));
                 Assert.IsTrue(File.Exists(applicationSession.LogPath));
-                using (FileStream blockingLease = blockPublication ? RecoverySessionLease.AcquireSessionLease(RuntimeInfo.SessionsFolder, applicationSession.Id) : null)
+                using (FileStream blockingLease = blockPublication ? RecoverySessionLease.AcquireSessionLease(applicationSession.Folder, applicationSession.RecoveryRunId) : null)
                     TriggerKey(viewer, key, KeyEventType.KeyPressed);
-                string branchJournal = Path.Combine(applicationSession.Folder, "0001.journal");
+                string branchJournal = Path.Combine(applicationSession.Folder, applicationSession.RecoveryRunId.ToString("N"), "0001.journal");
                 Assert.IsFalse(recovered.Log.ReplayOwnsInput);
                 Assert.IsFalse(recovered.GamePaused);
                 if (recordingEnabled && !blockPublication)
@@ -1067,21 +1067,23 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow(false)]
-        [DataRow(true)]
+        [DataRow(false, false)]
+        [DataRow(true, true)]
         [CICondition(ConditionMode.Exclude, IgnoreMessage = "The fresh-process verifier smoke test runs only in local development.")]
         [Timeout(120000, CooperativeCancellation = true)]
-        public async Task SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync(bool includeThrottle)
+        public async Task SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync(bool includeThrottle, bool sharedLayout)
         {
             string executable = ResolveVerifierExecutable();
 
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [includeThrottle], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SimulatorVerifierRecoversDisposableJournalInFreshProcessesAsync), [includeThrottle, sharedLayout], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
             string dataRoot = Path.GetDirectoryName(ModelFileResolver<ContentModel>.FolderPath(null));
             Guid sessionId = Guid.NewGuid();
-            string sessionRoot = Path.Combine(dataRoot, "Sessions", sessionId.ToString("N"));
+            string sessionsRoot = Path.Combine(dataRoot, "Sessions");
+            string sessionParent = sharedLayout ? Path.Combine(sessionsRoot, $"2026-12-21_06-11-42Z_{Guid.NewGuid():N}") : sessionsRoot;
+            string sessionRoot = Path.Combine(sessionParent, sessionId.ToString("N"));
             string tornSession = Path.Combine(sessionRoot, "torn");
             Directory.CreateDirectory(sessionRoot);
             try
@@ -1923,6 +1925,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             };
             foreach (string argument in arguments)
                 startInfo.ArgumentList.Add(argument);
+            ApplicationSession.ConfigureChildProcess(startInfo);
 
             using (Process process = Process.Start(startInfo))
             {

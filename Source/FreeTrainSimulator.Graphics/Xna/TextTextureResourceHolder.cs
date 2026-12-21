@@ -46,7 +46,10 @@ namespace FreeTrainSimulator.Graphics.Xna
                 if (previousResources.TryRemove(identifier, out texture))
                 {
                     if (!currentResources.TryAdd(identifier, texture))
-                        LogDuplicateTextureResource(ApplicationSession.GetLogger(typeof(TextTextureResourceHolder)), text);
+                    {
+                        ILogger logger = ApplicationSession.GetLogger(typeof(TextTextureResourceHolder));
+                        LogDuplicateTextureResource(logger, text);
+                    }
                 }
                 else
                 {

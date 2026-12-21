@@ -112,6 +112,7 @@ namespace FreeTrainSimulator.Menu
                                 processStartInfo.ArgumentList.Add(argument);
                         }
 
+                        ApplicationSession.ConfigureChildProcess(processStartInfo);
                         using (Process process = Process.Start(processStartInfo))
                         {
                             process.WaitForExit();

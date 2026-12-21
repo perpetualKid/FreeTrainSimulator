@@ -23,6 +23,159 @@ namespace Tests.FreeTrainSimulator.Commanding
     public sealed partial class NativeReplaySchedulerTests
     {
         [TestMethod]
+        public async Task SessionRunMethodsRejectNullCallbacksBeforeCreatingSessionAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SessionRunMethodsRejectNullCallbacksBeforeCreatingSessionAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Assert.IsTrue(NativeTestIsolation.IsWorkerProcess);
+            Assert.AreEqual(Environment.GetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable), RuntimeInfo.UserDataFolder);
+
+            Assert.AreEqual("run", Assert.ThrowsExactly<ArgumentNullException>(() => ApplicationSession.Run(null)).ParamName);
+            ArgumentNullException asyncError = await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => ApplicationSession.RunAsync(null)).ConfigureAwait(false);
+            Assert.AreEqual("run", asyncError.ParamName);
+            ArgumentNullException resultError = await Assert.ThrowsExactlyAsync<ArgumentNullException>(() => ApplicationSession.RunAsync<int>(null)).ConfigureAwait(false);
+            Assert.AreEqual("run", resultError.ParamName);
+            Assert.IsFalse(Directory.Exists(RuntimeInfo.SessionsFolder));
+        }
+
+        [TestMethod]
+        public async Task RecoveryRunLocationUsesCurrentLaunchOrFreshFallbackAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RecoveryRunLocationUsesCurrentLaunchOrFreshFallbackAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Assert.AreEqual(Environment.GetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable), RuntimeInfo.UserDataFolder);
+            (Guid firstRunId, string firstParent) = ApplicationSession.GetRecoveryRunLocation();
+            Assert.AreNotEqual(Guid.Empty, firstRunId);
+            Assert.AreEqual(RuntimeInfo.SessionsFolder, firstParent);
+            Assert.IsFalse(Directory.Exists(firstParent));
+
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                (Guid runId, string parentFolder) = ApplicationSession.GetRecoveryRunLocation();
+                Assert.AreEqual(session.RecoveryRunId, runId);
+                Assert.AreNotEqual(session.SessionId, runId);
+                Assert.AreEqual(session.Folder, parentFolder);
+                Assert.AreEqual((runId, parentFolder), ApplicationSession.GetRecoveryRunLocation());
+            }
+
+            (Guid nextRunId, string nextParent) = ApplicationSession.GetRecoveryRunLocation();
+            Assert.AreNotEqual(firstRunId, nextRunId);
+            Assert.AreEqual(firstParent, nextParent);
+        }
+
+        [TestMethod]
+        [CICondition(ConditionMode.Exclude, IgnoreMessage = "The fresh-process verifier smoke test runs only in local development.")]
+        public async Task SessionNumbersAreUniqueAcrossConcurrentChildProcessesAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SessionNumbersAreUniqueAcrossConcurrentChildProcessesAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Assert.AreEqual(Environment.GetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable), RuntimeInfo.UserDataFolder);
+            string executable = ResolveVerifierExecutable();
+            CancellationToken token = TestContext.CancellationToken;
+            string[] arguments = ["--help"];
+
+            string folder;
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                folder = session.Folder;
+                Assert.MatchesRegex(@"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}Z_[0-9a-f]{32}$", Path.GetFileName(folder));
+                Assert.IsTrue(SessionFolderName.TryGetSessionId(Path.GetFileName(folder), out Guid folderId));
+                Assert.AreEqual(session.SessionId, folderId);
+                Assert.AreEqual(1, session.LaunchId);
+                Assert.IsNull(session.ParentLaunchId);
+
+                VerifierProcessResult[] children = await Task.WhenAll(
+                    RunVerifierProcessAsync(executable, folder, arguments, token),
+                    RunVerifierProcessAsync(executable, folder, arguments, token)).ConfigureAwait(false);
+                foreach (VerifierProcessResult child in children)
+                    Assert.AreEqual(0, child.ExitCode, child.StandardError);
+
+                string secondLog = await File.ReadAllTextAsync(Path.Combine(folder, "simulatorverifier-002.log"), token).ConfigureAwait(false);
+                string thirdLog = await File.ReadAllTextAsync(Path.Combine(folder, "simulatorverifier-003.log"), token).ConfigureAwait(false);
+                StringAssert.Contains(secondLog, $"session {session.SessionId}, launch 2, parent launch 1");
+                StringAssert.Contains(thirdLog, $"session {session.SessionId}, launch 3, parent launch 1");
+
+                File.Delete(Path.Combine(folder, ".launches", "003"));
+                string crashPath = Path.Combine(folder, "simulatorverifier-004.crash.txt");
+                await File.WriteAllTextAsync(crashPath, "Retained crash", token).ConfigureAwait(false);
+                string resolvedRoot = RuntimeInfo.UserDataFolder;
+                Environment.SetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable, Path.GetRelativePath(Environment.CurrentDirectory, resolvedRoot));
+                try
+                {
+                    VerifierProcessResult child = await RunVerifierProcessAsync(executable, folder, arguments, token).ConfigureAwait(false);
+                    Assert.AreEqual(0, child.ExitCode, child.StandardError);
+                    Assert.IsTrue(File.Exists(Path.Combine(folder, "simulatorverifier-005.log")));
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable, resolvedRoot);
+                }
+                Assert.AreEqual(thirdLog, await File.ReadAllTextAsync(Path.Combine(folder, "simulatorverifier-003.log"), token).ConfigureAwait(false));
+                Assert.AreEqual("Retained crash", await File.ReadAllTextAsync(crashPath, token).ConfigureAwait(false));
+
+                await File.WriteAllTextAsync(Path.Combine(folder, ".launches", "999"), string.Empty, token).ConfigureAwait(false);
+                VerifierProcessResult next = await RunVerifierProcessAsync(executable, folder, arguments, token).ConfigureAwait(false);
+                Assert.AreEqual(0, next.ExitCode, next.StandardError);
+                Assert.IsTrue(File.Exists(Path.Combine(folder, "simulatorverifier-1000.log")));
+                Assert.AreEqual(secondLog, await File.ReadAllTextAsync(Path.Combine(folder, "simulatorverifier-002.log"), token).ConfigureAwait(false));
+
+                session.ReportCrash(new InvalidOperationException("Test crash"));
+                Assert.AreEqual(Path.ChangeExtension(session.LogPath, ".crash.txt"), session.CrashPath);
+            }
+
+            VerifierProcessResult standalone = await RunVerifierProcessAsync(executable, RuntimeInfo.UserDataFolder, arguments, token).ConfigureAwait(false);
+            Assert.AreEqual(0, standalone.ExitCode, standalone.StandardError);
+            string[] otherLogs = Directory.GetFiles(RuntimeInfo.SessionsFolder, "simulatorverifier-001.log", SearchOption.AllDirectories);
+            Assert.HasCount(1, otherLogs);
+            Assert.AreNotEqual(folder, Path.GetDirectoryName(otherLogs[0]));
+        }
+
+        [TestMethod]
+        public async Task ActivityTestReportsAppendWithinSessionAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ActivityTestReportsAppendWithinSessionAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Assert.AreEqual(Environment.GetEnvironmentVariable(RuntimeInfo.UserDataFolderEnvironmentVariable), RuntimeInfo.UserDataFolder);
+            CancellationToken token = TestContext.CancellationToken;
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                string summaryPath = ActivityTestReports.SummaryPath(session);
+                string detailsPath = ActivityTestReports.LogPath(session);
+                Assert.AreEqual(Path.Combine(session.Folder, "TestingSummary.csv"), summaryPath);
+                Assert.AreEqual(Path.Combine(session.Folder, "TestingLog.txt"), detailsPath);
+
+                using (StreamWriter summary = ActivityTestReports.OpenSummaryForAppend(summaryPath))
+                    summary.WriteLine("Route,First,Yes,0,0,0,1.0,40.0");
+                long previousLength = new FileInfo(summaryPath).Length;
+                using (StreamWriter summary = ActivityTestReports.OpenSummaryForAppend(summaryPath))
+                {
+                    Assert.AreEqual(previousLength, summary.BaseStream.Position);
+                    summary.WriteLine("Route,Second,No,1,0,0,2.0,30.0");
+                }
+
+                string[] lines = await File.ReadAllLinesAsync(summaryPath, token).ConfigureAwait(false);
+                CollectionAssert.AreEqual(new[] { "Route, Activity, Passed, Errors, Warnings, Infos, Load Time, FPS", "Route,First,Yes,0,0,0,1.0,40.0", "Route,Second,No,1,0,0,2.0,30.0" }, lines);
+
+                const string earlierDiagnostics = "Earlier launch diagnostics\n";
+                await File.WriteAllTextAsync(detailsPath, earlierDiagnostics, token).ConfigureAwait(false);
+                session.ReportCrash(new InvalidOperationException("Activity test failed"));
+                string launchLog;
+                using (FileStream logStream = File.Open(session.LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (StreamReader logReader = new StreamReader(logStream))
+                {
+                    launchLog = await logReader.ReadToEndAsync(token).ConfigureAwait(false);
+                }
+                string crashReport = await File.ReadAllTextAsync(session.CrashPath, token).ConfigureAwait(false);
+                ActivityTestReports.AppendLaunchDiagnostics(session);
+                Assert.AreEqual(earlierDiagnostics + launchLog + crashReport, await File.ReadAllTextAsync(detailsPath, token).ConfigureAwait(false));
+            }
+        }
+
+        [TestMethod]
         public async Task ImportedSaveDiagnosticWritesSessionScopesAndExceptionAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImportedSaveDiagnosticWritesSessionScopesAndExceptionAsync), [], TestContext).ConfigureAwait(false))
@@ -68,6 +221,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             Assert.IsFalse(ApplicationSession.GetLogger(typeof(ContentModelConverter)).IsEnabled(LogLevel.Warning));
             string log = await File.ReadAllTextAsync(logPath, token).ConfigureAwait(false);
+            StringAssert.Contains(log, $"[Information] {typeof(ApplicationSession).FullName} (LogSessionStarted): Started ");
             StringAssert.Contains(log, $"[Warning] {typeof(SavePointModelHandler).FullName} (LogInvalidSave) => Import folder={folder.Id} => Import route={route.Id}: Savepoint file {savePath}");
             StringAssert.Contains(log, "System.IO.InvalidDataException: The native save header is missing or incomplete.");
             StringAssert.Contains(log, "at FreeTrainSimulator.Models.SaveState.GameSaveFile.ReadHeaderAsync");

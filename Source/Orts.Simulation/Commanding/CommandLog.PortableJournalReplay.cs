@@ -70,19 +70,22 @@ namespace Orts.Simulation.Commanding
                     try
                     {
                         string sourceRoot = recoveryRoot;
-                        string folder = Path.Combine(sourceRoot, sessionId.ToString("N"));
+                        string folder;
                         if (portable)
                         {
                             sourceRoot = staging.FullName;
                             folder = staging.CreateSubdirectory(sessionId.ToString("N")).FullName;
                             await ExtractPortableJournalReplayAsync(portablePath, folder, cancellationToken).ConfigureAwait(false);
                         }
-                        else if (!Directory.Exists(folder))
+                        else
                         {
-                            throw new DirectoryNotFoundException("The recovery journal bound to this save is not available.");
+                            folder = RecoverySessionStorage.ResolveSessionFolder(sourceRoot, sessionId);
+                            if (!Directory.Exists(folder))
+                                throw new DirectoryNotFoundException("The recovery journal bound to this save is not available.");
+                            sourceRoot = Path.GetDirectoryName(folder);
                         }
 
-                        using (FileStream sessionLease = portable ? null : RecoverySessionLease.AcquireSessionReadLease(recoveryRoot, sessionId))
+                        using (FileStream sessionLease = portable ? null : RecoverySessionLease.AcquireSessionReadLease(sourceRoot, sessionId))
                         {
                             ValidatedJournalPrefix prefix = await ReadBoundJournalMarkerAsync(savePath, sourceRoot, profileName: null, requireProfile: false, portable: portable, previousSaveLinks: null, export: true, cancellationToken).ConfigureAwait(false);
                             string archivePath = Path.Combine(staging.FullName, "prefix" + FileNameExtensions.JournalReplayFile);

@@ -40,7 +40,8 @@ namespace FreeTrainSimulator.Models.Settings
 
             string modelTypeName = GetType().Name.Replace("Model", string.Empty, StringComparison.OrdinalIgnoreCase);
             ModelDiagnostics.LogSettingsLine(logger, modelTypeName);
-            ModelDiagnostics.LogSettingsLine(logger, new string('=', modelTypeName.Length));
+            string headingUnderline = new string('=', modelTypeName.Length);
+            ModelDiagnostics.LogSettingsLine(logger, headingUnderline);
             PropertyInfo[] properties = GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
 
             foreach (PropertyInfo property in properties.OrderBy(p => p.Name))
@@ -61,9 +62,10 @@ namespace FreeTrainSimulator.Models.Settings
                 {
                     value = value.ToString();
                 }
-                ModelDiagnostics.LogSettingsLine(logger, $"{property.Name[..Math.Min(30, property.Name.Length)],-30} = {value?.ToString().Replace(Environment.UserName, "********") ?? "<null>"}");
+                string line = $"{property.Name[..Math.Min(30, property.Name.Length)],-30} = {value?.ToString().Replace(Environment.UserName, "********") ?? "<null>"}";
+                ModelDiagnostics.LogSettingsLine(logger, line);
             }
-            ModelDiagnostics.LogSettingsLine(logger, LoggingUtil.SeparatorLine);
+            ModelDiagnostics.LogSettingsLine(logger, FormatStrings.Markers.SeparatorLine);
         }
     }
 }

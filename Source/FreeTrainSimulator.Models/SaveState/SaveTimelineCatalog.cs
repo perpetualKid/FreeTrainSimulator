@@ -42,7 +42,7 @@ namespace FreeTrainSimulator.Models.SaveState
 
                     if (!recordingProfiles.TryGetValue(sessionId, out string profileName))
                     {
-                        string folder = Path.Combine(recoveryFolder, sessionId.ToString("N"));
+                        string folder = RecoverySessionStorage.ResolveSessionFolder(recoveryFolder, sessionId);
                         if (File.Exists(Path.Combine(folder, "0001.journal")))
                         {
                             RecoverySummary summary = await RecoveryCatalog.ReadOriginSummaryAsync(folder, cancellationToken).ConfigureAwait(false);

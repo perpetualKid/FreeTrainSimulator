@@ -418,6 +418,7 @@ namespace FreeTrainSimulator.Updater
             TaskCompletionSource<object> tcs = new TaskCompletionSource<object>();
             processStartInfo.RedirectStandardError = true;
             processStartInfo.UseShellExecute = false;
+            FreeTrainSimulator.Common.Logging.ApplicationSession.ConfigureChildProcess(processStartInfo);
 
 #pragma warning disable CA2000 // Dispose objects before losing scope
             Process process = new Process

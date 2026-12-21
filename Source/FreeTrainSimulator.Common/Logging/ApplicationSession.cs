@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -19,13 +21,25 @@ namespace FreeTrainSimulator.Common.Logging
         private int crashReported;
         private int countNativeDiagnostics;
         private bool disposing;
+        [SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "Lowercase is the log filename convention, not a string comparison key.")]
+        private readonly string applicationName = (Assembly.GetEntryAssembly()?.GetName().Name ?? "application").ToLowerInvariant();
 
         public static ApplicationSession Current { get; private set; }
-        public Guid Id { get; } = Guid.NewGuid();
+        public Guid SessionId { get; } = Guid.NewGuid();
+        public int LaunchId { get; }
+        public int? ParentLaunchId { get; }
+        public Guid RecoveryRunId { get; } = Guid.NewGuid();
         public string Folder { get; }
         public string LogPath { get; }
         public string CrashPath { get; private set; }
         public ILoggerFactory LoggerFactory { get; } = NullLoggerFactory.Instance;
+
+        /// <summary>Returns the current launch's recovery run ID and its parent folder, or a new ID under the sessions root when no launch is active.</summary>
+        public static (Guid RunId, string ParentFolder) GetRecoveryRunLocation()
+        {
+            ApplicationSession session = Current;
+            return (session?.RecoveryRunId ?? Guid.NewGuid(), session?.Folder ?? RuntimeInfo.SessionsFolder);
+        }
 
         public static ILogger GetLogger(Type category)
         {
@@ -44,9 +58,12 @@ namespace FreeTrainSimulator.Common.Logging
         {
             try
             {
-                Folder = Path.Combine(RuntimeInfo.SessionsFolder, Id.ToString("N"));
+                string root = RuntimeInfo.SessionsFolder;
+                (SessionId, string name, ParentLaunchId) = SessionLaunchStorage.SelectSession(root);
+                Folder = Path.Combine(root, name);
                 Directory.CreateDirectory(Folder);
-                string path = Path.Combine(Folder, "session.log");
+                LaunchId = SessionLaunchStorage.ReserveLaunch(Folder);
+                string path = Path.Combine(Folder, LogFileStem + ".log");
                 provider = new SessionFileLoggerProvider(path);
                 LogPath = path;
                 LoggerFactory = new LoggerFactory([provider], new LoggerFilterOptions { MinLevel = LogLevel.Trace });
@@ -58,11 +75,27 @@ namespace FreeTrainSimulator.Common.Logging
             listener = new SessionTraceListener(LoggerFactory.CreateLogger("LegacyTrace"));
             Trace.Listeners.Add(listener);
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
-            LogSessionStarted(LoggerFactory.CreateLogger<ApplicationSession>(), AppDomain.CurrentDomain.FriendlyName, VersionInfo.Version, Id);
+            ILogger logger = LoggerFactory.CreateLogger<ApplicationSession>();
+            if (logger.IsEnabled(LogLevel.Information))
+                LogSessionStarted(logger, AppDomain.CurrentDomain.FriendlyName, VersionInfo.Version, SessionId, LaunchId, ParentLaunchId);
         }
 
-        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Started {Application} {Version}; session {SessionId}")]
-        private static partial void LogSessionStarted(ILogger logger, string application, string version, Guid sessionId);
+        private string LogFileStem => LaunchId > 0 ? FormattableString.Invariant($"{applicationName}-{LaunchId:D3}") : $"{applicationName}-{RecoveryRunId:N}";
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Started {Application} {Version}; session {SessionId}, launch {LaunchId}, parent launch {ParentLaunchId}")]
+        private static partial void LogSessionStarted(ILogger logger, string application, string version, Guid sessionId, int launchId, int? parentLaunchId);
+
+        /// <summary>Passes the current session to a participating child process started without shell execution.</summary>
+        public static void ConfigureChildProcess(ProcessStartInfo startInfo)
+        {
+            ArgumentNullException.ThrowIfNull(startInfo);
+            ApplicationSession session = Current;
+            if (session?.LaunchId > 0)
+            {
+                startInfo.Environment[RuntimeInfo.UserDataFolderEnvironmentVariable] = RuntimeInfo.UserDataFolder;
+                SessionLaunchStorage.SetChildSession(startInfo, Path.GetFileName(session.Folder), session.LaunchId);
+            }
+        }
 
         public static ApplicationSession Start()
         {
@@ -77,6 +110,7 @@ namespace FreeTrainSimulator.Common.Logging
 
         public static void Run(Action run)
         {
+            ArgumentNullException.ThrowIfNull(run);
             using (ApplicationSession session = Start())
             {
                 try
@@ -93,6 +127,7 @@ namespace FreeTrainSimulator.Common.Logging
 
         public static async Task RunAsync(Func<Task> run)
         {
+            ArgumentNullException.ThrowIfNull(run);
             using (ApplicationSession session = Start())
             {
                 try
@@ -109,6 +144,7 @@ namespace FreeTrainSimulator.Common.Logging
 
         public static async Task<T> RunAsync<T>(Func<Task<T>> run)
         {
+            ArgumentNullException.ThrowIfNull(run);
             using (ApplicationSession session = Start())
             {
                 try
@@ -144,10 +180,10 @@ namespace FreeTrainSimulator.Common.Logging
             if (Interlocked.Exchange(ref crashReported, 1) != 0)
                 return;
 
-            string report = FormattableString.Invariant($"{DateTimeOffset.UtcNow:O} {AppDomain.CurrentDomain.FriendlyName} {VersionInfo.Version} ({VersionInfo.CodeVersion})\nSession: {Id:N}\nRuntime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\nOS: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}\n\n{error}");
+            string report = FormattableString.Invariant($"{DateTimeOffset.UtcNow:O} {AppDomain.CurrentDomain.FriendlyName} {VersionInfo.Version} ({VersionInfo.CodeVersion})\nSession: {SessionId:N}\nLaunch: {LaunchId:D3}\nParent launch: {ParentLaunchId:D3}\nRuntime: {System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\nOS: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}\n\n{error}");
             if (Folder != null && TryWriteCrash(Folder, report))
                 return;
-            _ = TryWriteCrash(Path.Combine(Path.GetTempPath(), "FreeTrainSimulator", Id.ToString("N")), report);
+            _ = TryWriteCrash(Path.Combine(Path.GetTempPath(), "FreeTrainSimulator", SessionId.ToString("N")), report);
         }
 
         private static bool IsStorageFailure(Exception error) => error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;
@@ -157,8 +193,11 @@ namespace FreeTrainSimulator.Common.Logging
             try
             {
                 Directory.CreateDirectory(directory);
-                string path = Path.Combine(directory, "crash.txt");
-                File.WriteAllText(path, report);
+                string path = Path.Combine(directory, LogFileStem + ".crash.txt");
+                using (StreamWriter writer = new StreamWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)))
+                {
+                    writer.Write(report);
+                }
                 CrashPath = path;
                 return true;
             }

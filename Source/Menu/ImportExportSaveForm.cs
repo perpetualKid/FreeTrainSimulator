@@ -80,6 +80,7 @@ namespace FreeTrainSimulator.Menu
                 start.ArgumentList.Add(ActivityRunnerLaunchArguments.ExportSavePackCommand);
                 start.ArgumentList.Add(savePath);
                 start.ArgumentList.Add(packPath);
+                FreeTrainSimulator.Common.Logging.ApplicationSession.ConfigureChildProcess(start);
                 try
                 {
                     using (Process worker = Process.Start(start))

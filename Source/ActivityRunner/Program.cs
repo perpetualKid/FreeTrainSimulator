@@ -166,23 +166,9 @@ namespace Orts.ActivityRunner
             if (!string.Equals(userSettings.Parent?.Id, ProfileModel.TestingProfile, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            string path = ApplicationSession.Current?.LogPath;
-            if (path == null)
-                return;
-
             try
             {
-                Directory.CreateDirectory(userSettings.LogFilePath);
-                using (FileStream destination = new FileStream(RuntimeInfo.LogFile(userSettings.LogFilePath, userSettings.LogFileName), FileMode.Append, FileAccess.Write, FileShare.Read))
-                {
-                    using (FileStream source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                        source.CopyTo(destination);
-                    if (ApplicationSession.Current.CrashPath != null)
-                    {
-                        using (FileStream crash = File.OpenRead(ApplicationSession.Current.CrashPath))
-                            crash.CopyTo(destination);
-                    }
-                }
+                ActivityTestReports.AppendLaunchDiagnostics(ApplicationSession.Current);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {

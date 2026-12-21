@@ -79,9 +79,9 @@ namespace FreeTrainSimulator.Models.Recovery
             ImmutableArray<RecoveryCandidate>.Builder candidates = ImmutableArray.CreateBuilder<RecoveryCandidate>();
             try
             {
-                foreach (string folder in Directory.EnumerateDirectories(recoveryFolder))
+                foreach (string folder in RecoverySessionStorage.EnumerateSessionFolders(recoveryFolder))
                 {
-                    if (!Guid.TryParseExact(Path.GetFileName(folder), "N", out _) || !File.Exists(Path.Combine(folder, "0001.journal")))
+                    if (!File.Exists(Path.Combine(folder, "0001.journal")))
                         continue;
 
                     try

@@ -9,7 +9,6 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Common.Info;
-using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
@@ -123,15 +122,15 @@ namespace FreeTrainSimulator.SimulatorVerifier
         private static void WriteEnvironment(ProfileUserSettingsModel userSettings)
         {
             Console.WriteLine("This is a verification run for {0}.", RuntimeInfo.ProductName);
-            Console.WriteLine(LoggingUtil.SeparatorLine);
+            Console.WriteLine(FormatStrings.Markers.SeparatorLine);
             SystemInfo.WriteSystemDetails();
-            Console.WriteLine(LoggingUtil.SeparatorLine);
+            Console.WriteLine(FormatStrings.Markers.SeparatorLine);
             Console.WriteLine($"{"Version",-12}= {VersionInfo.Version}");
             Console.WriteLine($"{"Code Version",-12}= {VersionInfo.CodeVersion}");
             Console.WriteLine($"{"OS",-12}= {RuntimeInformation.OSDescription} {RuntimeInformation.RuntimeIdentifier}");
             Console.WriteLine($"{"Runtime",-12}= {RuntimeInformation.FrameworkDescription} ({(Environment.Is64BitProcess ? "64" : "32")}bit)");
             userSettings.Log();
-            Console.WriteLine(LoggingUtil.SeparatorLine);
+            Console.WriteLine(FormatStrings.Markers.SeparatorLine);
         }
     }
 }

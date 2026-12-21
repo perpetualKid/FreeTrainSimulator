@@ -47,17 +47,20 @@ namespace FreeTrainSimulator.Common.Info
         public static void WriteSystemDetails()
         {
             ILogger logger = ApplicationSession.GetLogger(typeof(SystemInfo));
-            StringBuilder builder = new StringBuilder();
-            try
-            {
-                WriteEnvironment(builder, logger);
-            }
-            catch (Exception ex) when (ex is TypeInitializationException || ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
-            {
-                builder.Append("Hardware information not available on this platform.");
-            }
             if (logger.IsEnabled(LogLevel.Trace))
-                LogSystemDetails(logger, builder.ToString());
+            {
+                StringBuilder builder = new StringBuilder();
+                try
+                {
+                    WriteEnvironment(builder, logger);
+                }
+                catch (Exception ex) when (ex is TypeInitializationException || ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
+                {
+                    builder.Append("Hardware information not available on this platform.");
+                }
+                string systemDetails = builder.ToString();
+                LogSystemDetails(logger, systemDetails);
+            }
         }
 
         private static void WriteEnvironment(StringBuilder output, ILogger logger)
