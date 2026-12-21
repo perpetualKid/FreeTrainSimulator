@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 
@@ -42,7 +44,7 @@ namespace FreeTrainSimulator.Common.Logging
             LogLevel logLevel = ToLogLevel(eventType);
             if (logger.IsEnabled(logLevel))
             {
-                logger.Log(logLevel, new EventId(id), exception, "{LegacyMessage}", message);
+                logger.Log(logLevel, new EventId(id), new LegacyTraceState(message), exception, static (state, _) => state.ToString());
             }
         }
 
@@ -55,5 +57,27 @@ namespace FreeTrainSimulator.Common.Logging
             TraceEventType.Verbose => LogLevel.Trace,
             _ => LogLevel.Debug,
         };
+
+        private readonly struct LegacyTraceState(string message) : IReadOnlyList<KeyValuePair<string, object>>
+        {
+            public int Count => 2;
+
+            public KeyValuePair<string, object> this[int index] => index switch
+            {
+                0 => new KeyValuePair<string, object>("LegacyMessage", message),
+                1 => new KeyValuePair<string, object>("{OriginalFormat}", "{LegacyMessage}"),
+                _ => throw new ArgumentOutOfRangeException(nameof(index)),
+            };
+
+            public override string ToString() => message ?? "(null)";
+
+            public IEnumerator<KeyValuePair<string, object>> GetEnumerator()
+            {
+                yield return this[0];
+                yield return this[1];
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
     }
 }

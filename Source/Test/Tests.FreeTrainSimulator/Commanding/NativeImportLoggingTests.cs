@@ -207,13 +207,20 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await File.WriteAllBytesAsync(savePath, "FTSSAVE\0"u8.ToArray(), token).ConfigureAwait(false);
                 ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
                 Assert.IsTrue(logger.IsEnabled(LogLevel.Warning));
-                using (logger.BeginScope("Import folder={FolderId}", folder.Id))
-                using (logger.BeginScope("Import route={RouteId}", route.Id))
+                using (ContentModelConverter.BeginFolderScope(logger, folder.Id))
+                using (ContentModelConverter.BeginRouteScope(logger, route.Id))
                 {
                     ImmutableArray<SavePointModel> saves = await SavePointModelHandler.ExpandSavePointModels(route, "Incomplete", token).ConfigureAwait(false);
                     Assert.HasCount(1, saves);
                     Assert.IsFalse(saves[0].ValidState);
                 }
+                TraceSource legacySource = new TraceSource("SessionLoggingTest", SourceLevels.Information);
+                legacySource.Listeners.Clear();
+                legacySource.Listeners.AddRange(Trace.Listeners);
+                legacySource.TraceEvent(TraceEventType.Information, 42, "Legacy diagnostic");
+                legacySource.Listeners.Clear();
+                Trace.WriteLine(new InvalidOperationException("Legacy bridge exception"));
+
                 int warnings = session.DiagnosticEventCount(TraceEventType.Warning);
                 Assert.AreEqual(1, warnings);
                 session.SetLogLevel(TraceEventType.Critical);
@@ -231,6 +238,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.Contains($"[Warning] {typeof(SavePointModelHandler).FullName} (LogInvalidSave) => Import folder={folder.Id} => Import route={route.Id}: Savepoint file {savePath}", log);
             Assert.Contains("System.IO.InvalidDataException: The native save header is missing or incomplete.", log);
             Assert.Contains("at FreeTrainSimulator.Models.SaveState.GameSaveFile.ReadHeaderAsync", log);
+            Assert.Contains("[Information] LegacyTrace (42): Legacy diagnostic", log);
+            Assert.Contains("[Error] LegacyTrace: Legacy bridge exception", log);
+            Assert.Contains("System.InvalidOperationException: Legacy bridge exception", log);
             Assert.IsFalse(log.Contains("[Warning] LegacyTrace", StringComparison.Ordinal));
             Assert.IsFalse(log.Contains("Filtered", StringComparison.Ordinal));
         }

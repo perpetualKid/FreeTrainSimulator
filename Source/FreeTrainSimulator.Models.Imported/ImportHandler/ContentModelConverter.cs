@@ -15,6 +15,13 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 {
     public static partial class ContentModelConverter
     {
+        private static readonly Func<ILogger, string, IDisposable> folderScope = LoggerMessage.DefineScope<string>("Import folder={FolderId}");
+        private static readonly Func<ILogger, string, IDisposable> routeScope = LoggerMessage.DefineScope<string>("Import route={RouteId}");
+
+        internal static IDisposable BeginFolderScope(ILogger logger, string folderId) => folderScope(logger, folderId);
+
+        internal static IDisposable BeginRouteScope(ILogger logger, string routeId) => routeScope(logger, routeId);
+
         public static async Task<ContentModel> SetupContent(ContentModel contentModel, bool refresh, IProgress<int> progressClient, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(contentModel, nameof(contentModel));
@@ -57,7 +64,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
 
-            using (logger.BeginScope("Import folder={FolderId}", folderModel.Id))
+            using (BeginFolderScope(logger, folderModel.Id))
             {
                 return await ConvertFolder(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
             }
@@ -78,7 +85,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
                 await Parallel.ForEachAsync(routes, cancellationToken, async (routeModel, iterationCancellationToken) =>
                 {
-                    using (logger.BeginScope("Import route={RouteId}", routeModel.Id))
+                    using (BeginRouteScope(logger, routeModel.Id))
                     {
                         _ = await ConvertContent(routeModel, refresh, logger, iterationCancellationToken).ConfigureAwait(false);
                     }
