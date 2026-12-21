@@ -47,5 +47,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
         AdhesionFidelity,
         [JsonStringEnumMemberName("slipperyTrackFidelity")]
         SlipperyTrackFidelity,
+        [JsonStringEnumMemberName("commandFidelity")]
+        CommandFidelity,
     }
 }

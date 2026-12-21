@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 
 namespace Orts.Simulation.Commanding
@@ -32,6 +33,7 @@ namespace Orts.Simulation.Commanding
             else
             {
                 MarkReplayHistoryUnavailable(nameof(ShiftRouteClock));
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.ClockDiscontinuity, nameof(ShiftRouteClock));
             }
 
             Simulator.ClockTime = afterClock;

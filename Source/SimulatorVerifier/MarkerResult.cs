@@ -13,6 +13,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
         public double? AdhesionLimitationClock { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double? SlipperyTrackLimitationClock { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? CommandLimitationClock { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool ActivityTrafficBestEffort { get; init; }
 

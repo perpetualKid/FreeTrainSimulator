@@ -12,6 +12,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
         public double? AdhesionLimitationClock { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double? SlipperyTrackLimitationClock { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public double? CommandLimitationClock { get; init; }
 
         public JournalResult(VerificationCommand command, VerificationOutcome outcome, JournalActual actual, JournalExpected expected, string message, JournalDiagnostics diagnostics)
             : base(VerificationSchemas.JournalV1, command, outcome, actual, expected, message)

@@ -131,7 +131,7 @@ namespace Orts.Simulation.Commanding
             JournalScanResult scan = await JournalFile.ScanAsync(path, batch =>
             {
                 foreach (IJournalInput input in batch.Inputs)
-                    if (input is not JournalBrakeInput)
+                    if (input is not (JournalBrakeInput or JournalCommandLimitation))
                         throw new InvalidDataException("Brake-only playback does not support this journal input.");
                 inputCount += batch.Inputs.Length;
                 stepCount += batch.Steps.Length;

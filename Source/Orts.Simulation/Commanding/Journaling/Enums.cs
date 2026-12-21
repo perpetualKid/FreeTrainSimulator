@@ -74,6 +74,7 @@ namespace Orts.Simulation.Commanding.Journaling
         CabMultiPosition = 55,
         RouteClockShift = 56,
         SlipperyTrackDraw = 57,
+        CommandLimitation = 58,
     }
 
     internal enum SlipperyTrackDrawSite : byte

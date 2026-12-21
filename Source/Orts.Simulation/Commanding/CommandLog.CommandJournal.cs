@@ -42,6 +42,9 @@ namespace Orts.Simulation.Commanding
         public bool JournalOnlyReplay { get; private set; }
         public bool ShortJournalRollover { get; set; }
 
+        /// <summary>First omitted command encountered in the replayed range, in simulation seconds.</summary>
+        public double? JournalCommandLimitationClock { get; private set; }
+
         /// <summary>Continues legacy capture after a standalone Explore Resume only if the loaded prefix can be extended.</summary>
         public void NoteStandaloneExploreResume(double originClock)
         {
@@ -500,9 +503,18 @@ namespace Orts.Simulation.Commanding
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.ClockDiscontinuity);
         }
 
-        internal void InvalidatePeriodicCommandJournal(CommandJournalStopReason reason) => periodicCommandJournal?.Invalidate(reason);
+        internal void InvalidatePeriodicCommandJournal(CommandJournalStopReason reason) => InvalidatePeriodicCommandJournal(reason, null);
 
-        internal void InvalidatePeriodicCommandJournal(CommandJournalStopReason reason, string command) => periodicCommandJournal?.Invalidate(reason, command);
+        internal void InvalidatePeriodicCommandJournal(CommandJournalStopReason reason, string command)
+        {
+            if (reason == CommandJournalStopReason.UnsupportedCommand)
+            {
+                // During a native step the next recorded position is still its starting boundary.
+                periodicCommandJournal?.NoteSkippedCommand(periodicCommandClock, command);
+                return;
+            }
+            periodicCommandJournal?.Invalidate(reason, command);
+        }
 
         private void ObservePeriodicJournalInputBoundary() => ObservePeriodicCommandBoundary(periodicNativeClock ?? periodicCommandClock);
 
@@ -699,11 +711,10 @@ namespace Orts.Simulation.Commanding
             ObservePeriodicJournalInputBoundary();
             if (!PeriodicCommandJournalAcceptingInputs)
                 return;
-            if (commandJournalSelections == null || !ReferenceEquals(locomotive, periodicBrakeLocomotive)
-                || !supported)
-                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, command);
-            else if (!valid)
+            if (!valid)
                 InvalidatePeriodicCommandJournal(CommandJournalStopReason.InvalidInput, command);
+            else if (commandJournalSelections == null || !ReferenceEquals(locomotive, periodicBrakeLocomotive) || !supported)
+                InvalidatePeriodicCommandJournal(CommandJournalStopReason.UnsupportedCommand, command);
             else
                 RecordPeriodicJournalInput(input);
         }

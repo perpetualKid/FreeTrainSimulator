@@ -97,6 +97,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private bool commandJournalStartFailed;
         internal bool AwaitingCommandJournalTakeover { get; private set; }
         private bool journalWeatherWarningShown;
+        private bool journalCommandWarningShown;
         private bool journalAdhesionWarningShown;
         private bool journalSlipperyTrackWarningShown;
 
@@ -1367,6 +1368,12 @@ namespace Orts.ActivityRunner.Viewer3D
 
         private void WarnAboutJournalFidelityLimitations()
         {
+            if (!journalCommandWarningShown && Log.JournalCommandLimitationClock.HasValue)
+            {
+                journalCommandWarningShown = true;
+                Simulator.Confirmer.Message(ConfirmLevel.Warning,
+                    Catalog.GetString("Some commands were not recorded. Replay and recovery may differ from the original drive."));
+            }
             if (!journalWeatherWarningShown && Log.JournalWeatherLimitationClock.HasValue)
             {
                 journalWeatherWarningShown = true;

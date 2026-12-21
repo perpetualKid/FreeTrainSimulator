@@ -178,8 +178,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 if (!passiveRear)
                 {
                     Assert.AreNotSame(original, rear.Train);
-                    Assert.IsTrue(recording.RecordingFailed);
-                    Assert.IsFalse(live.Log.CaptureJournalSaveMarker(after));
+                    Assert.IsTrue(recording.RecordingActive);
+                    Assert.IsTrue(live.Log.CaptureJournalSaveMarker(after));
                     return;
                 }
                 Assert.IsTrue(recording.RecordingActive);

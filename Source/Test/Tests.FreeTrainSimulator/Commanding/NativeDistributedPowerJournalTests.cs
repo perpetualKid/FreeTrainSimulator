@@ -227,11 +227,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
                 live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToBack);
                 Assert.AreEqual(RemoteControlGroup.RearGroupAsync, train.Cars[2].RemoteControlGroup);
-                Assert.IsTrue(recording.RecordingFailed);
+                Assert.IsTrue(recording.RecordingActive);
                 live.Log.ChangeDistributedPower(DistributedPowerAction.Traction);
                 Assert.IsGreaterThan(0, train.Cars[2].ThrottlePercent);
-                Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
-                await recording.StopAsync().ConfigureAwait(false);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
                 recording = null;
 
                 Simulation replay = await CommandLog.ReplayCommandJournalToMarkerAsync([root], marker,
@@ -355,9 +355,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task DistributedPowerRegroupWhileBrakingRemainsLiveButStopsJournalAsync()
+        public async Task DistributedPowerRegroupWhileBrakingDoesNotStopJournalAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DistributedPowerRegroupWhileBrakingRemainsLiveButStopsJournalAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(DistributedPowerRegroupWhileBrakingDoesNotStopJournalAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -401,8 +401,8 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 live.Log.ChangeDistributedPower(DistributedPowerAction.MoveToFront);
                 Assert.AreEqual(RemoteControlGroup.FrontGroupSync, remote.RemoteControlGroup);
-                Assert.IsTrue(recording.RecordingFailed);
-                Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
                 Assert.IsEmpty(live.Log.ReplayHistory);
                 live.PlayerLocomotive.ThrottlePercent = 60;
                 Assert.IsGreaterThan(0f, live.PlayerLocomotive.ThrottlePercent);

@@ -322,6 +322,7 @@ namespace Orts.Simulation.Commanding.Journaling
                     switch (input)
                     {
                         case JournalWeatherLimitation:
+                        case JournalCommandLimitation:
                         case AdhesionInput:
                         case CabMultiPositionInput:
                         case ExploreWeatherInput weather when weather.Weather.Type != WeatherType.Clear:

@@ -69,6 +69,7 @@ namespace Orts.Simulation.Commanding.Journaling
             Register<ActivityAcknowledgementInput>(JournalInputKind.ActivityAcknowledgement);
             Register<ExploreWeatherInput>(JournalInputKind.ExploreWeather);
             Register<JournalWeatherLimitation>(JournalInputKind.WeatherLimitation);
+            Register<JournalCommandLimitation>(JournalInputKind.CommandLimitation);
             Register<JournalSlipperyTrackDraw>(JournalInputKind.SlipperyTrackDraw);
             Register<CruiseCabThrottleInput>(JournalInputKind.CruiseCabThrottle);
             Register<DirectCruiseInput>(JournalInputKind.DirectCruise);

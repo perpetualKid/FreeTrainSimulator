@@ -1547,6 +1547,9 @@ namespace Orts.Simulation.Commanding
                 case JournalWeatherLimitation limitation:
                     ApplyRecordedWeatherLimitation(limitation);
                     break;
+                case JournalCommandLimitation skipped:
+                    JournalCommandLimitationClock ??= skipped.ClockTime;
+                    break;
                 case VigilanceButtonInput vigilanceButton:
                     ApplyJournalVigilanceButton(vigilanceButton);
                     break;

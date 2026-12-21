@@ -140,9 +140,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task SteamCabHandleWithOpenRegulatorStopsOnlyJournalCaptureAsync()
+        public async Task SteamCabHandleWithOpenRegulatorSkipsOnlyJournalInputAsync()
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamCabHandleWithOpenRegulatorStopsOnlyJournalCaptureAsync), [], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SteamCabHandleWithOpenRegulatorSkipsOnlyJournalInputAsync), [], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -160,8 +160,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 steam.SetCutoffValue(-0.25f);
 
                 Assert.AreEqual(-0.25f, steam.CutoffController.CurrentValue);
-                Assert.IsTrue(recording.RecordingFailed);
-                Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
                 ReplayEntry<SteamHandleRequest> entry = Assert.IsInstanceOfType<ReplayEntry<SteamHandleRequest>>(live.Log.ReplayHistory[^1]);
                 Assert.AreEqual(SteamHandleControl.Cutoff, entry.Payload.Control);
                 Assert.AreEqual(SteamHandleAction.SetValue, entry.Payload.Action);
@@ -307,7 +307,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     live.Log.ToggleSteamValve(SteamValve.Blowdown);
                     Assert.IsTrue(steam.BlowdownValveOpen);
-                    Assert.IsFalse(recording.RecordingActive);
+                    Assert.IsTrue(recording.RecordingActive);
                 }
                 finally
                 {

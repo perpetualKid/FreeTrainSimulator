@@ -39,6 +39,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Simulation live = await CreateExploreAsync(control == "EngineBrake").ConfigureAwait(false);
                 Guid baseline = Guid.NewGuid();
                 live.GamePaused = true;
+                double initialClock = live.ClockTime;
                 CommandJournalRecording recording = await live.Log.StartCommandJournalRecordingAsync(path, Guid.NewGuid(), baseline, TestContext.CancellationToken).ConfigureAwait(false);
                 Task<CommandJournalDrainResult> stop;
                 try
@@ -56,7 +57,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         Assert.IsGreaterThan(before, live.PlayerLocomotive.EngineBrakeController.CurrentValue);
                     }
                     live.Update(0.125);
-                    Assert.AreEqual(unsupportedInput, recording.RecordingFailed);
+                    Assert.IsTrue(recording.RecordingActive);
                 }
                 finally
                 {
@@ -65,8 +66,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
 
                 CommandJournalDrainResult result = await stop.ConfigureAwait(false);
-                Assert.AreEqual(!unsupportedInput, result.CompletedCleanly);
-                Assert.AreEqual(unsupportedInput ? 1 : 0, result.UnacknowledgedInputCount);
+                Assert.IsTrue(result.CompletedCleanly);
+                Assert.AreEqual(0, result.UnacknowledgedInputCount);
                 Assert.IsFalse(File.Exists(Path.ChangeExtension(path, ".recovery")));
 
                 if (unsupportedInput)
@@ -78,7 +79,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                         try
                         {
                             Assert.AreSame(stop, recording.StopAsync());
-                            Assert.IsTrue(recording.RecordingFailed);
+                            Assert.IsFalse(recording.RecordingFailed);
                             Assert.IsFalse(next.RecordingFailed);
                             Assert.ThrowsExactly<IOException>(() => File.OpenRead(nextPath).Dispose(), "The newer recording still owns its file exclusively.");
                         }
@@ -95,22 +96,12 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 Simulation replay = await CreateExploreAsync().ConfigureAwait(false);
                 Assert.IsFalse(await JournalOperation<Func<string, Guid, CancellationToken, Task<bool>>>(replay.Log, "LoadBrakeJournalAsync")(path, baseline, TestContext.CancellationToken).ConfigureAwait(false));
-                if (!unsupportedInput)
-                {
-                    Assert.IsTrue(JournalOperation<Func<bool>>(replay.Log, "BeginNextBrakeJournalBatch")());
-                    replay.Update(0.125);
-                    TrainBrakeCaptureState capture = await CaptureBrakeAsync(replay.PlayerLocomotive).ConfigureAwait(false);
-                    Assert.AreEqual(0.35f, capture.Current.Motion.CurrentValue, 0.001f);
-                    Assert.IsFalse(JournalOperation<Func<bool>>(replay.Log, "BeginNextBrakeJournalBatch")());
-                }
-                else
-                {
-                    using (FileStream stream = File.OpenRead(path))
-                    {
-                        Assert.IsGreaterThan(0L, stream.Length, "Invalidation preserves the prior durable journal header.");
-                    }
-                    Assert.ThrowsExactly<InvalidOperationException>(() => JournalOperation<Func<bool>>(replay.Log, "BeginNextBrakeJournalBatch")());
-                }
+                Assert.IsTrue(JournalOperation<Func<bool>>(replay.Log, "BeginNextBrakeJournalBatch")());
+                replay.Update(0.125);
+                TrainBrakeCaptureState capture = await CaptureBrakeAsync(replay.PlayerLocomotive).ConfigureAwait(false);
+                Assert.AreEqual(0.35f, capture.Current.Motion.CurrentValue, 0.001f);
+                Assert.AreEqual(unsupportedInput ? initialClock : (double?)null, replay.Log.JournalCommandLimitationClock);
+                Assert.IsFalse(JournalOperation<Func<bool>>(replay.Log, "BeginNextBrakeJournalBatch")());
             }
             finally
             {
@@ -121,9 +112,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public async Task ManagedCommandJournalInvalidatesOnlyAcceptedSignalRequestsAsync(bool reset)
+        public async Task ManagedCommandJournalSkipsOnlyAcceptedUnsupportedSignalRequestsAsync(bool reset)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManagedCommandJournalInvalidatesOnlyAcceptedSignalRequestsAsync), [reset], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ManagedCommandJournalSkipsOnlyAcceptedUnsupportedSignalRequestsAsync), [reset], TestContext).ConfigureAwait(false))
                 return;
 
             string path = $"managed-brake-{Guid.NewGuid():N}.bin";
@@ -150,7 +141,7 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                     void BeforeMutation()
                     {
-                        Assert.IsTrue(recording.RecordingFailed);
+                        Assert.IsTrue(recording.RecordingActive);
                         Assert.AreEqual(initial, signal.OverridePermission);
                         Assert.HasCount(routeCount, route);
                     }
@@ -170,7 +161,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                                     train.RequestSignalPermission(Direction.Forward, BeforeMutation);
                                 }
                                 string command = reset ? nameof(Train.RequestResetSignal) : nameof(Train.RequestSignalPermission);
-                                Assert.Contains($"reason=UnsupportedCommand; command={command} (Forward);", trace.ToString());
+                                Assert.Contains($"command={command} (Forward);", trace.ToString());
+                                Assert.IsTrue(recording.RecordingActive);
                             }
                             finally
                             {

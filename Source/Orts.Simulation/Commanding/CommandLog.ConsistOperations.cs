@@ -5,6 +5,7 @@ using System.Linq;
 using FreeTrainSimulator.Common;
 
 using Orts.Formats.Msts;
+using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Operations;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.Multiplayer;
@@ -60,8 +61,13 @@ namespace Orts.Simulation.Commanding
             CapturePeriodicCabInput(player, supported, valid,
                 supported && valid ? new CabChangeInput(clockTime) { Request = request } : null, nameof(RequestCabChange));
             Simulator.PlayerLocomotive = train.GetNextCab();
-            if (supported && PeriodicCommandJournalAcceptingInputs && !ReferenceEquals(player, Simulator.PlayerLocomotive))
-                rebindCommandJournalController(Simulator.PlayerLocomotive);
+            if (PeriodicCommandJournalAcceptingInputs && !ReferenceEquals(player, Simulator.PlayerLocomotive))
+            {
+                if (supported)
+                    rebindCommandJournalController(Simulator.PlayerLocomotive);
+                else
+                    InvalidatePeriodicCommandJournal(CommandJournalStopReason.TargetChanged, nameof(RequestCabChange));
+            }
             if (!resumedFromSnapshot && request?.PayloadValid() == true)
                 RecordAppliedReplayEntry(new ReplayEntry<CabChangeRequest>(clockTime, request));
             else

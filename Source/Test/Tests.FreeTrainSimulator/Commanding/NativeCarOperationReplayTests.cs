@@ -240,9 +240,9 @@ namespace Tests.FreeTrainSimulator.Commanding
         [DataRow(false, CarOperation.MainPower)]
         [DataRow(false, CarOperation.MultipleUnitConnection)]
         [DataRow(true, CarOperation.Handbrake)]
-        public async Task ExcludedPerCarOperationsApplyLiveButStopJournalAsync(bool convertedBrakes, CarOperation operation)
+        public async Task ExcludedPerCarOperationsApplyLiveWithoutStoppingJournalAsync(bool convertedBrakes, CarOperation operation)
         {
-            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExcludedPerCarOperationsApplyLiveButStopJournalAsync), [convertedBrakes, operation], TestContext).ConfigureAwait(false))
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ExcludedPerCarOperationsApplyLiveWithoutStoppingJournalAsync), [convertedBrakes, operation], TestContext).ConfigureAwait(false))
                 return;
 
             CancellationToken token = TestContext.CancellationToken;
@@ -296,11 +296,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.IsTrue(rear.DieselEngines[0].State is DieselEngineState.Stopping or DieselEngineState.Stopped);
                 else
                     Assert.AreEqual(RemoteControlGroup.Unconnected, rear.RemoteControlGroup);
-                Assert.IsTrue(recording.RecordingFailed);
-                Assert.IsFalse(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
+                Assert.IsTrue(recording.RecordingActive);
+                Assert.IsTrue(live.Log.CaptureJournalSaveMarker(Guid.NewGuid()));
                 CommandJournalDrainResult result = await recording.StopAsync().ConfigureAwait(false);
                 recording = null;
-                Assert.IsFalse(result.CompletedCleanly);
+                Assert.IsTrue(result.CompletedCleanly);
             }
             finally
             {

@@ -56,6 +56,7 @@ namespace Orts.Simulation.Commanding.Journaling
         private int failedCycles;
         private readonly Dictionary<JournalSaveMarker, TaskCompletionSource<bool>> markerAcknowledgements = new(ReferenceEqualityComparer.Instance);
         private int failure;
+        private readonly HashSet<string> reportedSkippedCommands = new(StringComparer.Ordinal);
         private volatile bool finished;
         private Task<CommandJournalStopResult> stop;
 
@@ -289,6 +290,25 @@ namespace Orts.Simulation.Commanding.Journaling
 
                 lastCycleStarted = now;
                 SubmitWriteCycle();
+            }
+        }
+
+        internal void NoteSkippedCommand(double clock, string command)
+        {
+            lock (submissionGate)
+            {
+                if (stop != null || failure != 0)
+                    return;
+                if (string.IsNullOrWhiteSpace(command))
+                    command = "<unspecified>";
+                if (!reportedSkippedCommands.Add(command))
+                    return;
+
+                // Replay needs only the first gap; diagnostics need each distinct command.
+                if (reportedSkippedCommands.Count == 1)
+                    Record(new JournalCommandLimitation { ClockTime = clock });
+                Trace.TraceWarning(FormattableString.Invariant(
+                    $"Recovery recording skipped an unsupported command: session={SessionId:N}; command={command}; clock={clock:R}. Replay and recovery may differ from the original drive."));
             }
         }
 

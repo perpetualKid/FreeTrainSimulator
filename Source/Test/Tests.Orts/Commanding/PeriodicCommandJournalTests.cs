@@ -142,6 +142,53 @@ namespace Tests.Orts.Commanding
 
         [TestMethod]
         [DoNotParallelize]
+        public async Task LogsEachSkippedCommandOnceButRecordsOnlyOneLimitationAsync()
+        {
+            string path = Path.GetFullPath($"periodic-skipped-{Guid.NewGuid():N}.bin");
+            Guid sessionId = Guid.NewGuid();
+            try
+            {
+                using (StringWriter output = new StringWriter())
+                using (TextWriterTraceListener listener = new TextWriterTraceListener(output))
+                using (ControlledFileStream stream = new ControlledFileStream(path))
+                {
+                    PeriodicCommandJournal journal = await PeriodicCommandJournal.StartAsync(stream, sessionId, Guid.NewGuid(), 100,
+                        new ManualTimeProvider(), TestContext.CancellationToken).ConfigureAwait(false);
+                    Trace.Listeners.Add(listener);
+                    try
+                    {
+                        journal.NoteSkippedCommand(100, "Horn (press)");
+                        journal.NoteSkippedCommand(101, "Horn (press)");
+                        journal.NoteSkippedCommand(102, "Alerter (release)");
+                        journal.NoteSkippedCommand(103, null);
+                        journal.NoteSkippedCommand(104, " ");
+                        journal.NoteSkippedCommand(105, "Alerter (release)");
+                        CommandJournalStopResult result = await journal.StopAsync(106).ConfigureAwait(false);
+                        Assert.AreEqual(CommandJournalStopReason.Clean, result.Reason);
+                        Assert.AreEqual(1, result.FinalBatchInputCount);
+                        journal.NoteSkippedCommand(107, "After stop");
+                    }
+                    finally
+                    {
+                        Trace.Listeners.Remove(listener);
+                    }
+
+                    string[] warnings = output.ToString().Split(Environment.NewLine)
+                        .Where(line => line.Contains($"Recovery recording skipped an unsupported command: session={sessionId:N}", StringComparison.Ordinal)).ToArray();
+                    Assert.HasCount(3, warnings);
+                    Assert.Contains("command=Horn (press); clock=100.", warnings[0]);
+                    Assert.Contains("command=Alerter (release); clock=102.", warnings[1]);
+                    Assert.Contains("command=<unspecified>; clock=103.", warnings[2]);
+                }
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DoNotParallelize]
         [DataRow(false, null)]
         [DataRow(true, null)]
         [DataRow(true, "Alerter (press)")]

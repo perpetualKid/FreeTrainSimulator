@@ -177,7 +177,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 try
                 {
                     diesel.StartGearBoxIncrease();
-                    Assert.IsFalse(active.RecordingActive, "Unsupported mechanical gear input must not leave the journal active.");
+                    Assert.IsTrue(active.RecordingActive, "Unsupported mechanical gear input must not stop the journal.");
                     diesel.StopGearBoxIncrease();
                 }
                 finally
