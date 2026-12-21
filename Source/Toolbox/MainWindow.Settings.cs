@@ -17,10 +17,24 @@ using FreeTrainSimulator.Toolbox.ViewModels;
 
 using GetText;
 
+using Microsoft.Extensions.Logging;
+
 namespace FreeTrainSimulator.Toolbox
 {
     public partial class MainWindow
     {
+        [LoggerMessage(EventId = 16, Level = LogLevel.Error, Message = "Could not reopen route after switching Toolbox profiles.")]
+        private static partial void LogRouteReopenAfterProfileSwitchFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 17, Level = LogLevel.Error, Message = "Failed to save the shared profile selection.")]
+        private static partial void LogSharedProfileSelectionSaveFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 18, Level = LogLevel.Error, Message = "Failed to switch Toolbox profile.")]
+        private static partial void LogProfileSwitchFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 19, Level = LogLevel.Error, Message = "Failed to reopen the previous Toolbox profile.")]
+        private static partial void LogPreviousProfileReopenFailed(ILogger logger, Exception exception);
+
         private ShellSettingsApplier shellSettingsApplier;
         private ManageProfilesViewModel profileManagement;
         private int? initialSettingsTabIndex;
@@ -49,7 +63,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception failure) when (CleanupExceptionPolicy.CanContinue(failure))
             {
-                Trace.TraceError($"Could not reopen route after switching Toolbox profiles: {failure}");
+                LogRouteReopenAfterProfileSwitchFailed(Logger, failure);
                 string status = CatalogManager.Catalog.GetString("Could not reopen the route: {0}", failure.Message);
                 skipWorkspaceSave = true;
                 await ShutdownAsync().ConfigureAwait(true);
@@ -113,14 +127,14 @@ namespace FreeTrainSimulator.Toolbox
                 }
                 catch (Exception failure) when (CleanupExceptionPolicy.CanContinue(failure))
                 {
-                    Trace.TraceError($"Failed to save the shared profile selection: {failure}");
+                    LogSharedProfileSelectionSaveFailed(Logger, failure);
                     MessageBox.Show(this, CatalogManager.Catalog.GetString("Toolbox switched profiles, but the shared selection could not be saved: {0}", failure.Message),
                         CatalogManager.Catalog.GetString("Switch Toolbox Profile"), MessageBoxButton.OK, MessageBoxImage.Error);
                 }
             }
             catch (Exception failure) when (CleanupExceptionPolicy.CanContinue(failure))
             {
-                Trace.TraceError($"Failed to switch Toolbox profile: {failure}");
+                LogProfileSwitchFailed(Logger, failure);
                 MessageBox.Show(this, deleteActiveProfile
                         ? CatalogManager.Catalog.GetString("Could not complete the profile deletion: {0}", failure.Message)
                         : CatalogManager.Catalog.GetString("Could not switch Toolbox profiles: {0}", failure.Message),
@@ -135,7 +149,7 @@ namespace FreeTrainSimulator.Toolbox
                 }
                 catch (Exception recoveryFailure) when (CleanupExceptionPolicy.CanContinue(recoveryFailure))
                 {
-                    Trace.TraceError($"Failed to reopen the previous Toolbox profile: {recoveryFailure}");
+                    LogPreviousProfileReopenFailed(Logger, recoveryFailure);
                 }
             }
             finally

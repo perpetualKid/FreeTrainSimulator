@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
@@ -23,7 +24,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
     {
         internal const string SourceNameKey = "MstsSourceRoute";
 
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(SavePointModelHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(SavePointModelHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Skipping savepoint file {FilePath}: unsupported native save format or version.")]
         private static partial void LogUnsupportedSaveFormat(ILogger logger, string filePath);

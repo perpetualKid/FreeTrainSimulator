@@ -1,15 +1,17 @@
 ﻿using System;
 using System.Buffers;
-using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.IO;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.Handler
 {
@@ -20,7 +22,7 @@ namespace FreeTrainSimulator.Models.Handler
     /// <c>.raildriversettings</c>, etc.
     /// </summary>
     /// <typeparam name="TSettingsModel">The concrete settings model type to serialize.</typeparam>
-    internal sealed class ProfileSettingModelHandler<TSettingsModel> where TSettingsModel : ProfileSettingsModelBase
+    internal sealed partial class ProfileSettingModelHandler<TSettingsModel> where TSettingsModel : ProfileSettingsModelBase
     {
         public const string SaveStateExtension = FileNameExtensions.SaveFile;
 
@@ -43,7 +45,7 @@ namespace FreeTrainSimulator.Models.Handler
             }
             catch (Exception error) when (error is MemoryPackSerializationException or InvalidDataException or EndOfStreamException)
             {
-                Trace.TraceWarning($"Could not read profile settings '{targetFileName}': {error.Message}");
+                LogReadFailure(ApplicationSession.GetLogger(typeof(ProfileSettingModelHandler<TSettingsModel>)), targetFileName, error.Message);
                 return instance;
             }
 
@@ -85,10 +87,16 @@ namespace FreeTrainSimulator.Models.Handler
             }
             catch (Exception ex)
             {
-                Trace.TraceError(ex.Message);
+                LogSaveFailure(ApplicationSession.GetLogger(typeof(ProfileSettingModelHandler<TSettingsModel>)), ex.Message);
                 throw;
             }
             return model;
         }
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not read profile settings '{Path}': {ErrorMessage}")]
+        private static partial void LogReadFailure(ILogger logger, string path, string errorMessage);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "{ErrorMessage}")]
+        private static partial void LogSaveFailure(ILogger logger, string errorMessage);
     }
 }

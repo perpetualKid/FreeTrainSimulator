@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
@@ -114,7 +115,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails
             }
             else
             {
-                LogMissingTimetableFile(ImportLogging.CreateLogger(typeof(TimetableModelHandler)), filePath);
+                LogMissingTimetableFile(ApplicationSession.GetLogger(typeof(TimetableModelHandler)), filePath);
                 return null;
             }
         }

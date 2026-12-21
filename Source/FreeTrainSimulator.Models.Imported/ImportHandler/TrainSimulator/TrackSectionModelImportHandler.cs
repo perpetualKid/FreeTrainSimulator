@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
@@ -74,7 +75,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                         ).ToImmutableDictionary(),
             };
 
-            ILogger logger = ImportLogging.CreateLogger(typeof(TrackSectionModelImportHandler));
+            ILogger logger = ApplicationSession.GetLogger(typeof(TrackSectionModelImportHandler));
             if (logger.IsEnabled(LogLevel.Warning))
             {
                 IEnumerable<int> items = trackSectionsFile.TrackSections?.Values.Where(t => t.Length == 0 && t.Angle == 0).Select(t => t.SectionIndex);

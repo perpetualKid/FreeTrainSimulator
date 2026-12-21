@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Graphics.MapView;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Shim;
@@ -14,12 +14,18 @@ using FreeTrainSimulator.Toolbox.Hosting;
 using FreeTrainSimulator.Toolbox.PathEditing;
 
 using GetText;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox
 {
     /// <summary>Owns route, editor and admitted operation lifetime; the game owns platform resources and transport.</summary>
     internal sealed partial class ToolboxSession : IDisposable
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(ToolboxSession));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Error restoring last view.")]
+        private static partial void LogLastViewRestoreFailed(ILogger logger, Exception exception);
+
         private readonly GameWindow game;
         private readonly RouteLoadCoordinator routeLoads;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
@@ -241,7 +247,7 @@ namespace FreeTrainSimulator.Toolbox
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    Trace.TraceError($"Error restoring last view: {ex}");
+                    LogLastViewRestoreFailed(Logger, ex);
                     await game.InvokeOnGameThreadAsync(() =>
                     {
                         if (routeLoads.IsLatestSelection(selection))

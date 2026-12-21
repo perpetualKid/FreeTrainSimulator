@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
@@ -108,7 +107,7 @@ namespace FreeTrainSimulator.Runtime.Track
 
             if (startSegment == null || endSegment == null)
             {
-                Trace.TraceWarning($"Start or End point not on track for Track Vector Node {trackNodeIndex}. This will be shown as straight line in the map view.");
+                TrackSegmentDiagnostics.SectionEndpointOffTrack(trackNodeIndex);
                 sectionSegments.Add(CreateItem(start, end));
                 SetBounds();
                 return;

@@ -29,6 +29,7 @@ using FreeTrainSimulator.Toolbox.ToolWindows;
 
 using GetText;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -36,6 +37,14 @@ namespace FreeTrainSimulator.Toolbox
 {
     public partial class GameWindow : Game, IInputCapture, ISettingsApplier
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(GameWindow));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Hosted game-thread operation failed.")]
+        private static partial void LogHostedGameThreadOperationFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Trace, SkipEnabledCheck = true, Message = "{Reason}")]
+        private static partial void LogUnsupportedGameCulture(ILogger logger, string reason);
+
         // MonoGame registers and owns this manager; this readonly reference is borrowed, never independently disposed.
         private GraphicsDeviceManager GraphicsManager { get; }
         private readonly Form windowForm;
@@ -621,7 +630,7 @@ namespace FreeTrainSimulator.Toolbox
             _ = task.ContinueWith(failed =>
             {
                 foreach (Exception exception in failed.Exception.InnerExceptions)
-                    Trace.TraceError($"Hosted game-thread operation failed: {exception}");
+                    LogHostedGameThreadOperationFailed(Logger, exception);
             }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         }
 
@@ -868,7 +877,9 @@ namespace FreeTrainSimulator.Toolbox
                 }
                 catch (CultureNotFoundException exception)
                 {
-                    Trace.WriteLine(exception.Message);
+                    ILogger logger = Logger;
+                    if (logger.IsEnabled(LogLevel.Trace))
+                        LogUnsupportedGameCulture(logger, exception.Message);
                 }
             }
             else

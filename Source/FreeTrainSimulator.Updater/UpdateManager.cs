@@ -99,7 +99,7 @@ namespace FreeTrainSimulator.Updater
             }
             catch (NuGetProtocolException exception)
             {
-                Trace.WriteLine(exception);
+                LogUpdateCheckFailed(Logger, exception);
                 LastCheckError = exception;
             }
             finally
@@ -239,7 +239,7 @@ namespace FreeTrainSimulator.Updater
                 try
                 { File.Delete(file); }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                { Trace.TraceWarning($"{path} :: {ex.Message}"); }
+                { LogCleanDirectoryFailed(Logger, path, ex); }
                 ;
             }
             if (token.IsCancellationRequested)
@@ -249,7 +249,7 @@ namespace FreeTrainSimulator.Updater
                 try
                 { Directory.Delete(directory, true); }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                { Trace.TraceWarning($"{path} :: {ex.Message}"); }
+                { LogCleanDirectoryFailed(Logger, path, ex); }
                 ;
             }
             if (token.IsCancellationRequested)
@@ -257,7 +257,7 @@ namespace FreeTrainSimulator.Updater
             try
             { Directory.Delete(path, true); }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-            { Trace.TraceWarning($"{path} :: {ex.Message}"); }
+            { LogCleanDirectoryFailed(Logger, path, ex); }
             ;
             return Task.CompletedTask;
         }
@@ -383,7 +383,7 @@ namespace FreeTrainSimulator.Updater
                      if (null == excludedFiles || !excludedFiles.Contains(file.FullName))
                          if (File.Exists(Path.Combine(destDirName, file.Name)))
                          {
-                             Trace.TraceWarning($"Deleting extra file {Path.Combine(destDirName, file.Name)}");
+                             LogDeletingExtraFile(Logger, Path.Combine(destDirName, file.Name));
                              File.Delete(Path.Combine(destDirName, file.Name));
                          }
                      file.MoveTo(Path.Combine(destDirName, file.Name));
@@ -405,7 +405,7 @@ namespace FreeTrainSimulator.Updater
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException || ex is DirectoryNotFoundException)
             {
-                Trace.TraceWarning($"{sourceDirName} :: {ex.Message} {ex.InnerException?.Message}");
+                LogRemoveSourceDirectoryFailed(Logger, sourceDirName, ex);
             }
             ;
             return Task.CompletedTask;

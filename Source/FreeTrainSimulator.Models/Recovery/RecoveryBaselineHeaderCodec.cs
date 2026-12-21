@@ -1,6 +1,5 @@
 using System;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
@@ -8,14 +7,17 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.IO;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Settings;
 
 using MemoryPack;
 
+using Microsoft.Extensions.Logging;
+
 namespace FreeTrainSimulator.Models.Recovery
 {
     /// <summary>Frames a baseline's optional display metadata separately from its snapshot.</summary>
-    public static class RecoveryBaselineHeaderCodec
+    public static partial class RecoveryBaselineHeaderCodec
     {
         private static readonly byte[] signature = "FTSBASE4"u8.ToArray();
         private static readonly byte[] replayOnlySignature = "FTSBASE5"u8.ToArray();
@@ -143,7 +145,7 @@ namespace FreeTrainSimulator.Models.Recovery
             }
             catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                Trace.TraceWarning($"Could not read command journal recovery summary '{path}': {error.Message}");
+                LogReadSummaryFailure(ApplicationSession.GetLogger(typeof(RecoveryBaselineHeaderCodec)), path, error.Message);
                 return null;
             }
         }
@@ -197,5 +199,8 @@ namespace FreeTrainSimulator.Models.Recovery
                 ? value
                 : value[..(char.IsHighSurrogate(value[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength)];
         }
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not read command journal recovery summary '{Path}': {ErrorMessage}")]
+        private static partial void LogReadSummaryFailure(ILogger logger, string path, string errorMessage);
     }
 }

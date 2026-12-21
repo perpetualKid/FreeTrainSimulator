@@ -46,9 +46,9 @@ namespace Orts.ActivityRunner.Processes
                 {
                     // Route, Activity, Passed, Errors, Warnings, Infos, Load ClockTime, Frame Rate
                     writer.WriteLine($"{Simulator.Instance.RouteModel?.Name?.Replace(",", ";", StringComparison.OrdinalIgnoreCase)},{Simulator.Instance.ActivityModel?.Name?.Replace(",", ";", StringComparison.OrdinalIgnoreCase)},{(passed ? "Yes" : "No")}," +
-                        $"{(session?.TraceEventCount(TraceEventType.Critical) ?? 0) + (session?.TraceEventCount(TraceEventType.Error) ?? 0)}," +
-                        $"{session?.TraceEventCount(TraceEventType.Warning) ?? 0}," +
-                        $"{session?.TraceEventCount(TraceEventType.Information) ?? 0},{loadTime:F1},{MetricCollector.Instance.Metrics[SlidingMetric.FrameRate].SmoothedValue:F1}");
+                        $"{(session?.DiagnosticEventCount(TraceEventType.Critical) ?? 0) + (session?.DiagnosticEventCount(TraceEventType.Error) ?? 0)}," +
+                        $"{session?.DiagnosticEventCount(TraceEventType.Warning) ?? 0}," +
+                        $"{session?.DiagnosticEventCount(TraceEventType.Information) ?? 0},{loadTime:F1},{MetricCollector.Instance.Metrics[SlidingMetric.FrameRate].SmoothedValue:F1}");
                 }
             }
             catch (IOException) { }// Ignore any errors

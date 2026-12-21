@@ -88,6 +88,7 @@ namespace Orts.ActivityRunner
 
             string profileName = commandLine.ProfileName;
             ActivityLaunchRequest launchRequest = commandLine.LaunchRequest;
+            ApplicationSession.Current.EnableDiagnosticCounting();
 
             ProfileModel profile;
             if (launchRequest is ActivityLaunchRequest.Journal journal)

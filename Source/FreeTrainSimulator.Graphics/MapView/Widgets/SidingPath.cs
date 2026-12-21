@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 
 using FreeTrainSimulator.Common.DebugInfo;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Runtime.Track;
+
+using static FreeTrainSimulator.Graphics.MapView.Widgets.MapWidgetDiagnostics;
 
 namespace FreeTrainSimulator.Graphics.MapView.Widgets
 {
@@ -73,7 +75,7 @@ namespace FreeTrainSimulator.Graphics.MapView.Widgets
         {
             SidingName = string.IsNullOrEmpty(start.SidingName) ? end.SidingName : start.SidingName;
             if (PathSections.Length == 0)
-                Trace.TraceWarning($"Siding items {start.TrackItemId} and {end.TrackItemId} could not be linked on the underlying track database for track nodes {start.VectorNode.NodeIndex} and {end.VectorNode.NodeIndex}. This may indicate an error or inconsistency in the route data.");
+                LogSidingLinkFailure(ApplicationSession.GetLogger(typeof(SidingPath)), start.TrackItemId, end.TrackItemId, start.VectorNode.NodeIndex, end.VectorNode.NodeIndex);
             SetBounds();
         }
 
@@ -93,7 +95,7 @@ namespace FreeTrainSimulator.Graphics.MapView.Widgets
                     continue;
                 if (!sidingItemMappings.TryGetValue(start.LinkedId, out SidingTrackItem end))
                 {
-                    Trace.TraceError($"Siding Item pair not found for Source Id {start.TrackItemId} to target {start.LinkedId}");
+                    LogMissingSidingPair(ApplicationSession.GetLogger(typeof(SidingPath)), start.TrackItemId, start.LinkedId);
                 }
                 else
                 {

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
@@ -21,7 +22,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     internal sealed partial class PathModelImportHandler : ContentHandlerBase<PathModelHeader>
     {
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(PathModelImportHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(PathModelImportHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Found duplicate path file '{FilePath}' for base file name '{BaseFileName}' differing only by whitespace. Ignoring this file.")]
         private static partial void LogDuplicatePathFile(ILogger logger, string filePath, string baseFileName);

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
@@ -19,7 +20,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     internal sealed partial class WagonSetModelImportHandler : ContentHandlerBase<WagonSetModel>
     {
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(WagonSetModelImportHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(WagonSetModelImportHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Consist file {FilePath} refers to consist Id {ConsistId}. Renaming to {SourceName}.")]
         private static partial void LogConsistRename(ILogger logger, string filePath, string consistId, string sourceName);

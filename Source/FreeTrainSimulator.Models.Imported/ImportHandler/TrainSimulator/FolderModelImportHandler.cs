@@ -8,6 +8,7 @@ using System.Security;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 
@@ -18,7 +19,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     internal sealed partial class FolderModelImportHandler : ContentHandlerBase<FolderModel>
     {
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(FolderModelImportHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(FolderModelImportHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Folder refresh merge for '{ContentModelId}': configured={ConfiguredCount}, legacy={LegacyCount}, merged={MergedCount}")]
         private static partial void LogFolderRefreshMerge(ILogger logger, string contentModelId, int configuredCount, int legacyCount, int mergedCount);

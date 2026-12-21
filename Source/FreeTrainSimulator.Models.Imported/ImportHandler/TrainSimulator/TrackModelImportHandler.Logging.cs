@@ -1,10 +1,12 @@
+using FreeTrainSimulator.Common.Logging;
+
 using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     internal partial class TrackModelImportHandler
     {
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(TrackModelImportHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(TrackModelImportHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Track database file not found: {FilePath}.")]
         private static partial void LogMissingTrackDatabase(ILogger logger, string filePath);

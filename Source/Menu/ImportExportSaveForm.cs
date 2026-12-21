@@ -88,12 +88,12 @@ namespace FreeTrainSimulator.Menu
                         await worker.WaitForExitAsync().ConfigureAwait(true);
                         if (worker.ExitCode == 0)
                             return true;
-                        Trace.TraceWarning($"Checkpoint save-pack export exited with {worker.ExitCode}: {diagnostic}");
+                        LogCheckpointExportFailed(Logger, worker.ExitCode, diagnostic);
                     }
                 }
                 catch (System.ComponentModel.Win32Exception error)
                 {
-                    Trace.TraceWarning($"Could not start checkpoint save-pack export: {error}");
+                    LogCheckpointExportStartFailed(Logger, error);
                 }
 
                 if (MessageBox.Show(this, catalog.GetString("Could not include the checkpoint replay. Export the save without it?"),
@@ -147,7 +147,7 @@ namespace FreeTrainSimulator.Menu
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                Trace.TraceWarning($"Save pack transfer failed: {error}");
+                LogSavePackTransferFailed(Logger, error);
                 if (!IsDisposed)
                     MessageBox.Show(this, catalog.GetString("Save pack transfer failed: {0}", error.Message), RuntimeInfo.ProductName,
                         MessageBoxButtons.OK, MessageBoxIcon.Error);

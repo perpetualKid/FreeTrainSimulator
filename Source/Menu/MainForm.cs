@@ -261,7 +261,7 @@ namespace FreeTrainSimulator.Menu
                 }
                 catch (CultureNotFoundException exception)
                 {
-                    Trace.WriteLine(exception.Message);
+                    LogInvalidCulture(Logger, exception);
                 }
             }
             else

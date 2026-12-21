@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
@@ -9,6 +8,7 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Input;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics.MapView;
 using FreeTrainSimulator.Models.Content;
@@ -18,6 +18,7 @@ using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.PathEditing;
 using FreeTrainSimulator.Toolbox.ToolWindows;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -25,6 +26,12 @@ namespace FreeTrainSimulator.Toolbox
 {
     public partial class GameWindow : Game
     {
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogMoveNodeCommitFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Unsupported map context menu action {Action}.")]
+        private static partial void LogUnsupportedMapContextMenuAction(ILogger logger, MapContextMenuAction action);
+
         #region private declarations
         private static readonly Vector2 moveLeft = new Vector2(1, 0);
         private static readonly Vector2 moveRight = new Vector2(-1, 0);
@@ -190,7 +197,7 @@ namespace FreeTrainSimulator.Toolbox
 
             PathEditorCommandResult result = editor.CommitMoveNodeCommand();
             if (!result.Success)
-                Trace.TraceWarning(result.Message);
+                LogMoveNodeCommitFailed(Logger, result.Message);
 
             userCommandArgs?.Handled = true;
         }
@@ -366,7 +373,7 @@ namespace FreeTrainSimulator.Toolbox
                     toolWindow.Redo();
                     break;
                 default:
-                    Trace.TraceWarning($"Unsupported map context menu action {action}.");
+                    LogUnsupportedMapContextMenuAction(Logger, action);
                     break;
             }
         }

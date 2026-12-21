@@ -13,6 +13,8 @@ namespace FreeTrainSimulator.Common.Logging
 
         internal int EventCount(TraceEventType level) => counts.TryGetValue(level, out int count) ? count : 0;
 
+        internal void CountEvent(TraceEventType level) => counts.AddOrUpdate(level, 1, static (_, count) => count + 1);
+
         public override void TraceEvent(TraceEventCache eventCache, string source, TraceEventType eventType, int id, string message) =>
             Forward(eventType, id, message, null);
 
@@ -36,7 +38,7 @@ namespace FreeTrainSimulator.Common.Logging
 
         private void Forward(TraceEventType eventType, int id, string message, Exception exception)
         {
-            counts.AddOrUpdate(eventType, 1, static (_, count) => count + 1);
+            CountEvent(eventType);
             LogLevel logLevel = ToLogLevel(eventType);
             if (logger.IsEnabled(logLevel))
             {

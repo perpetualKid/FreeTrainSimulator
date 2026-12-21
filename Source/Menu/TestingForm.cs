@@ -269,7 +269,7 @@ namespace FreeTrainSimulator.Menu
                 if (process.ExitCode != 0)
                 {
                     string errorMessage = await process.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-                    Trace.TraceWarning(errorMessage);
+                    LogTestProcessStandardError(Logger, errorMessage);
                 }
 
                 if (!process.HasExited)

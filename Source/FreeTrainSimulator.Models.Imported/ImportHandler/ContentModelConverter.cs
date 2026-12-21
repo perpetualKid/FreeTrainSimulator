@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
@@ -22,7 +23,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
 
-                ILogger logger = ImportLogging.CreateLogger(typeof(ContentModelConverter));
+                ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
                 int folderCount = contentModel.ContentFolders.Length;
                 int completedCount = 0;
                 await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
@@ -43,7 +44,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
 
-                ILogger logger = ImportLogging.CreateLogger(typeof(ContentModelConverter));
+                ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
                 await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
                 {
                     _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);

@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Linq;
 
 using FreeTrainSimulator.Common.Position;
@@ -93,7 +92,7 @@ namespace FreeTrainSimulator.Runtime.Track
                     }
                     else
                     {
-                        Trace.TraceWarning($"Start and End sections are not connected through the same Junction Node or at most one intermediary Track Node in between on Track Vector Node {startTrackNodeIndex} and {endTrackNodeIndex}.");
+                        TrackSegmentDiagnostics.TrackSectionsNotConnected(startTrackNodeIndex, endTrackNodeIndex);
                     }
                 }
             }

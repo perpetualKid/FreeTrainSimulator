@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
@@ -19,7 +20,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     internal partial class WagonReferenceModelImportHandler : ContentHandlerBase<WagonReferenceModel>
     {
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(WagonReferenceModelImportHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(WagonReferenceModelImportHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Wagon or engine file {FilePath} refers to wagon Id {WagonId}. Renaming to {SourceName}.")]
         private static partial void LogWagonRename(ILogger logger, string filePath, string wagonId, string sourceName);

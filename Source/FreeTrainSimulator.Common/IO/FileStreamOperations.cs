@@ -1,13 +1,19 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Logging;
+
+using Microsoft.Extensions.Logging;
+
 namespace FreeTrainSimulator.Common.IO
 {
-    public static class FileStreamOperations
+    public static partial class FileStreamOperations
     {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not discard staged file '{FilePath}'.")]
+        private static partial void LogStagedFileCleanupFailure(ILogger logger, string filePath, Exception exception);
+
         /// <summary>Runs the reader with one read-only file handle, disposed before the returned task completes.</summary>
         /// <remarks>The callback must finish using the stream before returning and must not pass ownership to its result.</remarks>
         public static async Task<T> ReadAsync<T>(string path, FileShare share, int bufferSize, FileOptions options,
@@ -75,7 +81,7 @@ namespace FreeTrainSimulator.Common.IO
                     }
                     catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                     {
-                        Trace.TraceWarning($"Could not discard staged file '{temporary}': {error}");
+                        LogStagedFileCleanupFailure(ApplicationSession.GetLogger(typeof(FileStreamOperations)), temporary, error);
                     }
                 }
             }

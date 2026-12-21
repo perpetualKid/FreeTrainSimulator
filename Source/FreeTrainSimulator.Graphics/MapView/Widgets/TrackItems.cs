@@ -1,11 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.DebugInfo;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics.MapView.Shapes;
 using FreeTrainSimulator.Graphics.Xna;
@@ -13,6 +13,8 @@ using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
 
 using Microsoft.Xna.Framework;
+
+using static FreeTrainSimulator.Graphics.MapView.Widgets.MapWidgetDiagnostics;
 
 namespace FreeTrainSimulator.Graphics.MapView.Widgets
 {
@@ -84,7 +86,7 @@ namespace FreeTrainSimulator.Graphics.MapView.Widgets
                         result.Add(new EmptyTrackItem(emptyItem));
                         break;
                     default:
-                        Trace.TraceWarning($"{trackItem.GetType().Name} not supported for Road Track Items");
+                        LogUnsupportedTrackItemType(ApplicationSession.GetLogger(typeof(TrackItemWidget)), trackItem.GetType().Name, TrackDataBaseType.Road);
                         break;
                 }
             }
@@ -145,7 +147,7 @@ namespace FreeTrainSimulator.Graphics.MapView.Widgets
                         result.Add(new EmptyTrackItem(emptyItem));
                         break;
                     default:
-                        Trace.TraceWarning($"{trackItem.GetType().Name} not supported for Track Items");
+                        LogUnsupportedTrackItemType(ApplicationSession.GetLogger(typeof(TrackItemWidget)), trackItem.GetType().Name, TrackDataBaseType.Rail);
                         break;
                 }
             }

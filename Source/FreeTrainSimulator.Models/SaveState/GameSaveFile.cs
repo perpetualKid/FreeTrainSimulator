@@ -1,7 +1,6 @@
 using System;
 using System.Buffers;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
@@ -9,13 +8,16 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.IO;
+using FreeTrainSimulator.Common.Logging;
 
 using MemoryPack;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     /// <summary>Reads and publishes native saves and their optional timeline associations.</summary>
-    public static class GameSaveFile
+    public static partial class GameSaveFile
     {
         private const int GuidSize = 16;
         private const int SaveFormatVersion = 1;
@@ -47,7 +49,7 @@ namespace FreeTrainSimulator.Models.SaveState
                 }
                 catch (IOException error)
                 {
-                    Trace.TraceWarning($"Could not bind saved checkpoint '{path}' to its journal marker: {error}");
+                    LogJournalMarkerBindingFailure(ApplicationSession.GetLogger(typeof(GameSaveFile)), path, error);
                 }
             }, cancellationToken).ConfigureAwait(false);
             return digest;
@@ -78,7 +80,7 @@ namespace FreeTrainSimulator.Models.SaveState
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    Trace.TraceWarning($"Game saved without timeline metadata for '{path}': {error}");
+                    LogTimelineMetadataFailure(ApplicationSession.GetLogger(typeof(GameSaveFile)), path, error);
                 }
                 return false;
             }
@@ -287,5 +289,11 @@ namespace FreeTrainSimulator.Models.SaveState
 
         private static Task PublishFileAsync(string path, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken) =>
             FileStreamOperations.PublishWithDiskFlushAsync(path, FileAccess.ReadWrite, overwrite: false, write, cancellationToken);
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not bind saved checkpoint '{Path}' to its journal marker")]
+        private static partial void LogJournalMarkerBindingFailure(ILogger logger, string path, Exception error);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Game saved without timeline metadata for '{Path}'")]
+        private static partial void LogTimelineMetadataFailure(ILogger logger, string path, Exception error);
     }
 }

@@ -1,11 +1,12 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Graphics;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.Hosting
 {
@@ -13,8 +14,16 @@ namespace FreeTrainSimulator.Toolbox.Hosting
     /// Transports captured session publications and scoped commands between the two owners.
     /// Notifications carry their payload; subscribers never reread changing individual properties.
     /// </summary>
-    internal sealed class HostedToolboxMenu
+    internal sealed partial class HostedToolboxMenu
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(HostedToolboxMenu));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Hosted menu operation canceled: {OperationName}. {Reason}")]
+        private static partial void LogHostedMenuOperationCanceled(ILogger logger, string operationName, string reason);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Hosted menu operation failed: {OperationName}.")]
+        private static partial void LogHostedMenuOperationFailed(ILogger logger, string operationName, Exception exception);
+
         private readonly GameWindow game;
         private ToolboxMenuSnapshot current;
 
@@ -87,17 +96,17 @@ namespace FreeTrainSimulator.Toolbox.Hosting
                 }
                 catch (OperationCanceledException ex)
                 {
-                    Trace.TraceInformation($"Hosted menu operation canceled: {operationName}. {ex.Message}");
+                    LogHostedMenuOperationCanceled(Logger, operationName, ex.Message);
                     throw;
                 }
                 catch (InvalidOperationException ex)
                 {
-                    Trace.TraceError($"Hosted menu operation failed: {operationName}. {ex}");
+                    LogHostedMenuOperationFailed(Logger, operationName, ex);
                     throw;
                 }
                 catch (IOException ex)
                 {
-                    Trace.TraceError($"Hosted menu operation failed: {operationName}. {ex}");
+                    LogHostedMenuOperationFailed(Logger, operationName, ex);
                     throw;
                 }
             }));

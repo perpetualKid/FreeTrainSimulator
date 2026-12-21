@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -8,16 +7,23 @@ using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Toolbox.Settings;
 
 using GetText;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.ViewModels
 {
     internal sealed partial class ManageProfilesViewModel
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(ManageProfilesViewModel));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not remove incomplete profile copy '{ProfileName}'.")]
+        private static partial void LogIncompleteProfileCopyNotRemoved(ILogger logger, string profileName);
+
         private readonly ProfileModel activeProfile;
         private Task pendingProfileWrite;
 
@@ -131,7 +137,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
                 ImmutableArray<ProfileModel> remaining = await profile.Delete(CancellationToken.None).ConfigureAwait(true);
                 UpdateProfileNames(remaining);
                 if (remaining.Any(item => string.Equals(item.Name, profile.Name, StringComparison.OrdinalIgnoreCase)))
-                    Trace.TraceWarning($"Could not remove incomplete profile copy '{profile.Name}'.");
+                    LogIncompleteProfileCopyNotRemoved(Logger, profile.Name);
                 throw;
             }
             UpdateProfileNames(profiles);

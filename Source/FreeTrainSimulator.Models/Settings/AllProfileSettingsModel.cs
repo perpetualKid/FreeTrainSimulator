@@ -1,6 +1,5 @@
-﻿using System.Diagnostics;
-
-using FreeTrainSimulator.Common;
+﻿using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Base;
 
 using MemoryPack;
@@ -27,7 +26,7 @@ namespace FreeTrainSimulator.Models.Settings
         public override void Initialize(ModelBase parent)
         {
             if (parent != null)
-                Trace.TraceWarning($"Parent initialization for {nameof(AllProfileSettingsModel)} is not supported");
+                ModelDiagnostics.LogUnsupportedParent(ApplicationSession.GetLogger(typeof(AllProfileSettingsModel)), nameof(AllProfileSettingsModel));
             base.Initialize(parent);
         }
     }

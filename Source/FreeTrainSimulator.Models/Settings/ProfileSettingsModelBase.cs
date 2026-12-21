@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 
@@ -8,6 +7,8 @@ using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Base;
 
 using MemoryPack;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.Settings
 {
@@ -33,9 +34,13 @@ namespace FreeTrainSimulator.Models.Settings
         /// </summary>
         public void Log()
         {
+            ILogger logger = ApplicationSession.GetLogger(typeof(ProfileSettingsModelBase));
+            if (!logger.IsEnabled(LogLevel.Trace))
+                return;
+
             string modelTypeName = GetType().Name.Replace("Model", string.Empty, StringComparison.OrdinalIgnoreCase);
-            Trace.WriteLine(modelTypeName);
-            Trace.WriteLine(new string('=', modelTypeName.Length));
+            ModelDiagnostics.LogSettingsLine(logger, modelTypeName);
+            ModelDiagnostics.LogSettingsLine(logger, new string('=', modelTypeName.Length));
             PropertyInfo[] properties = GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy);
 
             foreach (PropertyInfo property in properties.OrderBy(p => p.Name))
@@ -56,9 +61,9 @@ namespace FreeTrainSimulator.Models.Settings
                 {
                     value = value.ToString();
                 }
-                Trace.WriteLine($"{property.Name[..Math.Min(30, property.Name.Length)],-30} = {value?.ToString().Replace(Environment.UserName, "********") ?? "<null>"}");
+                ModelDiagnostics.LogSettingsLine(logger, $"{property.Name[..Math.Min(30, property.Name.Length)],-30} = {value?.ToString().Replace(Environment.UserName, "********") ?? "<null>"}");
             }
-            Trace.WriteLine(LoggingUtil.SeparatorLine);
+            ModelDiagnostics.LogSettingsLine(logger, LoggingUtil.SeparatorLine);
         }
     }
 }

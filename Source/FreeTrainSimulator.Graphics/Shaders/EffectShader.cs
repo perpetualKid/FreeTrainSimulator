@@ -1,16 +1,20 @@
 ﻿using System;
-using System.Diagnostics;
 using System.IO;
 
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace FreeTrainSimulator.Graphics.Shaders
 {
-    public abstract class EffectShader : Effect
+    public abstract partial class EffectShader : Effect
     {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Error while loading effect shader '{FilePath}'.")]
+        private static partial void LogEffectLoadFailure(ILogger logger, string filePath, Exception exception);
+
         private readonly byte worldIndex = byte.MaxValue;
         private readonly byte wvpIndex = byte.MaxValue;
 
@@ -52,7 +56,7 @@ namespace FreeTrainSimulator.Graphics.Shaders
             }
             catch (Exception exception)
             {
-                Trace.TraceError($"Error while loading effect shader '{fileName}': {exception.Message}");
+                LogEffectLoadFailure(ApplicationSession.GetLogger(typeof(EffectShader)), fileName, exception);
                 throw;
             }
         }

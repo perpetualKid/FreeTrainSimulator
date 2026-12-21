@@ -2,7 +2,6 @@ using System;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.IO.Hashing;
@@ -11,11 +10,14 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     /// <summary>Packages a manual save and its same-stem companions in a flat ZIP archive.</summary>
-    public static class SavePackFile
+    public static partial class SavePackFile
     {
         private static readonly SearchValues<char> searchChars = SearchValues.Create("<>:\"/\\|?*");
         private const int EntryLimit = 64;
@@ -106,7 +108,7 @@ namespace FreeTrainSimulator.Models.SaveState
                     if (!HasExtension(entry, FileNameExtensions.SaveFile)
                         && (!IsSaveMedia(entry.Name) || !packagedSaves.Contains(Path.ChangeExtension(entry.Name, FileNameExtensions.SaveFile))))
                     {
-                        Trace.TraceWarning($"Ignoring unsupported or unrelated save-pack file: '{entry.Name}'.");
+                        LogIgnoredSavePackFile(ApplicationSession.GetLogger(typeof(SavePackFile)), entry.Name);
                         continue;
                     }
                     string destination = Path.Combine(destinationFolder, entry.Name);
@@ -125,7 +127,7 @@ namespace FreeTrainSimulator.Models.SaveState
                     if (importedSaves.Contains(saveName))
                         await ExtractEntryAsync(entry, Path.Combine(destinationFolder, entry.Name), cancellationToken).ConfigureAwait(false);
                     else
-                        Trace.TraceWarning($"Ignoring replay association without a matching save: '{entry.Name}'.");
+                        LogUnmatchedReplayAssociation(ApplicationSession.GetLogger(typeof(SavePackFile)), entry.Name);
                 }
             }
         }
@@ -311,7 +313,7 @@ namespace FreeTrainSimulator.Models.SaveState
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceWarning($"Could not clean up temporary save-pack file '{path}': {error.Message}");
+                LogTemporaryFileCleanupFailure(ApplicationSession.GetLogger(typeof(SavePackFile)), path, error.Message);
             }
         }
 
@@ -330,12 +332,24 @@ namespace FreeTrainSimulator.Models.SaveState
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceWarning($"The snapshot was imported, but its previous replay association '{path}' could not be removed: {error.Message}");
+                LogPreviousReplayRemovalFailure(ApplicationSession.GetLogger(typeof(SavePackFile)), path, error.Message);
             }
         }
 
         private static bool HasExtension(ZipArchiveEntry entry, string extension) => HasExtension(entry.Name, extension);
 
         private static bool HasExtension(string path, string extension) => string.Equals(Path.GetExtension(path), extension, StringComparison.OrdinalIgnoreCase);
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Ignoring unsupported or unrelated save-pack file: '{EntryName}'.")]
+        private static partial void LogIgnoredSavePackFile(ILogger logger, string entryName);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Ignoring replay association without a matching save: '{EntryName}'.")]
+        private static partial void LogUnmatchedReplayAssociation(ILogger logger, string entryName);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Could not clean up temporary save-pack file '{Path}': {ErrorMessage}")]
+        private static partial void LogTemporaryFileCleanupFailure(ILogger logger, string path, string errorMessage);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "The snapshot was imported, but its previous replay association '{Path}' could not be removed: {ErrorMessage}")]
+        private static partial void LogPreviousReplayRemovalFailure(ILogger logger, string path, string errorMessage);
     }
 }

@@ -50,7 +50,6 @@ Some problems remain (see comments in the code):
 
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -158,7 +157,7 @@ namespace FreeTrainSimulator.Menu
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceWarning($"Could not check for interrupted save moves: {error.Message}");
+                LogInterruptedSaveCheckFailed(Logger, error);
             }
             if (manualSavesAvailable)
                 await LoadSavePointsAsync().ConfigureAwait(true);
@@ -314,7 +313,7 @@ namespace FreeTrainSimulator.Menu
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
-                Trace.TraceWarning($"Could not list local checkpoint replay profiles: {error.Message}");
+                LogCheckpointReplayProfilesFailed(Logger, error);
             }
             finally
             {
@@ -377,7 +376,7 @@ namespace FreeTrainSimulator.Menu
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceWarning($"Could not list deleted saves: {error.Message}");
+                LogListDeletedSavesFailed(Logger, error);
                 buttonUndelete.Enabled = false;
             }
         }
@@ -423,7 +422,7 @@ namespace FreeTrainSimulator.Menu
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
-                    Trace.TraceWarning($"Could not {(restore ? "restore" : "delete")} save '{savePath}': {error.Message}");
+                    LogSaveMoveFailed(Logger, restore ? "restore" : "delete", savePath, error);
                     failed = true;
                 }
             }
@@ -441,7 +440,7 @@ namespace FreeTrainSimulator.Menu
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceWarning($"Could not list deleted saves: {error.Message}");
+                LogListDeletedSavesFailed(Logger, error);
                 MessageBox.Show(this, catalog.GetString("Could not read the deleted saves. Check the log for details."), Text);
             }
             await RefreshAfterSaveMovesAsync().ConfigureAwait(true);

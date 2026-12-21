@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -13,6 +12,7 @@ using FreeTrainSimulator.Graphics.MapView.Widgets;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Toolbox.ToolWindows;
+using Microsoft.Extensions.Logging;
 
 using Color = Microsoft.Xna.Framework.Color;
 using DrawingColor = System.Drawing.Color;
@@ -21,6 +21,12 @@ namespace FreeTrainSimulator.Toolbox
 {
     internal sealed partial class ToolboxSession
     {
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Saved path comparison '{PathId}' failed.")]
+        private static partial void LogSavedPathComparisonFailed(ILogger logger, string pathId, Exception exception);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Error, Message = "Saved path comparison '{PathId}' failed unexpectedly.")]
+        private static partial void LogUnexpectedSavedPathComparisonFailure(ILogger logger, string pathId, Exception exception);
+
         private static readonly ImmutableArray<Color> comparisonPalette = ImmutableArray.Create(
             new Color(230, 159, 0), new Color(86, 180, 233), new Color(0, 158, 115),
             new Color(240, 228, 66), new Color(0, 114, 178), new Color(204, 121, 167));
@@ -95,7 +101,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or MemoryPack.MemoryPackSerializationException)
             {
-                Trace.TraceWarning($"Saved path comparison '{header.Id}' failed: {error}");
+                LogSavedPathComparisonFailed(Logger, header.Id, error);
                 string message = error.Message switch
                 {
                     SavedPathComparison.UnresolvedMessage => game.Catalog.GetString("Saved path comparison requires an unambiguous, resolved main and passing route. Open the saved path and repair or select its route, then save again."),
@@ -106,7 +112,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception error) when (CleanupExceptionPolicy.CanContinue(error))
             {
-                Trace.TraceError($"Saved path comparison '{header.Id}' failed unexpectedly: {error}");
+                LogUnexpectedSavedPathComparisonFailure(Logger, header.Id, error);
                 await FailComparisonAsync(route, content, routeVersion, header.Id, request,
                     game.Catalog.GetString("The saved path could not be loaded for comparison. Verify the native saved model and access permissions, then try again.")).ConfigureAwait(false);
                 throw;

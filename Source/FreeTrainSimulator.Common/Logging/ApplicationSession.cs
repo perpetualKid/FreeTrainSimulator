@@ -11,11 +11,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FreeTrainSimulator.Common.Logging
 {
-    public sealed class ApplicationSession : IDisposable
+    public sealed partial class ApplicationSession : IDisposable
     {
+        private static readonly object sessionGate = new object();
         private readonly SessionFileLoggerProvider provider;
         private readonly SessionTraceListener listener;
         private int crashReported;
+        private int countNativeDiagnostics;
+        private bool disposing;
 
         public static ApplicationSession Current { get; private set; }
         public Guid Id { get; } = Guid.NewGuid();
@@ -23,6 +26,19 @@ namespace FreeTrainSimulator.Common.Logging
         public string LogPath { get; }
         public string CrashPath { get; private set; }
         public ILoggerFactory LoggerFactory { get; } = NullLoggerFactory.Instance;
+
+        public static ILogger GetLogger(Type category)
+        {
+            ArgumentNullException.ThrowIfNull(category);
+            lock (sessionGate)
+            {
+                ApplicationSession session = Current;
+                if (session == null || session.disposing)
+                    return NullLogger.Instance;
+                ILogger logger = session.LoggerFactory.CreateLogger(category.FullName ?? category.Name);
+                return Volatile.Read(ref session.countNativeDiagnostics) == 0 ? logger : new SessionCountingLogger(logger, session.listener);
+            }
+        }
 
         private ApplicationSession()
         {
@@ -42,15 +58,21 @@ namespace FreeTrainSimulator.Common.Logging
             listener = new SessionTraceListener(LoggerFactory.CreateLogger("LegacyTrace"));
             Trace.Listeners.Add(listener);
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
-            LoggerFactory.CreateLogger<ApplicationSession>().LogInformation("Started {Application} {Version}; session {SessionId}", AppDomain.CurrentDomain.FriendlyName, VersionInfo.Version, Id);
+            LogSessionStarted(LoggerFactory.CreateLogger<ApplicationSession>(), AppDomain.CurrentDomain.FriendlyName, VersionInfo.Version, Id);
         }
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Started {Application} {Version}; session {SessionId}")]
+        private static partial void LogSessionStarted(ILogger logger, string application, string version, Guid sessionId);
 
         public static ApplicationSession Start()
         {
-            if (Current != null)
-                throw new InvalidOperationException("An application session is already running.");
-            Current = new ApplicationSession();
-            return Current;
+            lock (sessionGate)
+            {
+                if (Current != null)
+                    throw new InvalidOperationException("An application session is already running.");
+                Current = new ApplicationSession();
+                return Current;
+            }
         }
 
         public static void Run(Action run)
@@ -107,7 +129,9 @@ namespace FreeTrainSimulator.Common.Logging
                 provider.MinimumLevel = level == TraceEventType.Critical ? LogLevel.None : SessionTraceListener.ToLogLevel(level);
         }
 
-        public int TraceEventCount(TraceEventType level) => listener.EventCount(level);
+        public void EnableDiagnosticCounting() => Volatile.Write(ref countNativeDiagnostics, 1);
+
+        public int DiagnosticEventCount(TraceEventType level) => listener.EventCount(level);
 
         public void AddFileLogging(ILoggingBuilder builder)
         {
@@ -166,12 +190,25 @@ namespace FreeTrainSimulator.Common.Logging
 
         public void Dispose()
         {
-            AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
-            Trace.Listeners.Remove(listener);
-            listener.Dispose();
-            LoggerFactory.Dispose();
-            provider?.Dispose();
-            Current = null;
+            lock (sessionGate)
+            {
+                if (Current != this || disposing)
+                    return;
+                disposing = true;
+            }
+            try
+            {
+                AppDomain.CurrentDomain.UnhandledException -= OnUnhandledException;
+                Trace.Listeners.Remove(listener);
+                listener.Dispose();
+                LoggerFactory.Dispose();
+                provider?.Dispose();
+            }
+            finally
+            {
+                lock (sessionGate)
+                    Current = null;
+            }
         }
     }
 }

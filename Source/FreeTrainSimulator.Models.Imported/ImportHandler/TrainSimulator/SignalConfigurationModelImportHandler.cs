@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
@@ -21,7 +22,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     internal partial class SignalConfigurationModelImportHandler : ContentHandlerBase<SignalConfigurationModel>
     {
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(SignalConfigurationModelImportHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(SignalConfigurationModelImportHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Signal configuration file not found: {FilePath}")]
         private static partial void LogMissingSignalConfiguration(ILogger logger, string filePath);

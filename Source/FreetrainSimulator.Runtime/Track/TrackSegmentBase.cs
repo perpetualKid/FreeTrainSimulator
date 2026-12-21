@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 
 using FreeTrainSimulator.Common;
@@ -78,7 +77,7 @@ namespace FreeTrainSimulator.Runtime.Track
 
             if (!trackSections.TrackSections.TryGetValue(trackVectorSection.NodeIndex, out TrackSection trackSection))
             {
-                Trace.TraceError($"TrackVectorSection {trackVectorSection.NodeIndex} not found in TrackSectionModel for section index {trackVectorSectionIndex} in track node {trackNodeIndex}");
+                TrackSegmentDiagnostics.MissingTrackSection(trackVectorSection.NodeIndex, trackVectorSectionIndex, trackNodeIndex);
                 return;
             }
 

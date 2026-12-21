@@ -1,11 +1,12 @@
 using System;
-using System.Diagnostics;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics.MapView;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.PathEditing;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.ToolWindows
 {
@@ -50,8 +51,13 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
     }
 
     /// <summary>Owner-thread profile extraction with lock-free WPF publication and guarded map navigation.</summary>
-    internal sealed class PathChartToolWindow
+    internal sealed partial class PathChartToolWindow
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(PathChartToolWindow));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Cannot navigate from the path chart: the route or path has changed.")]
+        private static partial void LogStalePathChartNavigation(ILogger logger);
+
         private readonly Func<PathEditor> editorAccessor;
         private readonly Func<ITrainPathToolingContext> toolingAccessor;
         private readonly Action<Action> gameThreadInvoker;
@@ -130,7 +136,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
                     || !ReferenceEquals(displayed.Context, mapContext) || !ReferenceEquals(displayed.World, mapContext?.TrackWorld)
                     || mapContext.Viewport == null)
                 {
-                    Trace.TraceWarning("Cannot navigate from the path chart: the route or path has changed.");
+                    LogStalePathChartNavigation(Logger);
                     snapshot = snapshot with { NavigationMessage = "The route or path has changed. Select a position on the current chart and try again." };
                     return;
                 }

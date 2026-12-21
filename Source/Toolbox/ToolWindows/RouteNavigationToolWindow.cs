@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Graphics.MapView;
 using FreeTrainSimulator.Toolbox.Hosting;
 using FreeTrainSimulator.Toolbox.PopupWindows;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.ToolWindows
 {
@@ -85,8 +86,19 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
     /// game thread through the supplied invoker (mirroring <see cref="HostedToolboxMenu"/>).
     /// </para>
     /// </summary>
-    internal sealed class RouteNavigationToolWindow : IToolboxToolWindow
+    internal sealed partial class RouteNavigationToolWindow : IToolboxToolWindow
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(RouteNavigationToolWindow));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Cannot search for a track item: enter a non-negative integer index.")]
+        private static partial void LogInvalidTrackItemIndex(ILogger logger);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Cannot search for a track node: enter a non-negative integer index.")]
+        private static partial void LogInvalidTrackNodeIndex(ILogger logger);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Cannot navigate: the route is no longer available.")]
+        private static partial void LogNavigationRouteUnavailable(ILogger logger);
+
         internal enum Tab
         {
             Stations,
@@ -179,7 +191,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         {
             if (!int.TryParse(searchText, out int index) || index < 0)
             {
-                Trace.TraceWarning("Cannot search for a track item: enter a non-negative integer index.");
+                LogInvalidTrackItemIndex(Logger);
                 return;
             }
 
@@ -196,7 +208,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         {
             if (!int.TryParse(searchText, out int nodeIndex) || nodeIndex < 0)
             {
-                Trace.TraceWarning("Cannot search for a track node: enter a non-negative integer index.");
+                LogInvalidTrackNodeIndex(Logger);
                 return;
             }
 
@@ -209,7 +221,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
             {
                 if (content == null || !ReferenceEquals(snapshot.RouteIdentity, routeIdentity))
                 {
-                    Trace.TraceWarning("Cannot navigate: the route is no longer available.");
+                    LogNavigationRouteUnavailable(Logger);
                     return;
                 }
 

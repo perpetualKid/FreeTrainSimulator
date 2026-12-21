@@ -1,22 +1,31 @@
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Toolbox.Hosting;
 
 using GetText;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.ViewModels
 {
     /// <summary>Browses imported folders and route headers before a map session exists.</summary>
-    internal sealed class RouteBrowserViewModel : ObservableObject, IRouteBrowser
+    internal sealed partial class RouteBrowserViewModel : ObservableObject, IRouteBrowser
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(RouteBrowserViewModel));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Failed to discover routes in {FolderName}.")]
+        private static partial void LogRouteDiscoveryFailed(ILogger logger, string folderName, Exception exception);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Failed to browse Toolbox content.")]
+        private static partial void LogContentBrowseFailed(ILogger logger, Exception exception);
+
         private readonly Action<FolderModel, RouteModelHeader> openRoute;
         private ImmutableArray<FolderModel> folders = ImmutableArray<FolderModel>.Empty;
         private ImmutableArray<RouteModelHeader> routes = ImmutableArray<RouteModelHeader>.Empty;
@@ -129,7 +138,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
             }
             catch (Exception failure) when (CleanupExceptionPolicy.CanContinue(failure))
             {
-                Trace.TraceError($"Failed to discover routes in {folder.Name}: {failure}");
+                LogRouteDiscoveryFailed(Logger, folder.Name, failure);
                 if (enabled && version == discoveryVersion)
                     ReportFailure(failure);
             }
@@ -137,7 +146,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
 
         private void ReportFailure(Exception failure)
         {
-            Trace.TraceError($"Failed to browse Toolbox content: {failure}");
+            LogContentBrowseFailed(Logger, failure);
             
             if (!enabled)
                 return;

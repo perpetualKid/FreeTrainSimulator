@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.Hosting;
@@ -14,6 +14,7 @@ using FreeTrainSimulator.Toolbox.PathEditing;
 using FreeTrainSimulator.Toolbox.PopupWindows;
 
 using GetText;
+using Microsoft.Extensions.Logging;
 
 using DrawingColor = System.Drawing.Color;
 
@@ -31,8 +32,37 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
     /// (mirroring <see cref="HostedToolboxMenu"/>).
     /// </para>
     /// </summary>
-    internal sealed class TrainPathToolWindow : IToolboxToolWindow
+    internal sealed partial class TrainPathToolWindow : IToolboxToolWindow
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(TrainPathToolWindow));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogPreviewFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Saved-path composition is not available in this host.")]
+        private static partial void LogSavedPathCompositionUnavailable(ILogger logger);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogCompositionFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogCombineFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogStartAnchorPlacementFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogNewPathEditorUnavailable(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 7, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogBeginStartAnchorPlacementFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Unsupported path node action {Action}.")]
+        private static partial void LogUnsupportedPathNodeAction(ILogger logger, MapContextMenuAction action);
+
+        [LoggerMessage(EventId = 9, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogEditorCommandFailed(ILogger logger, string reason);
+
         private readonly Func<PathEditor> pathEditorAccessor;
         private readonly Func<ITrainPathToolingContext> toolingContextAccessor;
         private readonly Action<Action> gameThreadInvoker;
@@ -484,7 +514,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
 
             PublishCommandResult(result);
             if (!result.Success)
-                Trace.TraceWarning(result.Message);
+                LogPreviewFailed(Logger, result.Message);
             MarkDirty();
         }
 
@@ -504,7 +534,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
             {
                 if (setCompositionAsync == null)
                 {
-                    Trace.TraceWarning("Saved-path composition is not available in this host.");
+                    LogSavedPathCompositionUnavailable(Logger);
                     return;
                 }
                 if (append && (source == null || !cachedCompositionSources.Contains(source)))
@@ -528,7 +558,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         {
             PublishCommandResult(result);
             if (!result.Success)
-                Trace.TraceWarning(result.Message);
+                LogCompositionFailed(Logger, result.Message);
             MarkDirty();
         }
 
@@ -571,7 +601,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         {
             PublishCommandResult(result);
             if (!result.Success)
-                Trace.TraceWarning(result.Message);
+                LogCombineFailed(Logger, result.Message);
             MarkDirty();
         }
 
@@ -604,7 +634,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
 
                 PathEditorCommandResult result = pathEditor.SetStartAnchorCommand(anchor, isJunction);
                 if (!result.Success)
-                    Trace.TraceWarning(result.Message);
+                    LogStartAnchorPlacementFailed(Logger, result.Message);
                 MarkDirty();
             });
         }
@@ -814,7 +844,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
                 {
                     PathEditorCommandResult unavailable = PathEditorCommandResult.Failed("Cannot start a new path because no path editor is active.", null);
                     PublishCommandResult(unavailable);
-                    Trace.TraceWarning(unavailable.Message);
+                    LogNewPathEditorUnavailable(Logger, unavailable.Message);
                     MarkDirty();
                     return;
                 }
@@ -824,7 +854,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
                 if (result.Success)
                     activateMapInputAction();
                 else
-                    Trace.TraceWarning(result.Message);
+                    LogBeginStartAnchorPlacementFailed(Logger, result.Message);
                 MarkDirty();
             });
         }
@@ -911,7 +941,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
             Func<PathEditor, PathEditorCommandResult> command = CreateNodeActionCommand(action, nodeIndex);
             if (command == null)
             {
-                Trace.TraceWarning($"Unsupported path node action {action}.");
+                LogUnsupportedPathNodeAction(Logger, action);
                 return;
             }
 
@@ -938,7 +968,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
                 Func<PathEditor, PathEditorCommandResult> command = CreateNodeActionCommand(item.Action, item.NodeIndex);
                 if (command == null)
                 {
-                    Trace.TraceWarning($"Unsupported path node action {item.Action}.");
+                    LogUnsupportedPathNodeAction(Logger, item.Action);
                     return;
                 }
 
@@ -1053,7 +1083,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
                 return;
             }
 
-            Trace.TraceWarning(result.Message);
+            LogEditorCommandFailed(Logger, result.Message);
         }
 
         private void PublishCommandResult(PathEditorCommandResult result)

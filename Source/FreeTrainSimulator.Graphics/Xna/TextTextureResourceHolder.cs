@@ -1,14 +1,19 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Linq;
 
+using FreeTrainSimulator.Common.Logging;
+
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace FreeTrainSimulator.Graphics.Xna
 {
-    public class TextTextureResourceHolder : ResourceGameComponent<Texture2D>
+    public partial class TextTextureResourceHolder : ResourceGameComponent<Texture2D>
     {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Texture resource '{Text}' already added.")]
+        private static partial void LogDuplicateTextureResource(ILogger logger, string text);
+
         private readonly TextTextureRenderer textRenderer;
 
         public Texture2D EmptyTexture => textRenderer.EmptyTexture;
@@ -41,7 +46,7 @@ namespace FreeTrainSimulator.Graphics.Xna
                 if (previousResources.TryRemove(identifier, out texture))
                 {
                     if (!currentResources.TryAdd(identifier, texture))
-                        Trace.TraceInformation($"Texture Resource '{text}' already added.");
+                        LogDuplicateTextureResource(ApplicationSession.GetLogger(typeof(TextTextureResourceHolder)), text);
                 }
                 else
                 {

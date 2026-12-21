@@ -1,19 +1,21 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Recovery;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     /// <summary>Finds pinned checkpoints associated with sessions already admitted by recovery discovery.</summary>
-    public static class SaveTimelineCatalog
+    public static partial class SaveTimelineCatalog
     {
         /// <summary>Finds recording profile names for exact links with a local origin, without reading save or journal payloads.</summary>
         public static Task<ImmutableDictionary<string, (Guid SessionId, Guid CheckpointId, string ProfileName)>> DiscoverLocalReplayCheckpointsAsync(ImmutableArray<string> savePaths, string recoveryFolder, CancellationToken cancellationToken) =>
@@ -54,7 +56,7 @@ namespace FreeTrainSimulator.Models.SaveState
                 }
                 catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
                 {
-                    Trace.TraceWarning($"Could not read local checkpoint replay metadata for '{linkPath}': {error.Message}");
+                    LogLocalReplayMetadataReadFailure(ApplicationSession.GetLogger(typeof(SaveTimelineCatalog)), linkPath, error.Message);
                 }
             }
             cancellationToken.ThrowIfCancellationRequested();
@@ -85,14 +87,14 @@ namespace FreeTrainSimulator.Models.SaveState
                         FileInfo save = new FileInfo(Path.ChangeExtension(linkPath, FileNameExtensions.SaveFile));
                         if (save.Length == 0)
                         {
-                            Trace.TraceWarning($"Ignoring timeline link '{linkPath}': the checkpoint file is empty.");
+                            LogEmptyLinkedCheckpoint(ApplicationSession.GetLogger(typeof(SaveTimelineCatalog)), linkPath);
                             continue;
                         }
                         saves.Add((sessionId, new SaveTimelineCheckpoint { SavePath = save.FullName, HasMarkerLink = hasMarkerLink }, save.LastWriteTimeUtc));
                     }
                     catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
                     {
-                        Trace.TraceWarning($"Could not read linked checkpoint for '{linkPath}': {error.Message}");
+                        LogLinkedCheckpointReadFailure(ApplicationSession.GetLogger(typeof(SaveTimelineCatalog)), linkPath, error.Message);
                     }
                 }
             }
@@ -101,5 +103,14 @@ namespace FreeTrainSimulator.Models.SaveState
             return saves.OrderByDescending(save => save.SavedAt).ThenBy(save => save.Checkpoint.SavePath, StringComparer.Ordinal)
                 .ToLookup(save => save.SessionId, save => save.Checkpoint);
         }
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not read local checkpoint replay metadata for '{LinkPath}': {ErrorMessage}")]
+        private static partial void LogLocalReplayMetadataReadFailure(ILogger logger, string linkPath, string errorMessage);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Ignoring timeline link '{LinkPath}': the checkpoint file is empty.")]
+        private static partial void LogEmptyLinkedCheckpoint(ILogger logger, string linkPath);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Could not read linked checkpoint for '{LinkPath}': {ErrorMessage}")]
+        private static partial void LogLinkedCheckpointReadFailure(ILogger logger, string linkPath, string errorMessage);
     }
 }

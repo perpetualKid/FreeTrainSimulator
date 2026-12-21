@@ -6,14 +6,22 @@ using System.Management;
 using System.Runtime.InteropServices;
 using System.Text;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Native;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace FreeTrainSimulator.Common.Info
 {
-    public static class SystemInfo
+    public static partial class SystemInfo
     {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Trace, Message = "{SystemDetails}")]
+        private static partial void LogSystemDetails(ILogger logger, string systemDetails);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Trace, Message = "Could not query {Component} information.")]
+        private static partial void LogHardwareQueryFailure(ILogger logger, string component, Exception exception);
+
         public static string GraphicAdapterMemoryInformation { get; private set; }
         public static string CpuInformation { get; private set; }
 
@@ -38,19 +46,21 @@ namespace FreeTrainSimulator.Common.Info
 
         public static void WriteSystemDetails()
         {
+            ILogger logger = ApplicationSession.GetLogger(typeof(SystemInfo));
             StringBuilder builder = new StringBuilder();
             try
             {
-                WriteEnvironment(builder);
+                WriteEnvironment(builder, logger);
             }
             catch (Exception ex) when (ex is TypeInitializationException || ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
             {
                 builder.Append("Hardware information not available on this platform.");
             }
-            Trace.Write(builder.ToString());
+            if (logger.IsEnabled(LogLevel.Trace))
+                LogSystemDetails(logger, builder.ToString());
         }
 
-        private static void WriteEnvironment(StringBuilder output)
+        private static void WriteEnvironment(StringBuilder output, ILogger logger)
         {
             NativeStructs.MemoryStatusExtended buffer = new NativeStructs.MemoryStatusExtended { Size = 64 };
             NativeMethods.GlobalMemoryStatusEx(buffer);
@@ -62,7 +72,7 @@ namespace FreeTrainSimulator.Common.Info
             }
             catch (ManagementException error)
             {
-                Trace.WriteLine(error.Message);
+                LogHardwareQueryFailure(logger, "BIOS", error);
             }
             try
             {
@@ -75,7 +85,7 @@ namespace FreeTrainSimulator.Common.Info
             }
             catch (ManagementException error)
             {
-                Trace.WriteLine(error.Message);
+                LogHardwareQueryFailure(logger, "processor", error);
             }
             output.AppendLine(CultureInfo.InvariantCulture, $"{"Memory",-12}= {buffer.TotalPhysical / 1024f / 1024 / 1024:F1} GB");
             try
@@ -86,7 +96,7 @@ namespace FreeTrainSimulator.Common.Info
             }
             catch (ManagementException error)
             {
-                Trace.WriteLine(error.Message);
+                LogHardwareQueryFailure(logger, "video", error);
             }
 
             foreach (GraphicsAdapter adapter in GraphicsAdapter.Adapters)
@@ -103,7 +113,7 @@ namespace FreeTrainSimulator.Common.Info
             }
             catch (ManagementException error)
             {
-                Trace.WriteLine(error.Message);
+                LogHardwareQueryFailure(logger, "sound", error);
             }
             try
             {
@@ -116,7 +126,7 @@ namespace FreeTrainSimulator.Common.Info
             }
             catch (ManagementException error)
             {
-                Trace.WriteLine(error.Message);
+                LogHardwareQueryFailure(logger, "disk", error);
             }
             try
             {
@@ -126,7 +136,7 @@ namespace FreeTrainSimulator.Common.Info
             }
             catch (ManagementException error)
             {
-                Trace.WriteLine(error.Message);
+                LogHardwareQueryFailure(logger, "operating system", error);
             }
         }
 

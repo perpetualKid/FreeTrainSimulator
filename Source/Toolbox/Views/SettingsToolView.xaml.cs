@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -10,11 +9,13 @@ using System.Windows.Data;
 using System.Windows.Input;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Toolbox.ToolWindows;
 using FreeTrainSimulator.Toolbox.ViewModels;
 
 using GetText;
+using Microsoft.Extensions.Logging;
 
 using ProfileRow = FreeTrainSimulator.Toolbox.ViewModels.ManageProfilesViewModel.ProfileRow;
 
@@ -28,6 +29,17 @@ namespace FreeTrainSimulator.Toolbox.Views
     /// </summary>
     internal partial class SettingsToolView : UserControl
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(SettingsToolView));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Failed to list Toolbox profiles.")]
+        private static partial void LogToolboxProfilesListFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Failed to create a Toolbox profile.")]
+        private static partial void LogToolboxProfileCreateFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Failed to delete a Toolbox profile.")]
+        private static partial void LogToolboxProfileDeleteFailed(ILogger logger, Exception exception);
+
         private readonly CollectionContainer storedProfileRows = new CollectionContainer();
         private readonly CompositeCollection profileRows;
         private bool profileOperationInProgress;
@@ -83,7 +95,7 @@ namespace FreeTrainSimulator.Toolbox.Views
             }
             catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceError($"Failed to list Toolbox profiles: {failure}");
+                LogToolboxProfilesListFailed(Logger, failure);
                 ProfileStatus.Text = CatalogManager.Catalog.GetString("Could not load profiles: {0}", failure.Message);
             }
             finally
@@ -168,7 +180,7 @@ namespace FreeTrainSimulator.Toolbox.Views
             }
             catch (Exception failure) when (CleanupExceptionPolicy.CanContinue(failure))
             {
-                Trace.TraceError($"Failed to create a Toolbox profile: {failure}");
+                LogToolboxProfileCreateFailed(Logger, failure);
                 if (profileDraftRow == draft)
                     ProfileStatus.Text = CatalogManager.Catalog.GetString("Could not create the profile: {0}", failure.Message);
             }
@@ -273,7 +285,7 @@ namespace FreeTrainSimulator.Toolbox.Views
             catch (Exception failure) when (CleanupExceptionPolicy.CanContinue(failure))
             {
                 UpdateProfileList(profiles, row.Name);
-                Trace.TraceError($"Failed to delete a Toolbox profile: {failure}");
+                LogToolboxProfileDeleteFailed(Logger, failure);
                 ProfileStatus.Text = CatalogManager.Catalog.GetString("Could not complete the profile deletion: {0}", failure.Message);
             }
             finally

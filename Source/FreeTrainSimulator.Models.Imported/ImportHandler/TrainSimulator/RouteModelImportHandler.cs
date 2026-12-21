@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
@@ -22,7 +23,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     internal sealed partial class RouteModelImportHandler : ContentHandlerBase<RouteModelHeader>
     {
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(RouteModelImportHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(RouteModelImportHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Route refresh merge for folder '{FolderId}': imported={ImportedCount}, preserved={PreservedCount}, merged={MergedCount}")]
         private static partial void LogRouteRefreshMerge(ILogger logger, string folderId, int importedCount, int preservedCount, int mergedCount);

@@ -1,13 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Input;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics.MapView;
 using FreeTrainSimulator.Models.Content;
@@ -17,12 +17,45 @@ using FreeTrainSimulator.Runtime;
 using FreeTrainSimulator.Runtime.Track;
 
 using GetText;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.PathEditing
 {
 
-    internal sealed class PathEditor : PathEditorBase
+    internal sealed partial class PathEditor : PathEditorBase
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(PathEditor));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Failed to initialize path editor.")]
+        private static partial void LogPathEditorInitializationFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Path editor opened path '{PathId}' in repair mode because the path content has fatal route diagnostics.")]
+        private static partial void LogPathOpenedInRepairMode(ILogger logger, string pathId);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Cannot materialize pending route candidate preview: {Reason}")]
+        private static partial void LogPendingRouteCandidatePreviewFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Error, SkipEnabledCheck = true, Message = "Cannot evaluate passing-branch preview.")]
+        private static partial void LogPassingBranchPreviewEvaluationFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 5, Level = LogLevel.Warning, SkipEnabledCheck = true, Message = "Cannot resolve passing-branch preview.")]
+        private static partial void LogPassingBranchPreviewResolutionFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 6, Level = LogLevel.Warning, SkipEnabledCheck = true, Message = "Cannot resolve path preview.")]
+        private static partial void LogPathPreviewResolutionFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 7, Level = LogLevel.Information, Message = "Validated {RevalidatedCount} path(s) for route '{RouteId}'; {InvalidCount} invalid.")]
+        private static partial void LogPathsRevalidated(ILogger logger, int revalidatedCount, string routeId, int invalidCount);
+
+        [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Cannot finish path: {Reason}")]
+        private static partial void LogPathFinishFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 9, Level = LogLevel.Warning, Message = "Cannot commit moved path node: {Reason}")]
+        private static partial void LogMovedPathNodeCommitFailed(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 10, Level = LogLevel.Warning, SkipEnabledCheck = true, Message = "Cannot capture train path undo snapshot because the current path is invalid. {SnapshotContext}")]
+        private static partial void LogUndoSnapshotCaptureFailed(ILogger logger, string snapshotContext, Exception exception);
+
         internal const string NewPathId = "<New Path>";
 
         private readonly UserCommandController<UserCommand> userCommandController;
@@ -339,7 +372,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 if (!OwnsPathLoad(loadGeneration))
                     return false;
 
-                Trace.TraceError($"Failed to initialize path editor: {ex.Message}");
+                LogPathEditorInitializationFailed(Logger, ex);
                 return false;
             }
         }
@@ -359,7 +392,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             {
                 repairMode = true;
                 ClearRuntimePathState(true);
-                Trace.TraceWarning($"Path editor opened path '{requestedPath.Id}' in repair mode because the path content has fatal route diagnostics.");
+                LogPathOpenedInRepairMode(Logger, requestedPath.Id);
             }
             else
             {
@@ -1218,7 +1251,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             if (previewModel == null)
             {
                 SetPreviewPath(pendingAmbiguousSpanCommit.TentativeModel);
-                Trace.TraceWarning($"Cannot materialize pending route candidate preview: {failure}");
+                LogPendingRouteCandidatePreviewFailed(Logger, failure);
             }
             else
             {
@@ -3158,7 +3191,13 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 {
                     _ = Interlocked.CompareExchange(ref interactivePreviewCancellation, null, cancellation);
                     if (completed.IsFaulted)
-                        Trace.TraceError($"Cannot evaluate passing-branch preview: {completed.Exception?.GetBaseException().Message}");
+                    {
+                        // Observe faults even when logging is disabled or the completion is stale.
+                        AggregateException failure = completed.Exception;
+                        ILogger logger = Logger;
+                        if (logger.IsEnabled(LogLevel.Error))
+                            LogPassingBranchPreviewEvaluationFailed(logger, failure.GetBaseException());
+                    }
                     Action completion = () => CompleteGuidedPassingHover(capture, completed, token);
                     if (interactivePreviewDispatcher != null)
                         await interactivePreviewDispatcher(completion).ConfigureAwait(false);
@@ -3183,7 +3222,9 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             PathEditorCommandResult result;
             if (evaluationTask.IsFaulted)
             {
-                Trace.TraceWarning($"Cannot resolve passing-branch preview: {evaluationTask.Exception?.GetBaseException().Message}");
+                ILogger logger = Logger;
+                if (logger.IsEnabled(LogLevel.Warning))
+                    LogPassingBranchPreviewResolutionFailed(logger, evaluationTask.Exception.GetBaseException());
                 result = PathEditorCommandResult.Failed(CatalogManager.Catalog.GetString("The passing-branch preview could not be evaluated. Choose another track location to retry."), capture.SourceModel);
             }
             else
@@ -3244,7 +3285,9 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 return;
             if (resolutionTask.IsFaulted)
             {
-                Trace.TraceWarning($"Cannot resolve path preview: {resolutionTask.Exception?.GetBaseException().Message}");
+                ILogger logger = Logger;
+                if (logger.IsEnabled(LogLevel.Warning))
+                    LogPathPreviewResolutionFailed(logger, resolutionTask.Exception.GetBaseException());
                 return;
             }
 
@@ -3589,7 +3632,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             }
 
             if (revalidatedCount > 0)
-                Trace.TraceInformation($"Validated {revalidatedCount} path(s) for route '{routeModel.Id}'; {invalidCount} invalid.");
+                LogPathsRevalidated(Logger, revalidatedCount, routeModel.Id, invalidCount);
 
             return invalidCount;
         }
@@ -3623,14 +3666,14 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                     {
                         PathEditorCommandResult result = FinishPathCommand();
                         if (!result.Success)
-                            Trace.TraceWarning($"Cannot finish path: {result.Message}");
+                            LogPathFinishFailed(Logger, result.Message);
                         lastRoutePointClickTick = 0;
                     }
                     else
                     {
                         PathEditResult result = CommitPlacement();
                         if (!result.Success)
-                            Trace.TraceWarning($"Cannot commit moved path node: {result.Message}");
+                            LogMovedPathNodeCommitFailed(Logger, result.Message);
                         else if (IsBuildingRoute)
                             lastRoutePointClickTick = clickTick;
                     }
@@ -3938,7 +3981,9 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             }
             catch (InvalidOperationException ex)
             {
-                Trace.TraceWarning($"Cannot capture train path undo snapshot because the current path is invalid: {ex.Message}. {BuildSnapshotContext()}");
+                ILogger logger = Logger;
+                if (logger.IsEnabled(LogLevel.Warning))
+                    LogUndoSnapshotCaptureFailed(logger, BuildSnapshotContext(), ex);
                 return null;
             }
         }

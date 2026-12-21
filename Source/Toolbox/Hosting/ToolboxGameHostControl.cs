@@ -10,16 +10,23 @@ using System.Windows.Forms.Integration;
 using System.Windows.Interop;
 using System.Windows.Threading;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Native;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Toolbox.PathEditing;
 using FreeTrainSimulator.Toolbox.Settings;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.Hosting
 {
-    public sealed class ToolboxGameHostControl : WindowsFormsHost
+    public sealed partial class ToolboxGameHostControl : WindowsFormsHost
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(ToolboxGameHostControl));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Hosted game thread failed.")]
+        private static partial void LogHostedGameThreadFailed(ILogger logger, Exception exception);
+
         private readonly HostPanel hostPanel;
         private readonly Lock syncLock = new Lock();
         private readonly TaskCompletionSource<GameWindow> ready = new TaskCompletionSource<GameWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -270,7 +277,7 @@ namespace FreeTrainSimulator.Toolbox.Hosting
                     gameThreadCompletion.TrySetResult();
                 else
                 {
-                    System.Diagnostics.Trace.TraceError($"[ToolboxGameHost] Hosted game thread failed: {failure}");
+                    LogHostedGameThreadFailed(Logger, failure);
                     gameThreadCompletion.TrySetException(failure);
                 }
             }

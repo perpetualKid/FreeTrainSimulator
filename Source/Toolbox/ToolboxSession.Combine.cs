@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -13,11 +12,15 @@ using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.PathEditing;
 using FreeTrainSimulator.Toolbox.ToolWindows;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox
 {
     internal sealed partial class ToolboxSession
     {
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Combine of saved paths '{FirstId}'/'{SecondId}' failed.")]
+        private static partial void LogSavedPathCombineFailed(ILogger logger, string firstId, string secondId, Exception exception);
+
         private CancellationTokenSource combineRequest;
         private long combineRequestVersion;
         private PendingPathCombination pendingPathCombination;
@@ -117,7 +120,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or MemoryPack.MemoryPackSerializationException)
             {
-                Trace.TraceWarning($"Combine of saved paths '{firstId}'/'{secondId}' failed: {error}");
+                LogSavedPathCombineFailed(Logger, firstId, secondId, error);
                 await game.InvokeOnGameThreadAsync(() =>
                 {
                     if (IsCurrentCombine(request, route, content, version, editor, world))

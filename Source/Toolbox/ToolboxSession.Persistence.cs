@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -9,11 +8,42 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Toolbox.PathEditing;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox
 {
     internal sealed partial class ToolboxSession
     {
+        [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "Cannot save train path because the active route or path changed before save submission.")]
+        private static partial void LogTrainPathSaveSubmissionStale(ILogger logger);
+
+        [LoggerMessage(EventId = 7, Level = LogLevel.Information, Message = "Save As for train path '{PathId}' was not confirmed.")]
+        private static partial void LogTrainPathSaveAsNotConfirmed(ILogger logger, string pathId);
+
+        [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Cannot save train path because the active route or path changed before persistence began.")]
+        private static partial void LogTrainPathPersistenceStale(ILogger logger);
+
+        [LoggerMessage(EventId = 9, Level = LogLevel.Warning, Message = "{Reason}")]
+        private static partial void LogTrainPathPersistenceBlocked(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 10, Level = LogLevel.Warning, Message = "Train path persistence succeeded, but save finalization was canceled: {Reason}")]
+        private static partial void LogTrainPathSaveFinalizationCanceled(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 11, Level = LogLevel.Information, Message = "Train path save was canceled: {Reason}")]
+        private static partial void LogTrainPathSaveCanceled(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 12, Level = LogLevel.Error, Message = "Train path persistence succeeded, but save finalization failed.")]
+        private static partial void LogTrainPathSaveFinalizationFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 13, Level = LogLevel.Error, Message = "Failed to save train path.")]
+        private static partial void LogTrainPathSaveFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 14, Level = LogLevel.Information, Message = "Train path list refresh was canceled after save: {Reason}")]
+        private static partial void LogTrainPathListRefreshCanceled(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 15, Level = LogLevel.Error, Message = "Failed to refresh the train path list after save.")]
+        private static partial void LogTrainPathListRefreshFailed(ILogger logger, Exception exception);
+
         private PathEditor saveDialogEditor;
         private PathModel saveDialogSource;
         private long saveDialogRouteVersion;
@@ -66,7 +96,7 @@ namespace FreeTrainSimulator.Toolbox
                 || !ReferenceEquals(submittedSourceModel, saveDialogSource) || saveDialogRouteVersion != saveRouteContentVersion
                 || !string.Equals(editor.PathId, saveRequest.SourcePathId, StringComparison.OrdinalIgnoreCase))
             {
-                Trace.TraceWarning("Cannot save train path because the active route or path changed before save submission.");
+                LogTrainPathSaveSubmissionStale(Logger);
                 return;
             }
 
@@ -79,7 +109,7 @@ namespace FreeTrainSimulator.Toolbox
 
                 if (!saveRequest.CanSubmit(targetPathExists))
                 {
-                    Trace.TraceInformation($"Save As for train path '{saveRequest.PathDetails.Id}' was not confirmed.");
+                    LogTrainPathSaveAsNotConfirmed(Logger, saveRequest.PathDetails.Id);
                     return;
                 }
 
@@ -88,7 +118,7 @@ namespace FreeTrainSimulator.Toolbox
                     if (IsStopping || saveRouteContentVersion != routeContentVersion || !ReferenceEquals(selectedRoute, route)
                         || !ReferenceEquals(pathEditor, editor) || !ReferenceEquals(editor.TryCaptureCurrentPathModel(), submittedSourceModel))
                     {
-                        Trace.TraceWarning("Cannot save train path because the active route or path changed before persistence began.");
+                        LogTrainPathPersistenceStale(Logger);
                         return Task.FromResult<PathSaveOperation>(null);
                     }
                     return Task.FromResult(editor.BeginSave(saveRequest.PathDetails));
@@ -101,7 +131,7 @@ namespace FreeTrainSimulator.Toolbox
                 PathPersistenceValidationResult validation = await PathSaveOperationConsumer.ConsumeAsync(editor, operation, game.InvokeOnGameThreadAsync).ConfigureAwait(false);
                 if (!validation.PersistenceAllowed)
                 {
-                    Trace.TraceWarning(validation.FailureMessage);
+                    LogTrainPathPersistenceBlocked(Logger, validation.FailureMessage);
                     await game.InvokeOnGameThreadAsync(() =>
                     {
                         if (ReferenceEquals(pathEditor, editor))
@@ -124,10 +154,10 @@ namespace FreeTrainSimulator.Toolbox
             {
                 if (PersistenceSucceeded(operation))
                 {
-                    Trace.TraceWarning($"Train path persistence succeeded, but save finalization was canceled: {ex.Message}");
+                    LogTrainPathSaveFinalizationCanceled(Logger, ex.Message);
                     return;
                 }
-                Trace.TraceInformation($"Train path save was canceled: {ex.Message}");
+                LogTrainPathSaveCanceled(Logger, ex.Message);
                 await ReportTrainPathStatusWarningAsync(editor, saveRequest.SourcePathId, operation?.SourceModel ?? submittedSourceModel,
                     game.Catalog.GetString("Path save was canceled. Your changes are still available; try saving again.")).ConfigureAwait(false);
                 return;
@@ -136,10 +166,10 @@ namespace FreeTrainSimulator.Toolbox
             {
                 if (PersistenceSucceeded(operation))
                 {
-                    Trace.TraceError($"Train path persistence succeeded, but save finalization failed: {ex}");
+                    LogTrainPathSaveFinalizationFailed(Logger, ex);
                     return;
                 }
-                Trace.TraceError($"Failed to save train path: {ex}");
+                LogTrainPathSaveFailed(Logger, ex);
                 string message = ex is UnauthorizedAccessException
                     ? game.Catalog.GetString("The path could not be saved because access was denied. Your changes are still available; try saving again.")
                     : game.Catalog.GetString("The path could not be saved. Your changes are still available; try saving again.");
@@ -198,11 +228,11 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (OperationCanceledException ex)
             {
-                Trace.TraceInformation($"Train path list refresh was canceled after save: {ex.Message}");
+                LogTrainPathListRefreshCanceled(Logger, ex.Message);
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                Trace.TraceError($"Failed to refresh the train path list after save: {ex}");
+                LogTrainPathListRefreshFailed(Logger, ex);
             }
         }
     }

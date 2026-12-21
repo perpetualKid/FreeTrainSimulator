@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -240,7 +239,7 @@ namespace FreeTrainSimulator.Menu
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
                 {
-                    Trace.TraceWarning($"Could not read recovery sessions in '{folder}': {error}");
+                    LogReadRecoverySessionsFailed(Logger, folder, error);
                     if (!token.IsCancellationRequested)
                         recoveryStatus.Text = catalog.GetString("Could not read the recovery folder. Check the log for details.");
                 }
@@ -274,7 +273,7 @@ namespace FreeTrainSimulator.Menu
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceWarning($"Could not discover saved checkpoints: {error}");
+                LogDiscoverSavedCheckpointsFailed(Logger, error);
                 if (!token.IsCancellationRequested && version == checkpointCatalogVersion)
                 {
                     linkedCheckpoints = null;

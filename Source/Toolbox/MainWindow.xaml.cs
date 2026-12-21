@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -26,10 +25,59 @@ using FreeTrainSimulator.Toolbox.ViewModels;
 
 using GetText;
 
+using Microsoft.Extensions.Logging;
+
 namespace FreeTrainSimulator.Toolbox
 {
     public partial class MainWindow : Window, IDisposable
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(MainWindow));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Failed to initialize Toolbox shell.")]
+        private static partial void LogShellInitializationFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "Stored Toolbox dock layout length: {Length} characters.")]
+        private static partial void LogStoredDockLayoutLength(ILogger logger, int length);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Failed to open the map workspace.")]
+        private static partial void LogMapWorkspaceOpenFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Failed to update Toolbox input capture after deactivation.")]
+        private static partial void LogInputCaptureUpdateFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 5, Level = LogLevel.Information, Message = "Train path save was canceled: {Reason}")]
+        private static partial void LogTrainPathSaveCanceled(ILogger logger, string reason);
+
+        [LoggerMessage(EventId = 6, Level = LogLevel.Error, Message = "Failed to save train path.")]
+        private static partial void LogTrainPathSaveFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 7, Level = LogLevel.Error, Message = "Failed to save screenshot.")]
+        private static partial void LogScreenshotSaveFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 8, Level = LogLevel.Warning, Message = "Cannot restore Path Chart: the dock layout has no lower map panel.")]
+        private static partial void LogPathChartPanelMissing(ILogger logger);
+
+        [LoggerMessage(EventId = 9, Level = LogLevel.Warning, Message = "Skipping persisted dock layout because it restores MapViewDocument as a floating window.")]
+        private static partial void LogFloatingMapLayoutSkipped(ILogger logger);
+
+        [LoggerMessage(EventId = 10, Level = LogLevel.Error, Message = "Failed to load dock layout.")]
+        private static partial void LogDockLayoutLoadFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 11, Level = LogLevel.Warning, Message = "Failed to capture default dock layout.")]
+        private static partial void LogDefaultDockLayoutCaptureFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 12, Level = LogLevel.Warning, Message = "Failed to save dock layout.")]
+        private static partial void LogDockLayoutSaveFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 13, Level = LogLevel.Error, Message = "Failed to reset settings to defaults.")]
+        private static partial void LogSettingsResetFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 14, Level = LogLevel.Error, Message = "Failed to reset dock layout.")]
+        private static partial void LogDockLayoutResetFailed(ILogger logger, Exception exception);
+
+        [LoggerMessage(EventId = 15, Level = LogLevel.Error, Message = "Failed to shut down Toolbox window cleanly.")]
+        private static partial void LogShutdownFailed(ILogger logger, Exception exception);
+
         private const string RouteToolWindowContentId = "RouteToolWindow";
         private const string DebugToolWindowContentId = "DebugToolWindow";
         private const string LogToolWindowContentId = "LogToolWindow";
@@ -156,7 +204,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception ex) when (CleanupExceptionPolicy.CanContinue(ex))
             {
-                Trace.TraceError($"Failed to initialize Toolbox shell: {ex}");
+                LogShellInitializationFailed(Logger, ex);
                 viewModel.WorkspaceStatus = CatalogManager.Catalog.GetString("Toolbox startup failed. See the log for details.") + Environment.NewLine + ex.Message;
                 viewModel.ShowRouteToolCommand.RaiseCanExecuteChanged();
             }
@@ -172,7 +220,7 @@ namespace FreeTrainSimulator.Toolbox
             CatalogManager.SetCatalogDomainPattern(CatalogDomainPattern.AssemblyName, null, RuntimeInfo.LocalesFolder);
             ApplicationSession.Current?.SetLogLevel(userSettings.LogLevel);
             logFileName = ApplicationSession.Current?.LogPath;
-            Trace.TraceInformation($"Stored Toolbox dock layout length: {toolboxSettings.DockLayoutJson?.Length ?? 0} characters.");
+            LogStoredDockLayoutLength(Logger, toolboxSettings.DockLayoutJson?.Length ?? 0);
             ApplyWpfLanguage(userSettings.Language);
             await LoadDockLayoutAsync().ConfigureAwait(true);
             SynchronizeMapDocument();
@@ -226,7 +274,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception ex) when (CleanupExceptionPolicy.CanContinue(ex))
             {
-                Trace.TraceError($"Failed to open the map workspace: {ex}");
+                LogMapWorkspaceOpenFailed(Logger, ex);
                 viewModel.WorkspaceStatus = CatalogManager.Catalog.GetString("The map workspace could not start. See the log for details.") + Environment.NewLine + ex.Message;
             }
         }
@@ -406,7 +454,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (InvalidOperationException ex)
             {
-                Trace.TraceWarning($"Failed to update Toolbox input capture after deactivation: {ex.Message}");
+                LogInputCaptureUpdateFailed(Logger, ex);
             }
         }
 
@@ -470,19 +518,19 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (OperationCanceledException ex)
             {
-                Trace.TraceInformation($"Train path save was canceled: {ex.Message}");
+                LogTrainPathSaveCanceled(Logger, ex.Message);
             }
             catch (InvalidOperationException ex)
             {
-                Trace.TraceError($"Failed to save train path: {ex}");
+                LogTrainPathSaveFailed(Logger, ex);
             }
             catch (IOException ex)
             {
-                Trace.TraceError($"Failed to save train path: {ex}");
+                LogTrainPathSaveFailed(Logger, ex);
             }
             catch (UnauthorizedAccessException ex)
             {
-                Trace.TraceError($"Failed to save train path: {ex}");
+                LogTrainPathSaveFailed(Logger, ex);
             }
         }
 
@@ -507,15 +555,15 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (InvalidOperationException ex)
             {
-                Trace.TraceError($"Failed to save screenshot: {ex}");
+                LogScreenshotSaveFailed(Logger, ex);
             }
             catch (IOException ex)
             {
-                Trace.TraceError($"Failed to save screenshot: {ex}");
+                LogScreenshotSaveFailed(Logger, ex);
             }
             catch (UnauthorizedAccessException ex)
             {
-                Trace.TraceError($"Failed to save screenshot: {ex}");
+                LogScreenshotSaveFailed(Logger, ex);
             }
         }
 
@@ -818,7 +866,7 @@ namespace FreeTrainSimulator.Toolbox
                     }
                     if (mapPanel == null)
                     {
-                        Trace.TraceWarning("Cannot restore Path Chart: the dock layout has no lower map panel.");
+                        LogPathChartPanelMissing(Logger);
                         return null;
                     }
                     pane = new LayoutAnchorablePane() { DockHeight = new GridLength(160) };
@@ -984,7 +1032,7 @@ namespace FreeTrainSimulator.Toolbox
 
                 if (IsMapDocumentFloating())
                 {
-                    Trace.TraceWarning("Skipping persisted dock layout because it restores MapViewDocument as a floating window.");
+                    LogFloatingMapLayoutSkipped(Logger);
                     toolboxSettings.DockLayoutJson = null;
                     toolboxSettings = await currentProfile.UpdateSettingsModel(toolboxSettings, CancellationToken.None).ConfigureAwait(true);
                     ResetDockLayoutToDefault();
@@ -993,7 +1041,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidOperationException || ex is JsonException)
             {
-                Trace.TraceError($"Failed to load dock layout: {ex.Message}");
+                LogDockLayoutLoadFailed(Logger, ex);
             }
         }
 
@@ -1019,7 +1067,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidOperationException)
             {
-                Trace.TraceWarning($"Failed to capture default dock layout: {ex.Message}");
+                LogDefaultDockLayoutCaptureFailed(Logger, ex);
             }
         }
 
@@ -1119,7 +1167,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception ex) when (ex is not ObjectDisposedException)
             {
-                Trace.TraceWarning($"Failed to save dock layout: {ex.Message}");
+                LogDockLayoutSaveFailed(Logger, ex);
             }
         }
 
@@ -1156,7 +1204,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (InvalidOperationException ex)
             {
-                Trace.TraceError($"Failed to reset settings to defaults: {ex}");
+                LogSettingsResetFailed(Logger, ex);
             }
         }
 
@@ -1179,7 +1227,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception ex) when (ex is IOException || ex is InvalidOperationException || ex is JsonException)
             {
-                Trace.TraceError($"Failed to reset dock layout: {ex.Message}");
+                LogDockLayoutResetFailed(Logger, ex);
             }
         }
 
@@ -1355,7 +1403,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception ex) when (ex is not OutOfMemoryException and not AccessViolationException)
             {
-                Trace.TraceError($"Failed to shut down Toolbox window cleanly: {ex}");
+                LogShutdownFailed(Logger, ex);
                 MessageBox.Show(this,
                     shutdownCompleted
                         ? CatalogManager.Catalog.GetString("Toolbox encountered an error while shutting down. Resources were released safely and the window will close. Changes may not have been saved. See the log for details.")

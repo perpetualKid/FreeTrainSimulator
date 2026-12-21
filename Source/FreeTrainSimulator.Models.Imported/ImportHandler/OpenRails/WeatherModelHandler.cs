@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
 
@@ -72,7 +73,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails
             }
             else
             {
-                LogMissingWeatherFile(ImportLogging.CreateLogger(typeof(WeatherModelHandler)), filePath);
+                LogMissingWeatherFile(ApplicationSession.GetLogger(typeof(WeatherModelHandler)), filePath);
                 return null;
             }
         }

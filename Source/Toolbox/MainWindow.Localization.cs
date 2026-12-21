@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -8,6 +7,7 @@ using AvalonDock.Layout;
 
 using GetText;
 using GetText.Wpf;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox
 {
@@ -21,6 +21,9 @@ namespace FreeTrainSimulator.Toolbox
     // (e.g. the dynamic status-bar fields) are intentionally skipped by the localizer and stay dynamic.
     public partial class MainWindow
     {
+        [LoggerMessage(EventId = 20, Level = LogLevel.Trace, SkipEnabledCheck = true, Message = "{Reason}")]
+        private static partial void LogUnsupportedWpfCulture(ILogger logger, string reason);
+
         // Remembers the original (pre-translation) string values so a later language switch can revert before
         // re-localizing. This is the GetText.Wpf store for the WPF shell tree; the hosted MonoGame host form
         // has no localizable WinForms controls, so it needs no separate WinForms localization store.
@@ -95,7 +98,9 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (CultureNotFoundException exception)
             {
-                Trace.WriteLine(exception.Message);
+                ILogger logger = Logger;
+                if (logger.IsEnabled(LogLevel.Trace))
+                    LogUnsupportedWpfCulture(logger, exception.Message);
                 return CultureInfo.InstalledUICulture;
             }
         }

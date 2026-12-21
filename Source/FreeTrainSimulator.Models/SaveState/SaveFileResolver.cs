@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     /// <summary>Discovers pinned save files without moving them or reading their contents.</summary>
-    public static class SaveFileResolver
+    public static partial class SaveFileResolver
     {
         internal const string DedicatedFolderName = "Saves";
 
@@ -92,9 +94,12 @@ namespace FreeTrainSimulator.Models.SaveState
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceWarning($"Could not search optional save folder '{folder}': {error.Message}");
+                LogOptionalFolderSearchFailure(ApplicationSession.GetLogger(typeof(SaveFileResolver)), folder, error.Message);
                 return [];
             }
         }
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not search optional save folder '{Folder}': {ErrorMessage}")]
+        private static partial void LogOptionalFolderSearchFailure(ILogger logger, string folder, string errorMessage);
     }
 }

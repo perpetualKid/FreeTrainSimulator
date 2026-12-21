@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
@@ -20,7 +21,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     internal sealed partial class ActivityModelImportHandler : ContentHandlerBase<ActivityModelHeader>
     {
-        private static ILogger Logger => ImportLogging.CreateLogger(typeof(ActivityModelImportHandler));
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(ActivityModelImportHandler));
 
         [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not read activity file {FilePath}.")]
         private static partial void LogActivityFileUnavailable(ILogger logger, string filePath, Exception exception);

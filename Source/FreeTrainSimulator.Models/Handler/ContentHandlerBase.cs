@@ -1,16 +1,18 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.IO;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Base;
 
 using MemoryPack;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.Handler
 {
@@ -21,7 +23,7 @@ namespace FreeTrainSimulator.Models.Handler
     /// domain-specific loading and query logic.
     /// </summary>
     /// <typeparam name="TModel">The model type managed by this handler.</typeparam>
-    public abstract class ContentHandlerBase<TModel> where TModel : ModelBase
+    public abstract partial class ContentHandlerBase<TModel> where TModel : ModelBase
     {
         public const string SaveStateExtension = FileNameExtensions.SaveFile;
 
@@ -78,7 +80,7 @@ namespace FreeTrainSimulator.Models.Handler
             }
             catch (Exception ex)
             {
-                Trace.TraceError(ex.Message);
+                LogSaveFailure(ApplicationSession.GetLogger(typeof(ContentHandlerBase<TModel>)), ex.Message);
                 throw;
             }
             return model;
@@ -109,7 +111,7 @@ namespace FreeTrainSimulator.Models.Handler
                     }
                     catch (Exception ex)
                     {
-                        Trace.TraceError(ex.Message);
+                        LogDirectoryCreationFailure(ApplicationSession.GetLogger(typeof(ContentHandlerBase<TModel>)), ex.Message);
                         throw;
                     }
                 }
@@ -182,5 +184,11 @@ namespace FreeTrainSimulator.Models.Handler
         /// Cast a Full Model task to Base Model task to mimic task covariance
         /// </summary>
         protected static async Task<TModel> Cast<TExtendedModel>(Task<TExtendedModel> t) where TExtendedModel : TModel => t != null ? await t.ConfigureAwait(false) : null;
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "{ErrorMessage}")]
+        private static partial void LogSaveFailure(ILogger logger, string errorMessage);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "{ErrorMessage}")]
+        private static partial void LogDirectoryCreationFailure(ILogger logger, string errorMessage);
     }
 }

@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 
 using FreeTrainSimulator.Common.DebugInfo;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Runtime.Track;
+
+using static FreeTrainSimulator.Graphics.MapView.Widgets.MapWidgetDiagnostics;
 
 namespace FreeTrainSimulator.Graphics.MapView.Widgets
 {
@@ -81,7 +83,7 @@ namespace FreeTrainSimulator.Graphics.MapView.Widgets
                 PlatformName = PlatformName[(StationName.Length + 1)..];
 
             if (PathSections.Length == 0)
-                Trace.TraceWarning($"Platform items {start.TrackItemId} and {end.TrackItemId} could not be linked on the underlying track database for track nodes {start.VectorNode.NodeIndex} and {end.VectorNode.NodeIndex}. This may indicate an error or inconsistency in the route data.");
+                LogPlatformLinkFailure(ApplicationSession.GetLogger(typeof(PlatformPath)), start.TrackItemId, end.TrackItemId, start.VectorNode.NodeIndex, end.VectorNode.NodeIndex);
             SetBounds();
         }
 
@@ -101,7 +103,7 @@ namespace FreeTrainSimulator.Graphics.MapView.Widgets
                     continue;
                 if (!platformItemMappings.TryGetValue(start.LinkedId, out PlatformTrackItem end))
                 {
-                    Trace.TraceError($"Platform Item pair not found for Source Id {start.TrackItemId} to target {start.LinkedId}");
+                    LogMissingPlatformPair(ApplicationSession.GetLogger(typeof(PlatformPath)), start.TrackItemId, start.LinkedId);
                 }
                 else
                 {

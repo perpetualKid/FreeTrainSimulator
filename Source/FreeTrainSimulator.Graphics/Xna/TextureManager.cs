@@ -1,12 +1,13 @@
 ﻿using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 
+using Microsoft.Extensions.Logging;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -14,8 +15,23 @@ using Orts.Formats.Msts.Files;
 
 namespace FreeTrainSimulator.Graphics.Xna
 {
-    public class TextureManager : ResourceGameComponent<Texture2D>
+    public partial class TextureManager : ResourceGameComponent<Texture2D>
     {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Missing texture {FilePath} replaced with default texture.")]
+        private static partial void LogDefaultTexture(ILogger logger, string filePath);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Required DDS texture {FilePath} does not exist; trying ACE texture instead.")]
+        private static partial void LogDdsFallback(ILogger logger, string filePath);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Unsupported texture format: {FilePath}")]
+        private static partial void LogUnsupportedTexture(ILogger logger, string filePath);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Texture file {FileName} not found or invalid data.")]
+        private static partial void LogUnavailableTexture(ILogger logger, string fileName);
+
+        [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "Skipped texture {FilePath}.")]
+        private static partial void LogSkippedTexture(ILogger logger, string filePath, Exception exception);
+
         private bool resourcesDisposed;
         private ExceptionDispatchInfo releaseFailure;
 
@@ -95,7 +111,7 @@ namespace FreeTrainSimulator.Graphics.Xna
             Texture2D texture = Get(identifier, () => LoadTexture(path, Game));
             if (texture == null)
             {
-                Trace.TraceWarning($"Missing texture {path} replaced with default texture");
+                LogDefaultTexture(ApplicationSession.GetLogger(typeof(TextureManager)), path);
                 texture = defaultTexture;
             }
             return texture;
@@ -129,7 +145,7 @@ namespace FreeTrainSimulator.Graphics.Xna
                                 DDSLib.DDSFromFile(path, game.GraphicsDevice, true, out result);
                             else
                             {
-                                Trace.TraceWarning($"Required dds texture {path} not existing; trying ace texture instead.");
+                                LogDdsFallback(ApplicationSession.GetLogger(typeof(TextureManager)), path);
                                 result = LoadTexture(Path.ChangeExtension(path, "ace"), game);
                             }
                             break;
@@ -174,15 +190,15 @@ namespace FreeTrainSimulator.Graphics.Xna
                             break;
                         }
                     default:
-                        Trace.TraceWarning("Unsupported texture format: {0}", path);
+                        LogUnsupportedTexture(ApplicationSession.GetLogger(typeof(TextureManager)), path);
                         break;
                 }
                 if (result == null)
-                    Trace.TraceWarning($"File {0} not found or invalid data.");
+                    LogUnavailableTexture(ApplicationSession.GetLogger(typeof(TextureManager)), Path.GetFileName(path));
             }
             catch (Exception ex) when (ex is SystemException)
             {
-                Trace.TraceWarning($"Skipped texture with error: {ex.Message} in {path}");
+                LogSkippedTexture(ApplicationSession.GetLogger(typeof(TextureManager)), path, ex);
             }
             return result;
         }

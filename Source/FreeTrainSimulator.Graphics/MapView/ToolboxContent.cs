@@ -2,17 +2,19 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.DebugInfo;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics.MapView.Widgets;
 using FreeTrainSimulator.Graphics.Xna;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Graphics.MapView
 {
@@ -23,8 +25,20 @@ namespace FreeTrainSimulator.Graphics.MapView
         EditPath,
     }
 
-    public sealed class ToolboxContent : ContentBase, IPathEditorContext, IPathEditorContextServicesAccessor, ITrackNodeInfoContext, ITrackItemInfoContext
+    public sealed partial class ToolboxContent : ContentBase, IPathEditorContext, IPathEditorContextServicesAccessor, ITrackNodeInfoContext, ITrackItemInfoContext
     {
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Cannot navigate to {DatabaseType} track item {TrackItemIndex}: the item or database is unavailable.")]
+        private static partial void LogUnavailableTrackItem(ILogger logger, TrackDataBaseType databaseType, int trackItemIndex);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Cannot navigate to track node {TrackNodeIndex}: the node or database is unavailable.")]
+        private static partial void LogUnavailableTrackNode(ILogger logger, int trackNodeIndex);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Cannot navigate to track node {TrackNodeIndex}: no track segments are available.")]
+        private static partial void LogMissingTrackSegments(ILogger logger, int trackNodeIndex);
+
+        [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "Cannot navigate to track node {TrackNodeIndex}: unsupported node type.")]
+        private static partial void LogUnsupportedTrackNode(ILogger logger, int trackNodeIndex);
+
         private (double distance, INameValueInformationProvider statusItem) nearestSegmentForStatus;
         private (double distance, INameValueInformationProvider statusItem) nearestItemForStatus;
 
@@ -155,7 +169,7 @@ namespace FreeTrainSimulator.Graphics.MapView
             Models.Track.TrackItemBase trackItem = trackWorld?.TrackItemByIndex(index, databaseType);
             if (trackItem == null)
             {
-                Trace.TraceWarning("Cannot navigate to {0} track item {1}: the item or database is unavailable.", databaseType, index);
+                LogUnavailableTrackItem(ApplicationSession.GetLogger(typeof(ToolboxContent)), databaseType, index);
                 return false;
             }
 
@@ -174,7 +188,7 @@ namespace FreeTrainSimulator.Graphics.MapView
             TrackNodeBase node = trackWorld?.TrackNodeByIndex(index, searchRoads ? TrackDataBaseType.Road : TrackDataBaseType.Rail);
             if (node == null)
             {
-                Trace.TraceWarning("Cannot navigate to track node {0}: the node or database is unavailable.", index);
+                LogUnavailableTrackNode(ApplicationSession.GetLogger(typeof(ToolboxContent)), index);
                 return false;
             }
 
@@ -186,7 +200,7 @@ namespace FreeTrainSimulator.Graphics.MapView
                     section = index < sections.Length ? sections[index] : null;
                     if (section == null || section.SectionSegments.Count == 0)
                     {
-                        Trace.TraceWarning("Cannot navigate to track node {0}: no track segments are available.", index);
+                        LogMissingTrackSegments(ApplicationSession.GetLogger(typeof(ToolboxContent)), index);
                         return false;
                     }
 
@@ -213,7 +227,7 @@ namespace FreeTrainSimulator.Graphics.MapView
                     break;
 
                 default:
-                    Trace.TraceWarning("Cannot navigate to track node {0}: unsupported node type.", index);
+                    LogUnsupportedTrackNode(ApplicationSession.GetLogger(typeof(ToolboxContent)), index);
                     return false;
             }
             Pin(BuildTrackNodeDetails(index, searchRoads, node, section));

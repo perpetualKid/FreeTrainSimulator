@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,12 +39,15 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             string logPath;
             string savePath = Path.Combine(RuntimeInfo.UserDataFolder, "Incomplete" + FileNameExtensions.SaveFile);
+            Assert.IsFalse(ApplicationSession.GetLogger(typeof(ContentModelConverter)).IsEnabled(LogLevel.Warning));
             using (ApplicationSession session = ApplicationSession.Start())
             {
                 logPath = session.LogPath;
+                session.EnableDiagnosticCounting();
                 // A recognized signature without the rest of the header is an invalid native save.
                 await File.WriteAllBytesAsync(savePath, "FTSSAVE\0"u8.ToArray(), token).ConfigureAwait(false);
-                ILogger logger = session.LoggerFactory.CreateLogger(typeof(ContentModelConverter).FullName);
+                ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
+                Assert.IsTrue(logger.IsEnabled(LogLevel.Warning));
                 using (logger.BeginScope("Import folder={FolderId}", folder.Id))
                 using (logger.BeginScope("Import route={RouteId}", route.Id))
                 {
@@ -51,13 +55,24 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.HasCount(1, saves);
                     Assert.AreEqual(false, saves[0].ValidState);
                 }
+                int warnings = session.DiagnosticEventCount(TraceEventType.Warning);
+                Assert.AreEqual(1, warnings);
+                session.SetLogLevel(TraceEventType.Critical);
+                string filteredSavePath = Path.Combine(RuntimeInfo.UserDataFolder, "Filtered" + FileNameExtensions.SaveFile);
+                await File.WriteAllBytesAsync(filteredSavePath, "FTSSAVE\0"u8.ToArray(), token).ConfigureAwait(false);
+                _ = await SavePointModelHandler.ExpandSavePointModels(route, "Filtered", token).ConfigureAwait(false);
+                Assert.AreEqual(warnings + 1, session.DiagnosticEventCount(TraceEventType.Warning));
+                Trace.TraceWarning("Filtered legacy warning");
+                Assert.AreEqual(warnings + 2, session.DiagnosticEventCount(TraceEventType.Warning));
             }
 
+            Assert.IsFalse(ApplicationSession.GetLogger(typeof(ContentModelConverter)).IsEnabled(LogLevel.Warning));
             string log = await File.ReadAllTextAsync(logPath, token).ConfigureAwait(false);
             StringAssert.Contains(log, $"[Warning] {typeof(SavePointModelHandler).FullName} (LogInvalidSave) => Import folder={folder.Id} => Import route={route.Id}: Savepoint file {savePath}");
             StringAssert.Contains(log, "System.IO.InvalidDataException: The native save header is missing or incomplete.");
             StringAssert.Contains(log, "at FreeTrainSimulator.Models.SaveState.GameSaveFile.ReadHeaderAsync");
             Assert.IsFalse(log.Contains("[Warning] LegacyTrace", StringComparison.Ordinal));
+            Assert.IsFalse(log.Contains("Filtered", StringComparison.Ordinal));
         }
     }
 }

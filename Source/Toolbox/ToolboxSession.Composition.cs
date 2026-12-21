@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -12,11 +11,15 @@ using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.PathEditing;
 using FreeTrainSimulator.Toolbox.ToolWindows;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox
 {
     internal sealed partial class ToolboxSession
     {
+        [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "Saved-path composition source '{PathId}' failed.")]
+        private static partial void LogSavedPathCompositionSourceFailed(ILogger logger, string pathId, Exception exception);
+
         private CancellationTokenSource compositionRequest;
         private ImmutableArray<TrainPathCompositionSourceRow> compositionSources = ImmutableArray<TrainPathCompositionSourceRow>.Empty;
 
@@ -86,7 +89,7 @@ namespace FreeTrainSimulator.Toolbox
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or MemoryPack.MemoryPackSerializationException)
             {
-                Trace.TraceWarning($"Saved-path composition source '{source.Id}' failed: {error}");
+                LogSavedPathCompositionSourceFailed(Logger, source.Id, error);
                 await game.InvokeOnGameThreadAsync(() =>
                 {
                     if (IsCurrentPathComposition(request, route, content, version, editor, world))

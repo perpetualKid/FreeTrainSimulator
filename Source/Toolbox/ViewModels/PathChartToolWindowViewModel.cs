@@ -2,14 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.ToolWindows;
 
 using GetText;
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.ViewModels
 {
@@ -102,8 +103,16 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
     }
 
     /// <summary>Visible-only snapshot checks; pointer inspection never extracts the route.</summary>
-    internal sealed class PathChartToolWindowViewModel : PollingToolWindowViewModel
+    internal sealed partial class PathChartToolWindowViewModel : PollingToolWindowViewModel
     {
+        private static ILogger Logger => ApplicationSession.GetLogger(typeof(PathChartToolWindowViewModel));
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Cannot expand a station run from an outdated path chart.")]
+        private static partial void LogOutdatedStationRun(ILogger logger);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Select a physical station encounter before navigating from an expanded grouping anchor.")]
+        private static partial void LogStationEncounterSelectionRequired(ILogger logger);
+
         private readonly PathChartToolWindow bridge;
         private readonly List<PathChartStationItemViewModel> stationGroups = new List<PathChartStationItemViewModel>();
         private PathChartSnapshot displayed = PathChartSnapshot.Empty;
@@ -295,7 +304,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         {
             if (!stationGroups.Contains(group))
             {
-                Trace.TraceWarning("Cannot expand a station run from an outdated path chart.");
+                LogOutdatedStationRun(Logger);
                 return;
             }
             PathChartStationItemViewModel previousSelection = selectedStation;
@@ -373,7 +382,7 @@ namespace FreeTrainSimulator.Toolbox.ViewModels
         {
             if (SelectedStation?.IsGroupingAnchor == true)
             {
-                Trace.TraceWarning("Select a physical station encounter before navigating from an expanded grouping anchor.");
+                LogStationEncounterSelectionRequired(Logger);
                 return;
             }
             PathChartSample? sample = FindNearestSample();

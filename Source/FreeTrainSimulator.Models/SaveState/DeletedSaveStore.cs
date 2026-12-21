@@ -1,15 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Logging;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.SaveState
 {
     /// <summary>Keeps deleted pinned saves separate from recovery journals and restores them to their original layout.</summary>
-    public sealed class DeletedSaveStore(string userDataFolder, string deletedSaveFolder)
+    public sealed partial class DeletedSaveStore(string userDataFolder, string deletedSaveFolder)
     {
         private const string DeletePending = "delete.pending";
         private const string RestorePending = "restore.pending";
@@ -98,7 +100,7 @@ namespace FreeTrainSimulator.Models.SaveState
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
                         {
-                            Trace.TraceWarning($"Could not finish interrupted save move '{pending}': {error.Message}");
+                            LogInterruptedSaveMove(ApplicationSession.GetLogger(typeof(DeletedSaveStore)), pending, error.Message);
                         }
                     }
                 }
@@ -219,7 +221,7 @@ namespace FreeTrainSimulator.Models.SaveState
                     }
                     catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException)
                     {
-                        Trace.TraceError($"Could not roll back save companion '{destination}' to '{source}': {rollbackError.Message}");
+                        LogRollbackFailure(ApplicationSession.GetLogger(typeof(DeletedSaveStore)), destination, source, rollbackError.Message);
                         rollbackComplete = false;
                     }
                 }
@@ -238,5 +240,11 @@ namespace FreeTrainSimulator.Models.SaveState
             else
                 File.Move(pending, Path.Combine(group, Stored));
         }
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Could not finish interrupted save move '{PendingPath}': {ErrorMessage}")]
+        private static partial void LogInterruptedSaveMove(ILogger logger, string pendingPath, string errorMessage);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Could not roll back save companion '{Destination}' to '{Source}': {ErrorMessage}")]
+        private static partial void LogRollbackFailure(ILogger logger, string destination, string source, string errorMessage);
     }
 }
