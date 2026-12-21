@@ -1192,7 +1192,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string checkpointPath = Path.Combine(dataRoot, $"Pinned {sessionId:N}{FileNameExtensions.SaveFile}");
                 string handoffSave = Path.Combine(sessionRoot, "Handoff.save");
                 string sameClockSave = Path.Combine(dataRoot, "SameClock.save");
-                string laterSave = Path.Combine(Directory.CreateDirectory(Path.Combine(dataRoot, "Saves")).FullName, "Later.save");
+                live.InitializeDrivingSession(selections, null);
+                string laterSaveFolder = sharedLayout ? SaveFileResolver.GetSessionSaveFolder(dataRoot, live.DrivingSession.SessionId) : Path.Combine(dataRoot, "Saves");
+                string laterSave = Path.Combine(Directory.CreateDirectory(laterSaveFolder).FullName, "Later.save");
                 string earlierSave = Path.Combine(dataRoot, "Earlier.save");
                 string differentSnapshot = Path.Combine(sessionRoot, "DifferentSnapshot.save");
                 Guid handoffMarker = Guid.NewGuid();

@@ -206,8 +206,7 @@ namespace Orts.ActivityRunner.Viewer3D
         private double mouseVisibleTillRealTime;
         private Cursor actualCursor = Cursors.Default;
         public bool SaveScreenshot { get; set; }
-        public bool SaveActivityThumbnail { get; private set; }
-        public string SaveActivityFileStem { get; private set; }
+        private string pendingSaveThumbnailPath;
 
         public bool SoundDebugFormEnabled { get; set; }
 
@@ -1794,14 +1793,10 @@ namespace Orts.ActivityRunner.Viewer3D
                 ViewerSounds.HandleEvent(TrainEvent.TakeScreenshot);
             }
 
-            // SaveActivityThumbnail and FileStem set by Viewer3D
-            // <CJComment> Intended to save a thumbnail-sized image but can't find a way to do this.
-            // Currently saving a full screen image and then showing it in Menu.exe at a thumbnail size.
-            // </CJComment>
-            if (SaveActivityThumbnail)
+            string thumbnailPath = Interlocked.Exchange(ref pendingSaveThumbnailPath, null);
+            if (thumbnailPath != null)
             {
-                SaveActivityThumbnail = false;
-                SaveScreenshotToFile(Game.GraphicsDevice, Path.Combine(RuntimeInfo.UserDataFolder, SaveActivityFileStem + FileNameExtensions.ImageFile), true, true);
+                SaveScreenshotToFile(Game.GraphicsDevice, thumbnailPath, true, true);
                 Simulator.Confirmer.PlainTextMessage(ConfirmLevel.Message, Catalog.GetString("Game saved"), 5);
             }
         }
@@ -1876,13 +1871,7 @@ namespace Orts.ActivityRunner.Viewer3D
             GC.SuppressFinalize(this);
         }
 
-        internal void PrepareSave(string fileStem)
-        {
-            // Set these so RenderFrame can use them when its thread gets control.
-            SaveActivityFileStem = fileStem;
-            SaveActivityThumbnail = true;
-
-        }
+        internal void RequestSaveThumbnail(string path) => Interlocked.Exchange(ref pendingSaveThumbnailPath, path);
 
         public async ValueTask<ViewerSaveState> Snapshot()
         {

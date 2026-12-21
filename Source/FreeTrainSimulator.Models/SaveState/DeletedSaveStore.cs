@@ -17,20 +17,28 @@ namespace FreeTrainSimulator.Models.SaveState
         private const string RestorePending = "restore.pending";
         private const string Stored = "stored";
         private const string RootLayout = "Root";
-        private static readonly string[] saveExtensions = [FileNameExtensions.ReplayFile, FileNameExtensions.TimelineFile, FileNameExtensions.JournalReplayFile, 
+        // Sessions/<session-id>/<group-id> stays distinct from the existing Saves/<group-id> layout.
+        private const string SessionLayout = "Sessions";
+        private static readonly string[] saveExtensions = [FileNameExtensions.ReplayFile, FileNameExtensions.TimelineFile, FileNameExtensions.JournalReplayFile,
             ImportedSaveFolder.Extension, FileNameExtensions.TextReport, FileNameExtensions.ImageFile, FileNameExtensions.SaveFile];
 
         private readonly string userDataFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(userDataFolder));
         private readonly string deletedSaveFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(deletedSaveFolder));
 
+        private string DedicatedSaveFolder => Path.Combine(userDataFolder, SaveFileResolver.DedicatedFolderName);
+
         public IEnumerable<string> EnumerateDeletedSaves()
         {
-            foreach (string group in EnumerateGroups())
+            foreach ((string group, string _) in EnumerateGroups())
             {
-                if (File.Exists(Path.Combine(group, Stored)))
+                string stored = Path.Combine(group, Stored);
+                if (File.Exists(stored) && !IsReparsePoint(stored))
                 {
                     foreach (string path in Directory.EnumerateFiles(group, "*" + FileNameExtensions.SaveFile))
-                        yield return path;
+                    {
+                        if (ValidSaveName(Path.GetFileName(path)) && !IsReparsePoint(path))
+                            yield return path;
+                    }
                 }
             }
         }
@@ -40,20 +48,35 @@ namespace FreeTrainSimulator.Models.SaveState
             string path = Path.GetFullPath(savePath);
             string name = Path.GetFileName(path);
             string parent = Path.GetDirectoryName(path);
-            string layout = string.Equals(parent, userDataFolder, StringComparison.OrdinalIgnoreCase) ? RootLayout
-                : string.Equals(parent, ActiveFolder(SaveFileResolver.DedicatedFolderName), StringComparison.OrdinalIgnoreCase) ? SaveFileResolver.DedicatedFolderName
+            string layout = SamePath(parent, userDataFolder) ? RootLayout
+                : SamePath(parent, DedicatedSaveFolder) ? SaveFileResolver.DedicatedFolderName
+                : IsSessionFolder(parent, DedicatedSaveFolder) ? Path.Combine(SessionLayout, Path.GetFileName(parent))
                 : throw new ArgumentException("The save is outside the managed save directories.", nameof(savePath));
 
-            if (!ValidSaveName(name) || !File.Exists(path))
+            if (!ValidSaveName(name))
+                throw new FileNotFoundException("The selected save no longer exists.", path);
+            RequireNoReparsePoints(parent, userDataFolder);
+            RequireNotReparsePoint(path);
+            if (!File.Exists(path))
                 throw new FileNotFoundException("The selected save no longer exists.", path);
 
             using (FileStream storeLock = OpenStoreLock())
             {
-                string group = Directory.CreateDirectory(Path.Combine(deletedSaveFolder, layout, Guid.NewGuid().ToString("N"))).FullName;
+                string[] extensions = [.. saveExtensions.Where(extension =>
+                {
+                    if (extension == FileNameExtensions.SaveFile)
+                        return true;
+                    string candidate = Path.ChangeExtension(path, extension);
+                    RequireNotReparsePoint(candidate);
+                    return File.Exists(candidate);
+                })];
+
+                string group = Path.Combine(deletedSaveFolder, layout, Guid.NewGuid().ToString("N"));
+                RequireNoReparsePoints(group, deletedSaveFolder);
+                Directory.CreateDirectory(group);
                 string pending = Path.Combine(group, DeletePending);
-                string[] extensions = [.. saveExtensions.Where(extension => extension == FileNameExtensions.SaveFile || File.Exists(Path.ChangeExtension(path, extension)))];
                 WriteMoveManifest(pending, name, extensions);
-                FinishMove(group, layout, pending, name, extensions, restore: false, recover: false);
+                FinishMove(group, parent, pending, name, extensions, restore: false, recover: false);
             }
         }
 
@@ -61,22 +84,26 @@ namespace FreeTrainSimulator.Models.SaveState
         {
             string path = Path.GetFullPath(deletedSavePath);
             string group = Path.GetDirectoryName(path);
-            string bucket = Path.GetDirectoryName(group);
-            string layout = Path.GetFileName(bucket);
-            if (!ValidGroup(group, layout) || !string.Equals(bucket, Path.Combine(deletedSaveFolder, layout), StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("The save is outside the managed trash directories.", nameof(deletedSavePath));
+            string activeFolder = GetActiveFolder(group)
+                ?? throw new ArgumentException("The save is outside the managed trash directories.", nameof(deletedSavePath));
 
             using (FileStream storeLock = OpenStoreLock())
             {
+                RequireNoReparsePoints(group, deletedSaveFolder);
                 string stored = Path.Combine(group, Stored);
                 (string name, string[] extensions) = ReadMoveManifest(stored);
-                if (!string.Equals(name, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase))
+                if (!SamePath(name, Path.GetFileName(path)))
                     throw new InvalidDataException("The stored save does not match its move manifest.");
 
-                CheckRestoreDestination(Path.Combine(ActiveFolder(layout), name));
+                RequireNoReparsePoints(activeFolder, userDataFolder);
+                CheckRestoreDestination(Path.Combine(activeFolder, name));
+                string storedSave = Path.Combine(group, name);
+                foreach (string extension in extensions)
+                    RequireNotReparsePoint(extension == FileNameExtensions.SaveFile ? storedSave : Path.ChangeExtension(storedSave, extension));
+
                 string pending = Path.Combine(group, RestorePending);
                 File.Move(stored, pending);
-                FinishMove(group, layout, pending, name, extensions, restore: true, recover: false);
+                FinishMove(group, activeFolder, pending, name, extensions, restore: true, recover: false);
             }
         }
 
@@ -84,10 +111,10 @@ namespace FreeTrainSimulator.Models.SaveState
         {
             if (!Directory.Exists(deletedSaveFolder))
                 return;
-         
+
             using (FileStream storeLock = OpenStoreLock())
             {
-                foreach (string group in EnumerateGroups())
+                foreach ((string group, string activeFolder) in EnumerateGroups())
                 {
                     foreach (string operation in new[] { DeletePending, RestorePending })
                     {
@@ -97,7 +124,8 @@ namespace FreeTrainSimulator.Models.SaveState
                         try
                         {
                             (string name, string[] extensions) = ReadMoveManifest(pending);
-                            FinishMove(group, Path.GetFileName(Path.GetDirectoryName(group)), pending, name, extensions, operation == RestorePending, recover: true);
+                            RequireNoReparsePoints(activeFolder, userDataFolder);
+                            FinishMove(group, activeFolder, pending, name, extensions, operation == RestorePending, recover: true);
                         }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
                         {
@@ -108,29 +136,98 @@ namespace FreeTrainSimulator.Models.SaveState
             }
         }
 
-        private IEnumerable<string> EnumerateGroups()
+        private IEnumerable<(string Group, string ActiveFolder)> EnumerateGroups()
         {
+            if (!Directory.Exists(deletedSaveFolder) || IsReparsePoint(deletedSaveFolder))
+                yield break;
+
             foreach (string layout in new[] { RootLayout, SaveFileResolver.DedicatedFolderName })
             {
-                string bucket = Path.Combine(deletedSaveFolder, layout);
-                if (!Directory.Exists(bucket))
+                string activeFolder = layout == RootLayout ? userDataFolder : DedicatedSaveFolder;
+                foreach (string group in EnumerateGuidFolders(Path.Combine(deletedSaveFolder, layout)))
+                    yield return (group, activeFolder);
+            }
+
+            string sessions = Path.Combine(deletedSaveFolder, SessionLayout);
+            foreach (string session in EnumerateGuidFolders(sessions))
+            {
+                if (!IsSessionFolder(session, sessions))
                     continue;
-                foreach (string group in Directory.EnumerateDirectories(bucket))
-                {
-                    if (ValidGroup(group, layout))
-                        yield return group;
-                }
+                string activeFolder = Path.Combine(DedicatedSaveFolder, Path.GetFileName(session));
+                foreach (string group in EnumerateGuidFolders(session))
+                    yield return (group, activeFolder);
             }
         }
 
-        private static bool ValidGroup(string group, string layout) => (layout == RootLayout || layout == SaveFileResolver.DedicatedFolderName) && Guid.TryParseExact(Path.GetFileName(group), "N", out _);
+        private string GetActiveFolder(string group)
+        {
+            if (!IsGuidName(Path.GetFileName(group)))
+                return null;
 
-        private string ActiveFolder(string layout) => layout == RootLayout ? userDataFolder : Path.Combine(userDataFolder, layout);
+            string bucket = Path.GetDirectoryName(group);
+            if (SamePath(bucket, Path.Combine(deletedSaveFolder, RootLayout)))
+                return userDataFolder;
+            if (SamePath(bucket, Path.Combine(deletedSaveFolder, SaveFileResolver.DedicatedFolderName)))
+                return DedicatedSaveFolder;
+            return IsSessionFolder(bucket, Path.Combine(deletedSaveFolder, SessionLayout))
+                ? Path.Combine(DedicatedSaveFolder, Path.GetFileName(bucket)) : null;
+        }
+
+        private static IEnumerable<string> EnumerateGuidFolders(string parent)
+        {
+            if (!Directory.Exists(parent) || IsReparsePoint(parent))
+                yield break;
+
+            foreach (string folder in Directory.EnumerateDirectories(parent))
+            {
+                if (IsGuidName(Path.GetFileName(folder)) && !IsReparsePoint(folder))
+                    yield return folder;
+            }
+        }
+
+        private static bool SamePath(string first, string second) => string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsGuidName(string name) => name?.Length == 32 && Guid.TryParseExact(name, "N", out _);
+
+        private static bool IsSessionFolder(string folder, string parent)
+        {
+            string name = Path.GetFileName(folder);
+            return SamePath(Path.GetDirectoryName(folder), parent) && name?.Length == 32 && Guid.TryParseExact(name, "N", out Guid id) && id != Guid.Empty;
+        }
+
+        private static bool IsReparsePoint(string path)
+        {
+            try
+            {
+                return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return false;
+            }
+        }
+
+        private static void RequireNotReparsePoint(string path)
+        {
+            if (IsReparsePoint(path))
+                throw new IOException($"A save move cannot use a reparse point at '{path}'.");
+        }
+
+        // Call only after recognizing a path in a managed layout. Check parents before their children.
+        private static void RequireNoReparsePoints(string path, string root)
+        {
+            if (!SamePath(path, root))
+                RequireNoReparsePoints(Path.GetDirectoryName(path), root);
+            RequireNotReparsePoint(path);
+        }
 
         private FileStream OpenStoreLock()
         {
+            RequireNotReparsePoint(deletedSaveFolder);
             Directory.CreateDirectory(deletedSaveFolder);
-            return File.Open(Path.Combine(deletedSaveFolder, "store.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            string lockPath = Path.Combine(deletedSaveFolder, "store.lock");
+            RequireNotReparsePoint(lockPath);
+            return File.Open(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
 
         private static bool ValidSaveName(string name) => string.Equals(Path.GetExtension(name), FileNameExtensions.SaveFile, StringComparison.OrdinalIgnoreCase)
@@ -154,6 +251,7 @@ namespace FreeTrainSimulator.Models.SaveState
 
         private static (string Name, string[] Extensions) ReadMoveManifest(string manifest)
         {
+            RequireNotReparsePoint(manifest);
             string[] lines = File.ReadAllLines(manifest);
             if (lines.Length < 2 || !ValidSaveName(lines[0]) || lines[^1] != FileNameExtensions.SaveFile
                 || !lines.Skip(1).SequenceEqual(saveExtensions.Where(extension => lines.AsSpan(1).Contains(extension))))
@@ -165,24 +263,25 @@ namespace FreeTrainSimulator.Models.SaveState
         {
             foreach (string extension in saveExtensions)
             {
-                string candidate = Path.ChangeExtension(path, extension);
+                string candidate = extension == FileNameExtensions.SaveFile ? path : Path.ChangeExtension(path, extension);
+                RequireNotReparsePoint(candidate);
                 if (File.Exists(candidate) || Directory.Exists(candidate))
                     throw new IOException($"A save or companion already exists at '{candidate}'.");
             }
         }
 
-        private void FinishMove(string group, string layout, string pending, string name, string[] extensions, bool restore, bool recover)
+        private static void FinishMove(string group, string activeFolder, string pending, string name, string[] extensions, bool restore, bool recover)
         {
-            string active = Path.Combine(ActiveFolder(layout), name);
+            string active = Path.Combine(activeFolder, name);
             string trashed = Path.Combine(group, name);
             string sourceSave = restore ? trashed : active;
             string destinationSave = restore ? active : trashed;
-            Directory.CreateDirectory(Path.GetDirectoryName(destinationSave));
             if (restore && recover)
             {
                 foreach (string extension in saveExtensions.Except(extensions))
                 {
                     string candidate = Path.ChangeExtension(destinationSave, extension);
+                    RequireNotReparsePoint(candidate);
                     if (File.Exists(candidate) || Directory.Exists(candidate))
                         throw new IOException($"A companion already exists at '{candidate}'.");
                 }
@@ -194,12 +293,15 @@ namespace FreeTrainSimulator.Models.SaveState
             {
                 string source = extension == FileNameExtensions.SaveFile ? sourceSave : Path.ChangeExtension(sourceSave, extension);
                 string destination = extension == FileNameExtensions.SaveFile ? destinationSave : Path.ChangeExtension(destinationSave, extension);
+                RequireNotReparsePoint(source);
+                RequireNotReparsePoint(destination);
                 if (File.Exists(source) && !File.Exists(destination) && !Directory.Exists(destination))
                     moves.Add((source, destination));
                 else if (!recover || File.Exists(source) || !File.Exists(destination))
                     throw new IOException($"Cannot move '{source}' to '{destination}': files are missing or conflict.");
             }
 
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationSave));
             int movedCount = 0;
             try
             {

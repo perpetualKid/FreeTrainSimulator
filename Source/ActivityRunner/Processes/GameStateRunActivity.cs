@@ -561,7 +561,7 @@ namespace Orts.ActivityRunner.Processes
         /// </summary>
         private async ValueTask ReplayFromSave(ProfileSelectionsModel profileSelections)
         {
-            string SnapshotPath(ReplaySaveMarker marker) => SaveFileResolver.ResolveManualReplayCheckpoint(profileSelections.GameSaveFile, marker.FileStem);
+            string SnapshotPath(ReplaySaveMarker marker) => SaveFileResolver.ResolveManualReplayCheckpoint(profileSelections.GameSaveFile, marker.FileStem, RuntimeInfo.UserDataFolder);
 
             CancellationToken cancellationToken = Game.LoaderProcess.CancellationToken;
             GameSaveState targetSave = await GameSaveFile.ReadAsync(profileSelections.GameSaveFile, cancellationToken).ConfigureAwait(false);
@@ -584,7 +584,7 @@ namespace Orts.ActivityRunner.Processes
             }
             // Checkpoints do not restore the external vigilance countdown or penalty phase.
             int checkpoint = Game.UserSettings.Alerter && Game.UserSettings.AlerterExternal
-                ? -1 : CommandLog.FindReplayCheckpoint(history, marker => File.Exists(SnapshotPath(marker)));
+                ? -1 : CommandLog.FindReplayCheckpoint(history, marker => SnapshotPath(marker) != null);
             ProfileSelectionsModel restoredSelections = targetSave.Payload.ProfileSelections;
             while (checkpoint >= 0)
             {
@@ -593,25 +593,28 @@ namespace Orts.ActivityRunner.Processes
                 try
                 {
                     string checkpointPath = SnapshotPath(marker);
+                    if (checkpointPath == null)
+                    {
+                        checkpoint = FindEarlierCheckpoint(marker);
+                        continue;
+                    }
                     saveState = await GameSaveFile.ReadAsync(checkpointPath, cancellationToken).ConfigureAwait(false);
                     if (await ImportedSaveFolder.ReadAsync(checkpointPath, saveState.Payload.ProfileSelections?.RouteId, cancellationToken).ConfigureAwait(false) != null)
                     {
-                        checkpoint = CommandLog.FindReplayCheckpoint(history, candidate => candidate.ClockTime < marker.ClockTime && File.Exists(SnapshotPath(candidate)));
+                        checkpoint = FindEarlierCheckpoint(marker);
                         continue;
                     }
                 }
-                catch (InvalidDataException error)
+                catch (Exception error) when (error is InvalidDataException or FileNotFoundException or DirectoryNotFoundException)
                 {
                     Trace.TraceWarning($"Skipping unreadable replay checkpoint '{marker.FileStem}': {error.Message}");
-                    checkpoint = CommandLog.FindReplayCheckpoint(history, candidate => candidate.ClockTime < marker.ClockTime && File.Exists(SnapshotPath(candidate)));
+                    checkpoint = FindEarlierCheckpoint(marker);
                     continue;
                 }
-                if (saveState.Payload.Simulator.ClockTime != marker.ClockTime)
-                    throw new FileLoadException("The previous snapshot clock does not match its replay marker.", logFile);
-                if (!MatchesManualReplayCheckpoint(targetSave, saveState))
+                if (saveState.Payload.Simulator.ClockTime != marker.ClockTime || !MatchesManualReplayCheckpoint(targetSave, saveState))
                 {
-                    Trace.TraceWarning("Skipping replay checkpoint '{0}': it belongs to a different driving session or scenario.", marker.FileStem);
-                    checkpoint = CommandLog.FindReplayCheckpoint(history, candidate => candidate.ClockTime < marker.ClockTime && File.Exists(SnapshotPath(candidate)));
+                    Trace.TraceWarning("Skipping replay checkpoint '{0}': its clock, driving session, or scenario does not match.", marker.FileStem);
+                    checkpoint = FindEarlierCheckpoint(marker);
                     continue;
                 }
                 saveState.Payload.ProfileSelections.Log();
@@ -624,7 +627,7 @@ namespace Orts.ActivityRunner.Processes
                 if (!simulator.Log.CanReplayTractionSwitchCheckpoint(history))
                 {
                     Trace.TraceWarning("Skipping replay checkpoint '{0}': restored traction-switch state is incomplete.", marker.FileStem);
-                    checkpoint = CommandLog.FindReplayCheckpoint(history, candidate => candidate.ClockTime < marker.ClockTime && File.Exists(SnapshotPath(candidate)));
+                    checkpoint = FindEarlierCheckpoint(marker);
                     continue;
                 }
 
@@ -635,6 +638,9 @@ namespace Orts.ActivityRunner.Processes
                 restoredSelections = saveState.Payload.ProfileSelections;
                 break;
             }
+
+            int FindEarlierCheckpoint(ReplaySaveMarker marker) =>
+                CommandLog.FindReplayCheckpoint(history, candidate => candidate.ClockTime < marker.ClockTime && SnapshotPath(candidate) != null);
 
             if (checkpoint < 0)
             {
@@ -1068,7 +1074,7 @@ namespace Orts.ActivityRunner.Processes
                     {
                         GamePlayAction = actionType,
                         GameSaveFile = SaveFileResolver.ResolveLaunchSave(RuntimeInfo.UserDataFolder, parameters?.Length == 1 ? parameters[0] : string.Empty,
-                            includeDedicatedFolder: false)
+                            includeDedicatedFolder: true)
                     };
                     break;
                 default:

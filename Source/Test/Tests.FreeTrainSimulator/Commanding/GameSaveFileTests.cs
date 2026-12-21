@@ -595,6 +595,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string externalSave = Path.Combine(external.FullName, "checkpoint.save");
                 await File.WriteAllBytesAsync(rootSave, [1], token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(dedicatedSave, [2], token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(externalSave, [3], token).ConfigureAwait(false);
                 File.SetLastWriteTimeUtc(rootSave, DateTime.UnixEpoch.AddMinutes(1));
                 File.SetLastWriteTimeUtc(dedicatedSave, DateTime.UnixEpoch.AddMinutes(2));
 
@@ -605,9 +606,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(rootSave, SaveFileResolver.ResolveLaunchSave(directory.FullName, "checkpoint", includeDedicatedFolder: true));
                 Assert.AreEqual(dedicatedSave, SaveFileResolver.ResolveLaunchSave(directory.FullName, Path.Combine("Saves", "checkpoint"), includeDedicatedFolder: false));
                 Assert.AreEqual(externalSave, SaveFileResolver.ResolveLaunchSave(directory.FullName, externalSave, includeDedicatedFolder: false));
-                Assert.AreEqual(dedicatedSave, SaveFileResolver.ResolveManualReplayCheckpoint(Path.Combine(dedicated.FullName, "target.save"), "checkpoint"));
-                Assert.AreEqual(rootSave, SaveFileResolver.ResolveManualReplayCheckpoint(Path.Combine(directory.FullName, "target.save"), "checkpoint"));
-                Assert.AreEqual(externalSave, SaveFileResolver.ResolveManualReplayCheckpoint(Path.Combine(external.FullName, "target.save"), "checkpoint"));
+                Assert.AreEqual(dedicatedSave, SaveFileResolver.ResolveManualReplayCheckpoint(Path.Combine(dedicated.FullName, "target.save"), "checkpoint", directory.FullName));
+                Assert.AreEqual(rootSave, SaveFileResolver.ResolveManualReplayCheckpoint(Path.Combine(directory.FullName, "target.save"), "checkpoint", directory.FullName));
+                Assert.AreEqual(externalSave, SaveFileResolver.ResolveManualReplayCheckpoint(Path.Combine(external.FullName, "target.save"), "checkpoint", directory.FullName));
 
                 Guid sessionId = Guid.NewGuid();
                 await GameSaveFile.PublishTimelineLinkAsync(rootSave, sessionId, token).ConfigureAwait(false);
@@ -629,7 +630,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task DiscoversBothSaveLayoutsWithoutMixingSameStemCompanionsAsync()
+        public async Task DiscoversSaveLayoutsWithoutMixingSameStemCompanionsAsync()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-mixed-save-layout-");
             try
@@ -637,10 +638,15 @@ namespace Tests.FreeTrainSimulator.Commanding
                 CancellationToken token = TestContext.CancellationToken;
                 DirectoryInfo dedicated = directory.CreateSubdirectory("Saves");
                 DirectoryInfo nested = dedicated.CreateSubdirectory("Nested");
+                Guid drivingSessionId = Guid.NewGuid();
+                string sessionSaveFolder = SaveFileResolver.GetSessionSaveFolder(directory.FullName, drivingSessionId);
+                Assert.AreEqual(Path.Combine(dedicated.FullName, drivingSessionId.ToString("N")), sessionSaveFolder);
+                Directory.CreateDirectory(sessionSaveFolder);
                 string leaf = "route.v2 checkpoint" + FileNameExtensions.SaveFile;
                 string rootSave = Path.Combine(directory.FullName, leaf);
                 string dedicatedSave = Path.Combine(dedicated.FullName, leaf);
                 string nestedSave = Path.Combine(nested.FullName, leaf);
+                string sessionSave = Path.Combine(sessionSaveFolder, "route.v2 session checkpoint" + FileNameExtensions.SaveFile);
                 GameSaveState snapshot = new GameSaveState
                 {
                     Metadata = new GameSaveHeader(),
@@ -649,6 +655,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await GameSaveFile.PublishNewAsync(rootSave, snapshot, token).ConfigureAwait(false);
                 await GameSaveFile.PublishNewAsync(dedicatedSave, snapshot, token).ConfigureAwait(false);
                 await GameSaveFile.PublishNewAsync(nestedSave, snapshot, token).ConfigureAwait(false);
+                await GameSaveFile.PublishNewAsync(sessionSave, snapshot, token).ConfigureAwait(false);
                 Guid sessionId = Guid.NewGuid();
                 DirectoryInfo recovery = directory.CreateSubdirectory("Sessions");
                 DirectoryInfo session = recovery.CreateSubdirectory(sessionId.ToString("N"));
@@ -660,15 +667,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.HasCount(1, candidates);
                 await GameSaveFile.PublishTimelineLinkAsync(dedicatedSave, sessionId, token).ConfigureAwait(false);
                 await GameSaveFile.PublishTimelineLinkAsync(nestedSave, sessionId, token).ConfigureAwait(false);
+                await GameSaveFile.PublishTimelineLinkAsync(sessionSave, sessionId, token).ConfigureAwait(false);
 
                 Assert.AreSequenceEqual(new[] { rootSave }, SaveFileResolver.EnumerateSaveFiles(directory.FullName, "route.v2", includeDedicatedFolder: false));
-                Assert.AreSequenceEqual(new[] { rootSave, dedicatedSave }, SaveFileResolver.EnumerateSaveFiles(directory.FullName, "route.v2", includeDedicatedFolder: true));
+                Assert.AreSequenceEqual(new[] { rootSave, dedicatedSave, sessionSave }, SaveFileResolver.EnumerateSaveFiles(directory.FullName, "route.v2", includeDedicatedFolder: true));
+                Assert.AreEqual(sessionSave, SaveFileResolver.ResolveLaunchSave(directory.FullName, Path.GetFileName(sessionSave), includeDedicatedFolder: true));
+                Assert.AreEqual(sessionSave, SaveFileResolver.ResolveManualReplayCheckpoint(sessionSave, Path.GetFileNameWithoutExtension(sessionSave), directory.FullName));
+                Assert.IsNull(SaveFileResolver.ResolveManualReplayCheckpoint(sessionSave, Path.GetFileNameWithoutExtension(rootSave), directory.FullName));
+                Assert.AreSequenceEqual(new[] { Path.ChangeExtension(sessionSave, FileNameExtensions.TimelineFile), Path.ChangeExtension(dedicatedSave, FileNameExtensions.TimelineFile) },
+                    SaveFileResolver.EnumeratePreviousSaveLinks(sessionSave, directory.FullName));
+                await AssertReadableCheckpointAsync(sessionSave, token).ConfigureAwait(false);
                 Assert.IsEmpty(SaveFileResolver.EnumerateSaveFiles(directory.FullName, "route.v3", includeDedicatedFolder: true));
                 Assert.IsEmpty(await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, token).ConfigureAwait(false));
                 using (FileStream lockedSave = File.Open(dedicatedSave, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
                     ILookup<Guid, SaveTimelineCheckpoint> result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, includeDedicatedFolder: true, token).ConfigureAwait(false);
-                    Assert.AreSequenceEqual(new[] { dedicatedSave }, result[sessionId].Select(checkpoint => checkpoint.SavePath));
+                    CollectionAssert.AreEquivalent(new[] { dedicatedSave, sessionSave }, result[sessionId].Select(checkpoint => checkpoint.SavePath).ToArray());
                 }
 
                 using (FileStream activeJournal = File.Open(journal, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -680,11 +694,25 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 // A link without its own snapshot must not attach to the same stem in the other layout.
                 File.Delete(dedicatedSave);
-                Assert.IsEmpty(await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, includeDedicatedFolder: true, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(new[] { sessionSave }, (await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, includeDedicatedFolder: true, token).ConfigureAwait(false))[sessionId]
+                    .Select(checkpoint => checkpoint.SavePath));
+                string legacyStem = Path.GetFileNameWithoutExtension(rootSave);
+                Assert.AreEqual(rootSave, SaveFileResolver.ResolveManualReplayCheckpoint(sessionSave, legacyStem, directory.FullName));
                 File.Delete(Path.ChangeExtension(dedicatedSave, FileNameExtensions.TimelineFile));
                 await GameSaveFile.PublishNewAsync(dedicatedSave, snapshot, token).ConfigureAwait(false);
                 await AssertReadableCheckpointAsync(rootSave, token).ConfigureAwait(false);
                 await AssertReadableCheckpointAsync(dedicatedSave, token).ConfigureAwait(false);
+                File.Delete(rootSave);
+                Assert.AreEqual(dedicatedSave, SaveFileResolver.ResolveManualReplayCheckpoint(sessionSave, legacyStem, directory.FullName));
+                File.Delete(nestedSave);
+                Assert.IsNull(SaveFileResolver.ResolveManualReplayCheckpoint(nestedSave, legacyStem, directory.FullName));
+
+                string otherSessionFolder = Directory.CreateDirectory(SaveFileResolver.GetSessionSaveFolder(directory.FullName, Guid.NewGuid())).FullName;
+                Assert.IsNull(SaveFileResolver.ResolveManualReplayCheckpoint(Path.Combine(otherSessionFolder, "target.save"), Path.GetFileNameWithoutExtension(sessionSave), directory.FullName));
+                string duplicateSave = Path.Combine(otherSessionFolder, Path.GetFileName(sessionSave));
+                File.Copy(sessionSave, duplicateSave);
+                Assert.ThrowsExactly<InvalidDataException>(() => SaveFileResolver.ResolveLaunchSave(directory.FullName, Path.GetFileName(sessionSave), includeDedicatedFolder: true));
+                Assert.AreEqual(sessionSave, SaveFileResolver.ResolveLaunchSave(directory.FullName, sessionSave, includeDedicatedFolder: true));
             }
             finally
             {

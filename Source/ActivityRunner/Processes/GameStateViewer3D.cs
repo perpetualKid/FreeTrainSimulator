@@ -266,15 +266,11 @@ namespace Orts.ActivityRunner.Processes
                 return;
             }
 
-            // Prefix with the activity filename so that, when resuming from the Menu.exe, we can quickly find those Saves 
-            // that are likely to match the previously chosen route and activity.
-            // Append the current date and time, so that each file is unique.
-            // This is the "sortable" date format, ISO 8601, but with "." in place of the ":" which are not valid in filenames.
+            // Preserve the launcher filter prefix; the checkpoint ID distinguishes saves within a drive.
             Guid checkpointId = Guid.NewGuid();
             string fileStem = $"{simulator.SavePointName()} {checkpointId:N}";
-            string savePath = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.SaveFile);
-
-            Viewer.PrepareSave(fileStem);
+            string saveFolder = SaveFileResolver.GetSessionSaveFolder(RuntimeInfo.UserDataFolder, simulator.DrivingSession.SessionId);
+            string savePath = Path.Combine(saveFolder, fileStem + FileNameExtensions.SaveFile);
             // Keep the updater at this native boundary through snapshot and marker capture, even if a provider yields.
             GameSaveState saveState = Snapshot().AsTask().GetAwaiter().GetResult();
             Task<bool> markerDurability = simulator.Log.CaptureDurableJournalSaveMarkerAsync(checkpointId);
@@ -301,6 +297,7 @@ namespace Orts.ActivityRunner.Processes
             Task<bool> timelinePublication = Task.FromResult(false);
             try
             {
+                Directory.CreateDirectory(saveFolder);
                 if (recoverySessionId.HasValue)
                     timelinePublication = await GameSaveFile.PublishNewWithTimelineAsync(savePath, saveState, recoverySessionId.Value, checkpointId,
                         markerDurability, CancellationToken.None).ConfigureAwait(false);
@@ -314,6 +311,7 @@ namespace Orts.ActivityRunner.Processes
                 return;
             }
 
+            Viewer.RequestSaveThumbnail(Path.ChangeExtension(savePath, FileNameExtensions.ImageFile));
             try
             {
                 if (replaySave != null)
@@ -329,7 +327,7 @@ namespace Orts.ActivityRunner.Processes
             pendingTimelinePublications.Add(ReportReplayAvailabilityAsync());
 
             // Copy the logfile to the save folder
-            string logName = Path.Combine(RuntimeInfo.UserDataFolder, fileStem + FileNameExtensions.TextReport);
+            string logName = Path.ChangeExtension(savePath, FileNameExtensions.TextReport);
 
             string logFileName = FreeTrainSimulator.Common.Logging.ApplicationSession.Current?.LogPath;
 

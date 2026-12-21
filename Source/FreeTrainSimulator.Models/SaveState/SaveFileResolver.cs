@@ -15,6 +15,13 @@ namespace FreeTrainSimulator.Models.SaveState
     {
         internal const string DedicatedFolderName = "Saves";
 
+        public static string GetSessionSaveFolder(string userDataFolder, Guid sessionId)
+        {
+            return sessionId == Guid.Empty
+                ? throw new ArgumentException("A driving session must have a nonempty ID.", nameof(sessionId))
+                : Path.Combine(Path.GetFullPath(userDataFolder), DedicatedFolderName, sessionId.ToString("N"));
+        }
+
         /// <summary>Resolves an explicit save path, a bare name, or the latest save when the name is empty.</summary>
         public static string ResolveLaunchSave(string userDataFolder, string fileName, bool includeDedicatedFolder)
         {
@@ -25,6 +32,7 @@ namespace FreeTrainSimulator.Models.SaveState
                     .OrderByDescending(File.GetLastWriteTimeUtc)
                     .ThenBy(path => !string.Equals(Path.GetDirectoryName(path), root, StringComparison.OrdinalIgnoreCase))
                     .ThenBy(Path.GetFileName, StringComparer.Ordinal)
+                    .ThenBy(path => path, StringComparer.Ordinal)
                     .FirstOrDefault() ?? throw new FileNotFoundException($"No activity save file '*{FileNameExtensions.SaveFile}' found under '{root}'.");
             }
 
@@ -34,14 +42,43 @@ namespace FreeTrainSimulator.Models.SaveState
                 return path;
 
             string dedicatedPath = Path.Combine(root, DedicatedFolderName, name);
-            return File.Exists(dedicatedPath) ? dedicatedPath : path;
+            if (File.Exists(dedicatedPath))
+                return dedicatedPath;
+
+            string[] matches = EnumerateSessionFolders(Path.GetDirectoryName(dedicatedPath)).Select(folder => Path.Combine(folder, name)).Where(File.Exists).Take(2).ToArray();
+            return matches.Length switch
+            {
+                0 => path,
+                1 => matches[0],
+                _ => throw new InvalidDataException($"More than one driving session contains '{name}'. Specify the save path."),
+            };
         }
 
-        /// <summary>Manual replay markers name a file stem, not a save identity. Resolve them only beside the selected replay.</summary>
-        public static string ResolveManualReplayCheckpoint(string selectedSavePath, string markerFileStem) =>
-            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(selectedSavePath)), markerFileStem + FileNameExtensions.SaveFile);
+        /// <summary>Finds a manual checkpoint beside its replay, or a unique legacy candidate for a session save. The caller validates the snapshot.</summary>
+        public static string ResolveManualReplayCheckpoint(string selectedSavePath, string markerFileStem, string userDataFolder)
+        {
+            if (string.IsNullOrEmpty(markerFileStem) || markerFileStem.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                return null;
 
-        /// <summary>Enumerates marker links in both managed layouts, or only beside an explicitly selected external save.</summary>
+            string folder = Path.GetDirectoryName(Path.GetFullPath(selectedSavePath));
+            string name = markerFileStem + FileNameExtensions.SaveFile;
+            string beside = Path.Combine(folder, name);
+            if (File.Exists(beside))
+                return beside;
+
+            string root = Path.GetFullPath(userDataFolder);
+            string dedicated = Path.Combine(root, DedicatedFolderName);
+            if (!IsSessionSaveFolder(folder, dedicated))
+                return null;
+
+            string legacyRoot = Path.Combine(root, name);
+            string legacyDedicated = Path.Combine(dedicated, name);
+            bool rootExists = File.Exists(legacyRoot);
+            bool dedicatedExists = File.Exists(legacyDedicated);
+            return rootExists == dedicatedExists ? null : rootExists ? legacyRoot : legacyDedicated;
+        }
+
+        /// <summary>Enumerates marker links in managed save folders, or only beside an explicitly selected external save.</summary>
         public static IEnumerable<string> EnumeratePreviousSaveLinks(string selectedSavePath, string userDataFolder)
         {
             string folder = Path.GetDirectoryName(Path.GetFullPath(selectedSavePath));
@@ -50,12 +87,25 @@ namespace FreeTrainSimulator.Models.SaveState
                 yield return linkPath;
 
             string dedicatedFolder = Path.Combine(root, DedicatedFolderName);
-            string sibling = string.Equals(folder, root, StringComparison.OrdinalIgnoreCase) ? dedicatedFolder
-                : string.Equals(folder, dedicatedFolder, StringComparison.OrdinalIgnoreCase) ? root : null;
-            if (sibling != null)
+            bool flat = string.Equals(folder, root, StringComparison.OrdinalIgnoreCase) || string.Equals(folder, dedicatedFolder, StringComparison.OrdinalIgnoreCase);
+            if (!flat && !IsSessionSaveFolder(folder, dedicatedFolder))
+                yield break;
+
+            string pattern = "*" + FileNameExtensions.TimelineFile;
+            foreach (string legacy in new[] { root, dedicatedFolder })
             {
-                foreach (string linkPath in EnumerateOptionalFolder(sibling, "*" + FileNameExtensions.TimelineFile))
+                if (string.Equals(folder, legacy, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                foreach (string linkPath in EnumerateOptionalFolder(legacy, pattern))
                     yield return linkPath;
+            }
+            if (flat)
+            {
+                foreach (string session in EnumerateSessionFolders(dedicatedFolder))
+                {
+                    foreach (string linkPath in EnumerateOptionalFolder(session, pattern))
+                        yield return linkPath;
+                }
             }
         }
 
@@ -68,8 +118,7 @@ namespace FreeTrainSimulator.Models.SaveState
 
         /// <summary>Finds candidate imported save paths without relying on their archive filenames.</summary>
         public static IEnumerable<string> EnumerateMappedSaveFiles(string userDataFolder) =>
-            EnumerateFiles(userDataFolder, "*" + ImportedSaveFolder.Extension, includeDedicatedFolder: true)
-                .Select(path => Path.ChangeExtension(path, FileNameExtensions.SaveFile)).Where(File.Exists);
+            EnumerateFiles(userDataFolder, "*" + ImportedSaveFolder.Extension, includeDedicatedFolder: true).Select(path => Path.ChangeExtension(path, FileNameExtensions.SaveFile)).Where(File.Exists);
 
         internal static IEnumerable<string> EnumerateTimelineLinks(string userDataFolder, bool includeDedicatedFolder) => EnumerateFiles(userDataFolder, "*" + FileNameExtensions.TimelineFile, includeDedicatedFolder);
 
@@ -84,8 +133,34 @@ namespace FreeTrainSimulator.Models.SaveState
 
             if (includeDedicatedFolder)
             {
-                foreach (string path in EnumerateOptionalFolder(Path.Combine(root, DedicatedFolderName), pattern))
+                string dedicatedFolder = Path.Combine(root, DedicatedFolderName);
+                foreach (string path in EnumerateOptionalFolder(dedicatedFolder, pattern))
                     yield return path;
+                foreach (string sessionFolder in EnumerateSessionFolders(dedicatedFolder))
+                {
+                    foreach (string path in EnumerateOptionalFolder(sessionFolder, pattern))
+                        yield return path;
+                }
+            }
+        }
+
+        private static bool IsSessionSaveFolder(string folder, string dedicatedFolder) =>
+            string.Equals(Path.GetDirectoryName(folder), dedicatedFolder, StringComparison.OrdinalIgnoreCase)&& Guid.TryParseExact(Path.GetFileName(folder), "N", out Guid id) && id != Guid.Empty;
+
+        private static IEnumerable<string> EnumerateSessionFolders(string dedicatedFolder)
+        {
+            if (!Directory.Exists(dedicatedFolder))
+                return [];
+
+            try
+            {
+                return Directory.GetDirectories(dedicatedFolder, "*", new EnumerationOptions { AttributesToSkip = FileAttributes.ReparsePoint })
+                    .Where(folder => IsSessionSaveFolder(folder, dedicatedFolder));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                LogOptionalFolderSearchFailure(ApplicationSession.GetLogger(typeof(SaveFileResolver)), dedicatedFolder, error.Message);
+                return [];
             }
         }
 
