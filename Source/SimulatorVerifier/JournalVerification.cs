@@ -53,12 +53,12 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 double? savedClock = null;
                 if (IsSavePath(pathText))
                 {
-                    (Guid sessionId, Guid boundMarker, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(pathText, cancellationToken).ConfigureAwait(false);
+                    (Guid sessionId, Guid boundMarker, GameSaveState snapshot) = await GameSaveStateExtensions.ReadMarkerCheckpointAsync(pathText, cancellationToken).ConfigureAwait(false);
                     if (checkpointId != Guid.Empty && checkpointId != boundMarker)
                         throw new InvalidDataException("The requested marker does not match the save binding.");
                     expectedSession = sessionId;
                     checkpointId = boundMarker;
-                    savedClock = snapshot.Payload.Simulator.ClockTime;
+                    savedClock = snapshot.Simulator.ClockTime;
                     pathText = sessionId.ToString("N");
                 }
                 StaticRandom.MakeDeterministic();

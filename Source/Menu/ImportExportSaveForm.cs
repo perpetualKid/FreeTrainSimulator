@@ -8,10 +8,9 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Launch;
 using FreeTrainSimulator.Common.Info;
-using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.SaveState;
-using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Models.Shim;
 
 using GetText;
 using GetText.WindowsForms;
@@ -20,14 +19,14 @@ namespace FreeTrainSimulator.Menu
 {
     public partial class ImportExportSaveForm : Form
     {
-        private readonly SavePointModel savePoint;
+        private readonly GameSaveEntry savePoint;
         private readonly ActivityType saveMode;
         private readonly RouteModelHeader destinationRoute;
 
         private readonly ICatalog catalog;
         private bool transferInProgress;
 
-        internal ImportExportSaveForm(SavePointModel savePoint, ActivityType saveMode, RouteModelHeader destinationRoute, ICatalog catalog)
+        internal ImportExportSaveForm(GameSaveEntry savePoint, ActivityType saveMode, RouteModelHeader destinationRoute, ICatalog catalog)
         {
             this.catalog = catalog;
             InitializeComponent();  // Needed so that setting StartPosition = CenterParent is respected.

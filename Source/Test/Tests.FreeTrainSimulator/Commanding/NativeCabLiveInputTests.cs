@@ -777,20 +777,19 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string savePath = Path.Combine(directory.FullName, "relay-handoff.save");
                 GameSaveState checkpoint = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation, GameTime = live.GameTime },
-                    Payload = new GameSavePayload
+                    Path = live.PathName,
+                    InitialLocation = live.InitialLocation,
+                    GameTime = live.GameTime,
+                    ProfileSelections = selections,
+                    Simulator = await live.Snapshot().ConfigureAwait(false),
+                    Viewer = new ViewerSaveState
                     {
-                        ProfileSelections = selections,
-                        Simulator = await live.Snapshot().ConfigureAwait(false),
-                        Viewer = new ViewerSaveState
-                        {
-                            PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
-                            PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
-                        },
+                        PlayerTrainIndex = live.Trains.IndexOf(live.OriginalPlayerTrain),
+                        PlayerLocomotiveIndex = live.OriginalPlayerTrain.Cars.IndexOf(live.PlayerLocomotive),
                     },
                 };
-                byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(savePath, checkpoint, token).ConfigureAwait(false);
-                await GameSaveFile.PublishMarkerTimelineLinkAsync(savePath, sessionId, handoff, digest, token).ConfigureAwait(false);
+                byte[] digest = await GameSaveModelHandler.PublishNewWithDigestAsync(savePath, checkpoint, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishMarkerTimelineLinkAsync(savePath, sessionId, handoff, digest, token).ConfigureAwait(false);
                 Assert.IsTrue(live.Log.CaptureJournalSaveMarker(handoff));
                 recording = await live.Log.HandoffCommandJournalRecordingAsync(recording, successor.JournalPath, successor.BaselinePath, token).ConfigureAwait(false);
                 live.Update(1.125);
@@ -1145,15 +1144,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Guid afterUpdate = Mark();
 
                 string savePath = Path.Combine(directory.FullName, "adhesion" + FileNameExtensions.SaveFile);
-                await GameSaveFile.PublishNewAsync(savePath, new GameSaveState
+                await GameSaveModelHandler.PublishNewAsync(savePath, new GameSaveState
                 {
-                    Metadata = new GameSaveHeader { Path = simulator.PathName, InitialLocation = simulator.InitialLocation },
-                    Payload = new GameSavePayload
-                    {
-                        ProfileSelections = selections,
-                        Viewer = new ViewerSaveState { PlayerTrainIndex = simulator.Trains.IndexOf(locomotive.Train), PlayerLocomotiveIndex = 0 },
-                        Simulator = await simulator.Snapshot().ConfigureAwait(false),
-                    },
+                    Path = simulator.PathName,
+                    InitialLocation = simulator.InitialLocation,
+                    ProfileSelections = selections,
+                    Viewer = new ViewerSaveState { PlayerTrainIndex = simulator.Trains.IndexOf(locomotive.Train), PlayerLocomotiveIndex = 0 },
+                    Simulator = await simulator.Snapshot().ConfigureAwait(false),
                 }, token).ConfigureAwait(false);
                 await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => simulator.Log.HandoffCommandJournalRecordingAsync(recording, refused.JournalPath, refused.BaselinePath, token)).ConfigureAwait(false);
                 Assert.IsTrue(recording.RecordingActive);
@@ -1210,10 +1207,10 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 File.Delete(root.JournalPath);
                 File.Delete(successor.JournalPath);
-                GameSaveState saved = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
-                Simulation resumed = await Initialize(saved.Payload.ProfileSelections, token).ConfigureAwait(false);
-                resumed.BeforeRestore(saved.Metadata.Path, saved.Metadata.InitialLocation);
-                await resumed.Restore(saved.Payload.Simulator).ConfigureAwait(false);
+                GameSaveState saved = await GameSaveModelHandler.ReadAsync(savePath, token).ConfigureAwait(false);
+                Simulation resumed = await Initialize(saved.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(saved.Path, saved.InitialLocation);
+                await resumed.Restore(saved.Simulator).ConfigureAwait(false);
                 Assert.IsTrue(resumed.AdvancedAdhesionEnabled);
                 Assert.IsFalse(resumed.UserSettings.AdvancedAdhesion);
 

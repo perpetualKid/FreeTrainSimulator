@@ -28,6 +28,7 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.SaveState;
+using FreeTrainSimulator.Models.Shim;
 
 using Microsoft.Xna.Framework;
 
@@ -285,7 +286,7 @@ namespace Orts.ActivityRunner.Processes
                 {
                     if (Viewer.Camera.HasActiveCameraGesture)
                         throw new NotSupportedException("This replay format cannot publish an unfinished camera gesture.");
-                    replaySave = simulator.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), saveState.Payload.Simulator.ClockTime);
+                    replaySave = simulator.Log.CaptureReplaySave(Path.ChangeExtension(savePath, FileNameExtensions.ReplayFile), saveState.Simulator.ClockTime);
                 }
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
@@ -299,10 +300,10 @@ namespace Orts.ActivityRunner.Processes
             {
                 Directory.CreateDirectory(saveFolder);
                 if (recoverySessionId.HasValue)
-                    timelinePublication = await GameSaveFile.PublishNewWithTimelineAsync(savePath, saveState, recoverySessionId.Value, checkpointId,
+                    timelinePublication = await saveState.PublishNewWithTimelineAsync(savePath, recoverySessionId.Value, checkpointId,
                         markerDurability, CancellationToken.None).ConfigureAwait(false);
                 else
-                    await GameSaveFile.PublishNewAsync(savePath, saveState, CancellationToken.None).ConfigureAwait(false);
+                    await saveState.PublishNewAsync(savePath, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
             {
@@ -359,7 +360,7 @@ namespace Orts.ActivityRunner.Processes
             Simulator simulator = Simulator.Instance;
             ActivityEvaluationState evaluation = await ActivityEvaluation.Instance.Snapshot().ConfigureAwait(false);
 
-            GameSaveHeader metadata = new GameSaveHeader
+            return new GameSaveState
             {
                 GameVersion = VersionInfo.Version,
                 Route = simulator.RouteModel.Id,
@@ -371,15 +372,11 @@ namespace Orts.ActivityRunner.Processes
                 PlayerLocation = simulator.Trains[0].FrontLocation,
                 DebriefEvaluation = evaluation != null,
                 DrivingSession = simulator.DrivingSession,
-            };
-            GameSavePayload payload = new GameSavePayload
-            {
                 ProfileSelections = profileSelections,
                 Evaluation = evaluation,
                 Viewer = await Viewer.Snapshot().ConfigureAwait(false),
                 Simulator = await simulator.Snapshot().ConfigureAwait(false),
             };
-            return new GameSaveState { Metadata = metadata, Payload = payload };
         }
     }
 }

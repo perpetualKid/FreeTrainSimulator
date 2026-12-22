@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.SaveState;
+using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
 
@@ -14,7 +16,7 @@ namespace FreeTrainSimulator.Models.Shim
     /// <summary>
     /// Extension methods for <see cref="RouteModelHeader"/> providing access to child content
     /// (paths, activities, timetables, weather, track data, signal configuration), save-point
-    /// name generation, and path persistence.
+    /// discovery and name generation, and path persistence.
     /// </summary>
     public static class RouteModelExtensions
     {
@@ -60,6 +62,9 @@ namespace FreeTrainSimulator.Models.Shim
             return await TimetableModelHandler.GetCore(timetableId, routeModel, cancellationToken).ConfigureAwait(false);
         }
 
+
+        public static Task<ImmutableArray<GameSaveEntry>> RefreshSavePoints(this RouteModelHeader routeModel, string activityPrefix, CancellationToken cancellationToken)
+            => GameSaveEntryHandler.DiscoverSavePointsAsync(routeModel, activityPrefix, cancellationToken);
 
         public static string SavePointName(this RouteModelHeader routeModelHeader, ActivityType activityType)
         {

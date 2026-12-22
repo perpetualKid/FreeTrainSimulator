@@ -10,6 +10,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Models.Shim;
 
 using MemoryPack;
 
@@ -47,7 +48,7 @@ namespace Orts.Simulation.Commanding
                 DirectoryInfo staging = Directory.CreateTempSubdirectory("fts-journal-replay-");
                 try
                 {
-                    (Guid sessionId, bool marker) = await GameSaveFile.ReadTimelineLinkAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), cancellationToken).ConfigureAwait(false);
+                    (Guid sessionId, bool marker) = await GameSaveStateExtensions.ReadTimelineLinkAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), cancellationToken).ConfigureAwait(false);
                     if (!marker)
                         throw new InvalidDataException("A portable replay requires an exact save binding.");
                     string folder = staging.CreateSubdirectory(sessionId.ToString("N")).FullName;
@@ -82,12 +83,12 @@ namespace Orts.Simulation.Commanding
         private static async Task<ValidatedJournalPrefix> ReadBoundJournalMarkerAsync(string savePath, string recoveryRoot, string profileName, bool requireProfile, bool portable,
             IEnumerable<string> previousSaveLinks, bool export, CancellationToken cancellationToken)
         {
-            (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
-            if (!export && await ImportedSaveFolder.ReadAsync(savePath, snapshot.Payload.ProfileSelections?.RouteId, cancellationToken).ConfigureAwait(false) != null)
+            (Guid sessionId, Guid checkpointId, GameSaveState snapshot) = await GameSaveStateExtensions.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
+            if (!export && await ImportedSaveFolder.ReadAsync(savePath, snapshot.ProfileSelections?.RouteId, cancellationToken).ConfigureAwait(false) != null)
                 throw new InvalidDataException("Journal checkpoint replay is not available for a mapped save import.");
-            bool authoredActivity = snapshot.Payload.ProfileSelections?.ActivityType == ActivityType.Activity;
-            if (snapshot.Metadata.MultiplayerGame || snapshot.Payload.Viewer == null || snapshot.Payload.ProfileSelections == null
-                || !(JournalSegmentBaseline.IsExploreMode(snapshot.Payload.ProfileSelections.ActivityType)
+            bool authoredActivity = snapshot.ProfileSelections?.ActivityType == ActivityType.Activity;
+            if (snapshot.MultiplayerGame || snapshot.Viewer == null || snapshot.ProfileSelections == null
+                || !(JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType)
                     || (authoredActivity && !portable && !export && previousSaveLinks == null)))
                 throw new InvalidDataException("This save mode does not support the requested checkpoint replay.");
 
@@ -112,10 +113,10 @@ namespace Orts.Simulation.Commanding
                         continue;
                     try
                     {
-                        (Guid candidateSession, Guid candidateMarker) = await GameSaveFile.ReadTimelineMarkerAsync(linkPath, cancellationToken).ConfigureAwait(false);
+                        (Guid candidateSession, Guid candidateMarker) = await GameSaveStateExtensions.ReadTimelineMarkerAsync(linkPath, cancellationToken).ConfigureAwait(false);
                         if (candidateSession != sessionId || candidateMarker == Guid.Empty || candidateMarker == checkpointId)
                             continue;
-                        if (await ImportedSaveFolder.ReadAsync(candidatePath, snapshot.Payload.ProfileSelections.RouteId, cancellationToken).ConfigureAwait(false) != null)
+                        if (await ImportedSaveFolder.ReadAsync(candidatePath, snapshot.ProfileSelections.RouteId, cancellationToken).ConfigureAwait(false) != null)
                             continue;
                         if (!savePaths.TryGetValue(candidateMarker, out List<string> paths))
                             savePaths.Add(candidateMarker, paths = []);
@@ -137,13 +138,13 @@ namespace Orts.Simulation.Commanding
                     RequirePortableEnd = portable,
                 }, cancellationToken).ConfigureAwait(false);
 
-            if (snapshot.Payload.Simulator == null || snapshot.Payload.Simulator.ClockTime != prefix.Playback.EndClock)
+            if (snapshot.Simulator == null || snapshot.Simulator.ClockTime != prefix.Playback.EndClock)
             {
                 prefix.Dispose();
                 throw new InvalidDataException("The committed marker clock does not match the bound save.");
             }
-            if (authoredActivity && (!JournalSegmentBaseline.SameAuthoredActivity(snapshot.Payload.ProfileSelections, prefix.Baseline.ProfileSelections)
-                || !JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.Payload.Simulator.Activity, prefix.Baseline.Snapshot.Activity.Events.Length)))
+            if (authoredActivity && (!JournalSegmentBaseline.SameAuthoredActivity(snapshot.ProfileSelections, prefix.Baseline.ProfileSelections)
+                || !JournalSegmentBaseline.ValidAuthoredActivitySnapshot(snapshot.Simulator.Activity, prefix.Baseline.Snapshot.Activity.Events.Length)))
             {
                 prefix.Dispose();
                 throw new InvalidDataException("The bound checkpoint is not a restorable save for the recorded authored Activity.");
@@ -229,13 +230,13 @@ namespace Orts.Simulation.Commanding
             if (checkpointId == Guid.Empty)
                 throw new ArgumentException("Exact journal replay requires a checkpoint ID.", nameof(checkpointId));
 
-            (Guid sessionId, Guid startMarker, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
-            if (await ImportedSaveFolder.ReadAsync(savePath, snapshot.Payload.ProfileSelections?.RouteId, cancellationToken).ConfigureAwait(false) != null)
+            (Guid sessionId, Guid startMarker, GameSaveState snapshot) = await GameSaveStateExtensions.ReadMarkerCheckpointAsync(savePath, cancellationToken).ConfigureAwait(false);
+            if (await ImportedSaveFolder.ReadAsync(savePath, snapshot.ProfileSelections?.RouteId, cancellationToken).ConfigureAwait(false) != null)
                 throw new InvalidDataException("Journal checkpoint replay is not available for a mapped save import.");
             if (expectedSessionId.HasValue && expectedSessionId.Value != sessionId)
                 throw new InvalidDataException("The starting and destination saves do not belong to the same journal session.");
-            if (snapshot.Metadata.MultiplayerGame || snapshot.Payload.Viewer == null || snapshot.Payload.ProfileSelections == null
-                || !JournalSegmentBaseline.IsExploreMode(snapshot.Payload.ProfileSelections.ActivityType))
+            if (snapshot.MultiplayerGame || snapshot.Viewer == null || snapshot.ProfileSelections == null
+                || !JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType))
                 throw new InvalidDataException("A pinned replay start requires a single-player Explore save.");
 
             ValidatedJournalPrefix prefix = await JournalPrefixScanner.ReadMarkerReplayAsync(retainedPairs, ResolveCommandJournalPair,
@@ -249,14 +250,14 @@ namespace Orts.Simulation.Commanding
             {
                 JournalSegmentBaseline baseline = prefix.Baseline;
                 // This is a conservative same-version equality gate, not a canonical snapshot hash.
-                if (snapshot.Metadata.GameTime != baseline.GameTime || snapshot.Payload.Simulator == null || snapshot.Payload.Simulator.ClockTime != baseline.ClockTime
-                    || !string.Equals(snapshot.Metadata.Path, baseline.PathName, StringComparison.OrdinalIgnoreCase)
-                    || !snapshot.Metadata.InitialLocation.Equals(baseline.InitialLocation)
-                    || JournalSegmentBaseline.DetachSelections(snapshot.Payload.ProfileSelections) != baseline.ProfileSelections
-                    || !MemoryPackSerializer.Serialize(snapshot.Payload.Simulator).AsSpan().SequenceEqual(MemoryPackSerializer.Serialize(baseline.Snapshot)))
+            if (snapshot.GameTime != baseline.GameTime || snapshot.Simulator == null || snapshot.Simulator.ClockTime != baseline.ClockTime
+                || !string.Equals(snapshot.Path, baseline.PathName, StringComparison.OrdinalIgnoreCase)
+                || !snapshot.InitialLocation.Equals(baseline.InitialLocation)
+                || JournalSegmentBaseline.DetachSelections(snapshot.ProfileSelections) != baseline.ProfileSelections
+                || !MemoryPackSerializer.Serialize(snapshot.Simulator).AsSpan().SequenceEqual(MemoryPackSerializer.Serialize(baseline.Snapshot)))
                     throw new InvalidDataException("The starting save does not match the retained handoff snapshot.");
 
-                return await StageValidatedJournalAsync(prefix, exact: true, initializeSimulator, snapshot.Payload.Simulator, cancellationToken).ConfigureAwait(false);
+                return await StageValidatedJournalAsync(prefix, exact: true, initializeSimulator, snapshot.Simulator, cancellationToken).ConfigureAwait(false);
             }
         }
 

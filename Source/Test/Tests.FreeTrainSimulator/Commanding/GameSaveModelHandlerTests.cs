@@ -9,9 +9,13 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Models.Shim;
 
 using MemoryPack;
 
@@ -21,8 +25,11 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     [TestClass]
     [OSCondition(OperatingSystems.Windows)]
-    public class GameSaveFileTests
+    public class GameSaveModelHandlerTests
     {
+        private const int HeaderMemberCount = 10;
+        private const int FullMemberCount = 14;
+
         public TestContext TestContext { get; set; }
 
         private static readonly bool[] expected = new[] { false, true, false };
@@ -35,58 +42,88 @@ namespace Tests.FreeTrainSimulator.Commanding
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
+                DrivingSessionMetadata session = new DrivingSessionMetadata
+                {
+                    SessionId = Guid.NewGuid(),
+                    FolderName = "Test folder",
+                    RouteId = "test-route",
+                    Mode = ActivityType.Activity,
+                    ScenarioId = "test-activity",
+                };
+                SimulatorSaveState simulator = new SimulatorSaveState { ClockTime = 42 };
+                ViewerSaveState viewer = new ViewerSaveState { PlayerTrainIndex = 3 };
+                ActivityEvaluationState evaluation = new ActivityEvaluationState { DistanceTravelled = 100 };
+                ProfileSelectionsModel selections = new ProfileSelectionsModel { ActivityType = ActivityType.Activity };
                 GameSaveState snapshot = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader
-                    {
-                        Route = "Test route",
-                        Path = "Test path",
-                        GameTime = 42,
-                        DebriefEvaluation = true,
-                        DrivingSession = new DrivingSessionMetadata
-                        {
-                            SessionId = Guid.NewGuid(),
-                            FolderName = "Test folder",
-                            RouteId = "test-route",
-                            Mode = ActivityType.Activity,
-                            ScenarioId = "test-activity",
-                        },
-                    },
-                    Payload = new GameSavePayload
-                    {
-                        Simulator = new SimulatorSaveState { ClockTime = 42 },
-                        Viewer = new ViewerSaveState { PlayerTrainIndex = 3 },
-                        Evaluation = new ActivityEvaluationState { DistanceTravelled = 100 },
-                        ProfileSelections = new ProfileSelectionsModel { ActivityType = ActivityType.Activity },
-                    },
+                    Route = "Test route",
+                    Path = "Test path",
+                    GameTime = 42,
+                    DebriefEvaluation = true,
+                    DrivingSession = session,
+                    Simulator = simulator,
+                    Viewer = viewer,
+                    Evaluation = evaluation,
+                    ProfileSelections = selections,
+                };
+                GameSaveHeader header = new GameSaveHeader
+                {
+                    Route = "Test route",
+                    Path = "Test path",
+                    GameTime = 42,
+                    DebriefEvaluation = true,
+                    DrivingSession = session,
                 };
                 string path = Path.Combine(directory.FullName, "manual" + FileNameExtensions.SaveFile);
                 string boundPath = Path.Combine(directory.FullName, "bound" + FileNameExtensions.SaveFile);
-                await GameSaveFile.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
-                byte[] digest = await GameSaveFile.PublishNewWithDigestAsync(boundPath, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
+                byte[] digest = await GameSaveModelHandler.PublishNewWithDigestAsync(boundPath, snapshot, token).ConfigureAwait(false);
 
                 byte[] bytes = await File.ReadAllBytesAsync(path, token).ConfigureAwait(false);
-                Assert.IsTrue(bytes.AsSpan(0, 8).SequenceEqual("FTSSAVE\0"u8));
-                Assert.AreEqual(1, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)));
-                byte[] expectedHeader = MemoryPackSerializer.Serialize(snapshot.Metadata);
-                byte[] expectedPayload = MemoryPackSerializer.Serialize(snapshot.Payload);
-                int headerLength = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(12));
-                Assert.AreEqual(expectedHeader.Length, headerLength);
-                int payloadOffset = 16 + headerLength;
-                Assert.AreSequenceEqual(expectedHeader, bytes[16..payloadOffset]);
-                Assert.AreSequenceEqual(expectedPayload, bytes[payloadOffset..]);
+                byte[] expectedHeader = MemoryPackSerializer.Serialize<GameSaveHeader>(header);
+                byte[] expectedState = MemoryPackSerializer.Serialize<GameSaveState>(snapshot);
+                Assert.AreSequenceEqual(expectedState, bytes);
+                Assert.AreEqual(FullMemberCount, (int)bytes[0]);
                 Assert.AreSequenceEqual(bytes, await File.ReadAllBytesAsync(boundPath, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(SHA256.HashData(bytes), digest);
 
-                GameSaveHeader metadata = await GameSaveFile.ReadHeaderAsync(path, token).ConfigureAwait(false);
-                Assert.AreEqual(snapshot.Metadata, metadata);
-                GameSaveState restored = await GameSaveFile.ReadAsync(path, token).ConfigureAwait(false);
-                Assert.AreEqual(snapshot.Metadata, restored.Metadata);
-                Assert.AreSequenceEqual(expectedPayload, MemoryPackSerializer.Serialize(restored.Payload));
+                GameSaveHeader metadata = await GameSaveModelHandler.ReadHeaderAsync(path, token).ConfigureAwait(false);
+                Assert.AreEqual(header, metadata);
+                Assert.AreEqual(VersionInfo.Version, metadata.GameVersion);
+                GameSaveState restored = await GameSaveModelHandler.ReadAsync(path, token).ConfigureAwait(false);
+                Assert.AreSequenceEqual(expectedHeader, MemoryPackSerializer.Serialize<GameSaveHeader>(restored));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator), MemoryPackSerializer.Serialize(restored.Simulator));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(viewer), MemoryPackSerializer.Serialize(restored.Viewer));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(evaluation), MemoryPackSerializer.Serialize(restored.Evaluation));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(selections), MemoryPackSerializer.Serialize(restored.ProfileSelections));
             }
             finally
             {
                 directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        public async Task ReadHeaderStopsExactlyBeforeRestoreDataAsync()
+        {
+            const int restoreFileNameLength = 128 * 1024;
+            GameSaveHeader expected = new GameSaveHeader { Route = new string('r', 200), Path = "Test path", GameTime = 42 };
+            GameSaveState snapshot = new GameSaveState
+            {
+                Route = expected.Route,
+                Path = expected.Path,
+                GameTime = expected.GameTime,
+                Simulator = new SimulatorSaveState { ClockTime = 42, WeatherFile = new string('w', restoreFileNameLength) },
+            };
+            byte[] bytes = MemoryPackSerializer.Serialize<GameSaveState>(snapshot);
+            int tableLength = ReadMemberTableLength(bytes, FullMemberCount);
+            int restoreOffset = GetRestoreDataOffset(tableLength, expected);
+            Assert.IsTrue(bytes.Length - restoreOffset >= restoreFileNameLength);
+            using (HeaderBoundedMemoryStream stream = new HeaderBoundedMemoryStream(bytes, restoreOffset))
+            {
+                GameSaveHeader actual = await HeaderModelHandler<GameSaveHeader>.ReadAsync(stream, GameSaveFilePersistence.MaxMetadataLength, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.AreEqual(expected, actual);
+                Assert.AreEqual((long)restoreOffset, stream.Position);
             }
         }
 
@@ -107,11 +144,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Guid checkpointId = Guid.NewGuid();
                 GameSaveState snapshot = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader(),
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                    Simulator = new SimulatorSaveState { ClockTime = 42 },
                 };
 
-                publication = GameSaveFile.PublishNewWithTimelineAsync(path, snapshot, sessionId, checkpointId, acknowledgement.Task, token);
+                publication = snapshot.PublishNewWithTimelineAsync(path, sessionId, checkpointId, acknowledgement.Task, token);
                 Task<bool> timeline = await publication.WaitAsync(TimeSpan.FromSeconds(10), token).ConfigureAwait(false);
                 await AssertReadableCheckpointAsync(path, token).ConfigureAwait(false);
                 Assert.IsFalse(timeline.IsCompleted);
@@ -119,11 +155,12 @@ namespace Tests.FreeTrainSimulator.Commanding
 
                 acknowledgement.SetResult(durable);
                 Assert.AreEqual(durable, await timeline.ConfigureAwait(false));
-                Assert.AreEqual((sessionId, durable ? checkpointId : Guid.Empty), await GameSaveFile.ReadTimelineMarkerAsync(timelinePath, token).ConfigureAwait(false));
+                Assert.AreEqual((sessionId, durable), await GameSaveStateExtensions.ReadTimelineLinkAsync(timelinePath, token).ConfigureAwait(false));
+                Assert.AreEqual((sessionId, durable ? checkpointId : Guid.Empty), await GameSaveStateExtensions.ReadTimelineMarkerAsync(timelinePath, token).ConfigureAwait(false));
                 if (durable)
                 {
-                    (_, _, GameSaveState boundSave) = await GameSaveFile.ReadMarkerCheckpointAsync(path, token).ConfigureAwait(false);
-                    Assert.AreEqual(42d, boundSave.Payload.Simulator.ClockTime);
+                    (_, _, GameSaveState boundSave) = await GameSaveStateExtensions.ReadMarkerCheckpointAsync(path, token).ConfigureAwait(false);
+                    Assert.AreEqual(42d, boundSave.Simulator.ClockTime);
                 }
             }
             finally
@@ -142,18 +179,36 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        public async Task UnversionedSaveIsRejectedAsync()
+        [DataRow("2.0.1-dev.619", false)]
+        [DataRow(null, false)]
+        [DataRow(ContentModel.MinimumVersion, true)]
+        public async Task SaveCompatibilityUsesItsEmbeddedGameVersionAsync(string gameVersion, bool supported)
         {
-            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-empty-save-");
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-version-");
             try
             {
                 CancellationToken token = TestContext.CancellationToken;
-                string path = Path.Combine(directory.FullName, "empty" + FileNameExtensions.SaveFile);
-                await File.WriteAllBytesAsync(path, MemoryPackSerializer.Serialize(new SimulatorSaveState { ClockTime = 42 }), token).ConfigureAwait(false);
+                string path = Path.Combine(directory.FullName, "versioned" + FileNameExtensions.SaveFile);
+                GameSaveState snapshot = new GameSaveState
+                {
+                    GameVersion = gameVersion,
+                    Route = "Test route",
+                    Simulator = new SimulatorSaveState { ClockTime = 42 },
+                };
+                await File.WriteAllBytesAsync(path, MemoryPackSerializer.Serialize<GameSaveState>(snapshot), token).ConfigureAwait(false);
 
-                Assert.IsNull(await GameSaveFile.ReadHeaderAsync(path, token).ConfigureAwait(false));
-                InvalidDataException failure = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveFile.ReadAsync(path, token)).ConfigureAwait(false);
-                Assert.Contains("Unsupported native save format", failure.Message);
+                GameSaveHeader header = await GameSaveModelHandler.ReadHeaderAsync(path, token).ConfigureAwait(false);
+                if (supported)
+                {
+                    Assert.IsNotNull(header);
+                    Assert.AreEqual(gameVersion, header.GameVersion);
+                    await AssertReadableCheckpointAsync(path, token).ConfigureAwait(false);
+                }
+                else
+                {
+                    Assert.IsNull(header);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveModelHandler.ReadAsync(path, token)).ConfigureAwait(false);
+                }
             }
             finally
             {
@@ -162,8 +217,13 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
-        [DataRow("future version")]
-        [DataRow("oversize metadata")]
+        [DataRow("legacy prefix")]
+        [DataRow("foreign model")]
+        [DataRow("reserved member count")]
+        [DataRow("invalid member count")]
+        [DataRow("truncated table")]
+        [DataRow("negative member length")]
+        [DataRow("truncated metadata")]
         [DataRow("truncated payload")]
         [DataRow("trailing payload data")]
         public async Task SaveDiscoveryAndOpenEnforceTheirOwnBoundariesAsync(string corruption)
@@ -173,20 +233,37 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 CancellationToken token = TestContext.CancellationToken;
                 string path = Path.Combine(directory.FullName, "test.save");
-                await GameSaveFile.PublishNewAsync(path, new GameSaveState
+                GameSaveHeader header = new GameSaveHeader { Route = "Test route" };
+                await GameSaveModelHandler.PublishNewAsync(path, new GameSaveState
                 {
-                    Metadata = new GameSaveHeader { Route = "Test route" },
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                    Route = header.Route,
+                    Simulator = new SimulatorSaveState { ClockTime = 42 },
                 }, token).ConfigureAwait(false);
                 byte[] bytes = await File.ReadAllBytesAsync(path, token).ConfigureAwait(false);
+                int tableLength = ReadMemberTableLength(bytes, FullMemberCount);
                 bool readableMetadata = false;
                 switch (corruption)
                 {
-                    case "future version":
-                        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), 2);
+                    case "legacy prefix":
+                        bytes = [.. "FTSSAVE\0"u8, 2, 0, 0, 0, .. bytes];
                         break;
-                    case "oversize metadata":
-                        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12), int.MaxValue);
+                    case "foreign model":
+                        bytes = MemoryPackSerializer.Serialize(new SimulatorSaveState { ClockTime = 42 });
+                        break;
+                    case "reserved member count":
+                        bytes[0] = byte.MaxValue - 1;
+                        break;
+                    case "invalid member count":
+                        bytes[0] = HeaderMemberCount;
+                        break;
+                    case "truncated table":
+                        bytes = bytes[..(tableLength - 1)];
+                        break;
+                    case "negative member length":
+                        bytes[1] = 0xff; // MemoryPack varint -1.
+                        break;
+                    case "truncated metadata":
+                        bytes = bytes[..(GetRestoreDataOffset(tableLength, header) - 1)];
                         break;
                     case "truncated payload":
                         bytes = bytes[..^1];
@@ -202,13 +279,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 }
 
                 await File.WriteAllBytesAsync(path, bytes, token).ConfigureAwait(false);
-                if (corruption == "future version")
-                    Assert.IsNull(await GameSaveFile.ReadHeaderAsync(path, token).ConfigureAwait(false));
-                else if (readableMetadata)
-                    Assert.AreEqual("Test route", (await GameSaveFile.ReadHeaderAsync(path, token).ConfigureAwait(false)).Route);
+                if (readableMetadata)
+                    Assert.AreEqual(header, await GameSaveModelHandler.ReadHeaderAsync(path, token).ConfigureAwait(false));
                 else
-                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveFile.ReadHeaderAsync(path, token)).ConfigureAwait(false);
-                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveFile.ReadAsync(path, token)).ConfigureAwait(false);
+                    await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveModelHandler.ReadHeaderAsync(path, token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveModelHandler.ReadAsync(path, token)).ConfigureAwait(false);
             }
             finally
             {
@@ -228,14 +303,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string packPath = Path.Combine(directory.FullName, "export" + FileNameExtensions.SavePackFile);
                 GameSaveState snapshot = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader(),
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                    Simulator = new SimulatorSaveState { ClockTime = 42 },
                 };
                 Guid sessionId = Guid.Parse("f25fe0fd-0664-4c30-8eee-e019fe5bf68d");
 
-                await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
                 Assert.IsFalse(File.Exists(timelinePath));
-                await GameSaveFile.PublishTimelineLinkAsync(savePath, sessionId, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(savePath, sessionId, token).ConfigureAwait(false);
 
                 byte[] link = await File.ReadAllBytesAsync(timelinePath, token).ConfigureAwait(false);
                 Assert.HasCount(22, link);
@@ -506,24 +580,22 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string canceledPath = Path.Combine(directory.FullName, "canceled" + FileNameExtensions.SaveFile);
                 GameSaveState snapshot = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader(),
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                    Simulator = new SimulatorSaveState { ClockTime = 42 },
                 };
-                await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
 
                 GameSaveState replacement = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader(),
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 99 } },
+                    Simulator = new SimulatorSaveState { ClockTime = 99 },
                 };
-                await Assert.ThrowsAsync<IOException>(() => GameSaveFile.PublishNewAsync(savePath, replacement, token)).ConfigureAwait(false);
-                await Assert.ThrowsAsync<OperationCanceledException>(() => GameSaveFile.PublishNewAsync(canceledPath, snapshot, new CancellationToken(true))).ConfigureAwait(false);
+                await Assert.ThrowsAsync<IOException>(() => GameSaveModelHandler.PublishNewAsync(savePath, replacement, token)).ConfigureAwait(false);
+                await Assert.ThrowsAsync<OperationCanceledException>(() => GameSaveModelHandler.PublishNewAsync(canceledPath, snapshot, new CancellationToken(true))).ConfigureAwait(false);
                 Assert.HasCount(1, directory.GetFiles());
                 await AssertReadableCheckpointAsync(savePath, token).ConfigureAwait(false);
 
                 Guid sessionId = Guid.NewGuid();
-                await GameSaveFile.PublishTimelineLinkAsync(savePath, sessionId, token).ConfigureAwait(false);
-                await Assert.ThrowsAsync<IOException>(() => GameSaveFile.PublishTimelineLinkAsync(savePath, Guid.NewGuid(), token)).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(savePath, sessionId, token).ConfigureAwait(false);
+                await Assert.ThrowsAsync<IOException>(() => GameSaveModelHandler.PublishTimelineLinkAsync(savePath, Guid.NewGuid(), token)).ConfigureAwait(false);
                 byte[] link = await File.ReadAllBytesAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), token).ConfigureAwait(false);
                 Assert.AreEqual(sessionId, new Guid(link.AsSpan(6)));
                 Assert.HasCount(2, directory.GetFiles());
@@ -556,9 +628,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Guid checkpointId = Guid.NewGuid();
                 await File.WriteAllBytesAsync(journal, [0], token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(exact, [0], token).ConfigureAwait(false);
-                await GameSaveFile.PublishMarkerTimelineLinkAsync(exact, sessionId, checkpointId, new byte[32], token).ConfigureAwait(false);
-                await GameSaveFile.PublishTimelineLinkAsync(associationOnly, sessionId, token).ConfigureAwait(false);
-                await GameSaveFile.PublishMarkerTimelineLinkAsync(unavailable, Guid.NewGuid(), Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishMarkerTimelineLinkAsync(exact, sessionId, checkpointId, new byte[32], token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(associationOnly, sessionId, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishMarkerTimelineLinkAsync(unavailable, Guid.NewGuid(), Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(Path.ChangeExtension(corrupt, FileNameExtensions.TimelineFile), [0], token).ConfigureAwait(false);
 
                 using (FileStream lockedSave = File.Open(exact, FileMode.Open, FileAccess.Read, FileShare.None))
@@ -611,9 +683,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(externalSave, SaveFileResolver.ResolveManualReplayCheckpoint(Path.Combine(external.FullName, "target.save"), "checkpoint", directory.FullName));
 
                 Guid sessionId = Guid.NewGuid();
-                await GameSaveFile.PublishTimelineLinkAsync(rootSave, sessionId, token).ConfigureAwait(false);
-                await GameSaveFile.PublishTimelineLinkAsync(dedicatedSave, sessionId, token).ConfigureAwait(false);
-                await GameSaveFile.PublishTimelineLinkAsync(externalSave, sessionId, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(rootSave, sessionId, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(dedicatedSave, sessionId, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(externalSave, sessionId, token).ConfigureAwait(false);
                 string[] expectedManagedLinks = [Path.ChangeExtension(rootSave, FileNameExtensions.TimelineFile), Path.ChangeExtension(dedicatedSave, FileNameExtensions.TimelineFile)];
                 Assert.AreSequenceEqual(expectedManagedLinks, SaveFileResolver.EnumeratePreviousSaveLinks(rootSave, directory.FullName));
                 Assert.AreSequenceEqual(expectedManagedLinks.Reverse(), SaveFileResolver.EnumeratePreviousSaveLinks(dedicatedSave, directory.FullName));
@@ -649,13 +721,12 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string sessionSave = Path.Combine(sessionSaveFolder, "route.v2 session checkpoint" + FileNameExtensions.SaveFile);
                 GameSaveState snapshot = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader(),
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                    Simulator = new SimulatorSaveState { ClockTime = 42 },
                 };
-                await GameSaveFile.PublishNewAsync(rootSave, snapshot, token).ConfigureAwait(false);
-                await GameSaveFile.PublishNewAsync(dedicatedSave, snapshot, token).ConfigureAwait(false);
-                await GameSaveFile.PublishNewAsync(nestedSave, snapshot, token).ConfigureAwait(false);
-                await GameSaveFile.PublishNewAsync(sessionSave, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(rootSave, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(dedicatedSave, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(nestedSave, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(sessionSave, snapshot, token).ConfigureAwait(false);
                 Guid sessionId = Guid.NewGuid();
                 DirectoryInfo recovery = directory.CreateSubdirectory("Sessions");
                 DirectoryInfo session = recovery.CreateSubdirectory(sessionId.ToString("N"));
@@ -665,9 +736,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await File.WriteAllBytesAsync(journal, [1], token).ConfigureAwait(false);
                 ImmutableArray<RecoveryCandidate> candidates = RecoveryCatalog.DiscoverCandidates(recovery.FullName);
                 Assert.HasCount(1, candidates);
-                await GameSaveFile.PublishTimelineLinkAsync(dedicatedSave, sessionId, token).ConfigureAwait(false);
-                await GameSaveFile.PublishTimelineLinkAsync(nestedSave, sessionId, token).ConfigureAwait(false);
-                await GameSaveFile.PublishTimelineLinkAsync(sessionSave, sessionId, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(dedicatedSave, sessionId, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(nestedSave, sessionId, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(sessionSave, sessionId, token).ConfigureAwait(false);
 
                 Assert.AreSequenceEqual(new[] { rootSave }, SaveFileResolver.EnumerateSaveFiles(directory.FullName, "route.v2", includeDedicatedFolder: false));
                 Assert.AreSequenceEqual(new[] { rootSave, dedicatedSave, sessionSave }, SaveFileResolver.EnumerateSaveFiles(directory.FullName, "route.v2", includeDedicatedFolder: true));
@@ -699,7 +770,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string legacyStem = Path.GetFileNameWithoutExtension(rootSave);
                 Assert.AreEqual(rootSave, SaveFileResolver.ResolveManualReplayCheckpoint(sessionSave, legacyStem, directory.FullName));
                 File.Delete(Path.ChangeExtension(dedicatedSave, FileNameExtensions.TimelineFile));
-                await GameSaveFile.PublishNewAsync(dedicatedSave, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(dedicatedSave, snapshot, token).ConfigureAwait(false);
                 await AssertReadableCheckpointAsync(rootSave, token).ConfigureAwait(false);
                 await AssertReadableCheckpointAsync(dedicatedSave, token).ConfigureAwait(false);
                 File.Delete(rootSave);
@@ -743,7 +814,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string newer = await PublishCheckpointAsync("newer", sessionId, 2, ActivityType.Explorer).ConfigureAwait(false);
                 File.Delete(Path.ChangeExtension(newer, FileNameExtensions.TimelineFile));
                 // Discovery checks the sidecar shape, not the digest or whether the marker exists in the journal.
-                await GameSaveFile.PublishMarkerTimelineLinkAsync(newer, sessionId, Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishMarkerTimelineLinkAsync(newer, sessionId, Guid.NewGuid(), new byte[32], token).ConfigureAwait(false);
                 await PublishCheckpointAsync("unmatched-run", missingSessionId, 4, ActivityType.Explorer).ConfigureAwait(false);
                 string corruptLink = await PublishCheckpointAsync("corrupt-link", sessionId, 5, ActivityType.Explorer).ConfigureAwait(false);
                 await File.WriteAllBytesAsync(Path.ChangeExtension(corruptLink, FileNameExtensions.TimelineFile), new byte[22], token).ConfigureAwait(false);
@@ -773,17 +844,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                     string path = Path.Combine(directory.FullName, name + FileNameExtensions.SaveFile);
                     GameSaveState snapshot = new GameSaveState
                     {
-                        Metadata = new GameSaveHeader { RealSaveTime = DateTime.UnixEpoch.AddSeconds(order) },
-                        Payload = new GameSavePayload
-                        {
-                            Simulator = new SimulatorSaveState { ClockTime = 42 },
-                            Viewer = new ViewerSaveState(),
-                            ProfileSelections = new ProfileSelectionsModel { ActivityType = mode },
-                        },
+                        RealSaveTime = DateTime.UnixEpoch.AddSeconds(order),
+                        Simulator = new SimulatorSaveState { ClockTime = 42 },
+                        Viewer = new ViewerSaveState(),
+                        ProfileSelections = new ProfileSelectionsModel { ActivityType = mode },
                     };
-                    await GameSaveFile.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
+                    await GameSaveModelHandler.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
                     File.SetLastWriteTimeUtc(path, DateTime.UnixEpoch.AddSeconds(order));
-                    await GameSaveFile.PublishTimelineLinkAsync(path, id, token).ConfigureAwait(false);
+                    await GameSaveModelHandler.PublishTimelineLinkAsync(path, id, token).ConfigureAwait(false);
                     return path;
                 }
             }
@@ -819,22 +887,23 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(other, headers[second].DrivingSession);
                 Assert.AreEqual("same-route", headers[legacy].Route);
                 Assert.IsNull(headers[legacy].DrivingSession);
-                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveFile.ReadAsync(first, token)).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => GameSaveModelHandler.ReadAsync(first, token)).ConfigureAwait(false);
 
                 async Task WriteHeaderWithBrokenPayloadAsync(string path, DrivingSessionMetadata metadata)
                 {
-                    await GameSaveFile.PublishNewAsync(path, new GameSaveState
+                    GameSaveHeader header = new GameSaveHeader { Route = "same-route", DrivingSession = metadata };
+                    await GameSaveModelHandler.PublishNewAsync(path, new GameSaveState
                     {
-                        Metadata = new GameSaveHeader { Route = "same-route", DrivingSession = metadata },
-                        Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                        Route = header.Route,
+                        DrivingSession = header.DrivingSession,
+                        Simulator = new SimulatorSaveState { ClockTime = 42 },
                     }, token).ConfigureAwait(false);
+                    byte[] bytes = await File.ReadAllBytesAsync(path, token).ConfigureAwait(false);
+                    int tableLength = ReadMemberTableLength(bytes, FullMemberCount);
                     using (FileStream stream = File.Open(path, FileMode.Open, FileAccess.ReadWrite))
                     {
-                        // Keep the framing and bounded header, but replace the payload with a single invalid byte.
-                        byte[] prefix = new byte[16];
-                        stream.ReadExactly(prefix);
-                        int headerLength = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(prefix.AsSpan(12));
-                        stream.Position += headerLength;
+                        // Keep the table and bounded header, but replace the payload with a single invalid byte.
+                        stream.Position = GetRestoreDataOffset(tableLength, header);
                         stream.WriteByte(255);
                         stream.SetLength(stream.Position);
                     }
@@ -856,13 +925,14 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string original = Path.Combine(directory.FullName, "renamed checkpoint" + FileNameExtensions.SaveFile);
                 string pack = Path.Combine(directory.FullName, "shared" + FileNameExtensions.SavePackFile);
                 DrivingSessionMetadata session = new DrivingSessionMetadata { SessionId = Guid.NewGuid(), FolderName = "Folder A", RouteId = "route", Mode = ActivityType.Explorer };
-                await GameSaveFile.PublishNewAsync(original, new GameSaveState
+                await GameSaveModelHandler.PublishNewAsync(original, new GameSaveState
                 {
-                    Metadata = new GameSaveHeader { Route = "route", DrivingSession = session },
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 42 } },
+                    Route = "route",
+                    DrivingSession = session,
+                    Simulator = new SimulatorSaveState { ClockTime = 42 },
                 }, token).ConfigureAwait(false);
                 Guid run = Guid.NewGuid();
-                await GameSaveFile.PublishTimelineLinkAsync(original, run, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishTimelineLinkAsync(original, run, token).ConfigureAwait(false);
                 await SavePackFile.ExportAsync(pack, original, token).ConfigureAwait(false);
 
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SavePackFile.ImportAsync(pack, directory.FullName, "Folder B", "different-route", token)).ConfigureAwait(false);
@@ -877,7 +947,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual("Folder B", headers[copy].ImportedFolderName);
                 Assert.AreEqual(session, headers[copy].DrivingSession);
                 Assert.AreSequenceEqual(await File.ReadAllBytesAsync(original, token).ConfigureAwait(false), await File.ReadAllBytesAsync(copy, token).ConfigureAwait(false));
-                Assert.AreEqual((run, false), await GameSaveFile.ReadTimelineLinkAsync(Path.ChangeExtension(copy, FileNameExtensions.TimelineFile), token).ConfigureAwait(false));
+                Assert.AreEqual((run, false), await GameSaveModelHandler.ReadTimelineLinkAsync(Path.ChangeExtension(copy, FileNameExtensions.TimelineFile), token).ConfigureAwait(false));
 
                 DeletedSaveStore trash = new DeletedSaveStore(directory.FullName, Path.Combine(directory.FullName, "Save Trash"));
                 trash.Delete(copy);
@@ -893,10 +963,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsNull(await ImportedSaveFolder.ReadAsync(Path.Combine(otherUser, Path.GetFileName(copy)), "route", token).ConfigureAwait(false));
 
                 string multiplayer = Path.Combine(directory.FullName, "multiplayer" + FileNameExtensions.SaveFile);
-                await GameSaveFile.PublishNewAsync(multiplayer, new GameSaveState
+                await GameSaveModelHandler.PublishNewAsync(multiplayer, new GameSaveState
                 {
-                    Metadata = new GameSaveHeader { Route = "route", MultiplayerGame = true },
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState() },
+                    Route = "route",
+                    MultiplayerGame = true,
+                    Simulator = new SimulatorSaveState(),
                 }, token).ConfigureAwait(false);
                 await SavePackFile.ExportAsync(pack, multiplayer, token).ConfigureAwait(false);
                 await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SavePackFile.ImportAsync(pack, otherUser, "Folder B", "route", token)).ConfigureAwait(false);
@@ -910,8 +981,68 @@ namespace Tests.FreeTrainSimulator.Commanding
 
         private static async Task AssertReadableCheckpointAsync(string path, CancellationToken token)
         {
-            GameSaveState restored = await GameSaveFile.ReadAsync(path, token).ConfigureAwait(false);
-            Assert.AreEqual(42d, restored.Payload.Simulator.ClockTime);
+            GameSaveState restored = await GameSaveModelHandler.ReadAsync(path, token).ConfigureAwait(false);
+            Assert.AreEqual(42d, restored.Simulator.ClockTime);
+        }
+
+        private static int GetRestoreDataOffset(int tableLength, GameSaveHeader header)
+        {
+            byte[] headerBytes = MemoryPackSerializer.Serialize<GameSaveHeader>(header);
+            int headerDataLength = headerBytes.Length - ReadMemberTableLength(headerBytes, HeaderMemberCount);
+            return tableLength + headerDataLength;
+        }
+
+        private static int ReadMemberTableLength(ReadOnlySpan<byte> modelBytes, int expectedMemberCount)
+        {
+            MemoryPackReader reader = new MemoryPackReader(modelBytes, null);
+            try
+            {
+                Assert.IsTrue(reader.TryReadObjectHeader(out byte memberCount));
+                Assert.AreEqual(expectedMemberCount, (int)memberCount);
+                for (int i = 0; i < memberCount; i++)
+                    _ = reader.ReadVarIntInt32();
+                return reader.Consumed;
+            }
+            finally
+            {
+                reader.Dispose();
+            }
+        }
+
+        private sealed class HeaderBoundedMemoryStream(byte[] bytes, int readLimit) : MemoryStream(bytes, writable: false)
+        {
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                AssertWithinHeader(count);
+                return base.Read(buffer, offset, count);
+            }
+
+            public override int Read(Span<byte> buffer)
+            {
+                AssertWithinHeader(buffer.Length);
+                return base.Read(buffer);
+            }
+
+            public override int ReadByte()
+            {
+                AssertWithinHeader(1);
+                return base.ReadByte();
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            {
+                AssertWithinHeader(count);
+                return base.ReadAsync(buffer, offset, count, cancellationToken);
+            }
+
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+            {
+                AssertWithinHeader(buffer.Length);
+                return base.ReadAsync(buffer, cancellationToken);
+            }
+
+            private void AssertWithinHeader(int count) =>
+                Assert.IsTrue(count <= readLimit - Position, $"Read of {count} bytes at {Position} crosses the restore boundary at {readLimit}.");
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -10,8 +11,11 @@ using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Models.Shim;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -182,6 +186,63 @@ namespace Tests.FreeTrainSimulator.Commanding
         }
 
         [TestMethod]
+        public async Task SavePointRefreshReusesCachedModelsAndUpdatesListMembershipAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(SavePointRefreshReusesCachedModelsAndUpdatesListMembershipAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Assert.IsTrue(NativeTestIsolation.IsWorkerProcess);
+            CancellationToken token = TestContext.CancellationToken;
+            string root = RuntimeInfo.UserDataFolder;
+            ContentModel content = new ContentModel();
+            FolderModel folder = new FolderModel("TestFolder", root, content);
+            RouteModel route = new RouteModel(WorldLocation.None) { Id = "TestRoute" };
+            route.Initialize(folder);
+
+            const string rootId = "CacheTest root";
+            const string dedicatedId = "CacheTest dedicated";
+            string rootSave = Path.Combine(root, rootId + FileNameExtensions.SaveFile);
+            string dedicatedSave = Path.Combine(root, "Saves", dedicatedId + FileNameExtensions.SaveFile);
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(dedicatedSave));
+            GameSaveState original = new GameSaveState
+            {
+                Route = route.Id,
+                Path = "Test path",
+                GameTime = 42,
+                Simulator = new SimulatorSaveState(),
+            };
+            await GameSaveModelHandler.PublishNewAsync(rootSave, original, token).ConfigureAwait(false);
+            await GameSaveModelHandler.PublishNewAsync(dedicatedSave, original, token).ConfigureAwait(false);
+
+            ImmutableArray<GameSaveEntry> initial = await route.RefreshSavePoints("CacheTest", token).ConfigureAwait(false);
+            Assert.HasCount(2, initial);
+            GameSaveEntry rootModel = initial.Single(save => save.SourceFile() == rootSave);
+            GameSaveEntry dedicatedModel = initial.Single(save => save.SourceFile() == dedicatedSave);
+            Assert.IsNotNull(rootModel.Header);
+            Assert.AreEqual(original.Route, rootModel.Route);
+            Assert.AreEqual(original.Path, rootModel.Path);
+            Assert.AreEqual(TimeSpan.FromSeconds(original.GameTime), rootModel.GameTime);
+            Assert.IsNull(rootModel.ValidState);
+            Assert.AreEqual(route.Hierarchy(rootId), rootModel.Hierarchy());
+            Assert.AreEqual(route.Hierarchy(dedicatedId), dedicatedModel.Hierarchy());
+
+            File.Delete(dedicatedSave);
+            using (FileStream lockedSave = File.Open(rootSave, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                ImmutableArray<GameSaveEntry> refreshed = await route.RefreshSavePoints("CacheTest", token).ConfigureAwait(false);
+                Assert.HasCount(1, refreshed);
+                Assert.AreSame(rootModel, refreshed[0]);
+            }
+
+            string movedSave = Path.Combine(root, "Saves", rootId + FileNameExtensions.SaveFile);
+            File.Move(rootSave, movedSave);
+            ImmutableArray<GameSaveEntry> moved = await route.RefreshSavePoints("CacheTest", token).ConfigureAwait(false);
+            Assert.HasCount(1, moved);
+            Assert.AreEqual(rootModel.Hierarchy(), moved[0].Hierarchy());
+            Assert.AreEqual(movedSave, moved[0].SourceFile());
+        }
+
+        [TestMethod]
         public async Task ImportedSaveDiagnosticWritesSessionScopesAndExceptionAsync()
         {
             if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImportedSaveDiagnosticWritesSessionScopesAndExceptionAsync), [], TestContext).ConfigureAwait(false))
@@ -203,16 +264,21 @@ namespace Tests.FreeTrainSimulator.Commanding
             {
                 logPath = session.LogPath;
                 session.EnableDiagnosticCounting();
-                // A recognized signature without the rest of the header is an invalid native save.
-                await File.WriteAllBytesAsync(savePath, "FTSSAVE\0"u8.ToArray(), token).ConfigureAwait(false);
+                // A full model member count without its member table is an invalid native save.
+                byte[] incompleteSave = [14];
+                await File.WriteAllBytesAsync(savePath, incompleteSave, token).ConfigureAwait(false);
                 ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
                 Assert.IsTrue(logger.IsEnabled(LogLevel.Warning));
                 using (ContentModelConverter.BeginFolderScope(logger, folder.Id))
                 using (ContentModelConverter.BeginRouteScope(logger, route.Id))
                 {
-                    ImmutableArray<SavePointModel> saves = await SavePointModelHandler.ExpandSavePointModels(route, "Incomplete", token).ConfigureAwait(false);
+                    ImmutableArray<GameSaveEntry> saves = await route.RefreshSavePoints("Incomplete", token).ConfigureAwait(false);
                     Assert.HasCount(1, saves);
+                    Assert.IsNull(saves[0].Header);
                     Assert.IsFalse(saves[0].ValidState);
+                    Assert.AreEqual(savePath, saves[0].SourceFile());
+                    Assert.AreEqual(route.Id, saves[0].Route);
+                    Assert.AreEqual("<Invalid Savepoint>", saves[0].Path);
                 }
                 TraceSource legacySource = new TraceSource("SessionLoggingTest", SourceLevels.Information);
                 legacySource.Listeners.Clear();
@@ -225,8 +291,8 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.AreEqual(1, warnings);
                 session.SetLogLevel(TraceEventType.Critical);
                 string filteredSavePath = Path.Combine(RuntimeInfo.UserDataFolder, "Filtered" + FileNameExtensions.SaveFile);
-                await File.WriteAllBytesAsync(filteredSavePath, "FTSSAVE\0"u8.ToArray(), token).ConfigureAwait(false);
-                _ = await SavePointModelHandler.ExpandSavePointModels(route, "Filtered", token).ConfigureAwait(false);
+                await File.WriteAllBytesAsync(filteredSavePath, incompleteSave, token).ConfigureAwait(false);
+                _ = await route.RefreshSavePoints("Filtered", token).ConfigureAwait(false);
                 Assert.AreEqual(warnings + 1, session.DiagnosticEventCount(TraceEventType.Warning));
                 Trace.TraceWarning("Filtered legacy warning");
                 Assert.AreEqual(warnings + 2, session.DiagnosticEventCount(TraceEventType.Warning));
@@ -235,9 +301,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.IsFalse(ApplicationSession.GetLogger(typeof(ContentModelConverter)).IsEnabled(LogLevel.Warning));
             string log = await File.ReadAllTextAsync(logPath, token).ConfigureAwait(false);
             Assert.Contains($"[Information] {typeof(ApplicationSession).FullName} (LogSessionStarted): Started ", log);
-            Assert.Contains($"[Warning] {typeof(SavePointModelHandler).FullName} (LogInvalidSave) => Import folder={folder.Id} => Import route={route.Id}: Savepoint file {savePath}", log);
-            Assert.Contains("System.IO.InvalidDataException: The native save header is missing or incomplete.", log);
-            Assert.Contains("at FreeTrainSimulator.Models.SaveState.GameSaveFile.ReadHeaderAsync", log);
+            Assert.Contains($"[Warning] {typeof(GameSaveEntryHandler).FullName} (LogInvalidSave) => Import folder={folder.Id} => Import route={route.Id}: Savepoint file {savePath}", log);
+            Assert.Contains("System.IO.InvalidDataException: The MemoryPack model header could not be decoded.", log);
+            Assert.Contains("at FreeTrainSimulator.Models.Handler.GameSaveModelHandler.ReadHeaderAsync", log);
             Assert.Contains("[Information] LegacyTrace (42): Legacy diagnostic", log);
             Assert.Contains("[Error] LegacyTrace: Legacy bridge exception", log);
             Assert.Contains("System.InvalidOperationException: Legacy bridge exception", log);

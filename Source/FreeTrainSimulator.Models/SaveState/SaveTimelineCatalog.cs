@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Logging;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Recovery;
 
 using Microsoft.Extensions.Logging;
@@ -36,7 +37,7 @@ namespace FreeTrainSimulator.Models.SaveState
 
                 try
                 {
-                    (Guid sessionId, Guid marker) = await GameSaveFile.ReadTimelineMarkerAsync(linkPath, cancellationToken).ConfigureAwait(false);
+                    (Guid sessionId, Guid marker) = await GameSaveModelHandler.ReadTimelineMarkerAsync(linkPath, cancellationToken).ConfigureAwait(false);
                     if (marker == Guid.Empty)
                         continue;
 
@@ -80,7 +81,7 @@ namespace FreeTrainSimulator.Models.SaveState
                     cancellationToken.ThrowIfCancellationRequested();
                     try
                     {
-                        (Guid sessionId, bool hasMarkerLink) = await GameSaveFile.ReadTimelineLinkAsync(linkPath, cancellationToken).ConfigureAwait(false);
+                        (Guid sessionId, bool hasMarkerLink) = await GameSaveModelHandler.ReadTimelineLinkAsync(linkPath, cancellationToken).ConfigureAwait(false);
                         if (!sessionIds.Contains(sessionId))
                             continue;
 

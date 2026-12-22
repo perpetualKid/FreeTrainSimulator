@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Track;
 
@@ -128,13 +129,15 @@ namespace Tests.FreeTrainSimulator.Commanding
             }
 
             string saveFile = Path.Combine(fixture.ContentRoot, "bridge" + FileNameExtensions.SaveFile);
-            await GameSaveFile.PublishNewAsync(saveFile, new GameSaveState
+            await GameSaveModelHandler.PublishNewAsync(saveFile, new GameSaveState
             {
-                Metadata = new GameSaveHeader { Route = source.RouteModel.Id, Path = source.PathName, InitialLocation = source.InitialLocation },
-                Payload = new GameSavePayload { Simulator = await live.Snapshot().ConfigureAwait(false) },
+                Route = source.RouteModel.Id,
+                Path = source.PathName,
+                InitialLocation = source.InitialLocation,
+                Simulator = await live.Snapshot().ConfigureAwait(false),
             }, token).ConfigureAwait(false);
-            GameSaveState save = await GameSaveFile.ReadAsync(saveFile, token).ConfigureAwait(false);
-            Simulation resumed = await RestoreTimetableAsync(source, save.Payload.Simulator, token).ConfigureAwait(false);
+            GameSaveState save = await GameSaveModelHandler.ReadAsync(saveFile, token).ConfigureAwait(false);
+            Simulation resumed = await RestoreTimetableAsync(source, save.Simulator, token).ConfigureAwait(false);
             TTTrain train = Assert.IsInstanceOfType<TTTrain>(resumed.Trains[0]);
             TurnTable table = Assert.IsInstanceOfType<TurnTable>(resumed.MovingTables[1]);
             TimetableTurntableControl control = train.ActiveTurntable;
@@ -172,13 +175,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.IsTrue(table.ForwardConnected); // The controller's actual Update connected the bridge at the saved target.
                 Assert.AreEqual(1, table.ConnectedTrackEnd);
 
-                SimulatorSaveState missingPoses = save.Payload.Simulator with
+                SimulatorSaveState missingPoses = save.Simulator with
                 {
-                    Trains = [save.Payload.Simulator.Trains[0] with
+                    Trains = [save.Simulator.Trains[0] with
                     {
-                        TimetableTrainSaveState = save.Payload.Simulator.Trains[0].TimetableTrainSaveState with
+                        TimetableTrainSaveState = save.Simulator.Trains[0].TimetableTrainSaveState with
                         {
-                            TrainOnTurntableSaveState = save.Payload.Simulator.Trains[0].TimetableTrainSaveState.TrainOnTurntableSaveState with
+                            TrainOnTurntableSaveState = save.Simulator.Trains[0].TimetableTrainSaveState.TrainOnTurntableSaveState with
                             {
                                 TableRelativeCarPositions = default,
                             },
@@ -219,9 +222,9 @@ namespace Tests.FreeTrainSimulator.Commanding
             Assert.AreSequenceEqual(expectedArray2917, table.WaitingTrains);
             Assert.AreEqual(18f, (await train.Snapshot().ConfigureAwait(false)).TrainMaximumSpeed);
 
-            SimulatorSaveState reordered = save.Payload.Simulator with
+            SimulatorSaveState reordered = save.Simulator with
             {
-                MovingTables = [.. save.Payload.Simulator.MovingTables.Reverse()],
+                MovingTables = [.. save.Simulator.MovingTables.Reverse()],
             };
             InvalidDataException orderError = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => RestoreTimetableAsync(source, reordered, token)).ConfigureAwait(false);
             Assert.Contains("table order or identities have changed", orderError.Message, StringComparison.Ordinal);

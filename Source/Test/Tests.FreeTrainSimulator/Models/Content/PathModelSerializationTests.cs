@@ -1,8 +1,11 @@
 using System.Collections.Immutable;
+using System.IO;
+using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Runtime.Track;
 
 using MemoryPack;
@@ -20,6 +23,8 @@ namespace Tests.FreeTrainSimulator.Models.Content
     [OSCondition(OperatingSystems.Windows)]
     public class PathModelSerializationTests
     {
+        public TestContext TestContext { get; set; }
+
         [TestMethod]
         public void WhenPathModelRoundTripsThenNodeCountIsPreserved()
         {
@@ -212,6 +217,21 @@ namespace Tests.FreeTrainSimulator.Models.Content
             PathModelHeader header = MemoryPackSerializer.Deserialize<PathModelHeader>(serialized);
 
             Assert.AreEqual(PathValidationState.Invalid, header.ValidationState);
+        }
+
+        [TestMethod]
+        public async Task BoundedHeaderReaderProjectsExistingPathModelAsync()
+        {
+            PathModel path = CreatePathModel();
+            byte[] fullModel = MemoryPackSerializer.Serialize(path);
+            byte[] expectedHeader = MemoryPackSerializer.Serialize<PathModelHeader>(path);
+            using (MemoryStream stream = new MemoryStream(fullModel, writable: false))
+            {
+                PathModelHeader header = await HeaderModelHandler<PathModelHeader>.ReadAsync(stream, expectedHeader.Length, TestContext.CancellationToken).ConfigureAwait(false);
+
+                Assert.AreSequenceEqual(expectedHeader, MemoryPackSerializer.Serialize(header));
+                Assert.IsLessThan(stream.Length, stream.Position);
+            }
         }
 
         private static PathModel RoundTrip(PathModel pathModel)

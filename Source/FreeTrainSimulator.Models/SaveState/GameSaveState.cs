@@ -1,12 +1,24 @@
+using FreeTrainSimulator.Models.Settings;
+
+using MemoryPack;
+
 namespace FreeTrainSimulator.Models.SaveState
 {
-    /// <summary>A pinned save's metadata and captured subsystem state.</summary>
-    public sealed record GameSaveState
+    /// <summary>A full pinned save extending the header with captured subsystem state.</summary>
+    [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
+    public sealed partial record GameSaveState : GameSaveHeader
     {
-        /// <summary>Header fields available to save discovery without opening the payload.</summary>
-        public required GameSaveHeader Metadata { get; init; }
+        private readonly ProfileSelectionsModel profileSelections;
 
-        /// <summary>Captured subsystem state and launch selections needed to reopen the save.</summary>
-        public required GameSavePayload Payload { get; init; }
+        public SimulatorSaveState Simulator { get; init; }
+        public ViewerSaveState Viewer { get; init; }
+        public ActivityEvaluationState Evaluation { get; init; }
+
+        /// <summary>Launch selections detached from the mutable runtime and settings callers.</summary>
+        public ProfileSelectionsModel ProfileSelections
+        {
+            get => profileSelections == null ? null : profileSelections with { };
+            init => profileSelections = value == null ? null : value with { };
+        }
     }
 }

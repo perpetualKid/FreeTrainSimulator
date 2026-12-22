@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Logging;
+using FreeTrainSimulator.Models.Handler;
 
 using Microsoft.Extensions.Logging;
 
@@ -21,7 +22,7 @@ namespace FreeTrainSimulator.Models.SaveState
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    GameSaveHeader header = await GameSaveFile.ReadHeaderAsync(path, cancellationToken).ConfigureAwait(false);
+                    GameSaveHeader header = await GameSaveModelHandler.ReadHeaderAsync(path, cancellationToken).ConfigureAwait(false);
                     if (header != null)
                         saves[path] = header with { ImportedFolderName = await ImportedSaveFolder.ReadAsync(path, header.Route, cancellationToken).ConfigureAwait(false) };
                 }

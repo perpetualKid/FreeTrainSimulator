@@ -36,20 +36,20 @@ namespace FreeTrainSimulator.SimulatorVerifier
                 if (verbose && !json)
                     WriteEnvironment(userSettings);
 
-                saveState.Payload.ProfileSelections.Log();
-                expected = new SaveExpected(maximumDistanceMeters, saveState.Metadata.PlayerLocation.TileX, saveState.Metadata.PlayerLocation.TileZ);
+                saveState.ProfileSelections.Log();
+                expected = new SaveExpected(maximumDistanceMeters, saveState.PlayerLocation.TileX, saveState.PlayerLocation.TileZ);
 
                 if (verbose && !json)
                 {
-                    Console.WriteLine("Initial Pos  = {0}, {1}", saveState.Metadata.InitialLocation.TileX, saveState.Metadata.InitialLocation.TileZ);
-                    Console.WriteLine("Expected Pos = {0}, {1}", saveState.Metadata.PlayerLocation.TileX, saveState.Metadata.PlayerLocation.TileZ);
+                Console.WriteLine("Initial Pos  = {0}, {1}", saveState.InitialLocation.TileX, saveState.InitialLocation.TileZ);
+                Console.WriteLine("Expected Pos = {0}, {1}", saveState.PlayerLocation.TileX, saveState.PlayerLocation.TileZ);
                 }
 
                 StaticRandom.MakeDeterministic();
                 DateTimeOffset startTime = DateTimeOffset.Now;
-                Simulator simulator = await ScenarioSimulatorFactory.CreateAsync(userSettings, saveState.Payload.ProfileSelections, cancellationToken).ConfigureAwait(false);
+                Simulator simulator = await ScenarioSimulatorFactory.CreateAsync(userSettings, saveState.ProfileSelections, cancellationToken).ConfigureAwait(false);
                 simulator.Start(cancellationToken);
-                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(saveFile, FileNameExtensions.ReplayFile), saveState.Payload.Simulator.ClockTime, cancellationToken).ConfigureAwait(false);
+                await simulator.Log.LoadReplayHistoryAsync(Path.ChangeExtension(saveFile, FileNameExtensions.ReplayFile), saveState.Simulator.ClockTime, cancellationToken).ConfigureAwait(false);
 
                 simulator.Log.PrepareHeadlessReplay();
                 simulator.GamePaused = simulator.ActivityRun?.PendingEvent == true;
@@ -61,8 +61,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     Console.WriteLine("Load Time    = {0:N1} seconds", (loadTime - startTime).TotalSeconds);
 
                 const double step = 0.1;
-                double snapshotClock = saveState.Payload.Simulator.ClockTime;
-                double savedDuration = saveState.Metadata.GameTime - simulator.GameTime;
+                double snapshotClock = saveState.Simulator.ClockTime;
+                double savedDuration = saveState.GameTime - simulator.GameTime;
                 double clockDuration = snapshotClock - simulator.ClockTime;
                 if (!double.IsFinite(savedDuration) || savedDuration < 0 || !double.IsFinite(clockDuration) || clockDuration < 0)
                     throw new InvalidDataException("The saved simulation duration is invalid.");
@@ -89,7 +89,7 @@ namespace FreeTrainSimulator.SimulatorVerifier
                     throw new InvalidDataException("The saved simulation duration ended before replay reached the save marker.");
 
                 WorldLocation actualLocation = simulator.Trains[0].FrontLocation;
-                double distanceMeters = WorldLocation.GetDistanceVector(saveState.Metadata.PlayerLocation, actualLocation).Length();
+                double distanceMeters = WorldLocation.GetDistanceVector(saveState.PlayerLocation, actualLocation).Length();
                 SaveActual actual = new SaveActual(distanceMeters, actualLocation.TileX, actualLocation.TileZ);
                 bool passed = distanceMeters <= maximumDistanceMeters;
                 VerificationOutcome outcome = passed ? VerificationOutcome.Passed : VerificationOutcome.Mismatch;
@@ -112,8 +112,8 @@ namespace FreeTrainSimulator.SimulatorVerifier
 
         private static async Task<GameSaveState> ReadSaveAsync(string saveFile, CancellationToken cancellationToken)
         {
-            GameSaveState saveState = await GameSaveFile.ReadAsync(saveFile, cancellationToken).ConfigureAwait(false);
-            return saveState.Payload.ProfileSelections == null || saveState.Payload.Simulator == null
+            GameSaveState saveState = await GameSaveStateExtensions.ReadSaveAsync(saveFile, cancellationToken).ConfigureAwait(false);
+            return saveState.ProfileSelections == null || saveState.Simulator == null
                 ? throw new InvalidDataException("The save file is missing required state.")
                 : saveState;
         }

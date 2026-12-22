@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Logging;
+using FreeTrainSimulator.Models.Handler;
 
 using Microsoft.Extensions.Logging;
 
@@ -268,7 +269,7 @@ namespace FreeTrainSimulator.Models.SaveState
                 cancellationToken.ThrowIfCancellationRequested();
                 if (contentFolderName != null)
                 {
-                    GameSaveHeader header = await GameSaveFile.ReadHeaderAsync(temporary, cancellationToken).ConfigureAwait(false);
+                    GameSaveHeader header = await GameSaveModelHandler.ReadHeaderAsync(temporary, cancellationToken).ConfigureAwait(false);
                     if (header == null || !string.Equals(header.Route, routeId, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException($"Save '{entry.Name}' does not belong to route '{routeId}'.");
                     if (header.MultiplayerGame)

@@ -1,5 +1,6 @@
 using System;
 
+using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Position;
 
 using MemoryPack;
@@ -8,11 +9,11 @@ namespace FreeTrainSimulator.Models.SaveState
 {
     /// <summary>The bounded portion of a pinned save used for discovery, not proof that the save can be restored.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    public sealed partial record GameSaveHeader
+    public partial record GameSaveHeader
     {
         [MemoryPackIgnore]
         public string ImportedFolderName { get; init; }
-        public string GameVersion { get; init; }
+        public string GameVersion { get; init; } = VersionInfo.Version;
         public string Route { get; init; }
         public string Path { get; init; }
         public bool MultiplayerGame { get; init; }

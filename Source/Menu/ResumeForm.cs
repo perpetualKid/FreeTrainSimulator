@@ -61,7 +61,6 @@ using System.Windows.Forms;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -78,7 +77,7 @@ namespace FreeTrainSimulator.Menu
         private readonly RouteModelHeader route;
         private readonly ActivityModelHeader activity;
         private readonly TimetableModel timeTable;
-        private ImmutableArray<SavePointModel> savePoints;
+        private ImmutableArray<GameSaveEntry> savePoints;
         private ImmutableDictionary<string, string> localReplayProfiles = ImmutableDictionary<string, string>.Empty;
         private ImmutableHashSet<string> localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
         private CancellationTokenSource ctsLoader;
@@ -227,7 +226,7 @@ namespace FreeTrainSimulator.Menu
             ImmutableArray<RouteModelHeader> globalRoutes = await route.Parent.GetRoutes(token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();
 
-            ImmutableArray<SavePointModel> loadedSavePoints = await route.RefreshSavePoints(prefix, token).ConfigureAwait(true);
+            ImmutableArray<GameSaveEntry> loadedSavePoints = await route.RefreshSavePoints(prefix, token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();
             savePoints = loadedSavePoints;
             savePoints = savePoints.Where(s => (!s.MultiplayerGame ^ multiplayer)).
@@ -249,7 +248,7 @@ namespace FreeTrainSimulator.Menu
             saveBindingSource.DataSource = savePoints;
             foreach (DataGridViewRow row in gridSaves.Rows)
             {
-                if (row.DataBoundItem is SavePointModel savePoint)
+                if (row.DataBoundItem is GameSaveEntry savePoint)
                     row.Cells[realTimeDataGridViewTextBoxColumn.Index].ToolTipText = savePoint.SourceFile();
             }
 
@@ -259,7 +258,7 @@ namespace FreeTrainSimulator.Menu
             // Show warning after the list has been updated as this is more useful.
 
             int invalidCount = 0;
-            foreach (SavePointModel item in savePoints)
+            foreach (GameSaveEntry item in savePoints)
             {
                 if (item.ValidState == false)
                 {
@@ -305,7 +304,7 @@ namespace FreeTrainSimulator.Menu
             loadingLocalReplayCatalog = true;
             localReplayProfiles = ImmutableDictionary<string, string>.Empty;
             localPreviousReplaySaves = ImmutableHashSet<string>.Empty;
-            if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel current)
+            if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is GameSaveEntry current)
                 UpdateSaveReplayActions(current);
             ImmutableArray<string> candidates = [.. savePoints.Where(save => save.ValidState != false && save.ImportedFolderName == null)
                 .Select(save => save.SourceFile())];
@@ -337,7 +336,7 @@ namespace FreeTrainSimulator.Menu
                 if (!IsDisposed && !Disposing && version == localReplayCatalogVersion)
                 {
                     loadingLocalReplayCatalog = false;
-                    if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
+                    if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is GameSaveEntry savePoint)
                         UpdateSaveReplayActions(savePoint);
                 }
             }
@@ -345,7 +344,7 @@ namespace FreeTrainSimulator.Menu
 
         private void ResumeSave()
         {
-            if (saveBindingSource.Current is SavePointModel savePoint && savePoint.ValidState != false)
+            if (saveBindingSource.Current is GameSaveEntry savePoint && savePoint.ValidState != false)
             {
                 SelectedSaveFile = savePoint.SourceFile();
                 SelectedAction = GamePlayAction.SingleplayerResume;
@@ -367,7 +366,7 @@ namespace FreeTrainSimulator.Menu
             }
 
             // Load new thumbnail.
-            if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is SavePointModel savePoint)
+            if (gridSaves.SelectedRows.Count > 0 && saveBindingSource.Current is GameSaveEntry savePoint)
             {
                 string thumbFileName = Path.ChangeExtension(savePoint.SourceFile(), "png");
                 if (File.Exists(thumbFileName))
@@ -416,7 +415,7 @@ namespace FreeTrainSimulator.Menu
         private async void ButtonDelete_Click(object sender, EventArgs e)
         {
             ImmutableArray<string> selectedPaths = [.. gridSaves.SelectedRows.Cast<DataGridViewRow>()
-                .Select(row => row.DataBoundItem).OfType<SavePointModel>().Select(save => save.SourceFile())];
+                .Select(row => row.DataBoundItem).OfType<GameSaveEntry>().Select(save => save.SourceFile())];
             if (!selectedPaths.IsEmpty)
             {
                 gridSaves.ClearSelection();
@@ -479,7 +478,7 @@ namespace FreeTrainSimulator.Menu
 
         private enum SaveReplaySource { None, LocalJournal, PortableJournal, Manual }
 
-        private SaveReplaySource SelectReplaySource(SavePointModel savePoint, bool fromPrevious)
+        private SaveReplaySource SelectReplaySource(GameSaveEntry savePoint, bool fromPrevious)
         {
             if (multiplayer || savePoint == null || savePoint.ValidState == false)
                 return SaveReplaySource.None;
@@ -501,9 +500,9 @@ namespace FreeTrainSimulator.Menu
 
         private void ButtonReplayFromStart_Click(object sender, EventArgs e) => SelectSaveReplay(false);
 
-        private void UseManualReplay_Click(object sender, EventArgs e) => UpdateSaveReplayActions(saveBindingSource.Current as SavePointModel);
+        private void UseManualReplay_Click(object sender, EventArgs e) => UpdateSaveReplayActions(saveBindingSource.Current as GameSaveEntry);
 
-        private void UpdateSaveReplayActions(SavePointModel savePoint)
+        private void UpdateSaveReplayActions(GameSaveEntry savePoint)
         {
             SaveReplaySource previous = SelectReplaySource(savePoint, true);
             SaveReplaySource origin = SelectReplaySource(savePoint, false);
@@ -516,10 +515,10 @@ namespace FreeTrainSimulator.Menu
                 previous == SaveReplaySource.Manual || origin == SaveReplaySource.Manual;
         }
 
-        private static bool HasLegacyReplay(SavePointModel savePoint) =>
+        private static bool HasLegacyReplay(GameSaveEntry savePoint) =>
             File.Exists(Path.ChangeExtension(savePoint.SourceFile(), FileNameExtensions.ReplayFile));
 
-        private bool HasPortableReplay(SavePointModel savePoint) => savePoint.ImportedFolderName == null
+        private bool HasPortableReplay(GameSaveEntry savePoint) => savePoint.ImportedFolderName == null
             && HasPortableReplay(savePoint.SourceFile(), profileSelectionsModel.ActivityType);
 
         private static bool HasPortableReplay(string savePath, ActivityType? mode) => mode != ActivityType.Activity
@@ -530,7 +529,7 @@ namespace FreeTrainSimulator.Menu
 
         private void SelectSaveReplay(bool fromPrevious)
         {
-            if (saveBindingSource.Current is not SavePointModel savePoint)
+            if (saveBindingSource.Current is not GameSaveEntry savePoint)
                 return;
             SaveReplaySource source = SelectReplaySource(savePoint, fromPrevious);
             if (source == SaveReplaySource.None)
@@ -548,7 +547,7 @@ namespace FreeTrainSimulator.Menu
             DialogResult = DialogResult.OK;
         }
 
-        private void InitiateReplay(SavePointModel savePoint)
+        private void InitiateReplay(GameSaveEntry savePoint)
         {
             SelectedSaveFile = savePoint.SourceFile();
             userSettings.ReplayPause = checkBoxReplayPauseBeforeEnd.Checked;
@@ -558,7 +557,7 @@ namespace FreeTrainSimulator.Menu
 
         private async void ButtonImportExportSaves_Click(object sender, EventArgs e)
         {
-            SavePointModel savePoint = saveBindingSource.Current as SavePointModel;
+            GameSaveEntry savePoint = saveBindingSource.Current as GameSaveEntry;
             using (ImportExportSaveForm form = new ImportExportSaveForm(savePoint, profileSelectionsModel.ActivityType, route, catalog))
             {
                 form.ShowDialog();

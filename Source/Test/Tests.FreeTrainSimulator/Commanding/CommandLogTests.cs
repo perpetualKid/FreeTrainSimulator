@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Online.Operations;
@@ -140,10 +141,9 @@ namespace Tests.FreeTrainSimulator.Commanding
                 string packPath = Path.ChangeExtension(savePath, FileNameExtensions.SavePackFile);
                 GameSaveState snapshot = new GameSaveState
                 {
-                    Metadata = new GameSaveHeader(),
-                    Payload = new GameSavePayload { Simulator = new SimulatorSaveState { ClockTime = 100 } },
+                    Simulator = new SimulatorSaveState { ClockTime = 100 },
                 };
-                await GameSaveFile.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
+                await GameSaveModelHandler.PublishNewAsync(savePath, snapshot, token).ConfigureAwait(false);
                 CommandLog log = CreateLog();
                 log.RecordAppliedTrainBrakeValue(0.35f);
                 await log.CaptureReplaySave(replayPath, 100).PublishAsync(token).ConfigureAwait(false);
@@ -167,10 +167,10 @@ namespace Tests.FreeTrainSimulator.Commanding
                 Assert.HasCount(3, directory.GetFiles());
                 Assert.AreSequenceEqual(saveBytes, await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(replayBytes, await File.ReadAllBytesAsync(replayPath, token).ConfigureAwait(false));
-                GameSaveState imported = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
-                Assert.AreEqual(100d, imported.Payload.Simulator.ClockTime);
+                GameSaveState imported = await GameSaveModelHandler.ReadAsync(savePath, token).ConfigureAwait(false);
+                Assert.AreEqual(100d, imported.Simulator.ClockTime);
                 CommandLog replay = new CommandLog(null);
-                await replay.LoadReplayHistoryAsync(replayPath, imported.Payload.Simulator.ClockTime, token).ConfigureAwait(false);
+                await replay.LoadReplayHistoryAsync(replayPath, imported.Simulator.ClockTime, token).ConfigureAwait(false);
                 Assert.AreEqual(0.35f, Assert.IsInstanceOfType<ReplayEntry<TrainBrakeValue>>(replay.ReplayHistory[0]).Payload.Value);
             }
             finally

@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
+using FreeTrainSimulator.Models.Shim;
 
 using Orts.Simulation.Commanding.Journaling;
 
@@ -22,7 +23,7 @@ namespace Orts.Simulation.Commanding
 
         public static async Task<string> ReadPortableCheckpointProfileAsync(string savePath, CancellationToken cancellationToken)
         {
-            (Guid sessionId, bool marker) = await GameSaveFile.ReadTimelineLinkAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), cancellationToken).ConfigureAwait(false);
+            (Guid sessionId, bool marker) = await GameSaveStateExtensions.ReadTimelineLinkAsync(Path.ChangeExtension(savePath, FileNameExtensions.TimelineFile), cancellationToken).ConfigureAwait(false);
             if (!marker)
                 throw new InvalidDataException("A portable replay requires an exact save binding.");
 
@@ -57,7 +58,7 @@ namespace Orts.Simulation.Commanding
             {
                 using (FileStream timelineLock = File.Open(timelinePath, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    (Guid sessionId, bool marker) = await GameSaveFile.ReadTimelineLinkAsync(timelinePath, cancellationToken).ConfigureAwait(false);
+                    (Guid sessionId, bool marker) = await GameSaveStateExtensions.ReadTimelineLinkAsync(timelinePath, cancellationToken).ConfigureAwait(false);
                     if (!marker)
                     {
                         if (portable)

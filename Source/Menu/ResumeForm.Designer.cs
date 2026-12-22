@@ -1,4 +1,4 @@
-﻿using FreeTrainSimulator.Models.Settings;
+﻿using FreeTrainSimulator.Models.SaveState;
 
 namespace FreeTrainSimulator.Menu
 {
@@ -211,7 +211,7 @@ namespace FreeTrainSimulator.Menu
             // 
             // saveBindingSource
             // 
-            saveBindingSource.DataSource = typeof(SavePointModel);
+            saveBindingSource.DataSource = typeof(GameSaveEntry);
             // 
             // buttonResume
             // 

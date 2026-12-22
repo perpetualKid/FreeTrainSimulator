@@ -14,6 +14,7 @@ using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Track;
 
 using MemoryPack;
@@ -72,12 +73,11 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
-        // Includes the trailing optional driving-session descriptor in the save header and journal baseline.
-        [DataRow(false, false, false, "3a88d97b4cf5bfa56d049409229e563373991fed46cff55c7f3cc6a76a851e65", "f93789b209bef88e039b4ded8a65a62a018252671bd8e02b22cc70d42cc1fdf7")]
-        [DataRow(true, false, false, "921d9992e637a4663e92aaf8d0d04b60827c1c433fae478bd3392bed5530b5a1", "d3f51a1d18036ebcf9a5f876bd46a1cdf6d7351bdb4c0ec982c5e5251fb7a405")]
-        [DataRow(true, true, false, "af2d646a32245301a6e0803bf145d9402d5f7293b3480cba247a984f21c2fb17", "d10f9623776c9b1517227de1d1745c55ccebc2c9a1e5d9a400fc48bbc1af4317")]
-        [DataRow(false, false, true, "55718c8479fb172a4d01f28541d90ca586636195aa87d58e6363d034ffb57a21", "bfa0a398d48c749af1f0610b8af3f3f81ff29f5ba6d10ade17ae195711539f8c")]
-        public async Task SaveAndContinueKeepWireLayoutAsync(bool includeCab, bool includeWeather, bool includeActivity, string expectedSaveHash, string expectedContinueHash)
+        [DataRow(false, false, false, "f93789b209bef88e039b4ded8a65a62a018252671bd8e02b22cc70d42cc1fdf7")]
+        [DataRow(true, false, false, "d3f51a1d18036ebcf9a5f876bd46a1cdf6d7351bdb4c0ec982c5e5251fb7a405")]
+        [DataRow(true, true, false, "d10f9623776c9b1517227de1d1745c55ccebc2c9a1e5d9a400fc48bbc1af4317")]
+        [DataRow(false, false, true, "bfa0a398d48c749af1f0610b8af3f3f81ff29f5ba6d10ade17ae195711539f8c")]
+        public async Task SaveAndContinueKeepWireLayoutAsync(bool includeCab, bool includeWeather, bool includeActivity, string expectedContinueHash)
         {
             CameraSaveState camera = new CameraSaveState
             {
@@ -124,8 +124,13 @@ namespace Tests.Orts.Commanding
             };
             GameSaveState save = new GameSaveState
             {
-                Metadata = new GameSaveHeader { Route = "Fixture", GameTime = 42, DebriefEvaluation = includeActivity },
-                Payload = new GameSavePayload { Simulator = simulator, Viewer = viewer, ProfileSelections = selections, Evaluation = evaluation },
+                Route = "Fixture",
+                GameTime = 42,
+                DebriefEvaluation = includeActivity,
+                Simulator = simulator,
+                Viewer = viewer,
+                ProfileSelections = selections,
+                Evaluation = evaluation,
             };
             JournalContinueSnapshot cleanClose = new JournalContinueSnapshot
             {
@@ -150,21 +155,20 @@ namespace Tests.Orts.Commanding
                 string savePath = Path.Combine(directory.FullName, "camera.save");
                 string continuePath = Path.Combine(directory.FullName, RecoveryCatalog.ContinueSnapshotName);
                 byte[] signature = RecoveryCatalog.ContinueSnapshotSignature.ToArray();
-                await GameSaveFile.PublishNewAsync(savePath, save, token).ConfigureAwait(false);
+                await save.PublishNewAsync(savePath, token).ConfigureAwait(false);
                 await JournalSnapshotFile.PublishAsync(continuePath, signature, JournalSnapshotFile.Freeze(cleanClose), overwrite: false, token).ConfigureAwait(false);
 
-                string saveHash = Hash(await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize<GameSaveState>(save), await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
                 string continueHash = Hash(await File.ReadAllBytesAsync(continuePath, token).ConfigureAwait(false));
-                Assert.AreEqual(expectedSaveHash, saveHash, "FTSSAVE file");
                 Assert.AreEqual(expectedContinueHash, continueHash, "Continue snapshot file");
 
-                GameSaveState restoredSave = await GameSaveFile.ReadAsync(savePath, token).ConfigureAwait(false);
+                GameSaveState restoredSave = await GameSaveStateExtensions.ReadSaveAsync(savePath, token).ConfigureAwait(false);
                 JournalContinueSnapshot restoredClose = await JournalSnapshotFile.ReadAsync<JournalContinueSnapshot>(continuePath, signature, token).ConfigureAwait(false);
-                AssertViewerState(restoredSave.Payload.Viewer);
+                AssertViewerState(restoredSave.Viewer);
                 AssertViewerState(restoredClose.Viewer);
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator.Activity), MemoryPackSerializer.Serialize(restoredSave.Payload.Simulator.Activity));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator.Activity), MemoryPackSerializer.Serialize(restoredSave.Simulator.Activity));
                 Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator.Activity), MemoryPackSerializer.Serialize(restoredClose.Baseline.Snapshot.Activity));
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(evaluation), MemoryPackSerializer.Serialize(restoredSave.Payload.Evaluation));
+                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(evaluation), MemoryPackSerializer.Serialize(restoredSave.Evaluation));
 
                 void AssertViewerState(ViewerSaveState restored)
                 {

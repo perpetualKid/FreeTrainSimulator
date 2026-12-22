@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
+using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.SaveState;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -517,15 +518,13 @@ namespace Tests.FreeTrainSimulator.Commanding
                 float liveSpeed = locomotive.SpeedMpS;
                 Guid advanced = Mark();
                 string standalonePath = Path.Combine(directory.FullName, "standalone" + FileNameExtensions.SaveFile);
-                await GameSaveFile.PublishNewAsync(standalonePath, new GameSaveState
+                await GameSaveModelHandler.PublishNewAsync(standalonePath, new GameSaveState
                 {
-                    Metadata = new GameSaveHeader { Path = live.PathName, InitialLocation = live.InitialLocation },
-                    Payload = new GameSavePayload
-                    {
-                        ProfileSelections = StartupSelections(live),
-                        Viewer = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(locomotive.Train), PlayerLocomotiveIndex = 0 },
-                        Simulator = await live.Snapshot().ConfigureAwait(false),
-                    },
+                    Path = live.PathName,
+                    InitialLocation = live.InitialLocation,
+                    ProfileSelections = StartupSelections(live),
+                    Viewer = new ViewerSaveState { PlayerTrainIndex = live.Trains.IndexOf(locomotive.Train), PlayerLocomotiveIndex = 0 },
+                    Simulator = await live.Snapshot().ConfigureAwait(false),
                 }, token).ConfigureAwait(false);
                 Assert.IsTrue((await recording.StopAsync().ConfigureAwait(false)).CompletedCleanly);
 
@@ -561,11 +560,11 @@ namespace Tests.FreeTrainSimulator.Commanding
                     Assert.AreEqual(0f, changedSplit.PlayerLocomotive.ThrottleController.CurrentValue);
                 }
 
-                GameSaveState saved = await GameSaveFile.ReadAsync(standalonePath, token).ConfigureAwait(false);
-                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.Payload.ProfileSelections, token).ConfigureAwait(false);
-                resumed.BeforeRestore(saved.Metadata.Path, saved.Metadata.InitialLocation);
-                await resumed.Restore(saved.Payload.Simulator).ConfigureAwait(false);
-                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.Payload.Viewer.PlayerTrainIndex].Cars[saved.Payload.Viewer.PlayerLocomotiveIndex];
+                GameSaveState saved = await GameSaveModelHandler.ReadAsync(standalonePath, token).ConfigureAwait(false);
+                Simulation resumed = await InitializeRetainedRecoveryAsync(live, saved.ProfileSelections, token).ConfigureAwait(false);
+                resumed.BeforeRestore(saved.Path, saved.InitialLocation);
+                await resumed.Restore(saved.Simulator).ConfigureAwait(false);
+                resumed.PlayerLocomotive = (MSTSLocomotive)resumed.Trains[saved.Viewer.PlayerTrainIndex].Cars[saved.Viewer.PlayerLocomotiveIndex];
                 AssertManualTraction(resumed.PlayerLocomotive, 0.75f);
 
                 Guid Mark()

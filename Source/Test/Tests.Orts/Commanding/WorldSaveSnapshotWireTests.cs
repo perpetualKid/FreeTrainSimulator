@@ -19,15 +19,15 @@ namespace Tests.Orts.Commanding
         private static readonly string[] ExpectedPoolKeys = ["Zulu", "alpha"];
 
         [TestMethod]
-        public void GameSavePayloadOwnsItsLaunchSelections()
+        public void GameSaveStateOwnsItsLaunchSelections()
         {
             ProfileSelectionsModel live = new ProfileSelectionsModel { RouteId = "route", PathId = "path" };
-            GameSavePayload snapshot = new GameSavePayload { ProfileSelections = live };
+            GameSaveState snapshot = new GameSaveState { ProfileSelections = live };
             live.RouteId = "changed-live-route";
             ProfileSelectionsModel resumed = snapshot.ProfileSelections;
             resumed.PathId = "changed-restored-path";
 
-            GameSavePayload decoded = MemoryPackSerializer.Deserialize<GameSavePayload>(MemoryPackSerializer.Serialize(snapshot));
+            GameSaveState decoded = MemoryPackSerializer.Deserialize<GameSaveState>(MemoryPackSerializer.Serialize(snapshot));
             Assert.AreEqual("route", decoded.ProfileSelections.RouteId);
             Assert.AreEqual("path", decoded.ProfileSelections.PathId);
         }

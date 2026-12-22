@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
+using FreeTrainSimulator.Models.Shim;
 
 using MemoryPack;
 
@@ -586,11 +587,11 @@ namespace Orts.Simulation.Commanding.Journaling
             {
                 try
                 {
-                    (Guid sessionId, Guid markerId, GameSaveState snapshot) = await GameSaveFile.ReadMarkerCheckpointAsync(path, cancellationToken).ConfigureAwait(false);
-                    if (sessionId == Replay.ExpectedSessionId && markerId == marker.CheckpointId && !snapshot.Metadata.MultiplayerGame && snapshot.Payload.Viewer != null
-                        && snapshot.Payload.ProfileSelections != null && JournalSegmentBaseline.IsExploreMode(snapshot.Payload.ProfileSelections.ActivityType)
-                        && snapshot.Payload.Simulator?.ClockTime == marker.ClockTime
-                        && await ImportedSaveFolder.ReadAsync(path, snapshot.Payload.ProfileSelections.RouteId, cancellationToken).ConfigureAwait(false) == null)
+                    (Guid sessionId, Guid markerId, GameSaveState snapshot) = await GameSaveStateExtensions.ReadMarkerCheckpointAsync(path, cancellationToken).ConfigureAwait(false);
+                    if (sessionId == Replay.ExpectedSessionId && markerId == marker.CheckpointId && !snapshot.MultiplayerGame && snapshot.Viewer != null
+                        && snapshot.ProfileSelections != null && JournalSegmentBaseline.IsExploreMode(snapshot.ProfileSelections.ActivityType)
+                        && snapshot.Simulator?.ClockTime == marker.ClockTime
+                        && await ImportedSaveFolder.ReadAsync(path, snapshot.ProfileSelections.RouteId, cancellationToken).ConfigureAwait(false) == null)
                         return;
                     Trace.TraceWarning($"Previous save '{path}' does not match its committed Explore marker.");
                 }

@@ -16,8 +16,7 @@ namespace FreeTrainSimulator.Common.IO
 
         /// <summary>Runs the reader with one read-only file handle, disposed before the returned task completes.</summary>
         /// <remarks>The callback must finish using the stream before returning and must not pass ownership to its result.</remarks>
-        public static async Task<T> ReadAsync<T>(string path, FileShare share, int bufferSize, FileOptions options,
-            Func<FileStream, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
+        public static async Task<T> ReadAsync<T>(string path, FileShare share, int bufferSize, FileOptions options, Func<FileStream, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(read);
 
@@ -30,16 +29,15 @@ namespace FreeTrainSimulator.Common.IO
 
         /// <summary>Stages a buffered write beside the destination, then creates or replaces the destination.</summary>
         /// <remarks>The parent directory must exist. The callback must leave the stream open.</remarks>
-        public static Task PublishOrReplaceAsync(string path, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken) =>
-            PublishAsync(path, FileAccess.Write, Publication.ReplaceExisting, flushToDisk: false, write, cancellationToken);
+        public static Task PublishOrReplaceAsync(string path, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken) => 
+            PublishAsync(path, FileAccess.Write, Publication.ReplaceExisting, false, write, cancellationToken);
 
         /// <summary>Stages a file beside the destination, requests a disk flush, then publishes it by moving it into place.</summary>
         /// <remarks>The parent directory must exist. The callback must leave the stream open. The disk flush does not make the rename durable.</remarks>
         public static Task PublishWithDiskFlushAsync(string path, FileAccess access, bool overwrite, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken) =>
             PublishAsync(path, access, overwrite ? Publication.MoveWithOverwrite : Publication.CreateNew, flushToDisk: true, write, cancellationToken);
 
-        private static async Task PublishAsync(string path, FileAccess access, Publication publication, bool flushToDisk,
-            Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken)
+        private static async Task PublishAsync(string path, FileAccess access, Publication publication, bool flushToDisk, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(write);
             cancellationToken.ThrowIfCancellationRequested();
@@ -52,8 +50,7 @@ namespace FreeTrainSimulator.Common.IO
             bool staged = false;
             try
             {
-                FileStream stream = new FileStream(temporary, FileMode.CreateNew, access, FileShare.None, 4096,
-                    flushToDisk ? FileOptions.Asynchronous : FileOptions.None);
+                FileStream stream = new FileStream(temporary, FileMode.CreateNew, access, FileShare.None, 4096, flushToDisk ? FileOptions.Asynchronous : FileOptions.None);
                 await using (stream.ConfigureAwait(false))
                 {
                     staged = true;
