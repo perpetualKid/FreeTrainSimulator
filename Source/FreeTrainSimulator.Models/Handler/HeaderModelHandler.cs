@@ -15,15 +15,15 @@ namespace FreeTrainSimulator.Models.Handler
     internal static class HeaderModelHandler<THeader> where THeader : class, IMemoryPackable<THeader>, new()
     {
         private const int MaxMemberCount = 249;
-        private static readonly byte headerMemberCount;
+        private static readonly Lazy<byte> headerMemberCount = new Lazy<byte>(DetermineHeaderMemberCount);
 
-        static HeaderModelHandler()
+        private static byte DetermineHeaderMemberCount()
         {
             byte[] header = MemoryPackSerializer.Serialize(new THeader());
-            if (header.Length == 0 || header[0] == 0 || header[0] >= MaxMemberCount)
-                throw new InvalidOperationException($"The MemoryPack header type '{typeof(THeader)}' has an invalid member count.");
-
-            headerMemberCount = header[0];
+            
+            return header.Length == 0 || header[0] == 0 || header[0] >= MaxMemberCount
+                ? throw new InvalidOperationException($"The MemoryPack header type '{typeof(THeader)}' has an invalid member count.")
+                : header[0];
         }
 
         internal static THeader ValidateModel(ReadOnlySpan<byte> model, int maxHeaderLength)
@@ -45,6 +45,9 @@ namespace FreeTrainSimulator.Models.Handler
         internal static async Task<THeader> ReadAsync(Stream stream, int maxHeaderLength, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(stream);
+
+            // Validate the header type before consuming any bytes from the stream.
+            _ = headerMemberCount.Value;
 
             try
             {
@@ -99,7 +102,7 @@ namespace FreeTrainSimulator.Models.Handler
         {
             byte[] header = new byte[table.HeaderTableLength + table.HeaderDataLength];
             bytes[..table.HeaderTableLength].CopyTo(header);
-            header[0] = headerMemberCount;
+            header[0] = headerMemberCount.Value;
             return header;
         }
 
@@ -120,12 +123,13 @@ namespace FreeTrainSimulator.Models.Handler
 
         private static MemberTable ReadMemberTable(ReadOnlySpan<byte> bytes, int maxHeaderLength)
         {
+            byte headerCount = headerMemberCount.Value;
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxHeaderLength);
 
             MemoryPackReader reader = new MemoryPackReader(bytes, null);
             try
             {
-                if (!reader.TryReadObjectHeader(out byte memberCount) || memberCount <= headerMemberCount || memberCount > MaxMemberCount)
+                if (!reader.TryReadObjectHeader(out byte memberCount) || memberCount <= headerCount || memberCount > MaxMemberCount)
                     throw new InvalidDataException("The MemoryPack member count is invalid.");
 
                 long dataLength = 0;
@@ -139,7 +143,7 @@ namespace FreeTrainSimulator.Models.Handler
                     if (length < 0)
                         throw new InvalidDataException("A MemoryPack member length is negative.");
                     dataLength += length;
-                    if (i == headerMemberCount - 1)
+                    if (i == headerCount - 1)
                     {
                         headerDataLength = dataLength;
                         headerTableLength = reader.Consumed;
