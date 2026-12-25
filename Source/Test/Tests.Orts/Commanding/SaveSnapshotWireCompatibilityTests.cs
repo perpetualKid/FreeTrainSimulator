@@ -31,8 +31,7 @@ namespace Tests.Orts.Commanding
         public TestContext TestContext { get; set; }
 
         [TestMethod]
-        // SHA-256 captured before the migration at 9fccb4b3d.
-        public void TrainBundleKeepsOrderedMapsAndOptionalCollectionsOnTheWire()
+        public void TrainBundleRoundTripsOrderedMapsAndOptionalCollections()
         {
             TrainSaveState snapshot = new TrainSaveState
             {
@@ -66,18 +65,19 @@ namespace Tests.Orts.Commanding
             };
 
             byte[] bytes = MemoryPackSerializer.Serialize(snapshot);
-            byte[] roundTrip = MemoryPackSerializer.Serialize(MemoryPackSerializer.Deserialize<TrainSaveState>(bytes));
-
-            Assert.AreSequenceEqual(bytes, roundTrip);
-            Assert.AreEqual("6e390ac2b1812647c429ffd2e739f75d1887b638526e88b76534c18a84116d46", Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            TrainSaveState restored = MemoryPackSerializer.Deserialize<TrainSaveState>(bytes);
+            SnapshotAssert.AreEquivalent(snapshot, restored);
+            Assert.IsTrue(restored.TimetableTrainSaveState.WaitInfoSaveStates.IsDefault);
+            Assert.IsEmpty(restored.AiTrainSaveState.TrafficItemSaveStates);
+            Assert.AreSequenceEqual(snapshot.TimetableTrainSaveState.SpeedSettings, restored.TimetableTrainSaveState.SpeedSettings);
         }
 
         [TestMethod]
-        [DataRow(false, false, false, "f93789b209bef88e039b4ded8a65a62a018252671bd8e02b22cc70d42cc1fdf7")]
-        [DataRow(true, false, false, "d3f51a1d18036ebcf9a5f876bd46a1cdf6d7351bdb4c0ec982c5e5251fb7a405")]
-        [DataRow(true, true, false, "d10f9623776c9b1517227de1d1745c55ccebc2c9a1e5d9a400fc48bbc1af4317")]
-        [DataRow(false, false, true, "bfa0a398d48c749af1f0610b8af3f3f81ff29f5ba6d10ade17ae195711539f8c")]
-        public async Task SaveAndContinueKeepWireLayoutAsync(bool includeCab, bool includeWeather, bool includeActivity, string expectedContinueHash)
+        [DataRow(false, false, false)]
+        [DataRow(true, false, false)]
+        [DataRow(true, true, false)]
+        [DataRow(false, false, true)]
+        public async Task SaveAndContinueRestoreCapturedStateAsync(bool includeCab, bool includeWeather, bool includeActivity)
         {
             CameraSaveState camera = new CameraSaveState
             {
@@ -158,30 +158,10 @@ namespace Tests.Orts.Commanding
                 await save.PublishNewAsync(savePath, token).ConfigureAwait(false);
                 await JournalSnapshotFile.PublishAsync(continuePath, signature, JournalSnapshotFile.Freeze(cleanClose), overwrite: false, token).ConfigureAwait(false);
 
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize<GameSaveState>(save), await File.ReadAllBytesAsync(savePath, token).ConfigureAwait(false));
-                string continueHash = Hash(await File.ReadAllBytesAsync(continuePath, token).ConfigureAwait(false));
-                Assert.AreEqual(expectedContinueHash, continueHash, "Continue snapshot file");
-
                 GameSaveState restoredSave = await GameSaveStateExtensions.ReadSaveAsync(savePath, token).ConfigureAwait(false);
                 JournalContinueSnapshot restoredClose = await JournalSnapshotFile.ReadAsync<JournalContinueSnapshot>(continuePath, signature, token).ConfigureAwait(false);
-                AssertViewerState(restoredSave.Viewer);
-                AssertViewerState(restoredClose.Viewer);
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator.Activity), MemoryPackSerializer.Serialize(restoredSave.Simulator.Activity));
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator.Activity), MemoryPackSerializer.Serialize(restoredClose.Baseline.Snapshot.Activity));
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(evaluation), MemoryPackSerializer.Serialize(restoredSave.Evaluation));
-
-                void AssertViewerState(ViewerSaveState restored)
-                {
-                    Assert.AreEqual(camera, restored.CurrentCamera);
-                    Assert.AreSequenceEqual(viewer.CameraStates.ToArray(), restored.CameraStates.ToArray());
-                    Assert.AreSequenceEqual(viewer.FreeRoamCameraStates.ToArray(), restored.FreeRoamCameraStates.ToArray());
-                    if (includeCab)
-                    {
-                        Assert.AreSequenceEqual(viewer.CabState2D.ActiveScreens.ToArray(), restored.CabState2D.ActiveScreens.ToArray());
-                        Assert.IsEmpty(restored.CabState3D.ActiveScreens);
-                    }
-                    Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(viewer.WeatherState), MemoryPackSerializer.Serialize(restored.WeatherState));
-                }
+                SnapshotAssert.AreEquivalent(save, restoredSave);
+                SnapshotAssert.AreEquivalent(cleanClose, restoredClose);
             }
             finally
             {
@@ -259,17 +239,35 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
-        public void CameraCollectionWireFormatDistinguishesNullFromEmpty()
+        public void CameraCollectionRoundTripDistinguishesMissingFromEmpty()
         {
-            byte[] missing = MemoryPackSerializer.Serialize<Collection<CameraSaveState>>(null);
-            byte[] empty = MemoryPackSerializer.Serialize(new Collection<CameraSaveState>());
-
-            Assert.AreSequenceEqual(missing, MemoryPackSerializer.Serialize(default(ImmutableArray<CameraSaveState>)));
-            Assert.AreSequenceEqual(empty, MemoryPackSerializer.Serialize(ImmutableArray<CameraSaveState>.Empty));
+            byte[] missing = MemoryPackSerializer.Serialize(default(ImmutableArray<CameraSaveState>));
+            byte[] empty = MemoryPackSerializer.Serialize(ImmutableArray<CameraSaveState>.Empty);
+            Assert.IsNull(MemoryPackSerializer.Deserialize<Collection<CameraSaveState>>(missing));
+            Assert.IsEmpty(MemoryPackSerializer.Deserialize<Collection<CameraSaveState>>(empty));
             Assert.IsTrue(MemoryPackSerializer.Deserialize<ImmutableArray<CameraSaveState>>(missing).IsDefault);
             ImmutableArray<CameraSaveState> emptyStates = MemoryPackSerializer.Deserialize<ImmutableArray<CameraSaveState>>(empty);
             Assert.IsFalse(emptyStates.IsDefault);
             Assert.IsEmpty(emptyStates);
+        }
+
+        [TestMethod]
+        public void ViewerComparisonIgnoresNullablePaddingButNotMissingValuesOrArrays()
+        {
+            ViewerSaveState expected = new ViewerSaveState();
+            byte[] payload = MemoryPackSerializer.Serialize(expected);
+            // The final member is an absent int? with a one-byte flag, three padding bytes and a four-byte value.
+            payload.AsSpan(payload.Length - 7, 3).Fill(0xA5);
+            ViewerSaveState restored = MemoryPackSerializer.Deserialize<ViewerSaveState>(payload);
+            Assert.IsNull(restored.AbovegroundFreeRoamCameraIndex);
+            SnapshotAssert.AreEquivalent(expected, restored);
+
+            AssertFailedException value = Assert.ThrowsExactly<AssertFailedException>(() =>
+                SnapshotAssert.AreEquivalent(expected, restored with { AbovegroundFreeRoamCameraIndex = 0 }));
+            Assert.Contains(nameof(ViewerSaveState.AbovegroundFreeRoamCameraIndex), value.Message);
+            AssertFailedException collection = Assert.ThrowsExactly<AssertFailedException>(() =>
+                SnapshotAssert.AreEquivalent(expected, restored with { CameraStates = default }));
+            Assert.Contains(nameof(ViewerSaveState.CameraStates), collection.Message);
         }
 
         [TestMethod]
@@ -285,7 +283,7 @@ namespace Tests.Orts.Commanding
         }
 
         [TestMethod]
-        public async Task SnapshotBytesMatchBeforeNativeSaveOwnershipMoveAsync()
+        public async Task BaselineAndRecoveryRestoreSimulatorAndCheckpointAsync()
         {
             const double Clock = 12345.625;
             WorldLocation initialLocation = new WorldLocation(3, -4, 1.5f, 2.25f, -3.75f);
@@ -373,41 +371,31 @@ namespace Tests.Orts.Commanding
             JournalCheckpoint checkpoint = new JournalCheckpoint(sessionId, baselineId, 2, Clock, brake);
             JournalRecoverySnapshot recovery = new JournalRecoverySnapshot(checkpoint, baseline.RouteHierarchy, baseline.PathName, initialLocation, simulator);
 
-            // Unchanged payload hashes were produced with the legacy DTOs at f2f24c55a.
-            byte[] simulatorBytes = MemoryPackSerializer.Serialize(simulator);
-            Assert.AreEqual("6aa950e8f84e80ffb68e7a010d5756e2676500bfb5d2eb97558c1f4b5d9a3829", Hash(simulatorBytes), nameof(SimulatorSaveState));
-            byte[] baselineBytes = JournalSnapshotFile.Freeze(baseline);
-            Assert.AreEqual("ca6e06289762fe21a29d91fe3c79cdd88f58b42edd4ef7c6380d58ff0a23bab4", Hash(baselineBytes), nameof(JournalSegmentBaseline));
-            Assert.AreEqual("f3da629f3ddef045a6d0f8b5778052f6964269061ff73030a07e669696c3eac4", Hash(JournalRecoverySnapshotFile.Freeze(recovery)), nameof(JournalRecoverySnapshot));
-
-            // The pre-change hash pins the exact bytes, independent of the current reader's acceptance.
-            Assert.AreEqual(byte.MaxValue, baselineBytes[^1]); // MemoryPack null object header for DrivingSession.
-            byte[] previousBaselineBytes = baselineBytes[..^1];
-            previousBaselineBytes[0]--;
-            Assert.AreEqual("71103e2f0bcf2f35b81e9b7165f7e7a8385c3b8afe1759d3ceaadc845f77069e", Hash(previousBaselineBytes));
-            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-previous-baseline-");
+            DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-journal-snapshots-");
             try
             {
                 string path = Path.Combine(directory.FullName, "0001.baseline");
                 CancellationToken token = TestContext.CancellationToken;
-                await JournalSnapshotFile.PublishAsync(path, RecoveryBaselineHeaderCodec.EncodeWithoutSummary(), previousBaselineBytes, overwrite: false, token).ConfigureAwait(false);
-                JournalSegmentBaseline previousBaseline = await JournalSegmentBaseline.ReadAsync(path, token).ConfigureAwait(false);
-                Assert.IsNull(previousBaseline.DrivingSession);
-                Assert.AreEqual(baseline.BaselineId, previousBaseline.BaselineId);
-                Assert.AreSequenceEqual(simulatorBytes, MemoryPackSerializer.Serialize(previousBaseline.Snapshot));
+                await baseline.PublishAsync(path, RecoveryBaselineHeaderCodec.EncodeWithoutSummary(), token).ConfigureAwait(false);
+                SnapshotAssert.AreEquivalent(baseline, await JournalSegmentBaseline.ReadAsync(path, token).ConfigureAwait(false));
+
+                string recoveryPath = Path.Combine(directory.FullName, "0001.recovery");
+                await JournalRecoverySnapshotFile.PublishAsync(recoveryPath, JournalRecoverySnapshotFile.Freeze(recovery), token).ConfigureAwait(false);
+                SnapshotAssert.AreEquivalent(recovery, await JournalRecoverySnapshotFile.ReadAsync(recoveryPath, token).ConfigureAwait(false));
+
+                // A baseline without the appended DrivingSession must still restore its preceding members.
+                byte[] baselineBytes = JournalSnapshotFile.Freeze(baseline);
+                Assert.AreEqual(byte.MaxValue, baselineBytes[^1]);
+                byte[] previousBaselineBytes = baselineBytes[..^1];
+                previousBaselineBytes[0]--;
+                string previousPath = Path.Combine(directory.FullName, "previous.baseline");
+                await JournalSnapshotFile.PublishAsync(previousPath, RecoveryBaselineHeaderCodec.EncodeWithoutSummary(), previousBaselineBytes, overwrite: false, token).ConfigureAwait(false);
+                SnapshotAssert.AreEquivalent(baseline, await JournalSegmentBaseline.ReadAsync(previousPath, token).ConfigureAwait(false));
             }
             finally
             {
                 directory.Delete(recursive: true);
             }
-
-            TrainSaveState originalTrain = simulator.TimetableTrains[0];
-            TrainSaveState restoredTrain = MemoryPackSerializer.Deserialize<SimulatorSaveState>(simulatorBytes).TimetableTrains[0];
-            Assert.AreEqual(originalTrain.TravellerSaveState, restoredTrain.TravellerSaveState);
-            Assert.AreSequenceEqual(originalTrain.ServiceTrafficItemSaveStates.ToArray(), restoredTrain.ServiceTrafficItemSaveStates.ToArray());
-            Assert.AreSequenceEqual(originalTrain.AiTrainSaveState.TrafficItemSaveStates.ToArray(), restoredTrain.AiTrainSaveState.TrafficItemSaveStates.ToArray());
         }
-
-        private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     }
 }

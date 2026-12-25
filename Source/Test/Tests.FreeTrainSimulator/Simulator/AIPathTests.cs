@@ -138,7 +138,7 @@ namespace Tests.FreeTrainSimulator.Simulator
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public async Task ConstructWhenGeneratedPassingGraphThenPreservesSourceBytes(bool vectorBound)
+        public async Task ConstructWhenGeneratedPassingGraphThenPreservesSourceModel(bool vectorBound)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext);
             _ = await fixture.CreateSimulator(false, TestContext.CancellationToken).ConfigureAwait(false);
@@ -148,14 +148,14 @@ namespace Tests.FreeTrainSimulator.Simulator
             AIPath runtime = new AIPath(path, false);
 
             Assert.IsNotNull(runtime.Nodes);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>Generated witnesses do not shift any authored locations or rewrite the source model.</summary>
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
-        public async Task GeneratePassingGraphThenPreservesAuthoredAnchorsAndSourceBytes(bool vectorBound)
+        public async Task GeneratePassingGraphThenPreservesAuthoredAnchorsAndSourceModel(bool vectorBound)
         {
             SyntheticPathFixture fixture = new SyntheticPathFixture(TestContext);
             _ = await fixture.CreateSimulator(false, TestContext.CancellationToken).ConfigureAwait(false);
@@ -166,7 +166,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             PathGenerationResult generated = PathModelRouteGenerator.GeneratePath(source, resolution, TrackWorld.Instance, PathRouteResolverOptions.Default);
 
             Assert.IsTrue(generated.Success, generated.Message);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(source));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), source);
             Assert.AreSequenceEqual(source.PathNodes.Select(node => node.Location).ToArray(), source.PathNodes
                 .Select(node => generated.PathModel.PathNodes.Single(candidate => candidate.Location == node.Location).Location).ToArray());
         }
@@ -215,7 +215,7 @@ namespace Tests.FreeTrainSimulator.Simulator
 
             Assert.IsNotNull(runtime.Nodes);
             Assert.AreEqual(1, runtime.FirstNode.NextMainTVNIndex);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>Equal parallel geometry stays ambiguous unless a valid track hint selects it.</summary>
@@ -282,7 +282,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                 Walk(runtime.FirstNode, node => node.NextMainNode).Select(node => node.NextMainTVNIndex).ToArray());
             if (reverse)
                 Assert.AreEqual(TrainPathNodeType.Reverse, runtime.Nodes[1].Type);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>Loop exits use the actual arrival endpoint, including an explicit change of direction.</summary>
@@ -317,7 +317,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                 Assert.IsNull(runtime.Nodes, "Reversing reaches the branch end, which cannot exit to the other branch.");
                 Assert.IsNull(runtime.FirstNode);
             }
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>Two loop endpoints on the same switch side must not select an arbitrary exit.</summary>
@@ -390,7 +390,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                 Assert.IsNotNull(runtime.Nodes, diagnostic);
                 Assert.HasCount(1, runtime.Nodes.Where(node => node.Type == TrainPathNodeType.SidingStart).ToArray());
             }
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>A siding cannot inherit a main-only reversal at a terminal or continuing vector rejoin.</summary>
@@ -424,10 +424,10 @@ namespace Tests.FreeTrainSimulator.Simulator
             Assert.IsNull(runtime.Nodes);
             Assert.IsNull(runtime.FirstNode);
             Assert.Contains("Incompatible siding arrival vector or direction at rejoin node 5", diagnostic);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
-        /// <summary>Matching terminal arrivals still project to the physical rejoin without changing source bytes.</summary>
+        /// <summary>Matching terminal arrivals still project to the physical rejoin without changing the source model.</summary>
         [TestMethod]
         [DataRow(false)]
         [DataRow(true)]
@@ -453,7 +453,7 @@ namespace Tests.FreeTrainSimulator.Simulator
 
             Assert.IsNotNull(runtime.Nodes, diagnostic);
             Assert.AreEqual(6, runtime.Nodes.Single(node => node.Type == TrainPathNodeType.SidingEnd).JunctionIndex);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>Moving the rejoin upstream must not make a branch execute a previously bypassed main wait.</summary>
@@ -485,7 +485,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             Assert.IsNull(runtime.Nodes);
             Assert.IsNull(runtime.FirstNode);
             Assert.Contains("changes branch participation in main event at node 4", diagnostic);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>Moving the split downstream must not make a branch execute a previously bypassed main wait.</summary>
@@ -519,7 +519,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             Assert.IsNull(runtime.Nodes);
             Assert.IsNull(runtime.FirstNode);
             Assert.Contains("changes branch participation in main event at node 1", diagnostic);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>Waits and vias cannot separate two reversals that the circuit consumer batches on one vector.</summary>
@@ -552,7 +552,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             Assert.IsNull(runtime.Nodes);
             Assert.IsNull(runtime.FirstNode);
             Assert.Contains("Multiple reversals in one continuous vector occurrence at node 4", diagnostic);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>First-node events must not be silently skipped by the circuit consumer.</summary>
@@ -579,7 +579,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             Assert.IsNull(runtime.Nodes);
             Assert.IsNull(runtime.FirstNode);
             Assert.Contains("first main node", diagnostic);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>A native main-line wait retains its location and duration in either runtime mode.</summary>
@@ -601,7 +601,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                     SyntheticPathFixture.Node(PathNodeType.End, 1, -20, 0, -1, -1)),
             };
             PathModel path = await fixture.RoundTripPathAsync(source, TestContext.CancellationToken).ConfigureAwait(false);
-            Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(source.PathNodes), MemoryPackSerializer.Serialize(path.PathNodes));
+            SnapshotAssert.AreEquivalent(source.PathNodes, path.PathNodes);
 
             AIPath runtime = new AIPath(path, timetableMode);
 
@@ -625,7 +625,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                     SyntheticPathFixture.Node(PathNodeType.End | PathNodeType.Reversal, 1, -20, 0, -1, -1)),
             };
             PathModel path = await fixture.RoundTripPathAsync(source, TestContext.CancellationToken).ConfigureAwait(false);
-            Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(source.PathNodes), MemoryPackSerializer.Serialize(path.PathNodes));
+            SnapshotAssert.AreEquivalent(source.PathNodes, path.PathNodes);
 
             AIPath runtime = new AIPath(path, timetableMode);
 
@@ -650,7 +650,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                     { WaitInfo = PathWaitOperationCodec.FromMstsWaitTime(30) }),
             };
             PathModel path = await fixture.RoundTripPathAsync(source, TestContext.CancellationToken).ConfigureAwait(false);
-            Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(source.PathNodes), MemoryPackSerializer.Serialize(path.PathNodes));
+            SnapshotAssert.AreEquivalent(source.PathNodes, path.PathNodes);
 
             AIPath runtime = new AIPath(path, timetableMode);
 
@@ -676,7 +676,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                     SyntheticPathFixture.Node(PathNodeType.End, 1, -70, 0, -1, -1)),
             };
             PathModel path = await fixture.RoundTripPathAsync(source, TestContext.CancellationToken).ConfigureAwait(false);
-            Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(source.PathNodes), MemoryPackSerializer.Serialize(path.PathNodes));
+            SnapshotAssert.AreEquivalent(source.PathNodes, path.PathNodes);
 
             AIPath runtime = new AIPath(path, timetableMode);
 
@@ -688,7 +688,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                 .Select(node => node.NextMainTVNIndex).ToArray());
         }
 
-        /// <summary>Malformed or unsupported graphs are refused atomically without changing source bytes.</summary>
+        /// <summary>Malformed or unsupported graphs are refused atomically without changing the source model.</summary>
         [TestMethod]
         [DynamicData(nameof(GetRefusedPaths))]
         public async Task ConstructWhenUnsupportedGraphThenRefusesWithoutMutation(string reason, PathModel path, bool timetableMode)
@@ -701,7 +701,7 @@ namespace Tests.FreeTrainSimulator.Simulator
 
             Assert.IsNull(runtime.Nodes, reason);
             Assert.IsNull(runtime.FirstNode, reason);
-            Assert.AreSequenceEqual(before, MemoryPackSerializer.Serialize(path), reason);
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(before), path);
         }
 
         /// <summary>Supplies independent malformed graphs in both runtime modes.</summary>

@@ -28,7 +28,10 @@ namespace Tests.FreeTrainSimulator.Models.Handler
 
             await ProfileSettingModelHandler<ProfileSelectionsModel>.ToFile(settings, CancellationToken.None).ConfigureAwait(false);
             byte[] original = await File.ReadAllBytesAsync(path).ConfigureAwait(false);
-            Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(settings), original);
+            ProfileSelectionsModel published = null;
+            int consumed = MemoryPackSerializer.Deserialize(original, ref published);
+            Assert.AreEqual(original.Length, consumed);
+            SnapshotAssert.AreEquivalent(settings, published);
 
             settings.RouteId = "replacement";
             if (cancel)

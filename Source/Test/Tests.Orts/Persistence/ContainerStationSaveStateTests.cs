@@ -42,7 +42,7 @@ namespace Tests.Orts.Persistence
 
             byte[] bytes = MemoryPackSerializer.Serialize(snapshot);
             SimulatorSaveState decoded = MemoryPackSerializer.Deserialize<SimulatorSaveState>(bytes);
-            Assert.AreSequenceEqual(bytes, MemoryPackSerializer.Serialize(decoded));
+            SnapshotAssert.AreEquivalent(snapshot, decoded);
             Assert.IsTrue(decoded.ContainerStations[trackItemId].ContainerStacks[0].Containers.IsDefault);
             Assert.IsFalse(decoded.ContainerStations[trackItemId].ContainerStacks[1].Containers.IsDefault);
 

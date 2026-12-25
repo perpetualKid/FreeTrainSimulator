@@ -229,7 +229,7 @@ namespace Tests.FreeTrainSimulator.Models.Content
             {
                 PathModelHeader header = await HeaderModelHandler<PathModelHeader>.ReadAsync(stream, expectedHeader.Length, TestContext.CancellationToken).ConfigureAwait(false);
 
-                Assert.AreSequenceEqual(expectedHeader, MemoryPackSerializer.Serialize(header));
+                SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModelHeader>(expectedHeader), header);
                 Assert.IsLessThan(stream.Length, stream.Position);
             }
         }

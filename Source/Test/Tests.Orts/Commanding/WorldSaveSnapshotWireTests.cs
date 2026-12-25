@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
 
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
@@ -9,6 +8,8 @@ using FreeTrainSimulator.Models.Settings;
 using MemoryPack;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+using Orts.Simulation.Commanding.Journaling;
 
 namespace Tests.Orts.Commanding
 {
@@ -45,10 +46,64 @@ namespace Tests.Orts.Commanding
             };
 
             byte[] bytes = MemoryPackSerializer.Serialize(snapshot);
-            Assert.AreEqual("6f77a6b0a0eea0c8ef64b0c29ccd42db2e73f15e16eee6d00f867f218f84c789", Convert.ToHexStringLower(SHA256.HashData(bytes)));
             MovingTableSaveState restored = MemoryPackSerializer.Deserialize<MovingTableSaveState>(bytes);
+            SnapshotAssert.AreEquivalent(snapshot, restored);
             Assert.AreSequenceEqual(snapshot.TrainsOnTable.ToArray(), restored.TrainsOnTable.ToArray());
             Assert.AreSequenceEqual(snapshot.WaitingTrains.ToArray(), restored.WaitingTrains.ToArray());
+        }
+
+        [TestMethod]
+        public void MovingTablePaddingDoesNotMaskChangesToOccupancy()
+        {
+            // Two representations of the same unmanaged item: int, two flags, two padding bytes.
+            TrainOnTableItem first = MemoryPackSerializer.Deserialize<TrainOnTableItem>(new byte[] { 31, 0, 0, 0, 1, 0, 0, 0 });
+            TrainOnTableItem second = MemoryPackSerializer.Deserialize<TrainOnTableItem>(new byte[] { 31, 0, 0, 0, 1, 0, 0xA5, 0x5A });
+            MovingTableSaveState expected = new MovingTableSaveState { TrainsOnTable = [first] };
+            MovingTableSaveState restored = new MovingTableSaveState { TrainsOnTable = [second] };
+            SnapshotAssert.AreEquivalent(expected, restored);
+
+            MovingTableSaveState changed = restored with { TrainsOnTable = [new TrainOnTableItem(31, false, true)] };
+            SimulatorSaveState starting = new SimulatorSaveState { MovingTables = [expected] };
+            Assert.IsTrue(JournalHandoffSnapshot.Matches(starting, new SimulatorSaveState { MovingTables = [restored] }));
+            Assert.IsFalse(JournalHandoffSnapshot.Matches(starting, new SimulatorSaveState { MovingTables = [changed] }));
+            AssertFailedException failure = Assert.ThrowsExactly<AssertFailedException>(() => SnapshotAssert.AreEquivalent(expected, changed));
+            Assert.Contains("TrainsOnTable[0]", failure.Message);
+        }
+
+        [TestMethod]
+        public void HandoffDistinguishesMissingValuesAndQueueOrder()
+        {
+            MovingTableSaveState table = new MovingTableSaveState { WaitingTrains = [8, 2] };
+            SimulatorSaveState starting = new SimulatorSaveState { MovingTables = [table] };
+            Assert.IsFalse(JournalHandoffSnapshot.Matches(starting, starting with { Trains = [] }));
+            Assert.IsFalse(JournalHandoffSnapshot.Matches(starting, starting with { MovingTables = [table with { TurntableFrameRate = 0 }] }));
+            Assert.IsFalse(JournalHandoffSnapshot.Matches(starting, starting with { MovingTables = [table with { WaitingTrains = [2, 8] }] }));
+        }
+
+        [TestMethod]
+        public void HandoffComparesPinShapeCellsLocksAndMapValues()
+        {
+            static SimulatorSaveState Capture(int rows, int link, int train, int reference)
+            {
+                TrackCircuitPinSaveState[,] pins = new TrackCircuitPinSaveState[rows, 2 / rows];
+                pins[0, 0] = new TrackCircuitPinSaveState { Link = link };
+                return new SimulatorSaveState
+                {
+                    SignalEnvironmentSaveState = new SignalEnvironmentSaveState
+                    {
+                        TrackCircuitSections = [new TrackCircuitSectionSaveState { ActivePins = new TrackCircuitPinMatrix(pins) }],
+                        Signals = [new SignalSaveState { LockedTrains = [(3, train)] }],
+                        DeadlockReferences = SaveStateMap<int, int>.Capture(new Dictionary<int, int> { [4] = reference }),
+                    },
+                };
+            }
+
+            SimulatorSaveState starting = Capture(1, 7, 8, 9);
+            Assert.IsTrue(JournalHandoffSnapshot.Matches(starting, Capture(1, 7, 8, 9)));
+            Assert.IsFalse(JournalHandoffSnapshot.Matches(starting, Capture(2, 7, 8, 9)));
+            Assert.IsFalse(JournalHandoffSnapshot.Matches(starting, Capture(1, 0, 8, 9)));
+            Assert.IsFalse(JournalHandoffSnapshot.Matches(starting, Capture(1, 7, 0, 9)));
+            Assert.IsFalse(JournalHandoffSnapshot.Matches(starting, Capture(1, 7, 8, 0)));
         }
 
         [TestMethod]
@@ -76,8 +131,8 @@ namespace Tests.Orts.Commanding
             Assert.IsTrue(snapshot.TimeTablePools.ContainsKey("ZULU"));
 
             byte[] bytes = MemoryPackSerializer.Serialize(snapshot);
-            Assert.AreEqual("b949e5a03f4b76958745e5fbadeb8e063b475b68c160fedc015f7fe5268c82c4", Convert.ToHexStringLower(SHA256.HashData(bytes)));
             SimulatorSaveState restored = MemoryPackSerializer.Deserialize<SimulatorSaveState>(bytes);
+            SnapshotAssert.AreEquivalent(snapshot, restored);
             Assert.AreSequenceEqual(ExpectedStationKeys, restored.ContainerStations.Keys);
             Assert.AreSequenceEqual(ExpectedPoolKeys, restored.TimeTablePools.Keys);
         }

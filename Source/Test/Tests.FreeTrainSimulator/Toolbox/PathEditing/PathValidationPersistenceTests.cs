@@ -98,7 +98,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                         ? PathModelEditor.ClearWaitPoint(source, eventIndex) : PathModelEditor.ClearReversalPoint(source, eventIndex);
                     Assert.IsTrue(cleared.Success, cleared.Message);
                 }
-                Assert.AreSequenceEqual(sourceBytes, MemoryPackSerializer.Serialize(source));
+                SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(sourceBytes), source);
                 Assert.AreSequenceEqual(storedBytes, await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false));
             }
         }
@@ -133,7 +133,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                 Assert.IsFalse(result.Success);
                 Assert.Contains($"changes branch participation in main event at node {eventIndex}", result.Message);
                 Assert.AreSame(before, editor.TryCaptureCurrentPathModel());
-                Assert.AreSequenceEqual(sourceBytes, MemoryPackSerializer.Serialize(editor.TryCaptureCurrentPathModel()));
+                SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(sourceBytes), editor.TryCaptureCurrentPathModel());
                 Assert.IsFalse(editor.CanUndo);
                 Assert.IsFalse(editor.HasUnsavedChanges);
             }
@@ -263,7 +263,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             Assert.IsTrue(saved.Diagnostics.Any(diagnostic => diagnostic.Code == PathRouteDiagnosticCode.AmbiguousRoute));
             foreach (bool timetableMode in new[] { false, true })
                 Assert.IsNull(new AIPath(neutral.PathModel, timetableMode).Nodes);
-            Assert.AreSequenceEqual(sourceBytes, MemoryPackSerializer.Serialize(source));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(sourceBytes), source);
             Assert.AreSequenceEqual(storedBytes, await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false));
         }
 
@@ -312,7 +312,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                 foreach (bool timetableMode in new[] { false, true })
                     Assert.IsNull(new AIPath(neutral.PathModel, timetableMode).Nodes);
             }
-            Assert.AreSequenceEqual(sourceBytes, MemoryPackSerializer.Serialize(source));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(sourceBytes), source);
             Assert.AreSequenceEqual(storedBytes, await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false));
         }
 
@@ -361,7 +361,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                 Assert.IsNotNull(runtime.Nodes);
                 Assert.HasCount(2, runtime.Nodes.Where(node => node.Type == TrainPathNodeType.Reverse).ToArray());
             }
-            Assert.AreSequenceEqual(sourceBytes, MemoryPackSerializer.Serialize(source));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(sourceBytes), source);
         }
 
         /// <summary>A mismatched vector arrival is not evidence that a common suffix can be projected.</summary>
@@ -391,7 +391,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
 
             foreach (bool timetableMode in new[] { false, true })
                 Assert.IsNull(new AIPath(source, timetableMode).Nodes, "The separate Simulator arrival guard remains authoritative.");
-            Assert.AreSequenceEqual(sourceBytes, MemoryPackSerializer.Serialize(source));
+            SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(sourceBytes), source);
         }
 
         /// <summary>An existing projection refusal cannot hide a new indistinguishable occurrence during authoring.</summary>
@@ -419,7 +419,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                 Assert.IsFalse(result.Success);
                 Assert.Contains("changes branch participation in main event", result.Message);
                 Assert.AreSame(before, editor.TryCaptureCurrentPathModel());
-                Assert.AreSequenceEqual(sourceBytes, MemoryPackSerializer.Serialize(editor.TryCaptureCurrentPathModel()));
+                SnapshotAssert.AreEquivalent(MemoryPackSerializer.Deserialize<PathModel>(sourceBytes), editor.TryCaptureCurrentPathModel());
                 Assert.HasCount(1, editor.GetSimulatorEventDiagnostics());
                 Assert.IsFalse(editor.CanUndo);
                 Assert.IsFalse(editor.HasUnsavedChanges);

@@ -36,7 +36,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         private static readonly string[] expectedArray = new[] { "checkpoint.save", "checkpoint.txt" };
 
         [TestMethod]
-        public async Task BothPublishersWriteTheSameVersionedSaveAndHashThePublishedBytesAsync()
+        public async Task BothPublishersRestoreTheSameStateAndDigestMatchesBoundFileAsync()
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-payload-");
             try
@@ -79,23 +79,19 @@ namespace Tests.FreeTrainSimulator.Commanding
                 await GameSaveModelHandler.PublishNewAsync(path, snapshot, token).ConfigureAwait(false);
                 byte[] digest = await GameSaveModelHandler.PublishNewWithDigestAsync(boundPath, snapshot, token).ConfigureAwait(false);
 
-                byte[] bytes = await File.ReadAllBytesAsync(path, token).ConfigureAwait(false);
-                byte[] expectedHeader = MemoryPackSerializer.Serialize<GameSaveHeader>(header);
-                byte[] expectedState = MemoryPackSerializer.Serialize<GameSaveState>(snapshot);
-                Assert.AreSequenceEqual(expectedState, bytes);
-                Assert.AreEqual(FullMemberCount, (int)bytes[0]);
-                Assert.AreSequenceEqual(bytes, await File.ReadAllBytesAsync(boundPath, token).ConfigureAwait(false));
-                Assert.AreSequenceEqual(SHA256.HashData(bytes), digest);
+                byte[] boundBytes = await File.ReadAllBytesAsync(boundPath, token).ConfigureAwait(false);
+                Assert.AreSequenceEqual(SHA256.HashData(boundBytes), digest);
+                Assert.AreEqual(FullMemberCount, (int)boundBytes[0]);
+                Assert.AreEqual(FullMemberCount, (int)(await File.ReadAllBytesAsync(path, token).ConfigureAwait(false))[0]);
 
-                GameSaveHeader metadata = await GameSaveModelHandler.ReadHeaderAsync(path, token).ConfigureAwait(false);
-                Assert.AreEqual(header, metadata);
-                Assert.AreEqual(VersionInfo.Version, metadata.GameVersion);
-                GameSaveState restored = await GameSaveModelHandler.ReadAsync(path, token).ConfigureAwait(false);
-                Assert.AreSequenceEqual(expectedHeader, MemoryPackSerializer.Serialize<GameSaveHeader>(restored));
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(simulator), MemoryPackSerializer.Serialize(restored.Simulator));
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(viewer), MemoryPackSerializer.Serialize(restored.Viewer));
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(evaluation), MemoryPackSerializer.Serialize(restored.Evaluation));
-                Assert.AreSequenceEqual(MemoryPackSerializer.Serialize(selections), MemoryPackSerializer.Serialize(restored.ProfileSelections));
+                foreach (string publishedPath in new[] { path, boundPath })
+                {
+                    GameSaveHeader metadata = await GameSaveModelHandler.ReadHeaderAsync(publishedPath, token).ConfigureAwait(false);
+                    Assert.AreEqual(header, metadata);
+                    Assert.AreEqual(VersionInfo.Version, metadata.GameVersion);
+                    GameSaveState restored = await GameSaveModelHandler.ReadAsync(publishedPath, token).ConfigureAwait(false);
+                    SnapshotAssert.AreEquivalent(snapshot, restored);
+                }
             }
             finally
             {

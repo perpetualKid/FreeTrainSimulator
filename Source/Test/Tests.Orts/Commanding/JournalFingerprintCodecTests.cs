@@ -174,7 +174,9 @@ namespace Tests.Orts.Commanding
             Assert.AreEqual(42.5, input.ClockTime);
             Assert.AreEqual(request, input.Request);
             Assert.AreEqual((byte)39, (byte)kind);
-            Assert.AreSequenceEqual(original, payload);
+            JournalSteamBlowerInput restored = MemoryPackSerializer.Deserialize<JournalSteamBlowerInput>(payload);
+            Assert.AreEqual(input.ClockTime, restored.ClockTime);
+            Assert.AreEqual(request, restored.Request);
         }
 
         [TestMethod]
@@ -265,7 +267,13 @@ namespace Tests.Orts.Commanding
 
             Assert.AreEqual(definitionLength, input.StockDefinitionHash.IsDefault ? null : input.StockDefinitionHash.Length);
             Assert.AreEqual((byte)20, (byte)kind);
-            Assert.AreSequenceEqual(original, payload);
+            EndOfTrainMountInput restored = Assert.IsInstanceOfType<EndOfTrainMountInput>(JournalPayloadCodec.DecodeInput(kind, payload));
+            SnapshotAssert.AreEquivalent(input, restored);
+            Assert.IsNull(restored.MountedDeviceId);
+            Assert.AreSequenceEqual(Convert.FromHexString(digest)[sizeof(int)..], restored.ConsistHash);
+            Assert.AreSequenceEqual(restored.ConsistHash, restored.StockPathHash);
+            if (definitionLength == 32)
+                Assert.AreSequenceEqual(restored.ConsistHash, restored.StockDefinitionHash);
         }
     }
 }

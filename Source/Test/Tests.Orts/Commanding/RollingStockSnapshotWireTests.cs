@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Immutable;
-using System.Security.Cryptography;
 
 using FreeTrainSimulator.Models.SaveState;
 
@@ -14,7 +12,7 @@ namespace Tests.Orts.Commanding
     public sealed class RollingStockSnapshotWireTests
     {
         [TestMethod]
-        public void PopulatedTrainKeepsRollingStockWireLayout()
+        public void PopulatedTrainRoundTripsRollingStockState()
         {
             ControllerSaveState gearboxController = new ControllerSaveState
             {
@@ -86,10 +84,8 @@ namespace Tests.Orts.Commanding
             };
 
             byte[] bytes = MemoryPackSerializer.Serialize(original);
-            // Captured on 9fccb4b3d before changing the rolling-stock DTOs.
-            Assert.AreEqual("929d482603de8a9038bbc9f07d4091d0403122a7e88a0c301df30baa0ea69f87", Convert.ToHexStringLower(SHA256.HashData(bytes)));
             TrainSaveState restored = MemoryPackSerializer.Deserialize<TrainSaveState>(bytes);
-            Assert.AreSequenceEqual(bytes, MemoryPackSerializer.Serialize(restored));
+            SnapshotAssert.AreEquivalent(original, restored);
             TrainCarSaveState diesel = restored.TrainCars[0];
             ImmutableArray<NotchSaveState> notches = diesel.LocomotiveSaveState.DieselLocomotiveSaveState.GearboxControllerSaveState.NotchStates;
             Assert.AreEqual(0.25f, notches[0].CurrentValue);

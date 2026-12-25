@@ -12,8 +12,6 @@ using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
-using MemoryPack;
-
 using Orts.Simulation.Commanding.Journaling;
 using Orts.Simulation.Commanding.Replay;
 using Orts.Simulation.RollingStocks;
@@ -249,12 +247,11 @@ namespace Orts.Simulation.Commanding
             using (prefix)
             {
                 JournalSegmentBaseline baseline = prefix.Baseline;
-                // This is a conservative same-version equality gate, not a canonical snapshot hash.
-            if (snapshot.GameTime != baseline.GameTime || snapshot.Simulator == null || snapshot.Simulator.ClockTime != baseline.ClockTime
-                || !string.Equals(snapshot.Path, baseline.PathName, StringComparison.OrdinalIgnoreCase)
-                || !snapshot.InitialLocation.Equals(baseline.InitialLocation)
-                || JournalSegmentBaseline.DetachSelections(snapshot.ProfileSelections) != baseline.ProfileSelections
-                || !MemoryPackSerializer.Serialize(snapshot.Simulator).AsSpan().SequenceEqual(MemoryPackSerializer.Serialize(baseline.Snapshot)))
+                if (snapshot.GameTime != baseline.GameTime || snapshot.Simulator == null || snapshot.Simulator.ClockTime != baseline.ClockTime
+                    || !string.Equals(snapshot.Path, baseline.PathName, StringComparison.OrdinalIgnoreCase)
+                    || !snapshot.InitialLocation.Equals(baseline.InitialLocation)
+                    || JournalSegmentBaseline.DetachSelections(snapshot.ProfileSelections) != baseline.ProfileSelections
+                    || !JournalHandoffSnapshot.Matches(snapshot.Simulator, baseline.Snapshot))
                     throw new InvalidDataException("The starting save does not match the retained handoff snapshot.");
 
                 return await StageValidatedJournalAsync(prefix, exact: true, initializeSimulator, snapshot.Simulator, cancellationToken).ConfigureAwait(false);
