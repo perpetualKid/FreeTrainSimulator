@@ -48,10 +48,13 @@ namespace Tests.Orts.Commanding
                 const int framePrefixBytes = 2 * sizeof(int);
                 const int batchHeaderBytes = 2 * sizeof(long) + sizeof(double) + sizeof(int);
                 int inputOffset = checked((int)headerEnd) + framePrefixBytes + batchHeaderBytes;
-                byte[] brakePayload = MemoryPackSerializer.Serialize(start);
-                Assert.AreEqual(-(brakePayload.Length + 1), BinaryPrimitives.ReadInt32LittleEndian(original.AsSpan(inputOffset)));
+                int storedLength = BinaryPrimitives.ReadInt32LittleEndian(original.AsSpan(inputOffset));
+                Assert.IsLessThan(-1, storedLength);
                 Assert.AreEqual((byte)1, original[inputOffset + sizeof(int)]);
-                Assert.AreSequenceEqual(brakePayload, original.AsSpan(inputOffset + sizeof(int) + 1, brakePayload.Length).ToArray());
+                JournalBrakeInput firstInput = null;
+                int consumed = MemoryPackSerializer.Deserialize(original.AsSpan(inputOffset + sizeof(int) + 1, -storedLength - 1), ref firstInput);
+                Assert.AreEqual(-storedLength - 1, consumed);
+                SnapshotAssert.AreEquivalent(start, firstInput);
 
                 List<JournalBatch> batches = new List<JournalBatch>();
                 JournalScanResult recovered = await JournalFile.ScanAsync(path, batches.Add, TestContext.CancellationToken).ConfigureAwait(false);

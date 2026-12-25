@@ -6,6 +6,7 @@
     <Configurations>Debug;Release;CodeAnalysis;UpdateContentVersion</Configurations>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\SnapshotAssert.cs" Link="Shared\SnapshotAssert.cs" />
     <Compile Remove="Simulation\**" />
     <EmbeddedResource Remove="Simulation\**" />
     <None Remove="Simulation\**" />

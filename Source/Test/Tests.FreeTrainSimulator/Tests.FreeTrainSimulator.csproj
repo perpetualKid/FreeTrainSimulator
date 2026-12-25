@@ -9,6 +9,7 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\Shared\SnapshotAssert.cs" Link="Shared\SnapshotAssert.cs" />
     <EmbeddedResource Include="..\..\Toolbox\MainWindow.xaml" LogicalName="Tests.FreeTrainSimulator.Toolbox.MainWindow.xaml" />
   </ItemGroup>
   <ItemGroup>

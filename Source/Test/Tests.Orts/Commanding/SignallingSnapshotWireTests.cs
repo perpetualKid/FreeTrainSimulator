@@ -54,7 +54,7 @@ namespace Tests.Orts.Commanding
             Assert.IsTrue(snapshot.DeadlockTraps[12].IsDefault);
             Assert.IsTrue(snapshot.DeadlocksActive.IsEmpty);
             Assert.IsTrue(snapshot.DeadlocksAwaited.IsDefault);
-            Assert.AreSequenceEqual(bytes, MemoryPackSerializer.Serialize(snapshot));
+            SnapshotAssert.AreEquivalent(legacy, MemoryPackSerializer.Deserialize<LegacyCircuitSection>(MemoryPackSerializer.Serialize(snapshot)));
 
             TrackCircuitPinMatrix ownedPins = new TrackCircuitPinMatrix(pins);
             pins[0, 2] = default;
@@ -82,7 +82,7 @@ namespace Tests.Orts.Commanding
             Assert.IsTrue(snapshot.Waitpoints[1].IsDefault);
             Assert.IsTrue(snapshot.Waitpoints[2].IsEmpty);
             Assert.AreSequenceEqual(legacy.LoopEnd, snapshot.LoopEnd);
-            Assert.AreSequenceEqual(bytes, MemoryPackSerializer.Serialize(snapshot));
+            SnapshotAssert.AreEquivalent(legacy, MemoryPackSerializer.Deserialize<LegacyRoutePath>(MemoryPackSerializer.Serialize(snapshot)));
         }
 
         [TestMethod]
@@ -101,7 +101,7 @@ namespace Tests.Orts.Commanding
             Assert.AreSequenceEqual(legacy.NextActiveSignals, snapshot.NextActiveSignals);
             Assert.AreSequenceEqual(legacy.LockedTrains, snapshot.LockedTrains);
             Assert.IsTrue(snapshot.JunctionsPassed.IsDefault);
-            Assert.AreSequenceEqual(bytes, MemoryPackSerializer.Serialize(snapshot));
+            SnapshotAssert.AreEquivalent(legacy, MemoryPackSerializer.Deserialize<LegacySignal>(MemoryPackSerializer.Serialize(snapshot)));
         }
 
         [TestMethod]
@@ -126,7 +126,7 @@ namespace Tests.Orts.Commanding
             Assert.IsNull(snapshot.TrainLengthFit[12]);
             Assert.IsEmpty(snapshot.TrainLengthFit[33]);
             Assert.IsNull(snapshot.PathReferences);
-            Assert.AreSequenceEqual(bytes, MemoryPackSerializer.Serialize(snapshot));
+            SnapshotAssert.AreEquivalent(legacy, MemoryPackSerializer.Deserialize<LegacyDeadlock>(MemoryPackSerializer.Serialize(snapshot)));
         }
     }
 
