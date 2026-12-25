@@ -60,8 +60,7 @@ namespace FreeTrainSimulator.Models.Handler
         }
 
         /// <summary>Reads a native save in the current format.</summary>
-        internal static Task<GameSaveState> ReadAsync(string path, CancellationToken cancellationToken) =>
-            GameSaveFilePersistence.ReadAsync(path, cancellationToken);
+        internal static Task<GameSaveState> ReadAsync(string path, CancellationToken cancellationToken) => GameSaveFilePersistence.ReadAsync(path, cancellationToken);
 
         /// <summary>Reads only the bounded metadata fields. Returns null when the embedded version is unsupported.</summary>
         internal static async Task<GameSaveHeader> ReadHeaderAsync(string path, CancellationToken cancellationToken)
@@ -74,8 +73,7 @@ namespace FreeTrainSimulator.Models.Handler
         }
 
         /// <summary>Associates a published save with a recovery session, without claiming journal coverage.</summary>
-        internal static Task PublishTimelineLinkAsync(string savePath, Guid recoverySessionId, CancellationToken cancellationToken) =>
-            GameSaveFilePersistence.PublishTimelineLinkAsync(savePath, recoverySessionId, cancellationToken);
+        internal static Task PublishTimelineLinkAsync(string savePath, Guid recoverySessionId, CancellationToken cancellationToken) => GameSaveFilePersistence.PublishTimelineLinkAsync(savePath, recoverySessionId, cancellationToken);
 
         /// <summary>Associates an admitted marker with the exact bytes of its published save. Does not assert journal durability.</summary>
         internal static Task PublishMarkerTimelineLinkAsync(string savePath, Guid sessionId, Guid checkpointId, ReadOnlyMemory<byte> digest, CancellationToken cancellationToken) =>
