@@ -32,6 +32,7 @@
   <Project Path="FreetrainSimulator.Runtime/FreetrainSimulator.Runtime.csproj">
     <BuildType Solution="UpdateContentVersion|*" Project="Release" />
   </Project>
+  <Project Path="FreeTrainSimulator.Simulation/FreeTrainSimulator.Simulation.csproj" />
   <Project Path="FreeTrainSimulator.Updater/FreeTrainSimulator.Updater.csproj" />
   <Project Path="Launcher/Launcher.csproj" />
   <Project Path="Menu/Menu.csproj" />

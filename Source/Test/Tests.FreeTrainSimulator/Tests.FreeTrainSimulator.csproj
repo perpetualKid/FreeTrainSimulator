@@ -31,5 +31,6 @@
 		<ProjectReference Include="..\..\Orts.Simulation\Orts.Simulation.csproj" />
 		<ProjectReference Include="..\..\FreeTrainSimulator.Common\FreeTrainSimulator.Common.csproj" />
 		<ProjectReference Include="..\..\Toolbox\Toolbox.csproj" />
+		<ProjectReference Include="..\..\FreeTrainSimulator.Simulation\FreeTrainSimulator.Simulation.csproj" />
 	</ItemGroup>
 </Project>	

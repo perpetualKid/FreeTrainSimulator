@@ -101,8 +101,10 @@ namespace FreeTrainSimulator.Runtime.Track
         /// <summary>
         /// Builds an initialized world without publishing it as a game service.
         /// </summary>
-        internal static TrackWorld Create(TrackModel trackModel, TrackSectionModel trackSectionModel)
+        public static TrackWorld Create(TrackModel trackModel, TrackSectionModel trackSectionModel)
         {
+            ArgumentNullException.ThrowIfNull(trackModel);
+            ArgumentNullException.ThrowIfNull(trackSectionModel);
             TrackWorld world = new TrackWorld(trackModel);
             world.Initialize(trackSectionModel);
             return world;

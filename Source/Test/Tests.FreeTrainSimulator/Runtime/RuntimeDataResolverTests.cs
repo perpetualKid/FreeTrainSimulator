@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Immutable;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,6 +15,7 @@ using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime;
 using FreeTrainSimulator.Runtime.Track;
+using FreeTrainSimulator.Simulation;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
@@ -63,6 +65,53 @@ namespace Tests.FreeTrainSimulator.Runtime
             RuntimeDataResolver prepared = await RuntimeDataResolver.PrepareAsync(route, true, null, CancellationToken.None).ConfigureAwait(false);
 
             Assert.HasCount(2, prepared.TrackWorld.SectionGeometry);
+        }
+
+        [TestMethod]
+        public async Task SimulationRouteLoadsNativeGeometryWithoutSharingWorldStateOrPublishingServices()
+        {
+            RouteModel route = await CreateRouteAsync().ConfigureAwait(false);
+
+            SimulationRoute first = await SimulationRoute.LoadAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            SimulationRoute second = await SimulationRoute.LoadAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+
+            Assert.AreSame(route, first.Route);
+            Assert.AreEqual(route.Id, first.TrackSections.Id);
+            Assert.AreEqual(route.Id, first.SignalConfiguration.Id);
+            Assert.HasCount(2, first.TrackWorld.SectionGeometry);
+            foreach (SectionGeometry geometry in first.TrackWorld.SectionGeometry.Values)
+            {
+                Assert.IsTrue(geometry.HasGeometry);
+                Assert.AreEqual(100.0, geometry.Length);
+            }
+            Assert.AreNotSame(first.TrackWorld, second.TrackWorld);
+            Assert.AreNotSame(first.TrackWorld.SwitchStates, second.TrackWorld.SwitchStates);
+            Assert.AreEqual((publishedResolver.TrackWorld, publishedResolver), (TrackWorld.Instance, RuntimeDataResolver.Instance));
+        }
+
+        [TestMethod]
+        public async Task SimulationRouteRejectsUnavailableNativeTrackData()
+        {
+            RouteModel route = new RouteModel(WorldLocation.None) { Id = Guid.NewGuid().ToString("N") };
+
+            InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                SimulationRoute.LoadAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
+
+            Assert.Contains(route.Id, error.Message);
+            Assert.AreEqual((publishedResolver.TrackWorld, publishedResolver), (TrackWorld.Instance, RuntimeDataResolver.Instance));
+        }
+
+        [TestMethod]
+        public async Task SimulationRouteRejectsUnresolvedRailSection()
+        {
+            RouteModel route = await CreateRouteAsync(99).ConfigureAwait(false);
+
+            InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                SimulationRoute.LoadAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
+
+            Assert.Contains(route.Id, error.Message);
+            Assert.Contains("track section 99", error.Message);
+            Assert.AreEqual((publishedResolver.TrackWorld, publishedResolver), (TrackWorld.Instance, RuntimeDataResolver.Instance));
         }
 
         [TestMethod]
@@ -195,7 +244,9 @@ namespace Tests.FreeTrainSimulator.Runtime
             Assert.AreEqual((publishedResolver.TrackWorld, publishedResolver), (TrackWorld.Instance, RuntimeDataResolver.Instance));
         }
 
-        private static async Task<RouteModel> CreateRouteAsync()
+        private static Task<RouteModel> CreateRouteAsync() => CreateRouteAsync(1);
+
+        private static async Task<RouteModel> CreateRouteAsync(int railSectionIndex)
         {
             RouteModel route = new RouteModel(WorldLocation.None) { Id = Guid.NewGuid().ToString("N") };
             TrackSectionModel sections = new TrackSectionModel
@@ -207,8 +258,8 @@ namespace Tests.FreeTrainSimulator.Runtime
             TrackModel track = new TrackModel
             {
                 Id = route.Id,
-                TrackDatabase = CreateDatabase(0),
-                RoadDatabase = CreateDatabase(200),
+                TrackDatabase = CreateDatabase(0, railSectionIndex),
+                RoadDatabase = CreateDatabase(200, 1),
             };
 
             // TestEnvironment redirects this native persistence to the assembly's isolated content root.
@@ -218,11 +269,11 @@ namespace Tests.FreeTrainSimulator.Runtime
             return route;
         }
 
-        private static TrackDatabase CreateDatabase(float x)
+        private static TrackDatabase CreateDatabase(float x, int sectionIndex)
         {
             WorldLocation start = new WorldLocation(new Tile(0, 0), new Vector3(x, 0, 0));
             WorldLocation end = new WorldLocation(new Tile(0, 0), new Vector3(x, 0, 100));
-            VectorSectionNode section = new VectorSectionNode(start, new Tile(0, 0), Vector3.Zero, end) { NodeIndex = 1 };
+            VectorSectionNode section = new VectorSectionNode(start, new Tile(0, 0), Vector3.Zero, end) { NodeIndex = sectionIndex };
             VectorNode node = new VectorNode(start, new Tile(0, 0), end)
             {
                 NodeIndex = 1,

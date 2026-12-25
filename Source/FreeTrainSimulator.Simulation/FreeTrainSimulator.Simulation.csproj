@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<Description>Free Train Simulator Native Simulation Library</Description>
+		<AssemblyTitle>Free Train Simulator Native Simulation Library</AssemblyTitle>
+		<OutputPath>..\..\Program</OutputPath>
+		<Configurations>Debug;Release;CodeAnalysis;UpdateContentVersion</Configurations>
+	</PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\FreeTrainSimulator.Models\FreeTrainSimulator.Models.csproj" />
+		<ProjectReference Include="..\FreetrainSimulator.Runtime\FreetrainSimulator.Runtime.csproj" />
+	</ItemGroup>
+</Project>
