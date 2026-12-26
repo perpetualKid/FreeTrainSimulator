@@ -14,7 +14,6 @@ using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
 using FreeTrainSimulator.Models.SaveState;
-using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
 
 using Microsoft.Extensions.Logging;
@@ -26,6 +25,223 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task ParallelImportFoldersDrainInSeparateBlocksAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ParallelImportFoldersDrainInSeparateBlocksAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                string importPath = Path.ChangeExtension(session.LogPath, ".content-import.log");
+                TaskCompletionSource firstReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource secondReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource finishFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource finishSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Task first = WriteFolderAsync("First", firstReady, finishFirst.Task);
+                Task second = WriteFolderAsync("Second", secondReady, finishSecond.Task);
+                try
+                {
+                    await Task.WhenAll(firstReady.Task, secondReady.Task).WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    Assert.IsFalse(File.Exists(importPath));
+                    finishSecond.SetResult();
+                    await second.ConfigureAwait(false);
+                    string secondBlock = await ReadLiveLogAsync(importPath).ConfigureAwait(false);
+                    Assert.Contains("Import folder=Second", secondBlock);
+                    Assert.DoesNotContain("Import folder=First", secondBlock);
+                }
+                finally
+                {
+                    finishFirst.TrySetResult();
+                    finishSecond.TrySetResult();
+                    await Task.WhenAll(first, second).ConfigureAwait(false);
+                }
+
+                string[] lines = (await ReadLiveLogAsync(importPath).ConfigureAwait(false)).Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+                Assert.HasCount(8, lines);
+                Assert.IsTrue(lines.Take(4).All(line => line.Contains("Import folder=Second", StringComparison.Ordinal)));
+                Assert.IsTrue(lines.Skip(4).All(line => line.Contains("Import folder=First", StringComparison.Ordinal)));
+                for (int route = 0; route < 4; route++)
+                    Assert.HasCount(2, lines.Where(line => line.EndsWith($"=> Import route={route}: Parallel route warning", StringComparison.Ordinal)));
+
+                async Task WriteFolderAsync(string name, TaskCompletionSource ready, Task finish)
+                {
+                    ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
+                    using (ContentModelConverter.BeginFolderScope(logger, name))
+                    {
+                        using (ApplicationSession.BeginContentImportFolderLogging())
+                        {
+                            try
+                            {
+                                await Parallel.ForAsync(0, 4, TestContext.CancellationToken, (route, _) =>
+                                {
+                                    using (ContentModelConverter.BeginRouteScope(logger, route.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                                        Trace.TraceWarning("Parallel route warning");
+                                    return ValueTask.CompletedTask;
+                                }).ConfigureAwait(false);
+                            }
+                            finally
+                            {
+                                ready.SetResult();
+                            }
+                            await finish.ConfigureAwait(false);
+                        }
+                    }
+                }
+            }
+        }
+
+        [TestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ImportFolderDrainsOnUnwindAsync(bool cancel)
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImportFolderDrainsOnUnwindAsync), [cancel], TestContext).ConfigureAwait(false))
+                return;
+
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                string importPath = Path.ChangeExtension(session.LogPath, ".content-import.log");
+                using (CancellationTokenSource cancellation = new CancellationTokenSource())
+                {
+                    Exception failure = cancel ? new OperationCanceledException(cancellation.Token) : new InvalidOperationException("Import folder fault");
+                    Exception observed = Assert.Throws<Exception>(() =>
+                    {
+                        using (ApplicationSession.BeginContentImportFolderLogging())
+                        {
+                            Trace.TraceWarning("Before folder unwind");
+                            Assert.IsFalse(File.Exists(importPath));
+                            if (cancel)
+                                cancellation.Cancel();
+                            throw failure;
+                        }
+                    });
+                    Assert.AreSame(failure, observed);
+                }
+                Assert.Contains("Before folder unwind", await ReadLiveLogAsync(importPath).ConfigureAwait(false));
+            }
+        }
+
+        [TestMethod]
+        public async Task ImportFolderBufferDrainsBeforeOverflowAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ImportFolderBufferDrainsBeforeOverflowAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                string importPath = Path.ChangeExtension(session.LogPath, ".content-import.log");
+                string message = new string('x', 40 * 1024);
+                using (ApplicationSession.BeginContentImportFolderLogging())
+                {
+                    Trace.TraceWarning("First {0}", message);
+                    Assert.IsFalse(File.Exists(importPath));
+                    Trace.TraceWarning("Second {0}", message);
+                    string firstBlock = await ReadLiveLogAsync(importPath).ConfigureAwait(false);
+                    Assert.Contains("First " + message, firstBlock);
+                    Assert.DoesNotContain("Second ", firstBlock);
+                    string oversized = new string('y', 64 * 1024);
+                    Trace.TraceWarning("Oversized {0}", oversized);
+                    string overflowBlocks = await ReadLiveLogAsync(importPath).ConfigureAwait(false);
+                    Assert.Contains("Second " + message + Environment.NewLine, overflowBlocks);
+                    Assert.EndsWith("Oversized " + oversized + Environment.NewLine, overflowBlocks);
+                    Trace.TraceWarning("After oversized entry");
+                    Assert.DoesNotContain("After oversized entry", await ReadLiveLogAsync(importPath).ConfigureAwait(false));
+                }
+                Assert.Contains("After oversized entry", await ReadLiveLogAsync(importPath).ConfigureAwait(false));
+            }
+        }
+
+        [TestMethod]
+        public async Task UnavailableImportLogDoesNotPreventSessionExceptionLoggingAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(UnavailableImportLogDoesNotPreventSessionExceptionLoggingAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                string importPath = Path.ChangeExtension(session.LogPath, ".content-import.log");
+                Directory.CreateDirectory(importPath);
+                ILogger logger = ApplicationSession.GetLogger(typeof(NativeReplaySchedulerTests));
+                try
+                {
+                    using (ApplicationSession.BeginContentImportLogging())
+                    {
+                        using (ApplicationSession.BeginContentImportFolderLogging())
+                        {
+                            Trace.TraceWarning("Cannot persist this import entry");
+                            throw new InvalidOperationException("Original folder failure");
+                        }
+                    }
+                }
+                catch (InvalidOperationException failure)
+                {
+                    logger.Log(LogLevel.Error, default, "Content import failed", failure, static (message, _) => message);
+                }
+
+                string log = await ReadLiveLogAsync(session.LogPath).ConfigureAwait(false);
+                Assert.Contains("System.InvalidOperationException: Original folder failure", log);
+                Assert.Contains("at Tests.FreeTrainSimulator.Commanding.NativeReplaySchedulerTests.UnavailableImportLogDoesNotPreventSessionExceptionLoggingAsync", log);
+                Assert.DoesNotContain("Cannot persist this import entry", log);
+            }
+        }
+
+        private async Task<string> ReadLiveLogAsync(string path)
+        {
+            using (StreamReader reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
+            {
+                return await reader.ReadToEndAsync(TestContext.CancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        [TestMethod]
+        public async Task ContentImportScopeRoutesOnlyImportDiagnosticsToCompanionLogAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(ContentImportScopeRoutesOnlyImportDiagnosticsToCompanionLogAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                string importLogPath = Path.ChangeExtension(session.LogPath, ".content-import.log");
+                Assert.IsFalse(File.Exists(importLogPath));
+                ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
+                TaskCompletionSource importEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource resumeImport = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                Task import = WriteImportMessagesAsync();
+                await importEntered.Task.ConfigureAwait(false);
+                Trace.TraceWarning("Menu warning during import");
+                resumeImport.SetResult();
+                await import.ConfigureAwait(false);
+                Trace.TraceWarning("Menu warning after import");
+
+                string importLog = await ReadLiveLogAsync(importLogPath).ConfigureAwait(false);
+                string menuLog = await ReadLiveLogAsync(session.LogPath).ConfigureAwait(false);
+                Assert.Contains("[Warning] [ContentModelConverter (ImportWarning)] => Import folder=TestFolder => Import route=TestRoute: Scoped import warning", importLog);
+                Assert.Contains("[Warning] [LegacyTrace] => Import folder=TestFolder => Import route=TestRoute: Legacy import warning", importLog);
+                Assert.DoesNotContain("Menu warning", importLog);
+                Assert.Contains("Menu warning during import", menuLog);
+                Assert.Contains("Menu warning after import", menuLog);
+                Assert.DoesNotContain("import warning", menuLog);
+
+                async Task WriteImportMessagesAsync()
+                {
+                    using (ApplicationSession.BeginContentImportLogging())
+                    {
+                        using (ContentModelConverter.BeginFolderScope(logger, "TestFolder"))
+                        {
+                            using (ContentModelConverter.BeginRouteScope(logger, "TestRoute"))
+                            {
+                                importEntered.SetResult();
+                                await resumeImport.Task.ConfigureAwait(false);
+                                logger.Log(LogLevel.Warning, new EventId(1, "ImportWarning"), "Scoped import warning", null, static (message, _) => message);
+                                Trace.TraceWarning("Legacy import warning");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         [TestMethod]
         public async Task SessionRunMethodsRejectNullCallbacksBeforeCreatingSessionAsync()
         {

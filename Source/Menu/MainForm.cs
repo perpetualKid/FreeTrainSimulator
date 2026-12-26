@@ -32,6 +32,7 @@ using System.Windows.Forms;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Settings;
@@ -42,12 +43,17 @@ using FreeTrainSimulator.Updater;
 using GetText;
 using GetText.WindowsForms;
 
+using Microsoft.Extensions.Logging;
+
 namespace FreeTrainSimulator.Menu
 {
     public partial class MainForm : Form
     {
         [GeneratedRegex(@"^[a-zA-Z_][a-zA-Z0-9_]{3,9}$")]//4-10 characters, digits or _, not starting with a digit
         private static partial Regex RegexUserName();
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Content import failed.")]
+        private static partial void LogContentImportFailed(ILogger logger, Exception exception);
 
         private static readonly string[] coreExecutables = new[] {
                     "FreeTrainSimulator.exe",
@@ -487,7 +493,15 @@ namespace FreeTrainSimulator.Menu
                             try
                             {
                                 Enabled = false;
-                                ContentModel = await form.ContentModel.Setup(progressForm, CancellationToken.None).ConfigureAwait(true);
+                                try
+                                {
+                                    ContentModel = await form.ContentModel.Setup(progressForm, CancellationToken.None).ConfigureAwait(true);
+                                }
+                                catch (Exception error)
+                                {
+                                    LogContentImportFailed(ApplicationSession.GetLogger(typeof(MainForm)), error);
+                                    throw;
+                                }
                                 await ProfileChanged(currentProfile).ConfigureAwait(true);
                                 await Task.Delay(1200).ConfigureAwait(true);
                                 progressForm.Close();

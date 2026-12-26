@@ -28,17 +28,20 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
             if (refresh = VersionInfo.Compare(contentModel.Version) > 0 || refresh)
             {
-                contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
-
-                ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
-                int folderCount = contentModel.ContentFolders.Length;
-                int completedCount = 0;
-                await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
+                using (ApplicationSession.BeginContentImportLogging())
                 {
-                    _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
-                    _ = Interlocked.Increment(ref completedCount);
-                    progressClient?.Report(completedCount * 100 / folderCount);
-                }).ConfigureAwait(false);
+                    contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
+
+                    ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
+                    int folderCount = contentModel.ContentFolders.Length;
+                    int completedCount = 0;
+                    await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
+                    {
+                        _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
+                        _ = Interlocked.Increment(ref completedCount);
+                        progressClient?.Report(completedCount * 100 / folderCount);
+                    }).ConfigureAwait(false);
+                }
             }
             return contentModel;
         }
@@ -49,13 +52,16 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
             if (refresh = VersionInfo.Compare(contentModel.Version) > 0 || refresh)
             {
-                contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
-
-                ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
-                await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
+                using (ApplicationSession.BeginContentImportLogging())
                 {
-                    _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
-                }).ConfigureAwait(false);
+                    contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
+
+                    ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
+                    await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
+                    {
+                        _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                }
             }
             return contentModel;
         }
@@ -66,7 +72,10 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
             using (BeginFolderScope(logger, folderModel.Id))
             {
-                return await ConvertFolder(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
+                using (ApplicationSession.BeginContentImportFolderLogging())
+                {
+                    return await ConvertFolder(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
