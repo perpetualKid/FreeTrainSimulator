@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Collections.Concurrent;
 
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
@@ -8,34 +7,16 @@ using Orts.Formats.Msts;
 
 namespace FreeTrainSimulator.Models.Imported.Shim
 {
+    /// <summary>Resolves legacy sources from the current model; only physical folders are cached by <see cref="FolderStructure"/>.</summary>
     public static class FileResolver
     {
-        private static readonly ConcurrentDictionary<string, ContentFolderResolver> folderResolvers = new ConcurrentDictionary<string, ContentFolderResolver>(StringComparer.OrdinalIgnoreCase);
-        private static readonly ConcurrentDictionary<string, ContentRouteResolver> routeResolvers = new ConcurrentDictionary<string, ContentRouteResolver>(StringComparer.OrdinalIgnoreCase);
-
         public static ContentFolderResolver ContentFolderResolver(FolderModel contentFolder)
         {
             ArgumentNullException.ThrowIfNull(contentFolder, nameof(contentFolder));
-            if (!folderResolvers.TryGetValue(contentFolder.Name, out ContentFolderResolver resolver))
-            {
-                resolver = new ContentFolderResolver(contentFolder);
-                _ = folderResolvers.TryAdd(contentFolder.Name, resolver);
-            }
-            return resolver;
+            return new ContentFolderResolver(contentFolder);
         }
 
-        public static ContentRouteResolver ContentRouteResolver(RouteModelHeader routeModel)
-        {
-            ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
-            string key = routeModel.Hierarchy();
-
-            if (!routeResolvers.TryGetValue(key, out ContentRouteResolver resolver))
-            {
-                resolver = new ContentRouteResolver(routeModel);
-                _ = routeResolvers.TryAdd(key, resolver);
-            }
-            return resolver;
-        }
+        public static ContentRouteResolver ContentRouteResolver(RouteModelHeader routeModel) => new ContentRouteResolver(routeModel);
     }
 
     public sealed class ContentFolderResolver

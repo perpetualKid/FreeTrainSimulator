@@ -10,6 +10,7 @@ using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
+using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
@@ -177,6 +178,106 @@ namespace Tests.FreeTrainSimulator.Models.Handler
                 Assert.AreSame(imported, nativeRead);
             }
             AssertFilesUnchanged();
+        }
+
+        [TestMethod]
+        [DoNotParallelize]
+        public async Task ConcurrentSignalImportsKeepCustomIdentifiersRouteLocal()
+        {
+            string routeId = "Route" + Guid.NewGuid().ToString("N");
+            RouteModel first = await CreateRouteAsync("First" + routeId, routeId, 101).ConfigureAwait(false);
+            RouteModel second = await CreateRouteAsync("Second" + routeId, routeId, 202).ConfigureAwait(false);
+            CancellationToken cancellationToken = TestContext.CancellationToken;
+            await WriteSignalConfigurationAsync(Path.Combine(first.MstsRouteFolder().OpenRailsRouteFolder, "sigcfg.dat"), "FIRST", cancellationToken).ConfigureAwait(false);
+            await WriteSignalConfigurationAsync(Path.Combine(second.MstsRouteFolder().OpenRailsRouteFolder, "sigcfg.dat"), "SECOND", cancellationToken).ConfigureAwait(false);
+
+            SignalTypeRegistry activeRegistry = SignalTypeRegistry.Instance;
+            Task<SignalConfigurationModel> firstImport = Task.Run(() => SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(first, cancellationToken), cancellationToken);
+            Task<SignalConfigurationModel> secondImport = Task.Run(() => SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(second, cancellationToken), cancellationToken);
+            SignalConfigurationModel[] imported = await Task.WhenAll(firstImport, secondImport).ConfigureAwait(false);
+
+            Assert.AreSame(activeRegistry, SignalTypeRegistry.Instance);
+            AssertSignalIdentifiers(imported[0], "FIRST");
+            AssertSignalIdentifiers(imported[1], "SECOND");
+        }
+
+        [TestMethod]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        public void LegacyRouteResolutionUsesCurrentSourceWithoutChangingNativeIdentity(bool changeRoot, bool changeDirectory)
+        {
+            string folderId = "Folder" + Guid.NewGuid().ToString("N");
+            string root = Path.Combine(ModelStore.ContentRoot, "LegacySources", folderId);
+            ContentModel content = new ContentModel();
+            FolderModel folder = new FolderModel(folderId, root, content);
+            RouteModel original = new RouteModel(WorldLocation.None)
+            {
+                Id = "NativeRoute",
+                Tags = ImmutableDictionary<string, string>.Empty.Add(RouteModelImportHandler.SourceNameKey, "LegacyRoute"),
+            };
+            original.Initialize(folder);
+            Assert.AreEqual(Path.Combine(root, "Routes", "LegacyRoute"), original.MstsRouteFolder().CurrentFolder);
+
+            string currentRoot = changeRoot ? root + "Moved" : root;
+            string currentDirectory = changeDirectory ? "RenamedRoute" : "LegacyRoute";
+            FolderModel currentFolder = folder with { ContentPath = currentRoot };
+            RouteModel current = original with { Tags = original.Tags.SetItem(RouteModelImportHandler.SourceNameKey, currentDirectory) };
+            current.Initialize(currentFolder);
+
+            Assert.AreEqual(original.Hierarchy(), current.Hierarchy());
+            Assert.AreEqual(root, folder.MstsContentFolder().Folder);
+            Assert.AreEqual(currentRoot, currentFolder.MstsContentFolder().Folder);
+            Assert.AreEqual(Path.Combine(currentRoot, "Routes", currentDirectory), current.MstsRouteFolder().CurrentFolder);
+            Assert.AreEqual(Path.Combine(root, "Routes", "LegacyRoute"), original.MstsRouteFolder().CurrentFolder);
+        }
+
+        [TestMethod]
+        public async Task SignalImportUsesBaseModeAfterOpenRailsOverrideIsRemoved()
+        {
+            string routeId = "Route" + Guid.NewGuid().ToString("N");
+            RouteModel route = await CreateRouteAsync("Folder" + routeId, routeId, 101).ConfigureAwait(false);
+            string basePath = Path.Combine(route.MstsRouteFolder().CurrentFolder, "sigcfg.dat");
+            string overridePath = Path.Combine(route.MstsRouteFolder().OpenRailsRouteFolder, "sigcfg.dat");
+            CancellationToken cancellationToken = TestContext.CancellationToken;
+            await WriteSignalConfigurationAsync(basePath, "BASE", cancellationToken).ConfigureAwait(false);
+            await WriteSignalConfigurationAsync(overridePath, "OVERRIDE", cancellationToken).ConfigureAwait(false);
+
+            SignalConfigurationModel enhanced = await SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(route, cancellationToken).ConfigureAwait(false);
+            AssertSignalIdentifiers(enhanced, "OVERRIDE");
+            Assert.AreEqual(Path.GetDirectoryName(overridePath), enhanced.Tags[SignalConfigurationModelImportHandler.SourceNameKey]);
+
+            File.Delete(overridePath);
+            SignalConfigurationModel fallback = await SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(route, cancellationToken).ConfigureAwait(false);
+
+            Assert.AreEqual(Path.GetDirectoryName(basePath), fallback.Tags[SignalConfigurationModelImportHandler.SourceNameKey]);
+            Assert.IsEmpty(fallback.CustomFunctionTypes);
+            Assert.IsEmpty(fallback.CustomNormalSubTypes);
+            Assert.AreEqual(SignalFunctionType.Info, fallback.SignalTypes["TEST"].FunctionType);
+        }
+
+        private static Task WriteSignalConfigurationAsync(string path, string prefix, CancellationToken cancellationToken)
+        {
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path));
+            return File.WriteAllTextAsync(path, $"""
+                SIMISA@@@@@@@@@@JINX0G0t______
+                LightTextures ( 0 )
+                LightsTab ( 0 )
+                ORTSSignalFunctions ( 1 ORTSSignalFunctionType ( {prefix}_FUNCTION ) )
+                ORTSNormalSubtypes ( 1 ORTSNormalSubtype ( {prefix}_SUBTYPE ) )
+                SignalTypes ( 1 SignalType ( TEST SignalFnType ( {prefix}_FUNCTION ) ORTSNormalSubtype ( {prefix}_SUBTYPE ) ) )
+                SignalShapes ( 0 )
+                ScriptFiles ( )
+                """, cancellationToken);
+        }
+
+        private static void AssertSignalIdentifiers(SignalConfigurationModel config, string prefix)
+        {
+            Assert.IsNotNull(config);
+            Assert.HasCount(1, config.CustomFunctionTypes);
+            Assert.HasCount(1, config.CustomNormalSubTypes);
+            SignalType signal = config.SignalTypes["TEST"];
+            Assert.AreEqual(prefix + "_FUNCTION", config.CustomFunctionTypes[signal.FunctionType.Index - SignalFunctionType.Unknown.Index - 1]);
+            Assert.AreEqual(prefix + "_SUBTYPE", config.CustomNormalSubTypes[signal.NormalSubType.Index]);
         }
 
         private async Task<RouteModel> CreateRouteAsync(string folderId, string routeId, int marker)

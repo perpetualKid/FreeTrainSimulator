@@ -177,7 +177,7 @@ namespace Orts.Formats.Msts.Models
         /// </summary>
         /// <param name="stf">The STFreader containing the file stream</param>
         /// <param name="orMode">Process SignalType for ORTS mode (always set NumClearAhead_ORTS only)</param>
-        internal SignalType(STFReader stf, CompatibilityMode compatibilityMode)
+        internal SignalType(STFReader stf, CompatibilityMode compatibilityMode, SignalTypeRegistry registry)
             : this()
         {
             stf.MustMatchBlockStart();
@@ -192,9 +192,9 @@ namespace Orts.Formats.Msts.Models
                 new STFReader.TokenProcessor("ortsscript", ()=>{ Script = stf.ReadStringBlock(""); }),
                 new STFReader.TokenProcessor("signalfntype", ()=>{
                     if (compatibilityMode == CompatibilityMode.Enhanced)
-                        ortsFunctionType = ReadOrtsFunctionType(stf);
+                        ortsFunctionType = ReadOrtsFunctionType(stf, registry);
                     else
-                        parsedFunctionType = ReadFunctionType(stf);
+                        parsedFunctionType = ReadFunctionType(stf, registry);
                 }),
                 new STFReader.TokenProcessor("signallighttex", ()=>{ LightTextureName = stf.ReadStringBlock(""); }),
                 new STFReader.TokenProcessor("signallights", ()=>{ Lights = ReadLights(stf); }),
@@ -206,7 +206,7 @@ namespace Orts.Formats.Msts.Models
                 new STFReader.TokenProcessor("ortsdayglow", ()=>{ DayGlow = stf.ReadFloatBlock(STFReader.Units.None, null); }),
                 new STFReader.TokenProcessor("ortsnightglow", ()=>{ NightGlow = stf.ReadFloatBlock(STFReader.Units.None, null); }),
                 new STFReader.TokenProcessor("ortsdaylight", ()=>{ DayLight = stf.ReadBoolBlock(true); }),
-                new STFReader.TokenProcessor("ortsnormalsubtype", ()=>{ ortsNormalSubType = ReadOrtsNormalSubType(stf); }),
+                new STFReader.TokenProcessor("ortsnormalsubtype", ()=>{ ortsNormalSubType = ReadOrtsNormalSubType(stf, registry); }),
                 new STFReader.TokenProcessor("ortsonofftime", ()=>{ TransitionTime = stf.ReadFloatBlock(STFReader.Units.None, null); }),
                 new STFReader.TokenProcessor("sigflashduration", ()=>{
                     stf.MustMatchBlockStart();
@@ -230,12 +230,12 @@ namespace Orts.Formats.Msts.Models
             if (compatibilityMode == CompatibilityMode.Enhanced)
             {
                 // resolve function type via registry
-                SignalFunction = SignalTypeRegistry.Instance.TryGetFunction(ortsFunctionType, out SignalFunctionType signalFunction)
+                SignalFunction = registry.TryGetFunction(ortsFunctionType, out SignalFunctionType signalFunction)
                     ? signalFunction
                     : SignalFunctionType.Info;
 
                 // resolve normal subtype via registry
-                NormalSubType = SignalTypeRegistry.Instance.TryGetNormalSubType(ortsNormalSubType, out SignalNormalSubType signalSubType)
+                NormalSubType = registry.TryGetNormalSubType(ortsNormalSubType, out SignalNormalSubType signalSubType)
                     ? signalSubType
                     : SignalNormalSubType.None;
 
@@ -262,10 +262,10 @@ namespace Orts.Formats.Msts.Models
             }
         }
 
-        private static SignalFunctionType ReadFunctionType(STFReader stf)
+        private static SignalFunctionType ReadFunctionType(STFReader stf, SignalTypeRegistry registry)
         {
             string signalType = stf.ReadStringBlock(null);
-            if (SignalTypeRegistry.Instance.TryGetFunction(signalType, out SignalFunctionType result))
+            if (registry.TryGetFunction(signalType, out SignalFunctionType result))
             {
                 return result;
             }
@@ -273,10 +273,10 @@ namespace Orts.Formats.Msts.Models
             return SignalFunctionType.Info;
         }
 
-        private static string ReadOrtsFunctionType(STFReader stf)
+        private static string ReadOrtsFunctionType(STFReader stf, SignalTypeRegistry registry)
         {
             string type = stf.ReadStringBlock(null);
-            if (SignalTypeRegistry.Instance.ContainsFunction(type))
+            if (registry.ContainsFunction(type))
             {
                 return type;
             }
@@ -287,10 +287,10 @@ namespace Orts.Formats.Msts.Models
             }
         }
 
-        private static string ReadOrtsNormalSubType(STFReader stf)
+        private static string ReadOrtsNormalSubType(STFReader stf, SignalTypeRegistry registry)
         {
             string type = stf.ReadStringBlock(null);
-            if (SignalTypeRegistry.Instance.ContainsNormalSubType(type))
+            if (registry.ContainsNormalSubType(type))
             {
                 return type;
             }
@@ -739,17 +739,18 @@ namespace Orts.Formats.Msts.Models
         /// Default constructor used during file parsing.
         /// </summary>
         /// <param name="stf">The STFreader containing the file stream</param>
-        internal SignalShape(STFReader stf)
+        /// <param name="registry">The registry for this configuration.</param>
+        internal SignalShape(STFReader stf, SignalTypeRegistry registry)
         {
             stf.MustMatchBlockStart();
             ShapeFileName = Path.GetFileName(stf.ReadString());
             Description = stf.ReadString();
             stf.ParseBlock(new STFReader.TokenProcessor[] {
-                new STFReader.TokenProcessor("signalsubobjs", ()=>{ SignalSubObjs = ReadSignalSubObjects(stf); }),
+                new STFReader.TokenProcessor("signalsubobjs", ()=>{ SignalSubObjs = ReadSignalSubObjects(stf, registry); }),
             });
         }
 
-        private static List<SignalSubObject> ReadSignalSubObjects(STFReader stf)
+        private static List<SignalSubObject> ReadSignalSubObjects(STFReader stf, SignalTypeRegistry registry)
         {
             stf.MustMatchBlockStart();
             int count = stf.ReadInt(null);
@@ -760,7 +761,7 @@ namespace Orts.Formats.Msts.Models
                         STFException.TraceWarning(stf, "Skipped extra SignalSubObj");
                     else
                     {
-                        SignalSubObject signalSubObject = new SignalSubObject(stf);
+                        SignalSubObject signalSubObject = new SignalSubObject(stf, registry);
                         if (signalSubObject.Index != signalSubObjects.Count)
                             STFException.TraceWarning(stf, $"Invalid SignalSubObj index; expected {signalSubObjects.Count}, got {signalSubObject.Index}");
                         signalSubObjects.Add(signalSubObject);
@@ -804,7 +805,8 @@ namespace Orts.Formats.Msts.Models
             /// Default constructor used during file parsing.
             /// </summary>
             /// <param name="stf">The STFreader containing the file stream</param>
-            internal SignalSubObject(STFReader stf)
+            /// <param name="registry">The registry for this configuration.</param>
+            internal SignalSubObject(STFReader stf, SignalTypeRegistry registry)
             {
                 SignalSubType = SignalSubObjectType.None;
                 stf.MustMatchBlockStart();
@@ -813,7 +815,7 @@ namespace Orts.Formats.Msts.Models
                 Description = stf.ReadString();
                 stf.ParseBlock(new STFReader.TokenProcessor[] {
                     new STFReader.TokenProcessor("sigsubtype", ()=>{
-                        if (SignalTypeRegistry.Instance.TryGetSubObjectType(stf.ReadStringBlock(null), out SignalSubObjectType subType))
+                        if (registry.TryGetSubObjectType(stf.ReadStringBlock(null), out SignalSubObjectType subType))
                             SignalSubType = subType;
                     }),
                     new STFReader.TokenProcessor("sigsubstype", ()=>{ SignalSubSignalType = stf.ReadStringBlock(null); }),

@@ -54,6 +54,9 @@ namespace Orts.Formats.Msts.Files
         /// <summary>Full file name and path of the signal config file</summary>
         public string ScriptPath { get; private set; }
 
+        /// <summary>The frozen registry that defines this configuration's signal identifiers.</summary>
+        public SignalTypeRegistry TypeRegistry { get; }
+
         /// <summary>
         /// Constructor from file
         /// </summary>
@@ -63,7 +66,7 @@ namespace Orts.Formats.Msts.Files
         {
             ScriptPath = Path.GetDirectoryName(fileName);
 
-            SignalTypeRegistry signalTypeRegistry = SignalTypeRegistry.Initialize();
+            TypeRegistry = SignalTypeRegistry.CreateForConfiguration();
 
             if (compatibilityMode == CompatibilityMode.Enhanced)
             {
@@ -96,7 +99,7 @@ namespace Orts.Formats.Msts.Files
             SignalShapes = CheckAndInitialize(SignalShapes, nameof(SignalShapes), fileName);
             ScriptFiles = CheckAndInitialize(ScriptFiles, nameof(ScriptFiles), fileName);
 
-            signalTypeRegistry.Freeze();
+            TypeRegistry.Freeze();
         }
 
         private static T CheckAndInitialize<T>(T obj, string name, string fileName) where T: new()
@@ -109,7 +112,7 @@ namespace Orts.Formats.Msts.Files
             return obj;
         }
 
-        private static void ReadOrtsSignalFunctionTypes(STFReader stf)
+        private void ReadOrtsSignalFunctionTypes(STFReader stf)
         {
             stf.MustMatchBlockStart();
             int count = stf.ReadInt(null);
@@ -126,7 +129,7 @@ namespace Orts.Formats.Msts.Files
                     {
                         string functionType = stf.ReadString();
                         // check against predefined MSTS types
-                        if (SignalTypeRegistry.Instance.TryGetFunction(functionType, out SignalFunctionType existingId) && existingId.MstsSignalFunction)
+                        if (TypeRegistry.TryGetFunction(functionType, out SignalFunctionType existingId) && existingId.MstsSignalFunction)
                         {
                             STFException.TraceWarning(stf, "Invalid definition of ORTSFunctionType, type is equal to MSTS defined type : " + functionType);
                         }
@@ -136,11 +139,11 @@ namespace Orts.Formats.Msts.Files
                         }
                         else
                         {
-                            if (SignalTypeRegistry.Instance.ContainsFunction(functionType))
+                            if (TypeRegistry.ContainsFunction(functionType))
                                 STFException.TraceWarning(stf, "Skipped duplicate ORTSSignalFunction definition : " + functionType);
                             else
                             {
-                                SignalTypeRegistry.Instance.RegisterFunction(functionType);
+                                TypeRegistry.RegisterFunction(functionType);
                                 tokensRead ++;
                             }
                         }
@@ -150,7 +153,7 @@ namespace Orts.Formats.Msts.Files
             });
         }
 
-        private static void ReadOrtsNormalSubtypes(STFReader stf)
+        private void ReadOrtsNormalSubtypes(STFReader stf)
         {
             stf.MustMatchBlockStart();
             int count = stf.ReadInt(null);
@@ -166,13 +169,13 @@ namespace Orts.Formats.Msts.Files
                     else
                     {
                         string subType = stf.ReadString().ToUpperInvariant();
-                        if (SignalTypeRegistry.Instance.ContainsNormalSubType(subType))
+                        if (TypeRegistry.ContainsNormalSubType(subType))
                         {
                             STFException.TraceWarning(stf, "Skipped duplicate ORTSNormalSubtype definition : " + subType);
                         }
                         else
                         {
-                            SignalTypeRegistry.Instance.RegisterNormalSubType(subType);
+                            TypeRegistry.RegisterNormalSubType(subType);
                             tokensRead ++;
                         }
                     }
@@ -223,7 +226,7 @@ namespace Orts.Formats.Msts.Files
             return lightsTable;
         }
 
-        private static Dictionary<string, Models.SignalType> ReadSignalTypes(STFReader stf, CompatibilityMode compatibilityMode)
+        private Dictionary<string, Models.SignalType> ReadSignalTypes(STFReader stf, CompatibilityMode compatibilityMode)
         {
             stf.MustMatchBlockStart();
             int count = stf.ReadInt(null);
@@ -234,7 +237,7 @@ namespace Orts.Formats.Msts.Files
                         STFException.TraceWarning(stf, "Skipped extra SignalType");
                     else
                     {
-                        Models.SignalType signalType = new Models.SignalType(stf, compatibilityMode);
+                        Models.SignalType signalType = new Models.SignalType(stf, compatibilityMode, TypeRegistry);
                         if (!signalTypes.TryAdd(signalType.Name, signalType))
                             STFException.TraceWarning(stf, "Skipped duplicate SignalType " + signalType.Name); }
                 }),
@@ -244,7 +247,7 @@ namespace Orts.Formats.Msts.Files
             return signalTypes;
         }
 
-        private static Dictionary<string, Models.SignalShape> ReadSignalShapes(STFReader stf)
+        private Dictionary<string, Models.SignalShape> ReadSignalShapes(STFReader stf)
         {
             stf.MustMatchBlockStart();
             int count = stf.ReadInt(null);
@@ -255,7 +258,7 @@ namespace Orts.Formats.Msts.Files
                             STFException.TraceWarning(stf, "Skipped extra SignalShape");
                         else
                         {
-                            Models.SignalShape signalShape = new Models.SignalShape(stf);
+                            Models.SignalShape signalShape = new Models.SignalShape(stf, TypeRegistry);
                             if (!signalShapes.TryAdd(signalShape.ShapeFileName, signalShape))
                                 STFException.TraceWarning(stf, "Skipped duplicate SignalShape " + signalShape.ShapeFileName); }
                 }),

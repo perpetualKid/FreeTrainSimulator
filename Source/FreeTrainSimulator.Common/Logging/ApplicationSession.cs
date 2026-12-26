@@ -41,6 +41,21 @@ namespace FreeTrainSimulator.Common.Logging
             return (session?.RecoveryRunId ?? Guid.NewGuid(), session?.Folder ?? RuntimeInfo.SessionsFolder);
         }
 
+        /// <summary>Routes diagnostics for the current import operation to the launch's content-import log.</summary>
+        public static IDisposable BeginContentImportLogging() => GetLogger(typeof(ApplicationSession)).BeginScope(SessionFileLoggerProvider.Operation.ContentImport);
+
+        /// <summary>Buffers diagnostics for one import folder and drains them when the scope ends.</summary>
+        public static IDisposable BeginContentImportFolderLogging()
+        {
+            lock (sessionGate)
+            {
+                ApplicationSession session = Current;
+                if (session == null || session.disposing)
+                    return null;
+                return session.provider?.BeginImportFolderBuffer();
+            }
+        }
+
         public static ILogger GetLogger(Type category)
         {
             ArgumentNullException.ThrowIfNull(category);
@@ -161,8 +176,7 @@ namespace FreeTrainSimulator.Common.Logging
 
         public void SetLogLevel(TraceEventType level)
         {
-            if (provider != null)
-                provider.MinimumLevel = level == TraceEventType.Critical ? LogLevel.None : SessionTraceListener.ToLogLevel(level);
+            provider?.MinimumLevel = level == TraceEventType.Critical ? LogLevel.None : SessionTraceListener.ToLogLevel(level);
         }
 
         public void EnableDiagnosticCounting() => Volatile.Write(ref countNativeDiagnostics, 1);

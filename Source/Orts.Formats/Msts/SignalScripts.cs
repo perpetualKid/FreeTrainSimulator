@@ -217,9 +217,10 @@ namespace Orts.Formats.Msts
         // Constructor
         //
         //================================================================================================//
-        public SignalScripts(string routePath, IList<string> scriptFiles, IDictionary<string, SignalType> signalTypes)
+        public SignalScripts(string routePath, IList<string> scriptFiles, IDictionary<string, SignalType> signalTypes, SignalTypeRegistry registry)
         {
             ArgumentNullException.ThrowIfNull(signalTypes);
+            ArgumentNullException.ThrowIfNull(registry);
 
             Scripts = new Dictionary<string, SCRScripts>(StringComparer.OrdinalIgnoreCase);
 
@@ -262,7 +263,7 @@ namespace Orts.Formats.Msts
                             File.AppendAllText(dout_fileLoc + @"scriptproc.txt", "\nNew Script : " + script.ScriptName + "\n");
 #endif
                             #endregion
-                            AssignScriptToSignalType(new SCRScripts(script), signalTypes, parser.LineNumber, fileName);
+                            AssignScriptToSignalType(new SCRScripts(script, registry), signalTypes, parser.LineNumber, fileName);
 
                             Trace.Write("s");
                         }
@@ -570,7 +571,7 @@ namespace Orts.Formats.Msts
 
             private static readonly char[] separator_underscore = new char[] { '_' };
 
-            internal SCRScripts(Script script)
+            internal SCRScripts(Script script, SignalTypeRegistry registry)
             {
                 localFloats = new Dictionary<string, int>();
                 Statements = new ArrayList();
@@ -617,10 +618,10 @@ namespace Orts.Formats.Msts
                 #endregion
                 script.Tokens.RemoveRange(0, statementLine);
 
-                ProcessBlock(script, Statements, localFloats);
+                ProcessBlock(script, Statements, localFloats, registry);
             }// constructor
 
-            internal static SCRParameterType ParameterFromToken(ScriptToken token, int lineNumber, IDictionary<string, int> localFloats)
+            internal static SCRParameterType ParameterFromToken(ScriptToken token, int lineNumber, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
             {
                 // try constant
                 if (int.TryParse(token.Token, out int constantInt))
@@ -671,7 +672,7 @@ namespace Orts.Formats.Msts
                             break;
                         // try SIGFN definition
                         case "SIGFN":
-                            if (SignalTypeRegistry.Instance.TryGetFunction(definitions[1], out SignalFunctionType fnId))
+                            if (registry.TryGetFunction(definitions[1], out SignalFunctionType fnId))
                             {
                                 return new SCRParameterType(SCRTermType.Sigfn, fnId.Index);
                             }
@@ -685,7 +686,7 @@ namespace Orts.Formats.Msts
                             break;
                         // try ORSubtype definition
                         case "ORSUBTYPE":
-                            if (SignalTypeRegistry.Instance.TryGetNormalSubType(definitions[1], out SignalNormalSubType stId))
+                            if (registry.TryGetNormalSubType(definitions[1], out SignalNormalSubType stId))
                             {
                                 return new SCRParameterType(SCRTermType.ORNormalSubtype, stId.Index);
                             }
@@ -699,7 +700,7 @@ namespace Orts.Formats.Msts
                             break;
                         // try SIGFEAT definition
                         case "SIGFEAT":
-                            if (SignalTypeRegistry.Instance.TryGetSubObjectType(definitions[1], out SignalSubObjectType signalSubObjectType))
+                            if (registry.TryGetSubObjectType(definitions[1], out SignalSubObjectType signalSubObjectType))
                             {
                                 return new SCRParameterType(SCRTermType.Sigfeat, signalSubObjectType);
                             }
@@ -727,7 +728,7 @@ namespace Orts.Formats.Msts
             // process IF condition line - split into logic parts
             //
             //================================================================================================//
-            internal static ArrayList ParseConditions(Enclosure condition, IDictionary<string, int> localFloats)
+            internal static ArrayList ParseConditions(Enclosure condition, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
             {
                 ArrayList result = new ArrayList();
                 SCRAndOr logicalOperator = SCRAndOr.NONE;
@@ -753,13 +754,13 @@ namespace Orts.Formats.Msts
                     //Conditions are dedicated blocks, but always separated by logical operators
                     else if (condition.Tokens[0] is Enclosure) //process sub block
                     {
-                        result.Add(ParseConditions((condition.Tokens[0] as Enclosure), localFloats));
+                        result.Add(ParseConditions((condition.Tokens[0] as Enclosure), localFloats, registry));
                         //recurse in the block
                         condition.Tokens.RemoveAt(0);
                     }
                     else //single term
                     {
-                        result.Add(new SCRConditions(condition, localFloats));
+                        result.Add(new SCRConditions(condition, localFloats, registry));
                     }
                 }
                 // TODO: This may be removed, only for debug output compatibility
@@ -788,7 +789,7 @@ namespace Orts.Formats.Msts
 
                 private int termNumber;
 
-                internal SCRStatement(BlockBase statementBlock, IDictionary<string, int> localFloats)
+                internal SCRStatement(BlockBase statementBlock, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
                 {
                     AssignType = SCRTermType.Invalid;
 
@@ -819,10 +820,10 @@ namespace Orts.Formats.Msts
                         // Assignment term
                         statement.Tokens.RemoveRange(0, 2);
                     }
-                    ProcessScriptStatement(statementBlock, 0, localFloats);
+                    ProcessScriptStatement(statementBlock, 0, localFloats, registry);
                 }
 
-                private void ProcessScriptStatement(BlockBase statementBlock, int level, IDictionary<string, int> localFloats)
+                private void ProcessScriptStatement(BlockBase statementBlock, int level, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
                 {
                     while (statementBlock.Tokens.Count > 0)
                     {
@@ -849,7 +850,7 @@ namespace Orts.Formats.Msts
                             SCRStatTerm term = new SCRStatTerm(termNumber, level, operatorString);
                             StatementTerms.Add(term);
 
-                            ProcessScriptStatement(statementBlock.Tokens[0] as Enclosure, level + 1, localFloats);
+                            ProcessScriptStatement(statementBlock.Tokens[0] as Enclosure, level + 1, localFloats, registry);
                         }
                         else
                         {
@@ -861,13 +862,13 @@ namespace Orts.Formats.Msts
                             if (statementBlock.Tokens.Count > 1 && EnumExtension.GetValue(statementBlock.Tokens[0].Token, out SCRExternalFunctions externalFunctionsResult) && statementBlock.Tokens[1] is Enclosure)   //check if it is a Sub SignalFunctionType ()
                             {
                                 StatementTerms.Add(
-                                    new SCRStatTerm(externalFunctionsResult, statementBlock.Tokens[1] as Enclosure, level, operatorString, negated, localFloats));
+                                    new SCRStatTerm(externalFunctionsResult, statementBlock.Tokens[1] as Enclosure, level, operatorString, negated, localFloats, registry));
                                 statementBlock.Tokens.RemoveAt(0);
                             }
                             else
                             {
                                 StatementTerms.Add(
-                                    new SCRStatTerm(statementBlock.Tokens[0], level, operatorString, statementBlock.LineNumber, negated, localFloats));
+                                    new SCRStatTerm(statementBlock.Tokens[0], level, operatorString, statementBlock.LineNumber, negated, localFloats, registry));
                             }
 
                         }
@@ -909,7 +910,7 @@ namespace Orts.Formats.Msts
                 } // constructor
 
                 // SignalFunctionType term
-                internal SCRStatTerm(SCRExternalFunctions externalFunction, BlockBase block, int subLevel, string operatorTerm, bool negated, IDictionary<string, int> localFloats)
+                internal SCRStatTerm(SCRExternalFunctions externalFunction, BlockBase block, int subLevel, string operatorTerm, bool negated, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
                 {
                     Negated = negated;
                     TermLevel = subLevel;
@@ -937,7 +938,7 @@ namespace Orts.Formats.Msts
                                 block.Tokens[1].Token = block.Tokens[0].Token + block.Tokens[1].Token;
                                 block.Tokens.RemoveAt(0);
                             }
-                            SCRParameterType parameter = ParameterFromToken(block.Tokens[0], block.LineNumber, localFloats);
+                            SCRParameterType parameter = ParameterFromToken(block.Tokens[0], block.LineNumber, localFloats, registry);
                             result.Add(parameter);
                         }
                         block.Tokens.RemoveAt(0);
@@ -945,7 +946,7 @@ namespace Orts.Formats.Msts
                     PartParameter = result.Count > 0 ? result.ToArray() : null;
                 }
 
-                internal SCRStatTerm(ScriptToken token, int subLevel, string operatorTerm, int lineNumber, bool negated, IDictionary<string, int> localFloats)
+                internal SCRStatTerm(ScriptToken token, int subLevel, string operatorTerm, int lineNumber, bool negated, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
                 {
                     TermLevel = subLevel;
                     Negated = negated;
@@ -958,7 +959,7 @@ namespace Orts.Formats.Msts
                     {
                         Function = SCRExternalFunctions.NONE;
                         PartParameter = new SCRParameterType[1];
-                        PartParameter[0] = ParameterFromToken(token, lineNumber, localFloats);
+                        PartParameter[0] = ParameterFromToken(token, lineNumber, localFloats, registry);
                         TermOperator = TranslateOperator.TryGetValue(operatorTerm, out SCRTermOperator tempOperator) ? tempOperator : SCRTermOperator.NONE;
                     }
                 } // constructor
@@ -1014,11 +1015,11 @@ namespace Orts.Formats.Msts
 
                 public SCRBlock ElseBlock { get; private set; }
 
-                internal SCRConditionBlock(ConditionalBlock conditionalBlock, IDictionary<string, int> localFloats)
+                internal SCRConditionBlock(ConditionalBlock conditionalBlock, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
                 {
                     //IF-Term
-                    Conditions = ParseConditions(conditionalBlock.Tokens[0] as Enclosure, localFloats);
-                    IfBlock = new SCRBlock(conditionalBlock.Tokens[1] as BlockBase, localFloats);
+                    Conditions = ParseConditions(conditionalBlock.Tokens[0] as Enclosure, localFloats, registry);
+                    IfBlock = new SCRBlock(conditionalBlock.Tokens[1] as BlockBase, localFloats, registry);
                     conditionalBlock.Tokens.RemoveRange(0, 2);
 
                     //ElseIf-Term
@@ -1026,14 +1027,14 @@ namespace Orts.Formats.Msts
                     {
                         if (ElseIfBlock == null)
                             ElseIfBlock = new List<SCRBlock>();
-                        ElseIfBlock.Add(new SCRBlock(conditionalBlock.Tokens[0] as ConditionalBlock, localFloats));
+                        ElseIfBlock.Add(new SCRBlock(conditionalBlock.Tokens[0] as ConditionalBlock, localFloats, registry));
                         conditionalBlock.Tokens.RemoveAt(0);
                     }
 
                     // Else-Block
                     if (conditionalBlock.Tokens.Count > 0 && conditionalBlock.HasAlternate)
                     {
-                        ElseBlock = new SCRBlock(conditionalBlock.Tokens[0] as BlockBase, localFloats);
+                        ElseBlock = new SCRBlock(conditionalBlock.Tokens[0] as BlockBase, localFloats, registry);
                         conditionalBlock.Tokens.RemoveAt(0);
                     }
                 }
@@ -1052,7 +1053,7 @@ namespace Orts.Formats.Msts
 
                 public SCRTermCondition Condition { get; private set; }
 
-                internal SCRConditions(Enclosure statement, IDictionary<string, int> localFloats)
+                internal SCRConditions(Enclosure statement, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
                 {
                     bool negated = false;
 
@@ -1069,12 +1070,12 @@ namespace Orts.Formats.Msts
                     }
                     if (statement.Tokens.Count > 1 && EnumExtension.GetValue(statement.Tokens[0].Token, out SCRExternalFunctions externalFunctionsResult) && statement.Tokens[1] is Enclosure)   //check if it is a Sub SignalFunctionType ()
                     {
-                        Term1 = new SCRStatTerm(externalFunctionsResult, statement.Tokens[1] as Enclosure, 0, string.Empty, negated, localFloats);
+                        Term1 = new SCRStatTerm(externalFunctionsResult, statement.Tokens[1] as Enclosure, 0, string.Empty, negated, localFloats, registry);
                         statement.Tokens.RemoveAt(0);
                     }
                     else
                     {
-                        Term1 = new SCRStatTerm(statement.Tokens[0], 0, string.Empty, statement.LineNumber, negated, localFloats);
+                        Term1 = new SCRStatTerm(statement.Tokens[0], 0, string.Empty, statement.LineNumber, negated, localFloats, registry);
                     }
                     statement.Tokens.RemoveAt(0);
 
@@ -1114,12 +1115,12 @@ namespace Orts.Formats.Msts
                             }
                             if (statement.Tokens.Count > 1 && EnumExtension.GetValue(statement.Tokens[0].Token, out SCRExternalFunctions externalFunctionsResult2) && statement.Tokens[1] is Enclosure)   //check if it is a Sub SignalFunctionType ()
                             {
-                                Term2 = new SCRStatTerm(externalFunctionsResult2, statement.Tokens[1] as Enclosure, 0, string.Empty, negated, localFloats);
+                                Term2 = new SCRStatTerm(externalFunctionsResult2, statement.Tokens[1] as Enclosure, 0, string.Empty, negated, localFloats, registry);
                                 statement.Tokens.RemoveAt(0);
                             }
                             else
                             {
-                                Term2 = new SCRStatTerm(statement.Tokens[0], 0, string.Empty, statement.LineNumber, negated, localFloats);
+                                Term2 = new SCRStatTerm(statement.Tokens[0], 0, string.Empty, statement.LineNumber, negated, localFloats, registry);
                             }
                             statement.Tokens.RemoveAt(0);
                         }
@@ -1131,21 +1132,21 @@ namespace Orts.Formats.Msts
                 }
             } // class SCRConditions
 
-            internal static void ProcessBlock(BlockBase block, ArrayList statements, IDictionary<string, int> localFloats)
+            internal static void ProcessBlock(BlockBase block, ArrayList statements, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
             {
                 foreach (BlockBase statementBlock in block.Tokens)
                 {
                     switch (statementBlock)
                     {
                         case ConditionalBlock nestedCondition:
-                            SCRConditionBlock condition = new SCRConditionBlock(nestedCondition, localFloats);
+                            SCRConditionBlock condition = new SCRConditionBlock(nestedCondition, localFloats, registry);
                             statements.Add(condition);
                             break;
                         case Block nestedBlock:
-                            ProcessBlock(nestedBlock, statements, localFloats);
+                            ProcessBlock(nestedBlock, statements, localFloats, registry);
                             break;
                         default:
-                            SCRStatement scrStatement = new SCRStatement(statementBlock, localFloats);
+                            SCRStatement scrStatement = new SCRStatement(statementBlock, localFloats, registry);
                             statements.Add(scrStatement);
                             break;
                     }
@@ -1161,7 +1162,7 @@ namespace Orts.Formats.Msts
             {
                 public ArrayList Statements { get; private set; }
 
-                internal SCRBlock(BlockBase block, IDictionary<string, int> localFloats)
+                internal SCRBlock(BlockBase block, IDictionary<string, int> localFloats, SignalTypeRegistry registry)
                 {
                     List<ScriptToken> statements;
 
@@ -1173,7 +1174,7 @@ namespace Orts.Formats.Msts
 
                     Statements = new ArrayList();
 
-                    ProcessBlock(block, Statements, localFloats);
+                    ProcessBlock(block, Statements, localFloats, registry);
                 }
             } // class SCRBlock
         } // class Scripts

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace FreeTrainSimulator.Models.Signalling
 {
@@ -10,11 +11,13 @@ namespace FreeTrainSimulator.Models.Signalling
     /// custom types registered at runtime from configuration files.
     /// </summary>
     /// <remarks>
-    /// <para>Lifecycle: call <see cref="Initialize"/> at startup, register custom types via
+    /// <para>For configuration parsing, call <see cref="CreateForConfiguration"/>, register custom types via
     /// <see cref="RegisterFunction"/> / <see cref="RegisterNormalSubType"/> / <see cref="RegisterSubObjectType"/>,
-    /// then call <see cref="Freeze"/> to lock the registry and enable optimized lookups.</para>
+    /// then call <see cref="Freeze"/>. Only <see cref="Restore"/> publishes a populated registry for simulation.</para>
     /// <para>After <see cref="Freeze"/>, name lookups use <see cref="FrozenDictionary{TKey, TValue}"/>
     /// for maximum performance.</para>
+    /// <para>Custom identifiers are local to the configuration that assigned them. Resolve them
+    /// using that configuration's registry, not the current simulation registry.</para>
     /// </remarks>
     public sealed class SignalTypeRegistry
     {
@@ -42,8 +45,8 @@ namespace FreeTrainSimulator.Models.Signalling
             subObjectTypeLookup = mutableSubObjectTypeLookup;
         }
 
-        /// <summary>Current registry instance, or <see langword="null"/> if not yet initialized.</summary>
-        public static SignalTypeRegistry Instance => instance;
+        /// <summary>Current simulation registry, or <see langword="null"/> if not yet initialized.</summary>
+        public static SignalTypeRegistry Instance => Volatile.Read(ref instance);
 
         /// <summary>Number of registered function types (predefined + custom).</summary>
         public int FunctionCount => functionLookup.Count;
@@ -55,10 +58,10 @@ namespace FreeTrainSimulator.Models.Signalling
         public int SubObjectTypeCount => subObjectTypeLookup.Count;
 
         /// <summary>
-        /// Initializes a fresh registry pre-loaded with the predefined MSTS function types.
+        /// Creates an unpublished registry pre-loaded with the predefined MSTS types.
         /// Ordinals are guaranteed to match <see cref="SignalFunctionType"/> static constants.
         /// </summary>
-        public static SignalTypeRegistry Initialize()
+        public static SignalTypeRegistry CreateForConfiguration()
         {
             SignalTypeRegistry registry = new SignalTypeRegistry();
 
@@ -74,7 +77,6 @@ namespace FreeTrainSimulator.Models.Signalling
                 _ = registry.RegisterSubObjectType(name);
             }
 
-            instance = registry;
             return registry;
         }
 
@@ -87,7 +89,7 @@ namespace FreeTrainSimulator.Models.Signalling
         {
             ArgumentNullException.ThrowIfNull(config);
 
-            SignalTypeRegistry registry = Initialize();
+            SignalTypeRegistry registry = CreateForConfiguration();
 
             foreach (string name in config.CustomFunctionTypes)
             {
@@ -100,6 +102,7 @@ namespace FreeTrainSimulator.Models.Signalling
             }
 
             registry.Freeze();
+            Volatile.Write(ref instance, registry);
             return registry;
         }
 

@@ -152,21 +152,16 @@ namespace Orts.Formats.Msts
 
                 public string RouteTrackSectionFile => Path.Combine(CurrentFolder, tsection);
 
-                public string SignalConfigurationFile
-                {
-                    get
-                    {
-                        string signalConfig;
-                        if (File.Exists(signalConfig = Path.Combine(CurrentFolder, OpenRailsSpecificFolder, "sigcfg.dat")))
-                        {
-                            SignalConfigMode = CompatibilityMode.Orts;
-                            return signalConfig;
-                        }
-                        return Path.Combine(CurrentFolder, "sigcfg.dat");
-                    }
-                }
+                public string SignalConfigurationFile => ResolveSignalConfiguration().FilePath;
 
-                public CompatibilityMode SignalConfigMode { get; private set; }
+                /// <summary>Selects the route's Open Rails override when present, otherwise the base signal file.</summary>
+                public (string FilePath, CompatibilityMode Mode) ResolveSignalConfiguration()
+                {
+                    string overridePath = Path.Combine(OpenRailsRouteFolder, "sigcfg.dat");
+                    return File.Exists(overridePath)
+                        ? (overridePath, CompatibilityMode.Orts)
+                        : (Path.Combine(CurrentFolder, "sigcfg.dat"), CompatibilityMode.None);
+                }
 
                 public string CarSpawnerFile => Path.Combine(CurrentFolder, "carspawn.dat");
                 public string OpenRailsCarSpawnerFile => Path.Combine(CurrentFolder, OpenRailsSpecificFolder, "carspawn.dat");
@@ -177,9 +172,9 @@ namespace Orts.Formats.Msts
 
             private readonly ConcurrentDictionary<string, RouteFolder> routeFolders = new ConcurrentDictionary<string, RouteFolder>(StringComparer.OrdinalIgnoreCase);
 
-            internal ContentFolder(string root)
+            internal ContentFolder(string fullPath)
             {
-                Folder = Path.GetFullPath(root);
+                Folder = fullPath;
             }
 
             public string Folder { get; }
@@ -265,12 +260,8 @@ namespace Orts.Formats.Msts
 
         public static ContentFolder Content(string root)
         {
-            if (!contentFolders.TryGetValue(root, out ContentFolder result))
-            {
-                contentFolders.TryAdd(root, new ContentFolder(root));
-                result = contentFolders[root];
-            }
-            return result;
+            string fullPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+            return contentFolders.GetOrAdd(fullPath, static path => new ContentFolder(path));
         }
 
         public static ContentFolder.RouteFolder Route(string routePath)

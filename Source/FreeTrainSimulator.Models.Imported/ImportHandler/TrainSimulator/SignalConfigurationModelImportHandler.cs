@@ -44,8 +44,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
         private static async Task<SignalConfigurationModel> Convert(RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
             FolderStructure.ContentFolder.RouteFolder routeFolder = routeModel.MstsRouteFolder();
-            string sigcfgFile = routeFolder.SignalConfigurationFile;
-            CompatibilityMode compatibilityMode = routeFolder.SignalConfigMode;
+            (string sigcfgFile, CompatibilityMode compatibilityMode) = routeFolder.ResolveSignalConfiguration();
 
             if (!System.IO.File.Exists(sigcfgFile))
             {
@@ -63,8 +62,8 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 SignalShapes = ConvertSignalShapes(signalConfigurationFile),
                 Tags = new Dictionary<string, string> { { SourceNameKey, signalConfigurationFile.ScriptPath } }.ToImmutableDictionary(),
                 ScriptFiles = signalConfigurationFile.ScriptFiles?.ToImmutableArray() ?? ImmutableArray<string>.Empty,
-                CustomFunctionTypes = ExtractCustomFunctionTypes(),
-                CustomNormalSubTypes = ExtractCustomNormalSubTypes(),
+                CustomFunctionTypes = ExtractCustomFunctionTypes(signalConfigurationFile.TypeRegistry),
+                CustomNormalSubTypes = ExtractCustomNormalSubTypes(signalConfigurationFile.TypeRegistry),
             };
 
             await Create(signalConfigModel, routeModel, cancellationToken).ConfigureAwait(false);
@@ -177,9 +176,8 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     StringComparer.OrdinalIgnoreCase) ?? ImmutableDictionary<string, SignalShape>.Empty;
         }
 
-        private static ImmutableArray<string> ExtractCustomFunctionTypes()
+        private static ImmutableArray<string> ExtractCustomFunctionTypes(SignalTypeRegistry registry)
         {
-            SignalTypeRegistry registry = SignalTypeRegistry.Instance;
             int mstsCount = SignalFunctionType.Unknown.Index + 1;
             ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>(Math.Max(0, registry.FunctionCount - mstsCount));
             for (int i = mstsCount; i < registry.FunctionCount; i++)
@@ -189,9 +187,8 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             return builder.ToImmutable();
         }
 
-        private static ImmutableArray<string> ExtractCustomNormalSubTypes()
+        private static ImmutableArray<string> ExtractCustomNormalSubTypes(SignalTypeRegistry registry)
         {
-            SignalTypeRegistry registry = SignalTypeRegistry.Instance;
             ImmutableArray<string>.Builder builder = ImmutableArray.CreateBuilder<string>(registry.NormalSubTypeCount);
             for (int i = 0; i < registry.NormalSubTypeCount; i++)
             {

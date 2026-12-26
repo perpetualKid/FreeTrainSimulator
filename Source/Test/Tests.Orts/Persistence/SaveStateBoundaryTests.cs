@@ -187,7 +187,7 @@ namespace Tests.Orts.Persistence
         public async Task SignalSnapshotsOwnNextSignalsAndTrainLocks()
         {
             if (SignalTypeRegistry.Instance == null)
-                SignalTypeRegistry.Initialize().Freeze();
+                SignalTypeRegistry.Restore(new SignalConfigurationModel());
             Signal source = new Signal(1, SignalCategory.Signal, default);
             source.Signalfound[0] = 2;
             _ = source.LockForTrain(3, 4);

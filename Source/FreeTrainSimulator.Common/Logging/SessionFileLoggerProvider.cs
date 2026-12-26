@@ -11,15 +11,27 @@ namespace FreeTrainSimulator.Common.Logging
 {
     internal sealed class SessionFileLoggerProvider : ILoggerProvider, ISupportExternalScope
     {
-        private readonly object gate = new object();
+        internal enum Operation
+        {
+            ContentImport,
+        }
+
+        private readonly Lock sessionLogGate = new Lock();
+        private readonly Lock importLogGate = new Lock();
+        private readonly string importLogPath;
         private StreamWriter writer;
+        private StreamWriter importWriter;
+        private bool importLogUnavailable;
         private IExternalScopeProvider scopes = new LoggerExternalScopeProvider();
         private int minimumLevel = (int)LogLevel.Information;
 
         internal SessionFileLoggerProvider(string path)
         {
-            writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite), new UTF8Encoding(false));
+            writer = OpenWriter(path);
+            importLogPath = Path.ChangeExtension(path, ".content-import.log");
         }
+
+        private static StreamWriter OpenWriter(string path) => new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite), new UTF8Encoding(false));
 
         internal LogLevel MinimumLevel
         {
@@ -30,36 +42,126 @@ namespace FreeTrainSimulator.Common.Logging
 
         public void SetScopeProvider(IExternalScopeProvider scopeProvider) => scopes = scopeProvider;
 
-        private void Write(string entry)
+        internal IDisposable BeginImportFolderBuffer() => new ImportFolderBuffer(this);
+
+        private void WriteSessionEntry(string entry)
         {
-            lock (gate)
+            lock (sessionLogGate)
+                WriteEntry(ref writer, entry, appendLine: true, "Session log write failed");
+        }
+
+        private void WriteImport(string entry, bool appendLine)
+        {
+            lock (importLogGate)
             {
-                try
+                if (!importLogUnavailable)
                 {
-                    writer?.WriteLine(entry);
-                    writer?.Flush();
+                    try
+                    {
+                        importWriter ??= OpenWriter(importLogPath);
+                        WriteEntry(ref importWriter, entry, appendLine, "Content import log write failed");
+                        importLogUnavailable = importWriter == null;
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    {
+                        importLogUnavailable = true;
+                        ApplicationSession.ReportStorageFailure("Could not open the content import log", error);
+                    }
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                {
-                    Dispose();
-                    ApplicationSession.ReportStorageFailure("Session log write failed", error);
-                }
+            }
+        }
+
+        private static void WriteEntry(ref StreamWriter destination, string entry, bool appendLine, string failureMessage)
+        {
+            try
+            {
+                if (appendLine)
+                    destination?.WriteLine(entry);
+                else
+                    destination?.Write(entry);
+                destination?.Flush();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                CloseWriter(ref destination);
+                ApplicationSession.ReportStorageFailure(failureMessage, error);
             }
         }
 
         public void Dispose()
         {
-            lock (gate)
+            lock (sessionLogGate)
+                CloseWriter(ref writer);
+            lock (importLogGate)
             {
-                StreamWriter current = writer;
-                writer = null;
-                try
+                importLogUnavailable = true;
+                CloseWriter(ref importWriter);
+            }
+        }
+
+        private static void CloseWriter(ref StreamWriter destination)
+        {
+            StreamWriter current = destination;
+            destination = null;
+            try
+            {
+                current?.Dispose();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Debug.WriteLine(error);
+            }
+        }
+
+        private sealed class ImportFolderBuffer : IDisposable
+        {
+            private const int characterLimit = 64 * 1024;
+            private readonly SessionFileLoggerProvider provider;
+            private readonly IDisposable scope;
+            private readonly Lock gate = new Lock();
+            private readonly StringBuilder entries = new StringBuilder();
+            private bool disposed;
+
+            internal ImportFolderBuffer(SessionFileLoggerProvider provider)
+            {
+                this.provider = provider;
+                scope = provider.scopes.Push(this);
+            }
+
+            internal void Append(string entry)
+            {
+                lock (gate)
                 {
-                    current?.Dispose();
+                    int maxEntryLength = characterLimit - Environment.NewLine.Length;
+                    if (disposed || entry.Length > maxEntryLength)
+                    {
+                        Drain();
+                        provider.WriteImport(entry, appendLine: true);
+                        return;
+                    }
+
+                    if (entry.Length > maxEntryLength - entries.Length)
+                        Drain();
+                    entries.AppendLine(entry);
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            }
+
+            private void Drain()
+            {
+                if (entries.Length == 0)
+                    return;
+
+                provider.WriteImport(entries.ToString(), appendLine: false);
+                entries.Clear();
+            }
+
+            public void Dispose()
+            {
+                scope.Dispose();
+                lock (gate)
                 {
-                    Debug.WriteLine(error);
+                    disposed = true;
+                    Drain();
                 }
             }
         }
@@ -76,14 +178,44 @@ namespace FreeTrainSimulator.Common.Logging
                     return;
 
                 StringBuilder entry = new StringBuilder();
-                entry.Append(CultureInfo.InvariantCulture, $"{DateTimeOffset.UtcNow:O} [{logLevel}] {category}");
+                entry.Append(CultureInfo.InvariantCulture, $"{DateTimeOffset.UtcNow:O} [{logLevel}]");
+                int headerLength = entry.Length;
+                bool contentImport = false;
+                ImportFolderBuffer folderBuffer = null;
+                provider.scopes.ForEachScope((scope, output) =>
+                {
+                    if (scope is Operation.ContentImport)
+                        contentImport = true;
+                    else if (scope is ImportFolderBuffer buffer)
+                    {
+                        contentImport = true;
+                        folderBuffer = buffer;
+                    }
+                    else
+                        output.Append(" => ").Append(scope);
+                }, entry);
+                string source = category;
+                if (contentImport)
+                {
+                    ReadOnlySpan<char> name = category.AsSpan();
+                    int genericArguments = name.IndexOf('[');
+                    if (genericArguments >= 0)
+                        name = name[..genericArguments];
+                    source = name[(name.LastIndexOf('.') + 1)..].ToString();
+                }
                 if (eventId.Id != 0 || eventId.Name != null)
-                    entry.Append(CultureInfo.InvariantCulture, $" ({eventId})");
-                provider.scopes.ForEachScope(static (scope, output) => output.Append(" => ").Append(scope), entry);
+                    source = FormattableString.Invariant($"{source} ({eventId})");
+                entry.Insert(headerLength, contentImport ? $" [{source}]" : " " + source);
                 entry.Append(": ").Append(formatter(state, exception));
                 if (exception != null)
                     entry.AppendLine().Append(exception);
-                provider.Write(entry.ToString());
+                string text = entry.ToString();
+                if (folderBuffer != null)
+                    folderBuffer.Append(text);
+                else if (contentImport)
+                    provider.WriteImport(text, appendLine: true);
+                else
+                    provider.WriteSessionEntry(text);
             }
         }
     }

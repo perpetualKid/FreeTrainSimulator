@@ -38,6 +38,9 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
         [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "Activity file {FilePath} refers to non-existing file.")]
         private static partial void LogMissingActivityFile(ILogger logger, string filePath);
 
+        [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "Skipping activity file {ActivityFile}: referenced file {ReferenceFile} was not found.")]
+        private static partial void LogMissingActivityReference(ILogger logger, string activityFile, string referenceFile);
+
         internal const string SourceNameKey = "MstsSourceActivity";
 
         public static async Task<ImmutableArray<ActivityModelHeader>> ExpandActivityModels(RouteModelHeader routeModel, CancellationToken cancellationToken)
@@ -85,6 +88,12 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 {
                     activityFile = new ActivityFile(filePath);
                 }
+                // The legacy activity reader opens the traffic file while parsing Traffic_Definition.
+                catch (FileNotFoundException error) when (string.Equals(Path.GetExtension(error.FileName), ".trf", StringComparison.OrdinalIgnoreCase))
+                {
+                    LogMissingActivityReference(Logger, filePath, error.FileName);
+                    return null;
+                }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
                 {
                     LogActivityFileUnavailable(Logger, filePath, ex);
@@ -97,18 +106,25 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 }
 
                 ServiceFile srvFile;
+                string servicePath = null;
                 try
                 {
-                    srvFile = new ServiceFile(routeModel.MstsRouteFolder().ServiceFile(activityFile.Activity.PlayerServices.Name));
+                    servicePath = routeModel.MstsRouteFolder().ServiceFile(activityFile.Activity.PlayerServices.Name);
+                    srvFile = new ServiceFile(servicePath);
+                }
+                catch (FileNotFoundException error) when (servicePath != null && string.Equals(error.FileName, servicePath, StringComparison.Ordinal))
+                {
+                    LogMissingActivityReference(Logger, filePath, error.FileName);
+                    return null;
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
                 {
-                    LogServiceFileUnavailable(Logger, filePath, activityFile.Activity.Header.Name, ex);
+                    LogServiceFileUnavailable(Logger, servicePath ?? filePath, activityFile.Activity.Header.Name, ex);
                     return null;
                 }
                 catch (Exception ex) when (ex is SystemException)
                 {
-                    LogServiceReadError(Logger, filePath, activityFile.Activity.Header.Name, ex);
+                    LogServiceReadError(Logger, servicePath ?? filePath, activityFile.Activity.Header.Name, ex);
                     return null;
                 }
 
