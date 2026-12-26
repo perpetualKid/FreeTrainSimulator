@@ -6,9 +6,12 @@ using System.IO;
 using System.Linq;
 using System.Text;
 
+using FreeTrainSimulator.Models.Signalling;
+
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Orts.Formats.ContentChecking;
+using Orts.Formats.Msts;
 
 namespace Tests.Orts.Formats.ContentChecking
 {
@@ -142,6 +145,32 @@ namespace Tests.Orts.Formats.ContentChecking
                 Assert.Contains("Files skipped: 0", report);
                 Assert.Contains("Files failed:  0", report);
             }
+        }
+
+        [TestMethod]
+        public void SignalScriptsResolveCustomConstantsFromSuppliedRegistry()
+        {
+            _ = CreateFile("sigscr.dat", "SCRIPT CHECKER\nEXTERN FLOAT STATE;\nSTATE = SIGFN_CHECKER_FUNCTION;\nSTATE = ORSUBTYPE_CHECKER_SUBTYPE;\n");
+            SignalTypeRegistry registry = SignalTypeRegistry.CreateForConfiguration();
+            SignalFunctionType function = registry.RegisterFunction("CHECKER_FUNCTION");
+            _ = registry.RegisterNormalSubType("OTHER_SUBTYPE");
+            SignalNormalSubType subtype = registry.RegisterNormalSubType("CHECKER_SUBTYPE");
+            registry.Freeze();
+            Dictionary<string, SignalType> types = new Dictionary<string, SignalType>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["CHECKER"] = new SignalType { Name = "CHECKER" },
+            };
+
+            SignalScripts scripts = new SignalScripts(directory, ["sigscr.dat"], types, registry);
+
+            SignalScripts.SCRScripts.SCRStatement[] statements = scripts.Scripts["CHECKER"].Statements.Cast<SignalScripts.SCRScripts.SCRStatement>().ToArray();
+            Assert.HasCount(2, statements);
+            SignalScripts.SCRScripts.SCRParameterType functionParameter = statements[0].StatementTerms.Single().PartParameter.Single();
+            SignalScripts.SCRScripts.SCRParameterType subtypeParameter = statements[1].StatementTerms.Single().PartParameter.Single();
+            Assert.AreEqual(SignalScripts.SCRTermType.Sigfn, functionParameter.PartType);
+            Assert.AreEqual(function.Index, functionParameter.PartParameter);
+            Assert.AreEqual(SignalScripts.SCRTermType.ORNormalSubtype, subtypeParameter.PartType);
+            Assert.AreEqual(subtype.Index, subtypeParameter.PartParameter);
         }
 
         [TestMethod]

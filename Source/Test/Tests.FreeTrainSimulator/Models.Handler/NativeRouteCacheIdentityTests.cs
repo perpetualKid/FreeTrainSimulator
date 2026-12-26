@@ -10,6 +10,7 @@ using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
+using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
@@ -177,6 +178,53 @@ namespace Tests.FreeTrainSimulator.Models.Handler
                 Assert.AreSame(imported, nativeRead);
             }
             AssertFilesUnchanged();
+        }
+
+        [TestMethod]
+        [DoNotParallelize]
+        public async Task ConcurrentSignalImportsKeepCustomIdentifiersRouteLocal()
+        {
+            string routeId = "Route" + Guid.NewGuid().ToString("N");
+            RouteModel first = await CreateRouteAsync("First" + routeId, routeId, 101).ConfigureAwait(false);
+            RouteModel second = await CreateRouteAsync("Second" + routeId, routeId, 202).ConfigureAwait(false);
+            CancellationToken cancellationToken = TestContext.CancellationToken;
+            await WriteSignalConfigurationAsync(first, "FIRST", cancellationToken).ConfigureAwait(false);
+            await WriteSignalConfigurationAsync(second, "SECOND", cancellationToken).ConfigureAwait(false);
+
+            SignalTypeRegistry activeRegistry = SignalTypeRegistry.Instance;
+            Task<SignalConfigurationModel> firstImport = Task.Run(() => SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(first, cancellationToken), cancellationToken);
+            Task<SignalConfigurationModel> secondImport = Task.Run(() => SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(second, cancellationToken), cancellationToken);
+            SignalConfigurationModel[] imported = await Task.WhenAll(firstImport, secondImport).ConfigureAwait(false);
+
+            Assert.AreSame(activeRegistry, SignalTypeRegistry.Instance);
+            AssertSignalIdentifiers(imported[0], "FIRST");
+            AssertSignalIdentifiers(imported[1], "SECOND");
+        }
+
+        private static Task WriteSignalConfigurationAsync(RouteModel route, string prefix, CancellationToken cancellationToken)
+        {
+            string path = Path.Combine(Path.GetDirectoryName(route.MstsRouteFolder().SignalConfigurationFile), "OpenRails", "sigcfg.dat");
+            _ = Directory.CreateDirectory(Path.GetDirectoryName(path));
+            return File.WriteAllTextAsync(path, $"""
+                SIMISA@@@@@@@@@@JINX0G0t______
+                LightTextures ( 0 )
+                LightsTab ( 0 )
+                ORTSSignalFunctions ( 1 ORTSSignalFunctionType ( {prefix}_FUNCTION ) )
+                ORTSNormalSubtypes ( 1 ORTSNormalSubtype ( {prefix}_SUBTYPE ) )
+                SignalTypes ( 1 SignalType ( TEST SignalFnType ( {prefix}_FUNCTION ) ORTSNormalSubtype ( {prefix}_SUBTYPE ) ) )
+                SignalShapes ( 0 )
+                ScriptFiles ( )
+                """, cancellationToken);
+        }
+
+        private static void AssertSignalIdentifiers(SignalConfigurationModel config, string prefix)
+        {
+            Assert.IsNotNull(config);
+            Assert.HasCount(1, config.CustomFunctionTypes);
+            Assert.HasCount(1, config.CustomNormalSubTypes);
+            SignalType signal = config.SignalTypes["TEST"];
+            Assert.AreEqual(prefix + "_FUNCTION", config.CustomFunctionTypes[signal.FunctionType.Index - SignalFunctionType.Unknown.Index - 1]);
+            Assert.AreEqual(prefix + "_SUBTYPE", config.CustomNormalSubTypes[signal.NormalSubType.Index]);
         }
 
         private async Task<RouteModel> CreateRouteAsync(string folderId, string routeId, int marker)

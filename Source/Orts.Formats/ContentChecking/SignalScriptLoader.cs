@@ -75,7 +75,7 @@ namespace Orts.Formats.ContentChecking
                     kvp => kvp.Key,
                     kvp => new SignalType() { Name = kvp.Value.Name, Script = kvp.Value.Script },
                     StringComparer.OrdinalIgnoreCase);
-                _ = new SignalScripts(_sigcfg.ScriptPath, scriptFiles, modelSignalTypes);
+                _ = new SignalScripts(_sigcfg.ScriptPath, scriptFiles, modelSignalTypes, _sigcfg.TypeRegistry);
             }
         }
     }

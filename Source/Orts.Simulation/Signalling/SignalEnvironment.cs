@@ -126,14 +126,14 @@ namespace Orts.Simulation.Signalling
             SignalConfig = RuntimeDataResolver.Instance.SignalConfiguration;
 
             // Restore signal type registry from the pre-built configuration model
-            SignalTypeRegistry.Restore(SignalConfig);
-            OrtsSignalTypeCount = SignalTypeRegistry.Instance.FunctionCount;
+            SignalTypeRegistry registry = SignalTypeRegistry.Restore(SignalConfig);
+            OrtsSignalTypeCount = registry.FunctionCount;
 
             // read SIGSCR files
 
             Trace.Write(" SIGSCR ");
             string scriptPath = SignalConfig.Tags.TryGetValue("ScriptFilesPath", out string path) ? path : Path.GetDirectoryName(Simulator.Instance.RouteFolder.SignalConfigurationFile);
-            SignalScriptProcessing.Initialize(new SignalScripts(scriptPath, SignalConfig.ScriptFiles, SignalConfig.SignalTypes));
+            SignalScriptProcessing.Initialize(new SignalScripts(scriptPath, SignalConfig.ScriptFiles, SignalConfig.SignalTypes, registry));
 
             ConcurrentBag<SignalWorldInfo> signalWorldList = new ConcurrentBag<SignalWorldInfo>();
             ConcurrentDictionary<int, SignalWorldInfo> signalWorldLookup = new ConcurrentDictionary<int, SignalWorldInfo>();
