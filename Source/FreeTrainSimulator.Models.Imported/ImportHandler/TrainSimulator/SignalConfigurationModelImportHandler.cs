@@ -44,8 +44,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
         private static async Task<SignalConfigurationModel> Convert(RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
             FolderStructure.ContentFolder.RouteFolder routeFolder = routeModel.MstsRouteFolder();
-            string sigcfgFile = routeFolder.SignalConfigurationFile;
-            CompatibilityMode compatibilityMode = routeFolder.SignalConfigMode;
+            (string sigcfgFile, CompatibilityMode compatibilityMode) = routeFolder.ResolveSignalConfiguration();
 
             if (!System.IO.File.Exists(sigcfgFile))
             {

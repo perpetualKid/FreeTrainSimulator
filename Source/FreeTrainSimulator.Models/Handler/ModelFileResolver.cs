@@ -1,5 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 
@@ -9,12 +9,16 @@ using FreeTrainSimulator.Models.Base;
 namespace FreeTrainSimulator.Models.Handler
 {
     /// <summary>
-    /// Shared cache of <see cref="ModelResolverAttribute"/> instances, keyed by model type.
-    /// Avoids repeated reflection to resolve file-storage metadata.
+    /// Thread-safe cache of declared file-storage metadata, keyed by model type.
+    /// Types without a declared attribute are cached as <see cref="ModelResolverAttribute.Empty"/>;
+    /// file and parent-folder resolution apply their own fallbacks.
     /// </summary>
     internal static class ModelResolverCache
     {
-        public static Dictionary<Type, ModelResolverAttribute> ModelResolvers { get; } = new Dictionary<Type, ModelResolverAttribute>();
+        private static readonly ConcurrentDictionary<Type, ModelResolverAttribute> modelResolvers = new ConcurrentDictionary<Type, ModelResolverAttribute>();
+
+        internal static ModelResolverAttribute GetDeclaredMetadata(Type modelType) =>
+            modelResolvers.GetOrAdd(modelType, static type => type.GetCustomAttributes(typeof(ModelResolverAttribute), false).Cast<ModelResolverAttribute>().FirstOrDefault() ?? ModelResolverAttribute.Empty);
     }
 
     /// <summary>
@@ -47,34 +51,15 @@ namespace FreeTrainSimulator.Models.Handler
 
         private static class ModelTypeCache
         {
-            private static readonly ModelResolverAttribute resolverAttribute = ResolveAttribute();
-            private static ModelResolverAttribute ResolveAttribute()
-            {
-                Type modelType = typeof(TModel);
-                return ModelResolverCache.ModelResolvers[modelType] = modelType.GetCustomAttributes(typeof(ModelResolverAttribute), false).Cast<ModelResolverAttribute>().FirstOrDefault() ?? new ModelResolverAttribute(string.Empty, $".{modelType.Name}.invalid");
-            }
+            private static readonly ModelResolverAttribute resolverAttribute = ModelResolverCache.GetDeclaredMetadata(typeof(TModel));
 
-            internal static string FileExtension => resolverAttribute?.FileExtension;
-            internal static string SubFolder => resolverAttribute?.Folder ?? string.Empty;
-
-            public static string ParentFolder(ModelBase instance)
-            {
-                Type modelType = instance?.GetType();
-                if (modelType != null)
-                { 
-                    if (!ModelResolverCache.ModelResolvers.TryGetValue(modelType, out ModelResolverAttribute modelResolver))
-                    {
-                        modelResolver = ModelResolverCache.ModelResolvers[modelType] = modelType.GetCustomAttributes(typeof(ModelResolverAttribute), false).Cast<ModelResolverAttribute>().FirstOrDefault() ?? ModelResolverAttribute.Empty;
-                    }
-                    return modelResolver.Folder;
-                }
-                return string.Empty;
-            }
+            internal static string FileExtension { get; } = ReferenceEquals(resolverAttribute, ModelResolverAttribute.Empty) ? $".{typeof(TModel).Name}.invalid" : resolverAttribute.FileExtension;
+            internal static string SubFolder => resolverAttribute.Folder ?? string.Empty;
         }
 
         private static string FolderPathInternal(ModelBase parent)
         {
-            return parent != null ? Path.Combine(FolderPathInternal(parent.Parent) ?? Path.Combine(contentRoot, ModelTypeCache.ParentFolder(parent)), FileName(parent)) : null;
+            return parent != null ? Path.Combine(FolderPathInternal(parent.Parent) ?? Path.Combine(contentRoot, ModelResolverCache.GetDeclaredMetadata(parent.GetType()).Folder), FileName(parent)) : null;
         }
 
 #pragma warning disable CA1000 // Do not declare static members on generic types

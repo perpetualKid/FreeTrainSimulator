@@ -188,8 +188,8 @@ namespace Tests.FreeTrainSimulator.Models.Handler
             RouteModel first = await CreateRouteAsync("First" + routeId, routeId, 101).ConfigureAwait(false);
             RouteModel second = await CreateRouteAsync("Second" + routeId, routeId, 202).ConfigureAwait(false);
             CancellationToken cancellationToken = TestContext.CancellationToken;
-            await WriteSignalConfigurationAsync(first, "FIRST", cancellationToken).ConfigureAwait(false);
-            await WriteSignalConfigurationAsync(second, "SECOND", cancellationToken).ConfigureAwait(false);
+            await WriteSignalConfigurationAsync(Path.Combine(first.MstsRouteFolder().OpenRailsRouteFolder, "sigcfg.dat"), "FIRST", cancellationToken).ConfigureAwait(false);
+            await WriteSignalConfigurationAsync(Path.Combine(second.MstsRouteFolder().OpenRailsRouteFolder, "sigcfg.dat"), "SECOND", cancellationToken).ConfigureAwait(false);
 
             SignalTypeRegistry activeRegistry = SignalTypeRegistry.Instance;
             Task<SignalConfigurationModel> firstImport = Task.Run(() => SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(first, cancellationToken), cancellationToken);
@@ -201,9 +201,62 @@ namespace Tests.FreeTrainSimulator.Models.Handler
             AssertSignalIdentifiers(imported[1], "SECOND");
         }
 
-        private static Task WriteSignalConfigurationAsync(RouteModel route, string prefix, CancellationToken cancellationToken)
+        [TestMethod]
+        [DataRow(true, false)]
+        [DataRow(false, true)]
+        public void LegacyRouteResolutionUsesCurrentSourceWithoutChangingNativeIdentity(bool changeRoot, bool changeDirectory)
         {
-            string path = Path.Combine(Path.GetDirectoryName(route.MstsRouteFolder().SignalConfigurationFile), "OpenRails", "sigcfg.dat");
+            string folderId = "Folder" + Guid.NewGuid().ToString("N");
+            string root = Path.Combine(ModelStore.ContentRoot, "LegacySources", folderId);
+            ContentModel content = new ContentModel();
+            FolderModel folder = new FolderModel(folderId, root, content);
+            RouteModel original = new RouteModel(WorldLocation.None)
+            {
+                Id = "NativeRoute",
+                Tags = ImmutableDictionary<string, string>.Empty.Add(RouteModelImportHandler.SourceNameKey, "LegacyRoute"),
+            };
+            original.Initialize(folder);
+            Assert.AreEqual(Path.Combine(root, "Routes", "LegacyRoute"), original.MstsRouteFolder().CurrentFolder);
+
+            string currentRoot = changeRoot ? root + "Moved" : root;
+            string currentDirectory = changeDirectory ? "RenamedRoute" : "LegacyRoute";
+            FolderModel currentFolder = folder with { ContentPath = currentRoot };
+            RouteModel current = original with { Tags = original.Tags.SetItem(RouteModelImportHandler.SourceNameKey, currentDirectory) };
+            current.Initialize(currentFolder);
+
+            Assert.AreEqual(original.Hierarchy(), current.Hierarchy());
+            Assert.AreEqual(root, folder.MstsContentFolder().Folder);
+            Assert.AreEqual(currentRoot, currentFolder.MstsContentFolder().Folder);
+            Assert.AreEqual(Path.Combine(currentRoot, "Routes", currentDirectory), current.MstsRouteFolder().CurrentFolder);
+            Assert.AreEqual(Path.Combine(root, "Routes", "LegacyRoute"), original.MstsRouteFolder().CurrentFolder);
+        }
+
+        [TestMethod]
+        public async Task SignalImportUsesBaseModeAfterOpenRailsOverrideIsRemoved()
+        {
+            string routeId = "Route" + Guid.NewGuid().ToString("N");
+            RouteModel route = await CreateRouteAsync("Folder" + routeId, routeId, 101).ConfigureAwait(false);
+            string basePath = Path.Combine(route.MstsRouteFolder().CurrentFolder, "sigcfg.dat");
+            string overridePath = Path.Combine(route.MstsRouteFolder().OpenRailsRouteFolder, "sigcfg.dat");
+            CancellationToken cancellationToken = TestContext.CancellationToken;
+            await WriteSignalConfigurationAsync(basePath, "BASE", cancellationToken).ConfigureAwait(false);
+            await WriteSignalConfigurationAsync(overridePath, "OVERRIDE", cancellationToken).ConfigureAwait(false);
+
+            SignalConfigurationModel enhanced = await SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(route, cancellationToken).ConfigureAwait(false);
+            AssertSignalIdentifiers(enhanced, "OVERRIDE");
+            Assert.AreEqual(Path.GetDirectoryName(overridePath), enhanced.Tags[SignalConfigurationModelImportHandler.SourceNameKey]);
+
+            File.Delete(overridePath);
+            SignalConfigurationModel fallback = await SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(route, cancellationToken).ConfigureAwait(false);
+
+            Assert.AreEqual(Path.GetDirectoryName(basePath), fallback.Tags[SignalConfigurationModelImportHandler.SourceNameKey]);
+            Assert.IsEmpty(fallback.CustomFunctionTypes);
+            Assert.IsEmpty(fallback.CustomNormalSubTypes);
+            Assert.AreEqual(SignalFunctionType.Info, fallback.SignalTypes["TEST"].FunctionType);
+        }
+
+        private static Task WriteSignalConfigurationAsync(string path, string prefix, CancellationToken cancellationToken)
+        {
             _ = Directory.CreateDirectory(Path.GetDirectoryName(path));
             return File.WriteAllTextAsync(path, $"""
                 SIMISA@@@@@@@@@@JINX0G0t______

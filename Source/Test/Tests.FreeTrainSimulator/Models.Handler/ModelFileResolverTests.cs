@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Position;
+using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Settings;
@@ -16,6 +17,10 @@ namespace Tests.FreeTrainSimulator.Models.Handler
     [TestClass]
     public class ModelFileResolverTests
     {
+        private sealed record UnannotatedModel : ModelBase
+        {
+            public override ModelBase Parent => _parent;
+        }
 
         [TestMethod]
         public async Task ContentModelTest()
@@ -160,6 +165,22 @@ namespace Tests.FreeTrainSimulator.Models.Handler
             string targetPathFolderName = ModelFileResolver<PathModelHeader>.FolderPath(routeModel);
             Assert.AreEqual("..", Path.GetRelativePath(targetPathFolderName, targetRouteFolderName));
             Assert.IsTrue(targetPathFolderName.EndsWith(Path.Combine("Content", content.Name, folder.Name, routeModel.Id, "TrainPaths"), System.StringComparison.OrdinalIgnoreCase));
+        }
+
+        [TestMethod]
+        public void ParallelPathResolutionPreservesUnannotatedModelFallbacks()
+        {
+            UnannotatedModel root = new UnannotatedModel { Id = "UnannotatedRoot" };
+            string expectedRootFile = Path.Combine(ModelStore.ContentRoot, root.Id + ".UnannotatedModel.invalid");
+            string expectedChildFile = Path.Combine(ModelStore.ContentRoot, root.Id, "TrainPaths", "Child.path");
+
+            _ = Parallel.For(0, 32, index =>
+            {
+                if (index % 2 == 0)
+                    Assert.AreEqual(expectedChildFile, ModelFileResolver<PathModelHeader>.FilePath("Child", root));
+                else
+                    Assert.AreEqual(expectedRootFile, ModelFileResolver<UnannotatedModel>.FilePath(root));
+            });
         }
 
     }
