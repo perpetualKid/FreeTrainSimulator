@@ -522,7 +522,21 @@ namespace FreeTrainSimulator.Runtime.Track
         /// </summary>
         /// <param name="distance">Distance in metres. A negative value reverses the effective direction of travel.</param>
         /// <returns>A new <see cref="TrackTraveller"/> at the resulting position.</returns>
-        public TrackTraveller Move(float distance)
+        public TrackTraveller Move(float distance) => MoveCore(distance, false, out _);
+
+        /// <summary>Moves along track and reports the nonnegative distance left untraveled at a blocked boundary.</summary>
+        public TrackTraveller Move(double distance, out double untraveledDistance) => Move(distance, false, out untraveledDistance);
+
+        /// <summary>Moves using either the active switch selections or the native default routes.</summary>
+        public TrackTraveller Move(double distance, bool useDefaultSwitchRoutes, out double untraveledDistance)
+        {
+            if (!double.IsFinite(distance))
+                throw new ArgumentOutOfRangeException(nameof(distance));
+
+            return MoveCore(distance, useDefaultSwitchRoutes, out untraveledDistance);
+        }
+
+        private TrackTraveller MoveCore(double distance, bool useDefaultSwitchRoutes, out double untraveledDistance)
         {
             if (!OnTrack)
                 throw new InvalidOperationException("Traveller is not on a track. Call InitializeTraveller first.");
@@ -535,7 +549,7 @@ namespace FreeTrainSimulator.Runtime.Track
                 distance = -distance;
             }
 
-            TrackTraveller result = MoveInternal(distance, forward);
+            TrackTraveller result = MoveInternal(distance, forward, useDefaultSwitchRoutes, out untraveledDistance);
 
             // Legacy Traveller.Move does ReverseDirection → walk → ReverseDirection when distance
             // is negative, preserving the original direction. MoveInternal sets the final direction
@@ -615,6 +629,10 @@ namespace FreeTrainSimulator.Runtime.Track
         /// <see langword="null"/> when an <see cref="EndNode"/> is reached or the topology is inconsistent.
         /// </returns>
         public TrackTraveller? AdvanceToNextSection()
+            => AdvanceToNextSection(false);
+
+        /// <summary>Advances using either the active switch selections or the native default routes.</summary>
+        public TrackTraveller? AdvanceToNextSection(bool useDefaultSwitchRoutes)
         {
             if (!OnTrack)
                 return null;
@@ -654,7 +672,7 @@ namespace FreeTrainSimulator.Runtime.Track
             int index = SectionIndex;
             double sectionOffset = 0.0;
 
-            bool? newForward = TryCrossNodeBoundary(trackDatabase, ref node, ref index, ref sectionOffset, atEnd: forward);
+            bool? newForward = TryCrossNodeBoundary(trackDatabase, ref node, ref index, ref sectionOffset, forward, useDefaultSwitchRoutes);
             if (!newForward.HasValue)
                 return null;
 
@@ -890,7 +908,7 @@ namespace FreeTrainSimulator.Runtime.Track
 
         // Moves remaining metres using mutable locals; forward=true advances through VectorSections, false retreats.
         // Halts silently at an EndNode; the caller receives the pinned boundary position.
-        private TrackTraveller MoveInternal(double remaining, bool forward)
+        private TrackTraveller MoveInternal(double remaining, bool forward, bool useDefaultSwitchRoutes, out double untraveledDistance)
         {
             // Resolve once — TryCrossNodeBoundary is called on every node boundary crossing.
             TrackWorld world = TrackWorld.Instance;
@@ -900,8 +918,10 @@ namespace FreeTrainSimulator.Runtime.Track
             int index = SectionIndex;
             double offset = SectionOffset;
 
+            int crossingsWithoutProgress = 0;
             while (remaining > 0.0)
             {
+                double previousRemaining = remaining;
                 if (forward)
                 {
                     double sectionLength = world.SectionLength(node, index);
@@ -923,7 +943,7 @@ namespace FreeTrainSimulator.Runtime.Track
                         else
                         {
                             offset = sectionLength;
-                            bool? newForward = TryCrossNodeBoundary(trackDatabase, ref node, ref index, ref offset, atEnd: true);
+                            bool? newForward = TryCrossNodeBoundary(trackDatabase, ref node, ref index, ref offset, true, useDefaultSwitchRoutes);
                             if (!newForward.HasValue)
                                 break;
                             forward = newForward.Value;
@@ -950,15 +970,20 @@ namespace FreeTrainSimulator.Runtime.Track
                         else
                         {
                             offset = 0.0;
-                            bool? newForward = TryCrossNodeBoundary(trackDatabase, ref node, ref index, ref offset, atEnd: false);
+                            bool? newForward = TryCrossNodeBoundary(trackDatabase, ref node, ref index, ref offset, false, useDefaultSwitchRoutes);
                             if (!newForward.HasValue)
                                 break;
                             forward = newForward.Value;
                         }
                     }
                 }
+                if (remaining < previousRemaining)
+                    crossingsWithoutProgress = 0;
+                else if (++crossingsWithoutProgress > world.SectionGeometry.Count * 2L)
+                    throw new InvalidOperationException("Track traversal cannot consume the requested distance.");
             }
 
+            untraveledDistance = remaining;
             WorldLocation newLocation = ComputeTravellerLocation(world, node, index, offset, TrackDataBaseType);
             TrackDirection newDirection = forward ? TrackDirection.Ahead : TrackDirection.Reverse;
             return this with { CurrentNode = node, SectionIndex = index, CurrentSectionGeometry = ResolveGeometry(node, index), SectionOffset = offset, Location = newLocation, Direction = newDirection };
@@ -1124,6 +1149,9 @@ namespace FreeTrainSimulator.Runtime.Track
         /// (an <see cref="EndNode"/> was reached or the topology is inconsistent).
         /// </returns>
         private static bool? TryCrossNodeBoundary(TrackDatabase trackDatabase, ref VectorNode node, ref int sectionIndex, ref double sectionOffset, bool atEnd)
+            => TryCrossNodeBoundary(trackDatabase, ref node, ref sectionIndex, ref sectionOffset, atEnd, false);
+
+        private static bool? TryCrossNodeBoundary(TrackDatabase trackDatabase, ref VectorNode node, ref int sectionIndex, ref double sectionOffset, bool atEnd, bool useDefaultSwitchRoutes)
         {
             if (trackDatabase == null)
                 return null;
@@ -1158,7 +1186,8 @@ namespace FreeTrainSimulator.Runtime.Track
             if (incomingIdx < junctionConnectors.InboundCount)
             {
                 // Arrived from the stem → select the active branch (OutPin).
-                int switchState = TrackWorld.Instance.SwitchStates.TryGetValue(junctionNode.NodeIndex, out int state) ? state : 0;
+                int switchState = useDefaultSwitchRoutes ? junctionNode.MainRoute :
+                    TrackWorld.Instance.SwitchStates.TryGetValue(junctionNode.NodeIndex, out int state) ? state : 0;
                 ReadOnlySpan<TrackNodeConnector> outPins = junctionConnectors.OutConnectors;
                 if ((uint)switchState >= (uint)outPins.Length)
                     switchState = 0;
@@ -1175,6 +1204,13 @@ namespace FreeTrainSimulator.Runtime.Track
 
             if (trackDatabase.TrackNodes[outgoing.Link] is not VectorNode nextNode)
                 return null;
+
+            if (useDefaultSwitchRoutes)
+            {
+                int entryPin = outgoing.Direction == TrackDirection.Reverse ? 0 : 1;
+                if (trackDatabase.TrackNodeConnectors[nextNode.NodeIndex].TrackNodeConnectors[entryPin].Link != junctionNode.NodeIndex)
+                    throw new InvalidOperationException($"Native junction {junctionNode.NodeIndex} does not link to the reciprocal end of rail node {nextNode.NodeIndex}.");
+            }
 
             node = nextNode;
 

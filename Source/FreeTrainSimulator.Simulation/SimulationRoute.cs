@@ -1,19 +1,29 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Logging;
+using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
+using FreeTrainSimulator.Simulation.Commanding.Journaling;
+
+using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Simulation
 {
-    /// <summary>Native route definitions and a track world for one simulation session.</summary>
-    public sealed class SimulationRoute
+    /// <summary>Native route definitions and the active track world for the simulator process.</summary>
+    public sealed partial class SimulationRoute
     {
+        private static readonly Lock startupLock = new Lock();
+        private ExploreSession exploreSession;
+
         public RouteModel Route { get; }
         public TrackSectionModel TrackSections { get; }
         public SignalConfigurationModel SignalConfiguration { get; }
@@ -27,11 +37,55 @@ namespace FreeTrainSimulator.Simulation
             TrackWorld = trackWorld;
         }
 
-        /// <summary>Loads native infrastructure without publishing global runtime services.</summary>
+        /// <summary>Starts the single Explore session on this process's active route.</summary>
+        public ExploreSession StartExplore(ExploreStart start) => StartExplore(start, null);
+
+        /// <summary>Restores the recorded start on the same native rail definitions before replaying any operations.</summary>
+        public ExploreSession StartExploreReplay(ExploreRecording recording)
+        {
+            ArgumentNullException.ThrowIfNull(recording);
+            if (string.IsNullOrEmpty(recording.RailRevision) || recording.Operations.IsDefault)
+                throw new InvalidDataException("The Explore recording does not contain a complete baseline and history.");
+
+            return StartExplore(recording.Start, recording.RailRevision);
+        }
+
+        private ExploreSession StartExplore(ExploreStart start, string expectedRailRevision)
+        {
+            lock (startupLock)
+            {
+                if (exploreSession != null || !ReferenceEquals(TrackWorld, TrackWorld.Instance))
+                    throw new InvalidOperationException("Explore requires an active route without an existing session.");
+
+                exploreSession = new ExploreSession(this, start, expectedRailRevision);
+                return exploreSession;
+            }
+        }
+
+        /// <summary>Validates native infrastructure and publishes the simulator process's track world.</summary>
         /// <exception cref="InvalidDataException">Required native infrastructure could not be loaded.</exception>
-        public static async Task<SimulationRoute> LoadAsync(RouteModel route, CancellationToken cancellationToken)
+        /// <exception cref="InvalidOperationException">A track world is already active in this process.</exception>
+        public static async Task<SimulationRoute> StartAsync(RouteModel route, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(route);
+            ILogger logger = ApplicationSession.GetLogger(typeof(SimulationRoute));
+            SimulationRoute started;
+            try
+            {
+                started = await StartCoreAsync(route, cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidDataException error)
+            {
+                LogStartupRejected(logger, route.Id, error.Message);
+                throw;
+            }
+
+            LogWorldPublished(logger, route.Id);
+            return started;
+        }
+
+        private static async Task<SimulationRoute> StartCoreAsync(RouteModel route, CancellationToken cancellationToken)
+        {
             cancellationToken.ThrowIfCancellationRequested();
 
             // Cancel this wait, not reads shared by the native model cache.
@@ -40,26 +94,90 @@ namespace FreeTrainSimulator.Simulation
                 throw new InvalidDataException($"Native rail track data is unavailable for route '{route.Id}'.");
 
             TrackSectionModel sections = await route.GetTrackSectionModel(CancellationToken.None).WaitAsync(cancellationToken).ConfigureAwait(false);
+            List<string> diagnostics = new List<string>();
             if (sections?.TrackSections == null)
-                throw new InvalidDataException($"Native track sections are unavailable for route '{route.Id}'.");
-
-            foreach (VectorNode node in track.TrackDatabase.VectorNodes)
+                diagnostics.Add($"Native track sections are unavailable for route '{route.Id}'.");
+            else
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                foreach (VectorSectionNode section in node.VectorSections)
+                foreach (VectorNode node in track.TrackDatabase.VectorNodes)
                 {
-                    if (!sections.TrackSections.TryGetValue(section.NodeIndex, out TrackSection template) || template == null)
-                        throw new InvalidDataException($"Rail node {node.NodeIndex} in route '{route.Id}' references missing native track section {section.NodeIndex}.");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    foreach (VectorSectionNode section in node.VectorSections)
+                    {
+                        if (!sections.TrackSections.TryGetValue(section.NodeIndex, out TrackSection template) || template == null)
+                            diagnostics.Add($"Rail node {node.NodeIndex} in route '{route.Id}' references missing native track section {section.NodeIndex}.");
+                    }
                 }
             }
 
-            SignalConfigurationModel signals = await route.GetSignalConfigurationModel(CancellationToken.None).WaitAsync(cancellationToken).ConfigureAwait(false) 
-                ?? throw new InvalidDataException($"Native signal configuration is unavailable for route '{route.Id}'.");
+            ValidateRailConnectors(track.TrackDatabase, route.Id, diagnostics, cancellationToken);
 
+            SignalConfigurationModel signals = await route.GetSignalConfigurationModel(CancellationToken.None).WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (signals == null)
+                diagnostics.Add($"Native signal configuration is unavailable for route '{route.Id}'.");
             cancellationToken.ThrowIfCancellationRequested();
-            TrackWorld world = TrackWorld.Create(track, sections);
-            cancellationToken.ThrowIfCancellationRequested();
-            return new SimulationRoute(route, sections, signals, world);
+            if (diagnostics.Count != 0)
+                throw new InvalidDataException(string.Join(Environment.NewLine, diagnostics));
+
+            lock (startupLock)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (TrackWorld.Instance != null)
+                    throw new InvalidOperationException("A track world is already active. Start the native simulation in a fresh process.");
+
+                TrackWorld world = TrackWorld.Create(track, sections);
+                cancellationToken.ThrowIfCancellationRequested();
+                SimulationRoute simulationRoute = new SimulationRoute(route, sections, signals, world);
+                _ = GameService<TrackWorld>.Set(null, world);
+                return simulationRoute;
+            }
         }
+
+        private static void ValidateRailConnectors(TrackDatabase database, string routeId, List<string> diagnostics, CancellationToken cancellationToken)
+        {
+            ImmutableArray<TrackNodeBase> nodes = database.TrackNodes;
+            ImmutableArray<TrackNodeConnectorIndex> rows = database.TrackNodeConnectors;
+            for (int index = 1; index < nodes.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                TrackNodeBase node = nodes[index];
+                if (node == null)
+                    continue;
+
+                TrackNodeConnectorIndex row = !rows.IsDefault && index < rows.Length ? rows[index] : null;
+                if (node.NodeIndex != index || row == null || row.NodeIndex != index)
+                {
+                    AddDiagnostic(index, "missing or mismatched connector row");
+                    continue;
+                }
+
+                ImmutableArray<TrackNodeConnector> pins = row.TrackNodeConnectors;
+                int count = pins.IsDefault ? 0 : pins.Length;
+                if (node is VectorNode && count < 2)
+                    AddDiagnostic(index, $"missing boundary pin {count} (zero-based)");
+                if ((uint)row.InboundCount > (uint)count)
+                    AddDiagnostic(index, $"inbound pin count {row.InboundCount} exceeds or is outside the {count} declared pins");
+                else if (node is JunctionNode junction && (uint)junction.MainRoute >= (uint)(count - row.InboundCount))
+                    AddDiagnostic(index, $"main route {junction.MainRoute} is outside the {count - row.InboundCount} outbound pins");
+
+                for (int pinIndex = 0; pinIndex < count; pinIndex++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    TrackNodeConnector pin = pins[pinIndex];
+                    if (pin == null)
+                        AddDiagnostic(index, $"missing pin {pinIndex} (zero-based)");
+                    else if (pin.Link <= 0 || pin.Link >= nodes.Length || nodes[pin.Link] == null)
+                        AddDiagnostic(index, $"pin {pinIndex} (zero-based) references missing rail node {pin.Link}");
+                }
+            }
+
+            void AddDiagnostic(int index, string reason) => diagnostics.Add($"FTS-RAIL-CONNECTOR: Route '{routeId}', rail node {index}: {reason}.");
+        }
+
+        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Published native simulation track world for route {RouteId}.")]
+        private static partial void LogWorldPublished(ILogger logger, string routeId);
+
+        [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "Native simulation route {RouteId} rejected: {Diagnostic}")]
+        private static partial void LogStartupRejected(ILogger logger, string routeId, string diagnostic);
     }
 }

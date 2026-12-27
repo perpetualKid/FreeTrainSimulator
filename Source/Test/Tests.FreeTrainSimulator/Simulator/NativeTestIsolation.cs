@@ -141,9 +141,12 @@ namespace Tests.FreeTrainSimulator.Simulator
                 Type fixture = request.Fixture == typeof(CabControlCommandingTests).FullName ? typeof(CabControlCommandingTests)
                     : request.Fixture == typeof(NativeReplaySchedulerTests).FullName ? typeof(NativeReplaySchedulerTests)
                     : request.Fixture == typeof(TimetablePathCacheTests).FullName ? typeof(TimetablePathCacheTests)
+                    : request.Fixture == typeof(Runtime.RuntimeDataResolverTests).FullName ? typeof(Runtime.RuntimeDataResolverTests)
                     : throw new InvalidDataException($"Unknown native fixture: {request.Fixture}.");
                 MethodInfo method = fixture.GetMethod(request.Method, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
-                if (method == null || (!method.IsDefined(typeof(TestMethodAttribute)) && method.Name != nameof(NativeReplaySchedulerTests.RunPhysicsScenarioAsync)))
+                if (method == null || (!method.IsDefined(typeof(TestMethodAttribute)) &&
+                    !(fixture == typeof(NativeReplaySchedulerTests) && method.Name == nameof(NativeReplaySchedulerTests.RunPhysicsScenarioAsync)) &&
+                    !(fixture == typeof(Runtime.RuntimeDataResolverTests) && method.Name == nameof(Runtime.RuntimeDataResolverTests.ReplayCapturedExploreAsync))))
                     throw new MissingMethodException(fixture.FullName, request.Method);
                 ParameterInfo[] parameters = method.GetParameters();
                 if (parameters.Length != request.Arguments.Length || (method.ReturnType != typeof(void) && method.ReturnType != typeof(Task)))

@@ -1,12 +1,14 @@
 ﻿using System;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Xna;
+using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Common.Position;
+using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
@@ -16,9 +18,13 @@ using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Simulation;
+using FreeTrainSimulator.Simulation.Commanding.Journaling;
+using FreeTrainSimulator.Simulation.Commanding.Operations;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
+
+using Tests.FreeTrainSimulator.Simulator;
 
 namespace Tests.FreeTrainSimulator.Runtime
 {
@@ -68,50 +74,310 @@ namespace Tests.FreeTrainSimulator.Runtime
         }
 
         [TestMethod]
-        public async Task SimulationRouteLoadsNativeGeometryWithoutSharingWorldStateOrPublishingServices()
+        public async Task SimulationRoutePublishesNativeGeometryAndRejectsASecondStart()
         {
-            RouteModel route = await CreateRouteAsync().ConfigureAwait(false);
+            _ = GameService<TrackWorld>.Set(null, null);
+            RouteModel route = await CreateRouteAsync(CreateJunctionDatabase()).ConfigureAwait(false);
 
-            SimulationRoute first = await SimulationRoute.LoadAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
-            SimulationRoute second = await SimulationRoute.LoadAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            SimulationRoute first = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
 
             Assert.AreSame(route, first.Route);
             Assert.AreEqual(route.Id, first.TrackSections.Id);
             Assert.AreEqual(route.Id, first.SignalConfiguration.Id);
-            Assert.HasCount(2, first.TrackWorld.SectionGeometry);
+            Assert.HasCount(4, first.TrackWorld.SectionGeometry);
             foreach (SectionGeometry geometry in first.TrackWorld.SectionGeometry.Values)
             {
                 Assert.IsTrue(geometry.HasGeometry);
                 Assert.AreEqual(100.0, geometry.Length);
             }
-            Assert.AreNotSame(first.TrackWorld, second.TrackWorld);
-            Assert.AreNotSame(first.TrackWorld.SwitchStates, second.TrackWorld.SwitchStates);
-            Assert.AreEqual((publishedResolver.TrackWorld, publishedResolver), (TrackWorld.Instance, RuntimeDataResolver.Instance));
+            Assert.AreSame(first.TrackWorld, TrackWorld.Instance);
+            _ = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+                SimulationRoute.StartAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
+            Assert.AreSame(first.TrackWorld, TrackWorld.Instance);
+            Assert.AreSame(publishedResolver, RuntimeDataResolver.Instance);
+        }
+
+        [TestMethod]
+        public async Task SimulationRouteTravellersUseTheActiveWorldSwitch()
+        {
+            _ = GameService<TrackWorld>.Set(null, null);
+            RouteModel route = await CreateRouteAsync(CreateJunctionDatabase()).ConfigureAwait(false);
+            SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            const int junction = 4;
+            simulation.TrackWorld.SwitchStates[junction] = 0;
+
+            TrackTraveller? placement = TrackTraveller.InitializeTraveller(At(0, 90));
+            Assert.IsNotNull(placement, "Expected a placement on the stem in the active world.");
+            TrackTraveller stem = placement.Value;
+            Assert.AreEqual(junction, stem.NextJunction()?.Junction.NodeIndex);
+
+            TrackTraveller main = stem.Move(20);
+            Assert.AreEqual((2, TrackDirection.Ahead), (main.TrackNodeIndex, main.Direction));
+            Assert.AreEqual(10.0, main.SectionOffset, 0.001);
+            TrackTraveller? unselectedBranch = TrackTraveller.InitializeTraveller(At(10, 100));
+            Assert.IsNotNull(unselectedBranch, "Expected placement on the unselected branch.");
+            Assert.IsNull(stem.DistanceTo(unselectedBranch.Value));
+            Assert.IsTrue(unselectedBranch.Value.IsTrailingMisalignedSwitch(out JunctionNode misaligned));
+            Assert.AreEqual(junction, misaligned.NodeIndex);
+
+            simulation.TrackWorld.SwitchStates[junction] = 1;
+            TrackTraveller branch = stem.Move(20);
+            Assert.AreEqual((3, TrackDirection.Reverse), (branch.TrackNodeIndex, branch.Direction));
+            Assert.AreEqual(90.0, branch.SectionOffset, 0.001);
+            Assert.AreEqual(10f, branch.Location.Location.X, 0.001f);
+            Assert.AreEqual(100f, branch.Location.Location.Z, 0.001f);
+            Assert.AreEqual(100.0, branch.VectorNodeLength, 0.001);
+            Assert.AreEqual(10.0, branch.VectorNodeOffset, 0.001);
+            Assert.IsFalse(branch.IsNearEndOfTrack());
+            Assert.AreEqual(20f, stem.DistanceTo(branch) ?? float.NaN, 0.001f, "Exact traveller distance.");
+            Assert.AreEqual(20f, stem.DistanceTo(At(10, 100)) ?? float.NaN, 0.001f, "Location distance.");
+            Assert.AreEqual(20f, stem.DistanceTo(At(10, 100), branch.CurrentNode) ?? float.NaN, 0.001f, "Node-restricted distance.");
+
+            TrackTraveller? next = stem.AdvanceToNextSection();
+            Assert.IsNotNull(next, "Expected the next section on the selected branch.");
+            TrackTraveller entry = next.Value;
+            Assert.AreEqual((3, TrackDirection.Reverse), (entry.TrackNodeIndex, entry.Direction));
+            Assert.AreEqual(100.0, entry.SectionOffset, 0.001);
+            Assert.IsFalse(branch.Reverse().IsTrailingMisalignedSwitch(out _));
+            TrackTraveller returned = branch.Move(-20);
+            Assert.AreEqual((1, TrackDirection.Ahead), (returned.TrackNodeIndex, returned.Direction));
+            Assert.AreEqual(90.0, returned.SectionOffset, 0.001);
+            TrackTraveller stopped = branch.Move(200);
+            Assert.AreEqual(3, stopped.TrackNodeIndex);
+            Assert.AreEqual(0.0, stopped.SectionOffset, 0.001);
+            Assert.IsTrue(stopped.IsNearEndOfTrack());
+            Assert.IsNull(stopped.AdvanceToNextSection());
+
+            Assert.AreSame(simulation.TrackWorld, TrackWorld.Instance);
+        }
+
+        [TestMethod]
+        public async Task ExploreDrivesBrakesAndReplaysCapturedHistory()
+        {
+            _ = GameService<TrackWorld>.Set(null, null);
+            RouteModel route = await CreateRouteAsync(CreateJunctionDatabase(1)).ConfigureAwait(false);
+            SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            ExploreSession session = simulation.StartExplore(CreateExploreStart());
+            simulation.TrackWorld.SwitchStates[4] = 0;
+            Assert.ThrowsExactly<InvalidOperationException>(() => simulation.StartExplore(session.Start));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => session.ApplyControls(new DrivingControls { Brake = double.NaN }));
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => session.Step(TimeSpan.Zero));
+            Assert.IsEmpty(session.CaptureRecording().Operations);
+
+            session.ApplyControls(new DrivingControls { Brake = 1 });
+            session.ApplyControls(new DrivingControls { Traction = 1 });
+            session.Step(TimeSpan.FromSeconds(5));
+            ExploreState crossing = session.Observe();
+            Assert.AreEqual((TimeSpan.FromSeconds(5), 3, TrackDirection.Reverse), (crossing.Clock, crossing.NodeIndex, crossing.Direction));
+            Assert.AreEqual(10.0, crossing.Speed);
+            Assert.AreEqual(85.0, crossing.SectionOffset, 0.001);
+            Assert.IsFalse(crossing.AtTrackLimit);
+
+            session.ApplyControls(new DrivingControls { Traction = 1, Brake = 1 });
+            session.Step(TimeSpan.FromSeconds(6));
+            ExploreState stopped = session.Observe();
+            Assert.AreEqual(TimeSpan.FromSeconds(11), stopped.Clock);
+            Assert.AreEqual(0.0, stopped.Speed);
+            Assert.AreEqual(60.0, stopped.SectionOffset, 0.001);
+            Assert.IsFalse(stopped.AtTrackLimit);
+
+            ExploreRecording recording = session.CaptureRecording();
+            Assert.HasCount(5, recording.Operations);
+            Assert.AreEqual(recording.Operations[0].Clock, recording.Operations[1].Clock);
+            Assert.IsTrue(await NativeTestIsolation.InvokeAsync(typeof(RuntimeDataResolverTests), nameof(ReplayCapturedExploreAsync),
+                [route.Id, recording, new[] { crossing, stopped }, true], TestContext).ConfigureAwait(false));
+            Assert.IsTrue(await NativeTestIsolation.InvokeAsync(typeof(RuntimeDataResolverTests), nameof(ReplayCapturedExploreAsync),
+                [route.Id, recording, Array.Empty<ExploreState>(), false], TestContext).ConfigureAwait(false));
+        }
+
+        public async Task ReplayCapturedExploreAsync(string routeId, ExploreRecording recording, ExploreState[] expected, bool matchingTrack)
+        {
+            Assert.IsNull(TrackWorld.Instance);
+            RouteModel route = await CreateRouteAsync(CreateJunctionDatabase(matchingTrack ? 1 : 0), routeId).ConfigureAwait(false);
+            SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            if (!matchingTrack)
+            {
+                InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => simulation.StartExploreReplay(recording));
+                Assert.Contains("different native rail definitions", error.Message);
+                Assert.AreEqual(TimeSpan.Zero, simulation.StartExplore(recording.Start).Observe().Clock);
+                return;
+            }
+            ExploreSession session = simulation.StartExploreReplay(recording);
+            int step = 0;
+            foreach (ExploreOperation operation in recording.Operations)
+            {
+                session.Replay(operation);
+                if (operation.StepDuration.HasValue)
+                {
+                    Assert.AreEqual(expected[step], session.Observe(), $"Replay step {step}");
+                    step++;
+                }
+            }
+            Assert.AreEqual(expected.Length, step);
+            CollectionAssert.AreEqual(recording.Operations.ToArray(), session.CaptureRecording().Operations.ToArray());
+        }
+
+        [TestMethod]
+        [DataRow(2)]
+        [DataRow(3)]
+        public async Task ExploreStopsAtTrackLimitWithoutCarryingSpeed(int seconds)
+        {
+            _ = GameService<TrackWorld>.Set(null, null);
+            RouteModel route = await CreateRouteAsync(CreateJunctionDatabase()).ConfigureAwait(false);
+            SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            ExploreSession session = simulation.StartExplore(CreateExploreStart() with { NodeIndex = 2, SectionOffset = 96 });
+            TrackTraveller position = TrackTraveller.InitializeTraveller((VectorNode)simulation.TrackWorld.TrackNodeByIndex(2), 0, 96);
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => position.Move(double.NaN, out _));
+            _ = position.Move(seconds * seconds, out double untraveledDistance);
+            Assert.AreEqual(seconds * seconds - 4.0, untraveledDistance);
+            session.ApplyControls(new DrivingControls { Traction = 1 });
+            session.Step(TimeSpan.FromSeconds(seconds));
+
+            ExploreState stopped = session.Observe();
+            Assert.AreEqual(TimeSpan.FromSeconds(seconds), stopped.Clock);
+            Assert.AreEqual(2, stopped.NodeIndex);
+            Assert.AreEqual(100.0, stopped.SectionOffset);
+            Assert.AreEqual(0.0, stopped.Speed);
+            Assert.IsTrue(stopped.AtTrackLimit);
+            session.Step(TimeSpan.FromSeconds(1));
+            Assert.AreEqual(stopped with { Clock = TimeSpan.FromSeconds(seconds + 1) }, session.Observe());
+        }
+
+        private static ExploreStart CreateExploreStart() => new ExploreStart
+        {
+            NodeIndex = 1,
+            SectionIndex = 0,
+            SectionOffset = 90,
+            Direction = TrackDirection.Ahead,
+            TractionAcceleration = 2,
+            BrakeDeceleration = 2,
+        };
+
+        [TestMethod]
+        public async Task ExploreRejectsJunctionDepartureWithoutReciprocalVectorEnd()
+        {
+            _ = GameService<TrackWorld>.Set(null, null);
+            TrackDatabase database = CreateJunctionDatabase(1);
+            TrackNodeConnectorIndex junction = database.TrackNodeConnectors[4];
+            TrackNodeConnector wrongEnd = junction.TrackNodeConnectors[2] with { Direction = TrackDirection.Reverse };
+            database = database with
+            {
+                TrackNodeConnectors = database.TrackNodeConnectors.SetItem(4, junction with
+                {
+                    TrackNodeConnectors = junction.TrackNodeConnectors.SetItem(2, wrongEnd),
+                }),
+            };
+            RouteModel route = await CreateRouteAsync(database).ConfigureAwait(false);
+            SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            ExploreSession session = simulation.StartExplore(CreateExploreStart());
+            session.ApplyControls(new DrivingControls { Traction = 1 });
+            ExploreState before = session.Observe();
+
+            InvalidOperationException error = Assert.ThrowsExactly<InvalidOperationException>(() => session.Step(TimeSpan.FromSeconds(5)));
+
+            Assert.Contains("reciprocal end", error.Message);
+            Assert.AreEqual(before, session.Observe());
+            Assert.HasCount(1, session.CaptureRecording().Operations);
         }
 
         [TestMethod]
         public async Task SimulationRouteRejectsUnavailableNativeTrackData()
         {
+            _ = GameService<TrackWorld>.Set(null, null);
             RouteModel route = new RouteModel(WorldLocation.None) { Id = Guid.NewGuid().ToString("N") };
 
             InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
-                SimulationRoute.LoadAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
+                SimulationRoute.StartAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
 
             Assert.Contains(route.Id, error.Message);
-            Assert.AreEqual((publishedResolver.TrackWorld, publishedResolver), (TrackWorld.Instance, RuntimeDataResolver.Instance));
+            Assert.IsNull(TrackWorld.Instance);
         }
 
         [TestMethod]
         public async Task SimulationRouteRejectsUnresolvedRailSection()
         {
+            _ = GameService<TrackWorld>.Set(null, null);
             RouteModel route = await CreateRouteAsync(99).ConfigureAwait(false);
 
             InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
-                SimulationRoute.LoadAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
+                SimulationRoute.StartAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
 
             Assert.Contains(route.Id, error.Message);
             Assert.Contains("track section 99", error.Message);
-            Assert.AreEqual((publishedResolver.TrackWorld, publishedResolver), (TrackWorld.Instance, RuntimeDataResolver.Instance));
+            Assert.IsNull(TrackWorld.Instance);
+        }
+
+        [TestMethod]
+        [DataRow(-1, "missing boundary pin 1")]
+        [DataRow(0, "references missing rail node 0")]
+        [DataRow(99, "references missing rail node 99")]
+        public async Task SimulationRouteRejectsBrokenRailBoundaryBeforePublishing(int link, string reason)
+        {
+            _ = GameService<TrackWorld>.Set(null, null);
+            TrackDatabase database = CreateJunctionDatabase();
+            TrackNodeConnectorIndex stem = database.TrackNodeConnectors[1];
+            ImmutableArray<TrackNodeConnector> pins = stem.TrackNodeConnectors;
+            pins = link < 0 ? pins.RemoveAt(1) : pins.SetItem(1, pins[1] with { Link = link });
+            database = database with { TrackNodeConnectors = database.TrackNodeConnectors.SetItem(1, stem with { TrackNodeConnectors = pins }) };
+            RouteModel route = await CreateRouteAsync(database).ConfigureAwait(false);
+
+            InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                SimulationRoute.StartAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
+
+            Assert.Contains("FTS-RAIL-CONNECTOR", error.Message);
+            Assert.Contains(route.Id, error.Message);
+            Assert.Contains("rail node 1", error.Message);
+            Assert.Contains(reason, error.Message);
+            Assert.IsNull(TrackWorld.Instance);
+        }
+
+        [TestMethod]
+        [DataRow(3, 0, 0)]
+        [DataRow(1, 2, 2)]
+        public async Task SimulationRouteRejectsInvalidJunctionSelectorBeforePublishing(int inbound, int mainRoute, int outbound)
+        {
+            _ = GameService<TrackWorld>.Set(null, null);
+            const int index = 4;
+            TrackDatabase database = CreateJunctionDatabase();
+            JunctionNode junction = (JunctionNode)database.TrackNodes[index];
+            database = database with
+            {
+                TrackNodes = database.TrackNodes.SetItem(index, junction with { MainRoute = mainRoute }),
+                TrackNodeConnectors = database.TrackNodeConnectors.SetItem(index, database.TrackNodeConnectors[index] with { InboundCount = inbound }),
+            };
+            RouteModel route = await CreateRouteAsync(database).ConfigureAwait(false);
+            InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                SimulationRoute.StartAsync(route, TestContext.CancellationToken)).ConfigureAwait(false);
+
+            Assert.Contains("FTS-RAIL-CONNECTOR", error.Message);
+            Assert.Contains($"rail node {index}: main route {mainRoute} is outside the {outbound} outbound pins", error.Message);
+            Assert.IsNull(TrackWorld.Instance);
+        }
+
+        [TestMethod]
+        public async Task SimulationRouteLogsRejectionAndPublicationInFreshProcess()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(RuntimeDataResolverTests), nameof(SimulationRouteLogsRejectionAndPublicationInFreshProcess), [], TestContext).ConfigureAwait(false))
+                return;
+
+            Assert.IsNull(TrackWorld.Instance);
+            CancellationToken token = TestContext.CancellationToken;
+            RouteModel broken = await CreateRouteAsync(99).ConfigureAwait(false);
+            RouteModel valid = await CreateRouteAsync(CreateJunctionDatabase()).ConfigureAwait(false);
+            string logPath;
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                logPath = session.LogPath;
+                _ = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => SimulationRoute.StartAsync(broken, token)).ConfigureAwait(false);
+                Assert.IsNull(TrackWorld.Instance);
+                _ = await SimulationRoute.StartAsync(valid, token).ConfigureAwait(false);
+            }
+
+            string log = await File.ReadAllTextAsync(logPath, token).ConfigureAwait(false);
+            Assert.Contains($"Native simulation route {broken.Id} rejected", log);
+            Assert.Contains("references missing native track section 99", log);
+            Assert.Contains($"Published native simulation track world for route {valid.Id}", log);
+            Assert.DoesNotContain($"Published native simulation track world for route {broken.Id}", log);
         }
 
         [TestMethod]
@@ -246,9 +512,13 @@ namespace Tests.FreeTrainSimulator.Runtime
 
         private static Task<RouteModel> CreateRouteAsync() => CreateRouteAsync(1);
 
-        private static async Task<RouteModel> CreateRouteAsync(int railSectionIndex)
+        private static Task<RouteModel> CreateRouteAsync(int railSectionIndex) => CreateRouteAsync(CreateDatabase(0, railSectionIndex));
+
+        private static Task<RouteModel> CreateRouteAsync(TrackDatabase railDatabase) => CreateRouteAsync(railDatabase, Guid.NewGuid().ToString("N"));
+
+        private static async Task<RouteModel> CreateRouteAsync(TrackDatabase railDatabase, string routeId)
         {
-            RouteModel route = new RouteModel(WorldLocation.None) { Id = Guid.NewGuid().ToString("N") };
+            RouteModel route = new RouteModel(WorldLocation.None) { Id = routeId };
             TrackSectionModel sections = new TrackSectionModel
             {
                 Id = route.Id,
@@ -258,7 +528,7 @@ namespace Tests.FreeTrainSimulator.Runtime
             TrackModel track = new TrackModel
             {
                 Id = route.Id,
-                TrackDatabase = CreateDatabase(0, railSectionIndex),
+                TrackDatabase = railDatabase,
                 RoadDatabase = CreateDatabase(200, 1),
             };
 
@@ -267,6 +537,54 @@ namespace Tests.FreeTrainSimulator.Runtime
             await TestModelHandler<TrackModel>.SaveAsync(track, route).ConfigureAwait(false);
             await TestModelHandler<SignalConfigurationModel>.SaveAsync(new SignalConfigurationModel { Id = route.Id }, route).ConfigureAwait(false);
             return route;
+        }
+
+        private static WorldLocation At(float x, float z) => new WorldLocation(1, 1, x, 0, z);
+
+        private static TrackDatabase CreateJunctionDatabase() => CreateJunctionDatabase(0);
+
+        private static TrackDatabase CreateJunctionDatabase(int mainRoute)
+        {
+            WorldLocation stemEnd = At(0, 0);
+            Tile tile = stemEnd.Tile;
+            WorldLocation junction = At(0, 100);
+            WorldLocation mainEnd = At(0, 200);
+            WorldLocation branchEnd = At(100, 100);
+            return new TrackDatabase
+            {
+                TrackNodes = ImmutableArray.Create<TrackNodeBase>(null,
+                    Vector(1, stemEnd, junction, 0), Vector(2, junction, mainEnd, 0),
+                    Vector(3, branchEnd, junction, -MathHelper.PiOver2),
+                    new JunctionNode(junction, tile, Vector3.Zero) { NodeIndex = 4, MainRoute = mainRoute },
+                    new EndNode(stemEnd, tile, Vector3.Zero) { NodeIndex = 5 },
+                    new EndNode(mainEnd, tile, Vector3.Zero) { NodeIndex = 6 },
+                    new EndNode(branchEnd, tile, Vector3.Zero) { NodeIndex = 7 }),
+                TrackNodeConnectors = ImmutableArray.Create(new TrackNodeConnectorIndex(),
+                    Pins(1, 1, Pin(5, TrackDirection.Ahead), Pin(4, TrackDirection.Ahead)),
+                    Pins(2, 1, Pin(4, TrackDirection.Reverse), Pin(6, TrackDirection.Ahead)),
+                    Pins(3, 1, Pin(7, TrackDirection.Ahead), Pin(4, TrackDirection.Ahead)),
+                    Pins(4, 1, Pin(1, TrackDirection.Ahead), Pin(2, TrackDirection.Reverse), Pin(3, TrackDirection.Ahead)),
+                    Pins(5, 1, Pin(1, TrackDirection.Reverse)), Pins(6, 1, Pin(2, TrackDirection.Ahead)),
+                    Pins(7, 1, Pin(3, TrackDirection.Reverse))),
+            };
+
+            VectorNode Vector(int index, WorldLocation start, WorldLocation end, float yaw) => new VectorNode(start, tile, end)
+            {
+                NodeIndex = index,
+                VectorSections = ImmutableArray.Create(new VectorSectionNode(start, tile, new Vector3(0, yaw, 0), end) { NodeIndex = 1 }),
+            };
+
+            static TrackNodeConnector Pin(int link, TrackDirection direction) => new TrackNodeConnector { Link = link, Direction = direction };
+
+            static TrackNodeConnectorIndex Pins(int index, int inbound, params TrackNodeConnector[] connectors) => new TrackNodeConnectorIndex
+            {
+                NodeIndex = index,
+                InboundCount = inbound,
+                TrackNodeConnectors = connectors.Select((pin, index) => pin with
+                {
+                    ConnectorType = index < inbound ? ConnectorType.InPin : ConnectorType.OutPin,
+                }).ToImmutableArray(),
+            };
         }
 
         private static TrackDatabase CreateDatabase(float x, int sectionIndex)
