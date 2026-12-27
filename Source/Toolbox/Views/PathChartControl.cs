@@ -6,7 +6,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Input;
 using System.Windows.Media;
 
-using FreeTrainSimulator.Runtime.Track;
+using FreeTrainSimulator.Toolbox.PathCharting;
 
 using GetText;
 

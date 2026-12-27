@@ -5,6 +5,7 @@ using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics.MapView;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Runtime.Track;
+using FreeTrainSimulator.Toolbox.PathCharting;
 using FreeTrainSimulator.Toolbox.PathEditing;
 using Microsoft.Extensions.Logging;
 

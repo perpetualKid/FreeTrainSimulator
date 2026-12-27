@@ -66,6 +66,17 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             return contentModel;
         }
 
+        /// <summary>Converts one configured folder without discovering any other content locations.</summary>
+        public static async Task ConvertConfiguredFolder(FolderModel folderModel, bool refresh, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(folderModel);
+            using (ApplicationSession.BeginContentImportLogging())
+            {
+                ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
+                _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         private static async Task<FolderModel> ConvertContent(FolderModel folderModel, bool refresh, ILogger logger, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));

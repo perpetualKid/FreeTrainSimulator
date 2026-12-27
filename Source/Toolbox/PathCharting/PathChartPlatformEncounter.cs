@@ -1,6 +1,6 @@
 using FreeTrainSimulator.Common.Position;
 
-namespace FreeTrainSimulator.Runtime.Track
+namespace FreeTrainSimulator.Toolbox.PathCharting
 {
     /// <summary>One proven, clipped traversal of a reciprocal platform pair.</summary>
     public readonly record struct PathChartPlatformEncounter

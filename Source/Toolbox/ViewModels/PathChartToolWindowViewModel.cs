@@ -6,7 +6,7 @@ using System.Globalization;
 using System.Linq;
 
 using FreeTrainSimulator.Common.Logging;
-using FreeTrainSimulator.Runtime.Track;
+using FreeTrainSimulator.Toolbox.PathCharting;
 using FreeTrainSimulator.Toolbox.ToolWindows;
 
 using GetText;

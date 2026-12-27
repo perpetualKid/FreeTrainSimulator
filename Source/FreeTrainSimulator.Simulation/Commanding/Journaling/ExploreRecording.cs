@@ -1,8 +1,10 @@
 using System.Collections.Immutable;
 
+using FreeTrainSimulator.Simulation.Explore;
+
 namespace FreeTrainSimulator.Simulation.Commanding.Journaling
 {
-    /// <summary>In-memory pilot recording bound to the rail definitions used by the session.</summary>
+    /// <summary>In-memory pilot recording bound to the rail definitions and optional path used by the session.</summary>
     public sealed record ExploreRecording
     {
         public required string RailRevision { get; init; }

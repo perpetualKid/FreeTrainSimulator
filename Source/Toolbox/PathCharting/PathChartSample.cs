@@ -1,6 +1,6 @@
 using FreeTrainSimulator.Common.Position;
 
-namespace FreeTrainSimulator.Runtime.Track
+namespace FreeTrainSimulator.Toolbox.PathCharting
 {
     /// <summary>A point on placed track geometry in the direction of the main traversal.</summary>
     public readonly record struct PathChartSample

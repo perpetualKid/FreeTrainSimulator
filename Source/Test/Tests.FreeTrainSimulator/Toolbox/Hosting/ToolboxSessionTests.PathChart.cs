@@ -30,7 +30,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Tests.FreeTrainSimulator.Graphics.MapView;
 using Tests.FreeTrainSimulator.Simulator;
 
-using PathChartStationVisit = FreeTrainSimulator.Runtime.Track.PathChartStationVisit;
+using PathChartStationVisit = FreeTrainSimulator.Toolbox.PathCharting.PathChartStationVisit;
 
 namespace Tests.FreeTrainSimulator.Toolbox.Hosting
 {

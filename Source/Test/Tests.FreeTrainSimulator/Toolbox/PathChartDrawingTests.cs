@@ -24,6 +24,7 @@ using AvalonDock.Layout;
 
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Runtime.Track;
+using FreeTrainSimulator.Toolbox.PathCharting;
 using FreeTrainSimulator.Toolbox.ToolWindows;
 using FreeTrainSimulator.Toolbox.ViewModels;
 using FreeTrainSimulator.Toolbox.Views;

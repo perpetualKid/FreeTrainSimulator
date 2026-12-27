@@ -9,13 +9,14 @@ using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
+using FreeTrainSimulator.Toolbox.PathCharting;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
 
 using Tests.FreeTrainSimulator.Common;
 
-namespace Tests.FreeTrainSimulator.Runtime.Track
+namespace Tests.FreeTrainSimulator.Toolbox
 {
     /// <summary>Public-resolver, geometry-backed chart extraction regressions without persistence.</summary>
     [TestClass]

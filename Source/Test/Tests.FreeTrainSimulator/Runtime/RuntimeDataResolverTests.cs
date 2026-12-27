@@ -18,6 +18,7 @@ using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Simulation;
+using FreeTrainSimulator.Simulation.Explore;
 using FreeTrainSimulator.Simulation.Commanding.Journaling;
 using FreeTrainSimulator.Simulation.Commanding.Operations;
 
@@ -190,19 +191,79 @@ namespace Tests.FreeTrainSimulator.Runtime
                 [route.Id, recording, Array.Empty<ExploreState>(), false], TestContext).ConfigureAwait(false));
         }
 
-        public async Task ReplayCapturedExploreAsync(string routeId, ExploreRecording recording, ExploreState[] expected, bool matchingTrack)
+        [TestMethod]
+        [DataRow(2.5)]
+        [DataRow(5.0)]
+        public async Task ExploreFollowsPersistedPathRatherThanDefaultAndStopsAtPathEnd(double coastingSeconds)
+        {
+            _ = GameService<TrackWorld>.Set(null, null);
+            RouteModel route = await CreateRouteAsync(CreateJunctionDatabase(0)).ConfigureAwait(false);
+            const string pathId = "diverging";
+            PathModel path = await SaveDivergingPathAsync(route, pathId, 40).ConfigureAwait(false);
+            SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            await route.Save(path with
+            {
+                Id = "draft",
+                PathNodes = path.PathNodes.SetItem(1, path.PathNodes[1] with { NodeType = PathNodeType.Via }),
+            }, TestContext.CancellationToken).ConfigureAwait(false);
+            await Assert.ThrowsExactlyAsync<ArgumentException>(() =>
+                simulation.StartExploreAsync("../diverging", 2, 2, TestContext.CancellationToken)).ConfigureAwait(false);
+            InvalidDataException draftError = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                simulation.StartExploreAsync("draft", 2, 2, TestContext.CancellationToken)).ConfigureAwait(false);
+            Assert.Contains("authored end", draftError.Message);
+            ExploreSession session = await simulation.StartExploreAsync(pathId, 2, 2, TestContext.CancellationToken).ConfigureAwait(false);
+            Assert.AreEqual((1, TrackDirection.Ahead), (session.Start.NodeIndex, session.Start.Direction));
+            Assert.AreEqual(90.0, session.Start.SectionOffset, 0.001);
+
+            session.ApplyControls(new DrivingControls { Traction = 1 });
+            session.Step(TimeSpan.FromSeconds(5));
+            ExploreState crossing = session.Observe();
+            Assert.AreEqual((3, TrackDirection.Reverse), (crossing.NodeIndex, crossing.Direction));
+            Assert.AreEqual(85.0, crossing.SectionOffset, 0.001);
+            Assert.AreEqual(10.0, crossing.Speed);
+            Assert.IsFalse(crossing.AtTrackLimit);
+
+            session.ApplyControls(default);
+            session.Step(TimeSpan.FromSeconds(coastingSeconds));
+            ExploreState stopped = session.Observe();
+            Assert.AreEqual((TimeSpan.FromSeconds(5 + coastingSeconds), 3, TrackDirection.Reverse), (stopped.Clock, stopped.NodeIndex, stopped.Direction));
+            Assert.AreEqual(60.0, stopped.SectionOffset, 0.001);
+            Assert.AreEqual(0.0, stopped.Speed);
+            Assert.IsTrue(stopped.AtTrackLimit);
+            Assert.AreEqual(0, simulation.TrackWorld.SwitchStates[4]);
+
+            ExploreRecording recording = session.CaptureRecording();
+            Assert.IsTrue(await NativeTestIsolation.InvokeAsync(typeof(RuntimeDataResolverTests), nameof(ReplayCapturedExploreAsync), [route.Id, recording, new[] { crossing, stopped }, true], TestContext).ConfigureAwait(false));
+            Assert.IsTrue(await NativeTestIsolation.InvokeAsync(typeof(RuntimeDataResolverTests), nameof(ReplayCapturedExploreAsync), [route.Id, recording, Array.Empty<ExploreState>(), false], TestContext).ConfigureAwait(false));
+        }
+
+        private Task<PathModel> SaveDivergingPathAsync(RouteModel route, string pathId, float branchEndpoint) => route.Save(new PathModel
+        {
+            Id = pathId,
+            PathNodes = ImmutableArray.Create(
+                new PathNode(At(0, 90)) { NodeType = PathNodeType.Start, NodeIndex = 1, NextMainNode = 1, NextSidingNode = -1 },
+                new PathNode(At(branchEndpoint, 100)) { NodeType = PathNodeType.End, NodeIndex = 3, NextMainNode = -1, NextSidingNode = -1 }),
+        }, TestContext.CancellationToken);
+
+        internal async Task ReplayCapturedExploreAsync(string routeId, ExploreRecording recording, ExploreState[] expected, bool matchingTrack)
         {
             Assert.IsNull(TrackWorld.Instance);
-            RouteModel route = await CreateRouteAsync(CreateJunctionDatabase(matchingTrack ? 1 : 0), routeId).ConfigureAwait(false);
+            string pathId = recording.Start.PathId;
+            RouteModel route = await CreateRouteAsync(CreateJunctionDatabase(pathId == null && matchingTrack ? 1 : 0), routeId).ConfigureAwait(false);
+            if (pathId != null)
+                await SaveDivergingPathAsync(route, pathId, matchingTrack ? 40 : 50).ConfigureAwait(false);
             SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
             if (!matchingTrack)
             {
-                InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => simulation.StartExploreReplay(recording));
+                InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                    simulation.StartExploreReplayAsync(recording, TestContext.CancellationToken)).ConfigureAwait(false);
                 Assert.Contains("different native rail definitions", error.Message);
-                Assert.AreEqual(TimeSpan.Zero, simulation.StartExplore(recording.Start).Observe().Clock);
+                ExploreSession fresh = pathId == null ? simulation.StartExplore(recording.Start)
+                    : await simulation.StartExploreAsync(pathId, 2, 2, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.AreEqual(TimeSpan.Zero, fresh.Observe().Clock);
                 return;
             }
-            ExploreSession session = simulation.StartExploreReplay(recording);
+            ExploreSession session = await simulation.StartExploreReplayAsync(recording, TestContext.CancellationToken).ConfigureAwait(false);
             int step = 0;
             foreach (ExploreOperation operation in recording.Operations)
             {

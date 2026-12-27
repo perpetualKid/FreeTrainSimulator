@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Simulation.Commanding.Journaling;
@@ -13,13 +14,15 @@ using FreeTrainSimulator.Simulation.Commanding.Operations;
 
 using MemoryPack;
 
-namespace FreeTrainSimulator.Simulation
+namespace FreeTrainSimulator.Simulation.Explore
 {
-    /// <summary>Single-threaded, explicitly stepped Explore pilot. Switches stay at their native defaults.</summary>
+    /// <summary>Single-threaded, explicitly stepped Explore pilot.</summary>
     public sealed class ExploreSession
     {
         private readonly List<ExploreOperation> history = new List<ExploreOperation>();
         private readonly string railRevision;
+        private readonly ImmutableArray<PathSectionInterval> path;
+        private int pathSection;
         private TrackTraveller traveller;
         private TimeSpan clock;
         private DrivingControls controls;
@@ -28,7 +31,7 @@ namespace FreeTrainSimulator.Simulation
 
         public ExploreStart Start { get; }
 
-        internal ExploreSession(SimulationRoute route, ExploreStart start, string expectedRailRevision)
+        internal ExploreSession(SimulationRoute route, ExploreStart start, string expectedRailRevision, PathModel pathModel, ImmutableArray<PathSectionInterval> path)
         {
             ArgumentNullException.ThrowIfNull(start);
 
@@ -41,13 +44,14 @@ namespace FreeTrainSimulator.Simulation
                 !geometry.HasGeometry || !double.IsFinite(start.SectionOffset) || start.SectionOffset < 0 || start.SectionOffset > geometry.Length || start.Direction is not (TrackDirection.Ahead or TrackDirection.Reverse))
                 throw new InvalidDataException("The Explore start does not identify a usable native rail position.");
 
-            railRevision = ComputeRailRevision(route);
+            railRevision = ComputeRailRevision(route, pathModel, path);
             if (expectedRailRevision != null && !string.Equals(expectedRailRevision, railRevision, StringComparison.Ordinal))
-                throw new InvalidDataException("The Explore recording was captured on different native rail definitions.");
+                throw new InvalidDataException("The Explore recording was captured on different native rail definitions or path data.");
 
             Start = start;
+            this.path = path;
             traveller = TrackTraveller.InitializeTraveller(node, start.SectionIndex, start.SectionOffset, start.Direction);
-            trackLimit = AtBlockedBoundary(traveller);
+            trackLimit = path.IsDefault && AtBlockedBoundary(traveller);
         }
 
         public ExploreState Observe() => new ExploreState
@@ -97,14 +101,51 @@ namespace FreeTrainSimulator.Simulation
 
                 if (distance > 0)
                 {
-                    TrackTraveller destination = traveller.Move(distance, useDefaultSwitchRoutes: true, out double untraveledDistance);
-                    trackLimit = untraveledDistance > 0 || AtBlockedBoundary(destination);
-                    traveller = destination;
+                    if (path.IsDefault)
+                    {
+                        TrackTraveller destination = traveller.Move(distance, useDefaultSwitchRoutes: true, out double untraveledDistance);
+                        trackLimit = untraveledDistance > 0 || AtBlockedBoundary(destination);
+                        traveller = destination;
+                    }
+                    else
+                    {
+                        MoveAlongPath(distance);
+                    }
                 }
                 speed = trackLimit ? 0 : nextSpeed;
             }
             history.Add(new ExploreOperation { Clock = clock, StepDuration = duration });
             clock = nextClock;
+        }
+
+        internal static TrackDirection DirectionOf(PathSectionInterval interval) => interval.StartOffset < interval.EndOffset ? TrackDirection.Ahead : TrackDirection.Reverse;
+
+        private void MoveAlongPath(double remaining)
+        {
+            PathSectionInterval interval = path[pathSection];
+            double offset = traveller.SectionOffset;
+            while (true)
+            {
+                double available = Math.Abs(interval.EndOffset - offset);
+                if (remaining < available)
+                {
+                    offset += DirectionOf(interval) == TrackDirection.Ahead ? remaining : -remaining;
+                    break;
+                }
+
+                if (pathSection == path.Length - 1)
+                {
+                    offset = interval.EndOffset;
+                    trackLimit = true;
+                    break;
+                }
+
+                remaining -= available;
+                interval = path[++pathSection];
+                offset = interval.StartOffset;
+            }
+            traveller = TrackTraveller.InitializeTraveller((VectorNode)TrackWorld.Instance.TrackNodeByIndex(interval.NodeIndex),
+                interval.SectionIndex, offset, DirectionOf(interval));
         }
 
         /// <summary>Apply a captured operation through the same execution path as a live host.</summary>
@@ -126,13 +167,19 @@ namespace FreeTrainSimulator.Simulation
             return atSectionBoundary && !position.AdvanceToNextSection(useDefaultSwitchRoutes: true).HasValue;
         }
 
-        private static string ComputeRailRevision(SimulationRoute route)
+        private static string ComputeRailRevision(SimulationRoute route, PathModel pathModel, ImmutableArray<PathSectionInterval> path)
         {
             using (IncrementalHash hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
             {
                 hash.AppendData(MemoryPackSerializer.Serialize(route.Route.Id));
                 hash.AppendData(MemoryPackSerializer.Serialize(route.TrackWorld.TrackDatabase));
                 hash.AppendData(MemoryPackSerializer.Serialize(route.TrackSections.TrackSections.OrderBy(section => section.Key).ToArray()));
+                if (pathModel != null)
+                {
+                    hash.AppendData(MemoryPackSerializer.Serialize(pathModel));
+                    hash.AppendData(MemoryPackSerializer.Serialize(path.Select(interval => (interval.NodeIndex,
+                        interval.SectionIndex, interval.StartOffset, interval.EndOffset)).ToArray()));
+                }
                 return Convert.ToHexString(hash.GetHashAndReset());
             }
         }

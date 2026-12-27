@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 using FreeTrainSimulator.Common.Position;
 
-namespace FreeTrainSimulator.Runtime.Track
+namespace FreeTrainSimulator.Toolbox.PathCharting
 {
     /// <summary>A station visit consisting of consecutive same-name platform encounters.</summary>
     public sealed record PathChartStationVisit

@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace FreeTrainSimulator.Runtime.Track
+namespace FreeTrainSimulator.Toolbox.PathCharting
 {
     /// <summary>An immutable chart of the committed, resolved main traversal, in travel order.</summary>
     public sealed record PathChartProfile

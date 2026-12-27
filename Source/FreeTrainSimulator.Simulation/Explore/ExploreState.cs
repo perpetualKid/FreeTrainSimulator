@@ -3,7 +3,7 @@ using System;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Simulation.Commanding.Operations;
 
-namespace FreeTrainSimulator.Simulation
+namespace FreeTrainSimulator.Simulation.Explore
 {
     /// <summary>Observable position and control state of the pilot locomotive.</summary>
     public sealed record ExploreState

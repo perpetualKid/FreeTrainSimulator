@@ -1,6 +1,6 @@
 using FreeTrainSimulator.Common.Position;
 
-namespace FreeTrainSimulator.Runtime.Track
+namespace FreeTrainSimulator.Toolbox.PathCharting
 {
     /// <summary>A numeric marker encountered on the selected physical main traversal.</summary>
     public readonly record struct PathChartMarker

@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common.Logging;
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Shim;
@@ -13,6 +15,7 @@ using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Simulation.Commanding.Journaling;
+using FreeTrainSimulator.Simulation.Explore;
 
 using Microsoft.Extensions.Logging;
 
@@ -38,26 +41,95 @@ namespace FreeTrainSimulator.Simulation
         }
 
         /// <summary>Starts the single Explore session on this process's active route.</summary>
-        public ExploreSession StartExplore(ExploreStart start) => StartExplore(start, null);
+        public ExploreSession StartExplore(ExploreStart start)
+        {
+            ArgumentNullException.ThrowIfNull(start);
+            if (start.PathId != null)
+                throw new ArgumentException("Use the asynchronous Explore start to load a native path.", nameof(start));
+            return StartExplore(start, null, null, default);
+        }
+
+        /// <summary>Starts at the beginning of a persisted native path and follows its resolved main traversal.</summary>
+        public Task<ExploreSession> StartExploreAsync(string pathId, double tractionAcceleration, double brakeDeceleration, CancellationToken cancellationToken)
+            => StartPathExploreAsync(pathId, tractionAcceleration, brakeDeceleration, null, cancellationToken);
 
         /// <summary>Restores the recorded start on the same native rail definitions before replaying any operations.</summary>
         public ExploreSession StartExploreReplay(ExploreRecording recording)
         {
-            ArgumentNullException.ThrowIfNull(recording);
-            if (string.IsNullOrEmpty(recording.RailRevision) || recording.Operations.IsDefault)
-                throw new InvalidDataException("The Explore recording does not contain a complete baseline and history.");
-
-            return StartExplore(recording.Start, recording.RailRevision);
+            ValidateRecording(recording);
+            if (recording.Start.PathId != null)
+                throw new ArgumentException("Use asynchronous replay to load the recorded native path.", nameof(recording));
+            return StartExplore(recording.Start, recording.RailRevision, null, default);
         }
 
-        private ExploreSession StartExplore(ExploreStart start, string expectedRailRevision)
+        public Task<ExploreSession> StartExploreReplayAsync(ExploreRecording recording, CancellationToken cancellationToken)
+        {
+            ValidateRecording(recording);
+            cancellationToken.ThrowIfCancellationRequested();
+            return recording.Start.PathId == null
+                ? Task.FromResult(StartExploreReplay(recording))
+                : StartPathExploreAsync(recording.Start.PathId, recording.Start.TractionAcceleration, recording.Start.BrakeDeceleration, recording, cancellationToken);
+        }
+
+        private static void ValidateRecording(ExploreRecording recording)
+        {
+            ArgumentNullException.ThrowIfNull(recording);
+            if (recording.Start == null || string.IsNullOrEmpty(recording.RailRevision) || recording.Operations.IsDefault)
+                throw new InvalidDataException("The Explore recording does not contain a complete baseline and history.");
+        }
+
+        private async Task<ExploreSession> StartPathExploreAsync(string pathId, double tractionAcceleration, double brakeDeceleration, ExploreRecording recording, CancellationToken cancellationToken)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(pathId);
+            if (pathId is "." or ".." || pathId.EndsWith('.') || pathId.EndsWith(' ') || pathId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new ArgumentException("Expected a route-owned native path ID, not a file path.", nameof(pathId));
+
+            cancellationToken.ThrowIfCancellationRequested();
+            PathModel model = await Route.PathModelUncached(pathId, cancellationToken).ConfigureAwait(false);
+            if (model == null)
+                throw new InvalidDataException($"Native Explore path '{pathId}' is unavailable.");
+            
+            PathRouteResolution resolution = PathRouteResolver.Resolve(model, TrackWorld, cancellationToken);
+            string error = PathTraversalBuilder.ResolveMainSections(model, resolution, TrackWorld, out ImmutableArray<PathSectionInterval> intervals);
+            if (error != null)
+                throw new InvalidDataException($"Native Explore path '{pathId}': {error}");
+            
+            PathNode end = model.PathNodes[resolution.MainRoute.EndNodeIndex];
+            if ((end.NodeType & PathNodeType.End) == 0)
+                throw new InvalidDataException($"Native Explore path '{pathId}' does not reach an authored end.");
+            
+            if (resolution.MainRoute.Spans.Any(span => HasUnsupportedPathEvent(model.PathNodes[span.FromNodeIndex])) || HasUnsupportedPathEvent(end))
+                throw new InvalidDataException($"Native Explore path '{pathId}' contains an unsupported main-path wait or reversal.");
+
+            PathSectionInterval first = intervals[0];
+            ExploreStart start = new ExploreStart
+            {
+                PathId = pathId,
+                NodeIndex = first.NodeIndex,
+                SectionIndex = first.SectionIndex,
+                SectionOffset = first.StartOffset,
+                Direction = ExploreSession.DirectionOf(first),
+                TractionAcceleration = tractionAcceleration,
+                BrakeDeceleration = brakeDeceleration,
+            };
+
+            if (recording != null && recording.Start != start)
+                throw new InvalidDataException("The recorded placement does not match the native Explore path start.");
+            
+            cancellationToken.ThrowIfCancellationRequested();
+            return StartExplore(start, recording?.RailRevision, model, intervals);
+        }
+
+        private static bool HasUnsupportedPathEvent(PathNode node) => (node.NodeType & (PathNodeType.Wait | PathNodeType.Reversal)) != 0;
+
+        private ExploreSession StartExplore(ExploreStart start, string expectedRailRevision, PathModel pathModel, ImmutableArray<PathSectionInterval> intervals)
         {
             lock (startupLock)
             {
                 if (exploreSession != null || !ReferenceEquals(TrackWorld, TrackWorld.Instance))
                     throw new InvalidOperationException("Explore requires an active route without an existing session.");
 
-                exploreSession = new ExploreSession(this, start, expectedRailRevision);
+                exploreSession = new ExploreSession(this, start, expectedRailRevision, pathModel, intervals);
                 return exploreSession;
             }
         }
