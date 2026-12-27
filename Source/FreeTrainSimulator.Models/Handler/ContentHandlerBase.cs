@@ -33,6 +33,14 @@ namespace FreeTrainSimulator.Models.Handler
         protected static readonly ConcurrentDictionary<string, Task<TModel>> modelTaskCache = new ConcurrentDictionary<string, Task<TModel>>(StringComparer.OrdinalIgnoreCase);
         protected static readonly ConcurrentDictionary<string, Task<ImmutableArray<TModel>>> modelSetTaskCache = new ConcurrentDictionary<string, Task<ImmutableArray<TModel>>>(StringComparer.OrdinalIgnoreCase);
 
+        protected static void ValidateFileId(string id, string parameterName)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(id, parameterName);
+
+            if (id.EndsWith('.') || id.EndsWith(' ') || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new ArgumentException("Expected a model ID, not a file path.", parameterName);
+        }
+
         internal protected static async Task<TModel> FromFile<TContainer>(string name, TContainer parent, CancellationToken cancellationToken, bool resolveName = true) where TContainer : ModelBase
         {
             string path = resolveName ? ModelFileResolver<TModel>.FilePath(name, parent) + SaveStateExtension : name;

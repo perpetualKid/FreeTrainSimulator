@@ -37,6 +37,8 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(ActivityModelHeader)] = ["Id", "Name", "Version", "Tags", "Description", "Briefing", "StartTime", "Season", "Weather", "Difficulty", "Duration", "ActivityType", "PathId", "ConsistId"],
             [typeof(ContentModel)] = ["Id", "Name", "Version", "Tags", "ContentFolders"],
             [typeof(FolderModel)] = ["Id", "Name", "Version", "Tags", "ContentPath"],
+            [typeof(FormationModel)] = ["Id", "Name", "Version", "Tags", "Vehicles"],
+            [typeof(FormationVehicle)] = ["VehicleId", "Reversed"],
             [typeof(PathModel)] = ["Id", "Name", "Version", "Tags", "Start", "End", "PlayerPath", "ValidationState", "PathNodes"],
             [typeof(PathModelHeader)] = ["Id", "Name", "Version", "Tags", "Start", "End", "PlayerPath", "ValidationState"],
             [typeof(PathNode)] = ["Location", "NodeType", "NodeIndex", "NextMainNode", "NextSidingNode", "WaitInfo"],
@@ -48,6 +50,7 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(TimetableModel)] = ["Id", "Name", "Version", "Tags", "TimetableTrains"],
             [typeof(TimetableTrainModel)] = ["Id", "Name", "Version", "Tags", "Group", "Briefing", "WagonSet", "WagonSetReverse", "Path", "StartTime"],
             [typeof(WagonReferenceModel)] = ["Id", "Name", "Version", "Tags", "TrainCarType", "Description", "Uid", "Reverse", "Reference"],
+            [typeof(VehicleModel)] = ["Id", "Name", "Version", "Tags", "MassKg", "TractiveForceN", "ServiceBrakeForceN"],
             [typeof(WagonSetModel)] = ["Id", "Name", "Version", "Tags", "MaximumSpeed", "AccelerationFactor", "Durability", "TrainCars"],
             [typeof(WeatherModelHeader)] = ["Id", "Name", "Version", "Tags"],
 

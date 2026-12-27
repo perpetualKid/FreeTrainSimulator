@@ -2,6 +2,7 @@
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -33,6 +34,7 @@ namespace Tests.FreeTrainSimulator.Runtime
     [OSCondition(OperatingSystems.Windows)]
     public class RuntimeDataResolverTests
     {
+        private static readonly ExploreDriveRates pilotRates = new ExploreDriveRates { TractionAcceleration = 2, BrakeDeceleration = 2 };
         private TrackWorld previousWorld;
         private RuntimeDataResolver previousResolver;
         private RuntimeDataResolver publishedResolver;
@@ -158,9 +160,9 @@ namespace Tests.FreeTrainSimulator.Runtime
             _ = GameService<TrackWorld>.Set(null, null);
             RouteModel route = await CreateRouteAsync(CreateJunctionDatabase(1)).ConfigureAwait(false);
             SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
-            ExploreSession session = simulation.StartExplore(CreateExploreStart());
+            ExploreSession session = simulation.StartExplore(CreateExploreStart(), pilotRates);
             simulation.TrackWorld.SwitchStates[4] = 0;
-            Assert.ThrowsExactly<InvalidOperationException>(() => simulation.StartExplore(session.Start));
+            Assert.ThrowsExactly<InvalidOperationException>(() => simulation.StartExplore(session.Start, pilotRates));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => session.ApplyControls(new DrivingControls { Brake = double.NaN }));
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => session.Step(TimeSpan.Zero));
             Assert.IsEmpty(session.CaptureRecording().Operations);
@@ -258,7 +260,7 @@ namespace Tests.FreeTrainSimulator.Runtime
                 InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
                     simulation.StartExploreReplayAsync(recording, TestContext.CancellationToken)).ConfigureAwait(false);
                 Assert.Contains("different native rail definitions", error.Message);
-                ExploreSession fresh = pathId == null ? simulation.StartExplore(recording.Start)
+                ExploreSession fresh = pathId == null ? simulation.StartExplore(recording.Start, recording.PilotRates)
                     : await simulation.StartExploreAsync(pathId, 2, 2, TestContext.CancellationToken).ConfigureAwait(false);
                 Assert.AreEqual(TimeSpan.Zero, fresh.Observe().Clock);
                 return;
@@ -286,7 +288,7 @@ namespace Tests.FreeTrainSimulator.Runtime
             _ = GameService<TrackWorld>.Set(null, null);
             RouteModel route = await CreateRouteAsync(CreateJunctionDatabase()).ConfigureAwait(false);
             SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
-            ExploreSession session = simulation.StartExplore(CreateExploreStart() with { NodeIndex = 2, SectionOffset = 96 });
+            ExploreSession session = simulation.StartExplore(CreateExploreStart() with { NodeIndex = 2, SectionOffset = 96 }, pilotRates);
             TrackTraveller position = TrackTraveller.InitializeTraveller((VectorNode)simulation.TrackWorld.TrackNodeByIndex(2), 0, 96);
             Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => position.Move(double.NaN, out _));
             _ = position.Move(seconds * seconds, out double untraveledDistance);
@@ -310,8 +312,6 @@ namespace Tests.FreeTrainSimulator.Runtime
             SectionIndex = 0,
             SectionOffset = 90,
             Direction = TrackDirection.Ahead,
-            TractionAcceleration = 2,
-            BrakeDeceleration = 2,
         };
 
         [TestMethod]
@@ -330,7 +330,7 @@ namespace Tests.FreeTrainSimulator.Runtime
             };
             RouteModel route = await CreateRouteAsync(database).ConfigureAwait(false);
             SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
-            ExploreSession session = simulation.StartExplore(CreateExploreStart());
+            ExploreSession session = simulation.StartExplore(CreateExploreStart(), pilotRates);
             session.ApplyControls(new DrivingControls { Traction = 1 });
             ExploreState before = session.Observe();
 
@@ -571,15 +571,141 @@ namespace Tests.FreeTrainSimulator.Runtime
             Assert.AreEqual((publishedResolver.TrackWorld, publishedResolver), (TrackWorld.Instance, RuntimeDataResolver.Instance));
         }
 
+        [TestMethod]
+        public async Task ExploreDrivesAuthoredNativeFormationAndReplaysAcrossProcesses()
+        {
+            Assert.IsTrue(await NativeTestIsolation.InvokeSequenceAsync(typeof(RuntimeDataResolverTests),
+                [(nameof(RunAuthoredFormationAsync), ["provision"]), (nameof(RunAuthoredFormationAsync), ["drive"]),
+                    (nameof(RunAuthoredFormationAsync), ["replay"]), (nameof(RunAuthoredFormationAsync), ["reordered"]),
+                    (nameof(RunAuthoredFormationAsync), ["invalid-wagon"]), (nameof(RunAuthoredFormationAsync), ["heavier-wagon"])], TestContext).ConfigureAwait(false));
+        }
+
+        internal async Task RunAuthoredFormationAsync(string phase)
+        {
+            const string routeId = "formation-route";
+            const string pathId = "diverging";
+            const string formationId = "two-vehicles";
+            const string engineId = "engine";
+            const string wagonId = "wagon";
+            CancellationToken token = TestContext.CancellationToken;
+            FolderModel folder = new FolderModel("authored", Path.Combine(ModelStore.ContentRoot, "no-legacy-source"), new ContentModel());
+            string recordingFile = Path.Combine(ModelStore.ContentRoot, "formation-recording.json");
+            VehicleModel wagon = new VehicleModel { Id = wagonId, Mass = 20_000, TractiveForce = 0, ServiceBrakeForce = 10_000 };
+
+            Assert.IsNull(TrackWorld.Instance);
+            Assert.IsFalse(Directory.Exists(folder.ContentPath));
+            if (phase == "provision")
+            {
+                RouteModel authored = await CreateRouteAsync(CreateJunctionDatabase(0), routeId, folder).ConfigureAwait(false);
+                await SaveDivergingPathAsync(authored, pathId, 70).ConfigureAwait(false);
+                await TestModelHandler<VehicleModel>.SaveAsync(new VehicleModel
+                {
+                    Id = engineId, Mass = 40_000, TractiveForce = 60_000, ServiceBrakeForce = 50_000,
+                }, folder).ConfigureAwait(false);
+                await TestModelHandler<VehicleModel>.SaveAsync(wagon, folder).ConfigureAwait(false);
+                await TestModelHandler<FormationModel>.SaveAsync(new FormationModel
+                {
+                    Id = formationId,
+                    Vehicles = [new FormationVehicle { VehicleId = engineId }, new FormationVehicle { VehicleId = wagonId, Reversed = true }],
+                }, folder).ConfigureAwait(false);
+                return;
+            }
+
+            RouteModel route = await folder.RouteModel(routeId, token).ConfigureAwait(false);
+            Assert.IsNotNull(route);
+            SimulationRoute simulation = await SimulationRoute.StartAsync(route, token).ConfigureAwait(false);
+            if (phase == "drive")
+            {
+                InvalidDataException missing = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                    simulation.StartExploreAsync(pathId, "missing", token)).ConfigureAwait(false);
+                Assert.Contains("Native formation 'missing'", missing.Message);
+
+                ExploreSession session = await simulation.StartExploreAsync(pathId, formationId, token).ConfigureAwait(false);
+                Assert.AreSame(session.Formation, await folder.GetFormation(formationId, token).ConfigureAwait(false));
+                Assert.AreEqual((engineId, false, wagonId, true), (session.Formation.Vehicles[0].VehicleId, session.Formation.Vehicles[0].Reversed,
+                    session.Formation.Vehicles[1].VehicleId, session.Formation.Vehicles[1].Reversed));
+                session.ApplyControls(new DrivingControls { Traction = 1 });
+                session.Step(TimeSpan.FromSeconds(6));
+                AssertFormationCheckpoint(session.Observe(), 6, 6, 92);
+
+                session.ApplyControls(new DrivingControls { Brake = 1 });
+                session.Step(TimeSpan.FromSeconds(7));
+                AssertFormationCheckpoint(session.Observe(), 13, 0, 74);
+                ExploreRecording recording = session.CaptureRecording();
+                Assert.AreEqual(formationId, recording.FormationId);
+                Assert.IsNull(recording.PilotRates);
+                await File.WriteAllTextAsync(recordingFile, JsonSerializer.Serialize(recording), token).ConfigureAwait(false);
+                return;
+            }
+
+            ExploreRecording capture = JsonSerializer.Deserialize<ExploreRecording>(await File.ReadAllTextAsync(recordingFile, token).ConfigureAwait(false));
+            if (phase == "reordered")
+            {
+                InvalidDataException reordered = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => simulation.StartExploreReplayAsync(capture, token)).ConfigureAwait(false);
+                Assert.Contains("different native formation or vehicle data", reordered.Message);
+
+                FormationModel edited = await folder.GetFormation(formationId, token).ConfigureAwait(false);
+                await TestModelHandler<FormationModel>.SaveAsync(edited with { Vehicles = [edited.Vehicles[1], edited.Vehicles[0]] }, folder).ConfigureAwait(false);
+                await TestModelHandler<VehicleModel>.SaveAsync(wagon with { Mass = 0 }, folder).ConfigureAwait(false);
+                return;
+            }
+
+            if (phase == "invalid-wagon")
+            {
+                InvalidDataException invalidVehicle = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                    simulation.StartExploreAsync(pathId, formationId, token)).ConfigureAwait(false);
+                Assert.Contains("invalid mass or force data for vehicle 'wagon'", invalidVehicle.Message);
+                await TestModelHandler<VehicleModel>.SaveAsync(wagon with { Mass = 80_000 }, folder).ConfigureAwait(false);
+                return;
+            }
+
+            if (phase == "heavier-wagon")
+            {
+                InvalidDataException changed = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => simulation.StartExploreReplayAsync(capture, token)).ConfigureAwait(false);
+                Assert.Contains("different native formation or vehicle data", changed.Message);
+                ExploreSession heavier = await simulation.StartExploreAsync(pathId, formationId, token).ConfigureAwait(false);
+                heavier.ApplyControls(new DrivingControls { Traction = 1 });
+                heavier.Step(TimeSpan.FromSeconds(6));
+                ExploreState state = heavier.Observe();
+                Assert.AreEqual(1, state.NodeIndex);
+                Assert.AreEqual(3.0, state.Speed, 0.00001);
+                Assert.AreEqual(99.0, state.SectionOffset, 0.00001);
+                return;
+            }
+
+            Assert.AreEqual("replay", phase);
+            ExploreSession replay = await simulation.StartExploreReplayAsync(capture, token).ConfigureAwait(false);
+            foreach (ExploreOperation operation in capture.Operations)
+                replay.Replay(operation);
+            AssertFormationCheckpoint(replay.Observe(), 13, 0, 74);
+            CollectionAssert.AreEqual(capture.Operations.ToArray(), replay.CaptureRecording().Operations.ToArray());
+
+            // Leave the order edit for the next process to observe with an empty cache.
+            FormationModel original = replay.Formation;
+            await TestModelHandler<FormationModel>.SaveAsync(original with { Vehicles = [original.Vehicles[1], original.Vehicles[0]] }, folder).ConfigureAwait(false);
+        }
+
+        private static void AssertFormationCheckpoint(ExploreState state, int seconds, double speed, double offset)
+        {
+            Assert.AreEqual((TimeSpan.FromSeconds(seconds), 3, 0, TrackDirection.Reverse), (state.Clock, state.NodeIndex, state.SectionIndex, state.Direction));
+            Assert.AreEqual(speed, state.Speed, 0.00001);
+            Assert.AreEqual(offset, state.SectionOffset, 0.00001);
+            Assert.IsFalse(state.AtTrackLimit);
+        }
+
         private static Task<RouteModel> CreateRouteAsync() => CreateRouteAsync(1);
 
         private static Task<RouteModel> CreateRouteAsync(int railSectionIndex) => CreateRouteAsync(CreateDatabase(0, railSectionIndex));
 
         private static Task<RouteModel> CreateRouteAsync(TrackDatabase railDatabase) => CreateRouteAsync(railDatabase, Guid.NewGuid().ToString("N"));
 
-        private static async Task<RouteModel> CreateRouteAsync(TrackDatabase railDatabase, string routeId)
+        private static Task<RouteModel> CreateRouteAsync(TrackDatabase railDatabase, string routeId) => CreateRouteAsync(railDatabase, routeId, null);
+
+        private static async Task<RouteModel> CreateRouteAsync(TrackDatabase railDatabase, string routeId, FolderModel folder)
         {
             RouteModel route = new RouteModel(WorldLocation.None) { Id = routeId };
+            if (folder != null)
+                await TestModelHandler<RouteModelHeader>.SaveAsync(route, folder).ConfigureAwait(false);
             TrackSectionModel sections = new TrackSectionModel
             {
                 Id = route.Id,
@@ -701,7 +827,7 @@ namespace Tests.FreeTrainSimulator.Runtime
 
         private abstract class TestModelHandler<TModel> : ContentHandlerBase<TModel> where TModel : ModelBase
         {
-            public static Task SaveAsync(TModel model, RouteModel route) => Create(model, route, CancellationToken.None);
+            public static Task SaveAsync<TActual>(TActual model, ModelBase parent) where TActual : TModel => Create(model, parent, CancellationToken.None);
 
             public static void SetLoadTask(string key, Task<TModel> loadTask) => modelTaskCache[key] = loadTask;
         }

@@ -2,7 +2,7 @@ using FreeTrainSimulator.Common;
 
 namespace FreeTrainSimulator.Simulation.Explore
 {
-    /// <summary>Initial rail placement and full-control acceleration rates for one pilot locomotive.</summary>
+    /// <summary>Initial rail placement for an Explore run.</summary>
     public sealed record ExploreStart
     {
         public string PathId { get; init; }
@@ -10,7 +10,5 @@ namespace FreeTrainSimulator.Simulation.Explore
         public required int SectionIndex { get; init; }
         public required double SectionOffset { get; init; }
         public required TrackDirection Direction { get; init; }
-        public required double TractionAcceleration { get; init; }
-        public required double BrakeDeceleration { get; init; }
     }
 }

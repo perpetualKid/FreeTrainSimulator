@@ -41,17 +41,24 @@ namespace FreeTrainSimulator.Simulation
         }
 
         /// <summary>Starts the single Explore session on this process's active route.</summary>
-        public ExploreSession StartExplore(ExploreStart start)
+        public ExploreSession StartExplore(ExploreStart start, ExploreDriveRates pilotRates)
         {
             ArgumentNullException.ThrowIfNull(start);
             if (start.PathId != null)
                 throw new ArgumentException("Use the asynchronous Explore start to load a native path.", nameof(start));
-            return StartExplore(start, null, null, default);
+            return StartExplore(start, pilotRates, null, null, null, default);
         }
 
         /// <summary>Starts at the beginning of a persisted native path and follows its resolved main traversal.</summary>
         public Task<ExploreSession> StartExploreAsync(string pathId, double tractionAcceleration, double brakeDeceleration, CancellationToken cancellationToken)
-            => StartPathExploreAsync(pathId, tractionAcceleration, brakeDeceleration, null, cancellationToken);
+            => StartPathExploreAsync(pathId, new ExploreDriveRates { TractionAcceleration = tractionAcceleration, BrakeDeceleration = brakeDeceleration }, null, null, cancellationToken);
+
+        /// <summary>Starts the selected native path with a formation from the route's content folder.</summary>
+        public Task<ExploreSession> StartExploreAsync(string pathId, string formationId, CancellationToken cancellationToken)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(formationId);
+            return StartPathExploreAsync(pathId, null, formationId, null, cancellationToken);
+        }
 
         /// <summary>Restores the recorded start on the same native rail definitions before replaying any operations.</summary>
         public ExploreSession StartExploreReplay(ExploreRecording recording)
@@ -59,7 +66,7 @@ namespace FreeTrainSimulator.Simulation
             ValidateRecording(recording);
             if (recording.Start.PathId != null)
                 throw new ArgumentException("Use asynchronous replay to load the recorded native path.", nameof(recording));
-            return StartExplore(recording.Start, recording.RailRevision, null, default);
+            return StartExplore(recording.Start, recording.PilotRates, null, recording, null, default);
         }
 
         public Task<ExploreSession> StartExploreReplayAsync(ExploreRecording recording, CancellationToken cancellationToken)
@@ -68,7 +75,7 @@ namespace FreeTrainSimulator.Simulation
             cancellationToken.ThrowIfCancellationRequested();
             return recording.Start.PathId == null
                 ? Task.FromResult(StartExploreReplay(recording))
-                : StartPathExploreAsync(recording.Start.PathId, recording.Start.TractionAcceleration, recording.Start.BrakeDeceleration, recording, cancellationToken);
+                : StartPathExploreAsync(recording.Start.PathId, recording.PilotRates, recording.FormationId, recording, cancellationToken);
         }
 
         private static void ValidateRecording(ExploreRecording recording)
@@ -76,9 +83,13 @@ namespace FreeTrainSimulator.Simulation
             ArgumentNullException.ThrowIfNull(recording);
             if (recording.Start == null || string.IsNullOrEmpty(recording.RailRevision) || recording.Operations.IsDefault)
                 throw new InvalidDataException("The Explore recording does not contain a complete baseline and history.");
+            if (recording.FormationId == null ? recording.FormationRevision != null || recording.PilotRates == null || !recording.PilotRates.Valid
+                : string.IsNullOrWhiteSpace(recording.FormationId) || string.IsNullOrWhiteSpace(recording.FormationRevision) || recording.PilotRates != null || recording.Start.PathId == null)
+                throw new InvalidDataException("The Explore recording does not identify valid formation data or pilot rates.");
         }
 
-        private async Task<ExploreSession> StartPathExploreAsync(string pathId, double tractionAcceleration, double brakeDeceleration, ExploreRecording recording, CancellationToken cancellationToken)
+        private async Task<ExploreSession> StartPathExploreAsync(string pathId, ExploreDriveRates pilotRates, string formationId,
+            ExploreRecording recording, CancellationToken cancellationToken)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(pathId);
             if (pathId is "." or ".." || pathId.EndsWith('.') || pathId.EndsWith(' ') || pathId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -109,27 +120,27 @@ namespace FreeTrainSimulator.Simulation
                 SectionIndex = first.SectionIndex,
                 SectionOffset = first.StartOffset,
                 Direction = ExploreSession.DirectionOf(first),
-                TractionAcceleration = tractionAcceleration,
-                BrakeDeceleration = brakeDeceleration,
             };
 
             if (recording != null && recording.Start != start)
                 throw new InvalidDataException("The recorded placement does not match the native Explore path start.");
-            
+
+            ExploreFormation formation = formationId == null ? null : await ExploreFormation.LoadAsync(Route.Parent, formationId, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            return StartExplore(start, recording?.RailRevision, model, intervals);
+            return StartExplore(start, pilotRates, formation, recording, model, intervals);
         }
 
         private static bool HasUnsupportedPathEvent(PathNode node) => (node.NodeType & (PathNodeType.Wait | PathNodeType.Reversal)) != 0;
 
-        private ExploreSession StartExplore(ExploreStart start, string expectedRailRevision, PathModel pathModel, ImmutableArray<PathSectionInterval> intervals)
+        private ExploreSession StartExplore(ExploreStart start, ExploreDriveRates pilotRates, ExploreFormation formation,
+            ExploreRecording recording, PathModel pathModel, ImmutableArray<PathSectionInterval> intervals)
         {
             lock (startupLock)
             {
                 if (exploreSession != null || !ReferenceEquals(TrackWorld, TrackWorld.Instance))
                     throw new InvalidOperationException("Explore requires an active route without an existing session.");
 
-                exploreSession = new ExploreSession(this, start, expectedRailRevision, pathModel, intervals);
+                exploreSession = new ExploreSession(this, start, pilotRates, formation, recording, pathModel, intervals);
                 return exploreSession;
             }
         }

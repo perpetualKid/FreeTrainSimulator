@@ -21,6 +21,8 @@ namespace FreeTrainSimulator.Simulation.Explore
     {
         private readonly List<ExploreOperation> history = new List<ExploreOperation>();
         private readonly string railRevision;
+        private readonly ExploreDriveRates rates;
+        private readonly ExploreFormation formation;
         private readonly ImmutableArray<PathSectionInterval> path;
         private int pathSection;
         private TrackTraveller traveller;
@@ -30,14 +32,17 @@ namespace FreeTrainSimulator.Simulation.Explore
         private bool trackLimit;
 
         public ExploreStart Start { get; }
+        public FormationModel Formation => formation?.Model;
 
-        internal ExploreSession(SimulationRoute route, ExploreStart start, string expectedRailRevision, PathModel pathModel, ImmutableArray<PathSectionInterval> path)
+        internal ExploreSession(SimulationRoute route, ExploreStart start, ExploreDriveRates pilotRates, ExploreFormation formation,
+            ExploreRecording recording, PathModel pathModel, ImmutableArray<PathSectionInterval> path)
         {
             ArgumentNullException.ThrowIfNull(start);
 
             TrackWorld world = route.TrackWorld;
-            if (!double.IsFinite(start.TractionAcceleration) || start.TractionAcceleration <= 0 || !double.IsFinite(start.BrakeDeceleration) || start.BrakeDeceleration <= 0)
-                throw new ArgumentException("Expected positive finite acceleration and braking rates.", nameof(start));
+            rates = formation?.Rates ?? pilotRates;
+            if (rates == null || !rates.Valid)
+                throw new ArgumentException("Expected positive finite acceleration and braking rates.", nameof(pilotRates));
 
             if (world.TrackNodeByIndex(start.NodeIndex) is not VectorNode node || (uint)start.SectionIndex >= (uint)node.VectorSections.Length ||
                 !world.SectionGeometry.TryGetValue(node.VectorSections[start.SectionIndex], out SectionGeometry geometry) ||
@@ -45,10 +50,13 @@ namespace FreeTrainSimulator.Simulation.Explore
                 throw new InvalidDataException("The Explore start does not identify a usable native rail position.");
 
             railRevision = ComputeRailRevision(route, pathModel, path);
-            if (expectedRailRevision != null && !string.Equals(expectedRailRevision, railRevision, StringComparison.Ordinal))
+            if (recording != null && !string.Equals(recording.RailRevision, railRevision, StringComparison.Ordinal))
                 throw new InvalidDataException("The Explore recording was captured on different native rail definitions or path data.");
+            if (recording != null && !string.Equals(recording.FormationRevision, formation?.Revision, StringComparison.Ordinal))
+                throw new InvalidDataException("The Explore recording was captured on different native formation or vehicle data.");
 
             Start = start;
+            this.formation = formation;
             this.path = path;
             traveller = TrackTraveller.InitializeTraveller(node, start.SectionIndex, start.SectionOffset, start.Direction);
             trackLimit = path.IsDefault && AtBlockedBoundary(traveller);
@@ -70,6 +78,9 @@ namespace FreeTrainSimulator.Simulation.Explore
         {
             RailRevision = railRevision,
             Start = Start,
+            FormationId = formation?.Model.Id,
+            FormationRevision = formation?.Revision,
+            PilotRates = formation == null ? rates : null,
             Operations = history.ToImmutableArray(),
         };
 
@@ -91,7 +102,7 @@ namespace FreeTrainSimulator.Simulation.Explore
             if (!trackLimit)
             {
                 double seconds = duration.TotalSeconds;
-                double acceleration = controls.Brake > 0 ? -controls.Brake * Start.BrakeDeceleration : controls.Traction * Start.TractionAcceleration;
+                double acceleration = controls.Brake > 0 ? -controls.Brake * rates.BrakeDeceleration : controls.Traction * rates.TractionAcceleration;
                 double stoppingTime = acceleration < 0 ? speed / -acceleration : double.PositiveInfinity;
                 double movingTime = Math.Min(seconds, stoppingTime);
                 double nextSpeed = stoppingTime <= seconds ? 0 : speed + acceleration * movingTime;

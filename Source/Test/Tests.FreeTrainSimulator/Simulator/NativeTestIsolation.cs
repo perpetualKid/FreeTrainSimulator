@@ -97,30 +97,32 @@ namespace Tests.FreeTrainSimulator.Simulator
                 start.Environment.Remove(ImportedNativeExploreTests.FixtureEnvironmentVariable);
 
             using (Process worker = Process.Start(start))
-            using (CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
-                deadline.CancelAfter(TimeSpan.FromMinutes(3));
-                Task stdout = ForwardOutputAsync(worker.StandardOutput, testContext, deadline.Token);
-                Task<string> stderr = worker.StandardError.ReadToEndAsync(deadline.Token);
-                try
+                using (CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
                 {
-                    await worker.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
-                    await Task.WhenAll(stdout, stderr).WaitAsync(deadline.Token).ConfigureAwait(false);
+                    deadline.CancelAfter(TimeSpan.FromMinutes(3));
+                    Task stdout = ForwardOutputAsync(worker.StandardOutput, testContext, deadline.Token);
+                    Task<string> stderr = worker.StandardError.ReadToEndAsync(deadline.Token);
+                    try
+                    {
+                        await worker.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+                        await Task.WhenAll(stdout, stderr).WaitAsync(deadline.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        if (!worker.HasExited)
+                            worker.Kill(entireProcessTree: true);
+                        await worker.WaitForExitAsync().ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
+                        throw new TimeoutException($"Native case {methodName} exceeded its three-minute deadline.");
+                    }
+                    string errors = await stderr.ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(errors))
+                        testContext.WriteLine(errors);
+                    if (worker.ExitCode != 0 && testType == typeof(ImportedNativeExploreTests))
+                        testContext.WriteLine(ImportedNativeExploreTests.EvidencePrefix + JsonSerializer.Serialize(new { status = "failed", phase = "worker", method = methodName, exitCode = worker.ExitCode }));
+                    Assert.AreEqual(0, worker.ExitCode, $"Native case {methodName} exited with 0x{worker.ExitCode:X8}. {errors}");
                 }
-                catch (OperationCanceledException)
-                {
-                    if (!worker.HasExited)
-                        worker.Kill(entireProcessTree: true);
-                    await worker.WaitForExitAsync().ConfigureAwait(false);
-                    token.ThrowIfCancellationRequested();
-                    throw new TimeoutException($"Native case {methodName} exceeded its three-minute deadline.");
-                }
-                string errors = await stderr.ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(errors))
-                    testContext.WriteLine(errors);
-                if (worker.ExitCode != 0 && testType == typeof(ImportedNativeExploreTests))
-                    testContext.WriteLine(ImportedNativeExploreTests.EvidencePrefix + JsonSerializer.Serialize(new { status = "failed", phase = "worker", method = methodName, exitCode = worker.ExitCode }));
-                Assert.AreEqual(0, worker.ExitCode, $"Native case {methodName} exited with 0x{worker.ExitCode:X8}. {errors}");
             }
 
             // A zero exit without a result must not silently pass (e.g. launching the SDK's empty test entry point).
@@ -160,7 +162,8 @@ namespace Tests.FreeTrainSimulator.Simulator
                     : request.Fixture == typeof(Runtime.RuntimeDataResolverTests).FullName ? typeof(Runtime.RuntimeDataResolverTests)
                     : request.Fixture == typeof(ImportedNativeExploreTests).FullName ? typeof(ImportedNativeExploreTests)
                     : throw new InvalidDataException($"Unknown native fixture: {request.Fixture}.");
-                bool internalCase = (fixture == typeof(Runtime.RuntimeDataResolverTests) && request.Method == nameof(Runtime.RuntimeDataResolverTests.ReplayCapturedExploreAsync)) ||
+                bool internalCase = (fixture == typeof(Runtime.RuntimeDataResolverTests) && request.Method is nameof(Runtime.RuntimeDataResolverTests.ReplayCapturedExploreAsync)
+                    or nameof(Runtime.RuntimeDataResolverTests.RunAuthoredFormationAsync)) ||
                     (fixture == typeof(ImportedNativeExploreTests) && request.Method is nameof(ImportedNativeExploreTests.ImportAsync) or nameof(ImportedNativeExploreTests.DriveAsync));
                 BindingFlags visibility = internalCase ? BindingFlags.Public | BindingFlags.NonPublic : BindingFlags.Public;
                 MethodInfo method = fixture.GetMethod(request.Method, visibility | BindingFlags.Instance | BindingFlags.DeclaredOnly);
