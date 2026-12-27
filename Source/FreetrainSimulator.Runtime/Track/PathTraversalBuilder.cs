@@ -378,12 +378,15 @@ namespace FreeTrainSimulator.Runtime.Track
         /// <summary>Whether flattened endpoints require the placed pitch to recover their elevation.</summary>
         public static bool UsesRetainedPitch(VectorSectionNode section)
         {
+            ArgumentNullException.ThrowIfNull(section, nameof(section));
             return section.Location.Location.Y == section.EndLocation.Location.Y && section.Direction.X != 0;
         }
 
         /// <summary>Evaluates the section location, including any retained pitch.</summary>
         public static WorldLocation LocationOnSection(SectionGeometry geometry, double offset)
         {
+            ArgumentNullException.ThrowIfNull(geometry, nameof(geometry));
+
             WorldLocation location = geometry.LocationAt(offset);
             VectorSectionNode section = geometry.Node.VectorSections[geometry.SectionIndex];
             if (!UsesRetainedPitch(section))

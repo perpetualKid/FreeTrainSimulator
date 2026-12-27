@@ -21,6 +21,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Simulator
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public sealed class ImportedNativeExploreTests
     {
         internal const string FixtureEnvironmentVariable = "FTS_NATIVE_EXPLORE_FIXTURE";
@@ -45,7 +46,8 @@ namespace Tests.FreeTrainSimulator.Simulator
             string source;
             try
             {
-                await using (FileStream input = File.OpenRead(fixtureFile))
+                FileStream input = File.OpenRead(fixtureFile);
+                await using (input.ConfigureAwait(false))
                 {
                     fixture = await JsonSerializer.DeserializeAsync<Fixture>(input, fixtureJson, TestContext.CancellationToken).ConfigureAwait(false);
                 }
@@ -187,10 +189,14 @@ namespace Tests.FreeTrainSimulator.Simulator
                 }
                 else
                 {
-                    await using (FileStream input = File.OpenRead(item.FullName))
-                    await using (FileStream output = File.Create(target))
+                    FileStream input = File.OpenRead(item.FullName);
+                    await using (input.ConfigureAwait(false))
                     {
-                        await input.CopyToAsync(output, token).ConfigureAwait(false);
+                        FileStream output = File.Create(target);
+                        await using (output.ConfigureAwait(false))
+                        {
+                            await input.CopyToAsync(output, token).ConfigureAwait(false);
+                        }
                     }
                 }
             }

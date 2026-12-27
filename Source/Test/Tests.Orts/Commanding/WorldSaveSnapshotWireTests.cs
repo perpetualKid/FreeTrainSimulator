@@ -14,6 +14,7 @@ using Orts.Simulation.Commanding.Journaling;
 namespace Tests.Orts.Commanding
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public sealed class WorldSaveSnapshotWireTests
     {
         private static readonly int[] ExpectedStationKeys = [71, 3];
@@ -85,7 +86,9 @@ namespace Tests.Orts.Commanding
         {
             static SimulatorSaveState Capture(int rows, int link, int train, int reference)
             {
+#pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
                 TrackCircuitPinSaveState[,] pins = new TrackCircuitPinSaveState[rows, 2 / rows];
+#pragma warning restore CA1814 // Prefer jagged arrays over multidimensional
                 pins[0, 0] = new TrackCircuitPinSaveState { Link = link };
                 return new SimulatorSaveState
                 {

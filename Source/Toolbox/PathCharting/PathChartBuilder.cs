@@ -33,6 +33,10 @@ namespace FreeTrainSimulator.Toolbox.PathCharting
         /// </summary>
         public static PathChartProfile Build(PathModel model, PathRouteResolution resolution, TrackWorld world)
         {
+            ArgumentNullException.ThrowIfNull(model, nameof(model));
+            ArgumentNullException.ThrowIfNull(resolution, nameof(resolution));
+            ArgumentNullException.ThrowIfNull(world, nameof(world));
+
             string reason = PathTraversalBuilder.ResolveMainTraversal(model, resolution, world, out PathTraversal traversal);
             if (reason != null)
                 return Unavailable(reason);
