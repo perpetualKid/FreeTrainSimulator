@@ -26,6 +26,10 @@ namespace FreeTrainSimulator.Runtime.Track
         /// <summary>Returns a diagnostic on failure, or the exact oriented main path intervals on success.</summary>
         public static string ResolveMainSections(PathModel model, PathRouteResolution resolution, TrackWorld world, out ImmutableArray<PathSectionInterval> intervals)
         {
+            ArgumentNullException.ThrowIfNull(model, nameof(model));
+            ArgumentNullException.ThrowIfNull(resolution, nameof(resolution));
+            ArgumentNullException.ThrowIfNull(world, nameof(world));
+
             List<SectionTraversal> sections = new List<SectionTraversal>();
             string reason = BuildMainTraversals(model, resolution, world, sections, new List<NodeTraversal>(), out _);
             intervals = ImmutableArray<PathSectionInterval>.Empty;

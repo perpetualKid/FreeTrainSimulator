@@ -231,6 +231,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             }
         }
 
+#pragma warning disable CA1812 // This class is only instantiated via reflection by the native test isolation framework.
         internal sealed record Fixture
         {
             public required string LegacySourceDirectory { get; init; }
@@ -260,6 +261,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             public required double DurationSeconds { get; init; }
             public required Position Expected { get; init; }
         }
+#pragma warning restore CA1812
 
         internal sealed record Position
         {

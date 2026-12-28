@@ -590,8 +590,8 @@ namespace Orts.Formats.Msts.Parsers
                     --depth;
                 else if (inspectDirectives && PeekPastWhitespace() == '(')
                 {
-                    string record = token.ToLowerInvariant();
-                    if (record == "include")
+                    string record = token;
+                    if ("include".Equals(record, StringComparison.OrdinalIgnoreCase))
                         throw InvalidStfData("Include directives are not allowed for this read.");
                     if (IsCommentMarker(record))
                     {
@@ -1789,7 +1789,7 @@ namespace Orts.Formats.Msts.Parsers
         #region *** Private Class Implementation
         private static bool IsWhiteSpace(int c) { return c >= 0 && c <= ' '; }
         private static bool IsEof(int c) { return c == -1; }
-        private static bool IsCommentMarker(string lowerCaseToken) => lowerCaseToken is "comment" or "skip" || lowerCaseToken.StartsWith('#') || lowerCaseToken.StartsWith('_');
+        private static bool IsCommentMarker(string token) => "comment".Equals(token, StringComparison.OrdinalIgnoreCase) || "skip".Equals(token, StringComparison.OrdinalIgnoreCase) || token.StartsWith('#') || token.StartsWith('_');
         private int PeekChar()
         {
             return streamSTF.Peek();
@@ -1979,8 +1979,7 @@ namespace Orts.Formats.Msts.Parsers
             string result = itemBuilder.ToString();
             if (ForImport && string_mode && !skip_mode && !quotedItem && result.Equals("include", StringComparison.OrdinalIgnoreCase) && PeekPastWhitespace() == '(')
                 throw InvalidStfData("Include directives are not allowed for this read.");
-            bool commentInValue = ForImport && !skip_mode && string_mode && !quotedItem &&
-                IsCommentMarker(result.ToLowerInvariant()) && PeekPastWhitespace() == '(';
+            bool commentInValue = ForImport && !skip_mode && string_mode && !quotedItem && IsCommentMarker(result) && PeekPastWhitespace() == '(';
             if (!skip_mode && (!string_mode || commentInValue) && !quotedItem)
             {
                 switch (result.ToUpperInvariant())

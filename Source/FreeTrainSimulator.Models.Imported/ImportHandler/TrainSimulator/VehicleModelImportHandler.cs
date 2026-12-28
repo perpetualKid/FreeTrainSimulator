@@ -55,6 +55,6 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             return vehicle;
         }
 
-        private static string EscapeIdComponent(string component) => component.Replace("%", "%25").Replace("-", "%2D");
+        private static string EscapeIdComponent(string component) => component.Replace("%", "%25", System.StringComparison.OrdinalIgnoreCase).Replace("-", "%2D", System.StringComparison.OrdinalIgnoreCase);
     }
 }

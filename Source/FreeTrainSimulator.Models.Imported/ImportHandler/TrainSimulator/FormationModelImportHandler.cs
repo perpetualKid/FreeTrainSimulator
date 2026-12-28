@@ -93,7 +93,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             InvalidDataException Invalid(string reason) => new InvalidDataException($"'{consistPath}': {reason}");
         }
 
-        private static bool IsValidSourceName(string name) => name.ValidateFileNameComponent() && name.AsSpan().Trim().Length == name.Length && !name.Contains('~'); // no DOS short-path aliases
+        private static bool IsValidSourceName(string name) => name.ValidateFileNameComponent() && name.AsSpan().Trim().Length == name.Length && !name.Contains('~', StringComparison.OrdinalIgnoreCase); // no DOS short-path aliases
 
         private static bool HasVehicleExtension(string name) => name.EndsWith(".eng", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".wag", StringComparison.OrdinalIgnoreCase);
     }

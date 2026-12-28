@@ -1920,8 +1920,8 @@ namespace Tests.Orts.Formats.Msts.Parsers
             {
                 File.WriteAllText(path, Signature + body);
                 InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => WagonFile.ReadForImport(path));
-                StringAssert.Contains(error.Message, diagnostic);
-                StringAssert.Contains(error.Message, path);
+                Assert.Contains(diagnostic, error.Message);
+                Assert.Contains(path, error.Message);
             }
             finally
             {
@@ -1939,7 +1939,7 @@ namespace Tests.Orts.Formats.Msts.Parsers
             {
                 File.WriteAllText(path, Signature + body);
                 InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => ConsistFile.ReadForImport(path));
-                StringAssert.Contains(error.Message, diagnostic);
+                Assert.Contains(diagnostic, error.Message);
             }
             finally
             {
