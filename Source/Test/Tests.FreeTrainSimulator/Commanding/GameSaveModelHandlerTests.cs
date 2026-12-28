@@ -749,7 +749,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 using (FileStream lockedSave = File.Open(dedicatedSave, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
                     ILookup<Guid, SaveTimelineCheckpoint> result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, includeDedicatedFolder: true, token).ConfigureAwait(false);
-                    CollectionAssert.AreEquivalent(new[] { dedicatedSave, sessionSave }, result[sessionId].Select(checkpoint => checkpoint.SavePath).ToArray());
+                    Assert.AreSequenceEqual(new[] { dedicatedSave, sessionSave }, result[sessionId].Select(checkpoint => checkpoint.SavePath).ToArray(), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
                 }
 
                 using (FileStream activeJournal = File.Open(journal, FileMode.Open, FileAccess.ReadWrite, FileShare.None))

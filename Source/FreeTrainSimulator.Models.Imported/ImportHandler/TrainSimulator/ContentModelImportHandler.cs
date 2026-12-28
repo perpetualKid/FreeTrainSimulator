@@ -2,9 +2,9 @@
 using System.Threading;
 using System.Threading.Tasks;
 
-using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
@@ -32,7 +32,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             {
                 ContentFolders = await FolderModelImportHandler.ExpandFolderModels(contentModel, cancellationToken).ConfigureAwait(false)
             };
-            await Create(contentModel, (ModelBase)null, cancellationToken).ConfigureAwait(false);
+            await contentModel.SaveImportedAsync(cancellationToken).ConfigureAwait(false);
             return contentModel;
         }
     }

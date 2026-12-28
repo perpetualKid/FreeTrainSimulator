@@ -278,7 +278,7 @@ namespace Tests.FreeTrainSimulator.Runtime
                 }
             }
             Assert.AreEqual(expected.Length, step);
-            CollectionAssert.AreEqual(recording.Operations.ToArray(), session.CaptureRecording().Operations.ToArray());
+            Assert.AreSequenceEqual(recording.Operations.ToArray(), session.CaptureRecording().Operations.ToArray());
         }
 
         [TestMethod]
@@ -691,7 +691,7 @@ namespace Tests.FreeTrainSimulator.Runtime
             foreach (ExploreOperation operation in capture.Operations)
                 replay.Replay(operation);
             AssertFormationCheckpoint(replay.Observe(), 13, 0, 74);
-            CollectionAssert.AreEqual(capture.Operations.ToArray(), replay.CaptureRecording().Operations.ToArray());
+            Assert.AreSequenceEqual(capture.Operations.ToArray(), replay.CaptureRecording().Operations.ToArray());
 
             // Leave the order edit for the next process to observe with an empty cache.
             FormationModel original = replay.Formation;
@@ -761,7 +761,7 @@ namespace Tests.FreeTrainSimulator.Runtime
                 VehicleModel untypedMotor = await folder.GetVehicle(untyped.Vehicles[0].VehicleId, token).ConfigureAwait(false);
                 Assert.AreEqual((30_000d, (double?)24_000d, VehiclePropulsion.Unknown), (untypedMotor.Mass, untypedMotor.TractiveForce, untypedMotor.Propulsion));
                 FormationModel partial = await ContentModelConverter.ConvertFormation(folder, "partial", token).ConfigureAwait(false);
-                CollectionAssert.AreEqual(new string[] { null, null, null, "0", "2" }, partial.Vehicles.Select(entry => entry.MemberId).ToArray());
+                Assert.AreSequenceEqual(new string[] { null, null, null, "0", "2" }, partial.Vehicles.Select(entry => entry.MemberId).ToArray());
                 Assert.IsTrue(partial.Vehicles[1].Reversed);
                 VehicleModel incompleteEngine = await folder.GetVehicle(partial.Vehicles[0].VehicleId, token).ConfigureAwait(false);
                 Assert.AreEqual(10_000d, incompleteEngine.Mass);

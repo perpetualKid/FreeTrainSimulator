@@ -20,6 +20,13 @@ namespace FreeTrainSimulator.Models.Shim
         public static Task<ImmutableArray<FormationModelHeader>> GetFormations(this FolderModel folderModel, CancellationToken cancellationToken) => FormationModelHandler.GetFormations(folderModel, cancellationToken);
         public static Task<ImmutableArray<VehicleModelHeader>> GetVehicles(this FolderModel folderModel, CancellationToken cancellationToken) => VehicleModelHandler.GetVehicles(folderModel, cancellationToken);
 
+        public static Task PrepareDirectoryAsync(this FolderModel folderModel, CancellationToken cancellationToken) => FolderModelHandler.PrepareDirectoryAsync(folderModel, cancellationToken);
+        public static Task SaveImportedAsync(this FolderModel folderModel, RouteModel model, CancellationToken cancellationToken) => RouteModelHandler.SaveAsync(model, folderModel, cancellationToken);
+        public static Task SaveImportedAsync(this FolderModel folderModel, WagonReferenceModel model, CancellationToken cancellationToken) => WagonReferenceHandler.SaveAsync(model, folderModel, cancellationToken);
+        public static Task SaveImportedAsync(this FolderModel folderModel, WagonSetModel model, CancellationToken cancellationToken) => WagonSetModelHandler.SaveAsync(model, folderModel, cancellationToken);
+        public static Task SaveImportedAsync(this FolderModel folderModel, VehicleModel model, CancellationToken cancellationToken) => VehicleModelHandler.SaveAsync(model, folderModel, cancellationToken);
+        public static Task SaveImportedAsync(this FolderModel folderModel, FormationModel model, CancellationToken cancellationToken) => FormationModelHandler.SaveAsync(model, folderModel, cancellationToken);
+
         public static Task<FormationModel> GetFormation(this FolderModel folderModel, string formationId, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));

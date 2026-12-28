@@ -29,6 +29,14 @@ namespace FreeTrainSimulator.Models.Shim
         public static Task<SignalConfigurationModel> GetSignalConfigurationModel(this RouteModelHeader routeModel, CancellationToken cancellationToken) => SignalConfigurationModelHandler.GetCore(routeModel, cancellationToken);
         public static Task<TrackModel> GetTrackModel(this RouteModelHeader routeModel, CancellationToken cancellationToken) => TrackModelHandler.GetCore(routeModel, cancellationToken);
 
+        public static Task SaveImportedAsync(this RouteModelHeader routeModel, ActivityModel model, CancellationToken cancellationToken) => ActivityModelHandler.SaveAsync(model, routeModel, cancellationToken);
+        public static Task SaveImportedAsync(this RouteModelHeader routeModel, PathModel model, CancellationToken cancellationToken) => PathModelHandler.SaveAsync(model, routeModel, cancellationToken);
+        public static Task SaveImportedAsync(this RouteModelHeader routeModel, SignalConfigurationModel model, CancellationToken cancellationToken) => SignalConfigurationModelHandler.SaveAsync(model, routeModel, cancellationToken);
+        public static Task SaveImportedAsync(this RouteModelHeader routeModel, TrackModel model, CancellationToken cancellationToken) => TrackModelHandler.SaveAsync(model, routeModel, cancellationToken);
+        public static Task SaveImportedAsync(this RouteModelHeader routeModel, TrackSectionModel model, CancellationToken cancellationToken) => TrackSectionsModelHandler.SaveAsync(model, routeModel, cancellationToken);
+        public static Task SaveImportedAsync(this RouteModelHeader routeModel, TimetableModel model, CancellationToken cancellationToken) => TimetableModelHandler.SaveAsync(model, routeModel, cancellationToken);
+        public static Task SaveImportedAsync(this RouteModelHeader routeModel, WeatherModelHeader model, CancellationToken cancellationToken) => WeatherModelHandler.SaveAsync(model, routeModel, cancellationToken);
+
         public static async ValueTask<ActivityModel> ActivityModel(this RouteModelHeader routeModel, string activityId, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));

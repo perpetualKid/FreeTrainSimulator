@@ -41,6 +41,15 @@ namespace FreeTrainSimulator.Models.Handler
         internal static Task<THeader> ReadAsync(string path, int maxHeaderLength, CancellationToken cancellationToken) =>
             FileStreamOperations.ReadAsync(path, FileShare.Read, 1, FileOptions.Asynchronous, (stream, token) => ReadAsync(stream, maxHeaderLength, token), cancellationToken);
 
+        internal static async Task ValidateStagedSizeAsync(FileStream stream, int maxHeaderLength, CancellationToken cancellationToken)
+        {
+            stream.Position = 0;
+            byte[] tableBytes = await ReadTableAsync(stream, cancellationToken).ConfigureAwait(false);
+            MemberTable table = ReadMemberTable(tableBytes, maxHeaderLength);
+            if (table.DataLength != stream.Length - table.Length)
+                throw new InvalidDataException("The MemoryPack member table does not match the model length.");
+        }
+
         /// <summary>Reads the model's own member table and just the leading header members, starting at the count byte.</summary>
         internal static async Task<THeader> ReadAsync(Stream stream, int maxHeaderLength, CancellationToken cancellationToken)
         {

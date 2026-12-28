@@ -8,6 +8,8 @@ namespace FreeTrainSimulator.Models.Handler
 {
     internal sealed class VehicleModelHandler : ContentHandlerBase<VehicleModelHeader>
     {
+        internal static Task SaveAsync(VehicleModel model, FolderModel folder, CancellationToken cancellationToken) => SaveWithHeader<VehicleModelHeader, VehicleModel>(model, folder, cancellationToken);
+
         public static Task<ImmutableArray<VehicleModelHeader>> GetVehicles(FolderModel folderModel, CancellationToken cancellationToken)
             => GetOrAddCollection(folderModel, FromHeaderFile<VehicleModelHeader, FolderModel>, cancellationToken);
 

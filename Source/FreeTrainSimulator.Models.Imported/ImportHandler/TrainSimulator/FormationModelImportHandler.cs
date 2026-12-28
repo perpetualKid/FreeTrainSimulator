@@ -12,6 +12,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.Shim;
+using FreeTrainSimulator.Models.Shim;
 
 using Orts.Formats.Msts;
 using Orts.Formats.Msts.Files;
@@ -93,9 +94,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 PropulsionKinds = propulsionKinds,
                 Vehicles = entries.ToImmutable(),
             };
-            await CreateWithHeader<FormationModelHeader, FormationModel, FolderModel>(formation, folder, cancellationToken).ConfigureAwait(false);
-            modelTaskCache[formation.Hierarchy()] = Task.FromResult<FormationModelHeader>(formation);
-            collectionUpdateRequired[folder.Hierarchy()] = true;
+            await folder.SaveImportedAsync(formation, cancellationToken).ConfigureAwait(false);
             return formation;
 
             InvalidDataException Invalid(string reason) => new InvalidDataException($"'{consistPath}': {reason}");

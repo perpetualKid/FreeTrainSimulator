@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,6 +19,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Models
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public class RollingStockHeaderTests
     {
         public TestContext TestContext { get; set; }
@@ -90,11 +92,40 @@ namespace Tests.FreeTrainSimulator.Models
             Assert.AreEqual((3, 3, VehiclePropulsion.Diesel | VehiclePropulsion.Electric), (mixed.VehicleCount, mixed.PoweredVehicleCount, mixed.PropulsionKinds));
             Assert.AreSame(imported, await folder.GetFormation(consistId, token).ConfigureAwait(false));
 
+            string destination = ModelFileResolver<FormationModelHeader>.FilePath(consistId, folder) + ContentHandlerBase<FormationModelHeader>.SaveStateExtension;
+            byte[] priorBytes = await File.ReadAllBytesAsync(destination, token).ConfigureAwait(false);
             string oversizedName = new string('a', 70 * 1024);
             await File.WriteAllTextAsync(source, signature + $"Train ( TrainCfg ( Oversized Name ( {oversizedName} ) {diesel} ) )", token).ConfigureAwait(false);
-            await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
-                ContentModelConverter.ConvertFormation(folder, consistId, token)).ConfigureAwait(false);
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ContentModelConverter.ConvertFormation(folder, consistId, token)).ConfigureAwait(false);
+            Assert.AreSequenceEqual(priorBytes, await File.ReadAllBytesAsync(destination, token).ConfigureAwait(false));
             Assert.AreSame(imported, await folder.GetFormation(consistId, token).ConfigureAwait(false));
+        }
+
+        [TestMethod]
+        public async Task FormationSaveBoundsHeaderNotPayload()
+        {
+            CancellationToken token = TestContext.CancellationToken;
+            const int headerLimit = 64 * 1024;
+            FolderModel folder = new FolderModel(Guid.NewGuid().ToString("N"), string.Empty, new ContentModel());
+            FormationVehicle vehicle = new FormationVehicle { VehicleId = new string('v', 512) };
+            FormationModel model = new FormationModel
+            {
+                Id = "train",
+                Name = new string('a', headerLimit),
+                VehicleCount = 256,
+                Vehicles = Enumerable.Repeat(vehicle, 256).ToImmutableArray(),
+            };
+            model.RefreshModel();
+            int overhead = MemoryPackSerializer.Serialize<FormationModelHeader>(model).Length - model.Name.Length;
+            FormationModel atLimit = model with { Name = new string('a', headerLimit - overhead) };
+            Assert.AreEqual(headerLimit, MemoryPackSerializer.Serialize<FormationModelHeader>(atLimit).Length);
+
+            await FormationModelHandler.SaveAsync(atLimit, folder, token).ConfigureAwait(false);
+            string destination = ModelFileResolver<FormationModelHeader>.FilePath(atLimit.Id, folder) + ContentHandlerBase<FormationModelHeader>.SaveStateExtension;
+            Assert.IsTrue(new FileInfo(destination).Length > 2L * headerLimit);
+
+            FormationModel overLimit = atLimit with { Name = atLimit.Name + "a" };
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => FormationModelHandler.SaveAsync(overLimit, folder, token)).ConfigureAwait(false);
         }
     }
 }

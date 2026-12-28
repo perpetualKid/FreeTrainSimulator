@@ -19,6 +19,8 @@ namespace FreeTrainSimulator.Models.Handler
     {
         private const string keyName = "content";
 
+        public static Task SaveAsync(ContentModel model, CancellationToken cancellationToken) => Create(model, (ModelBase)null, cancellationToken);
+
         public static Task<ContentModel> GetCore(CancellationToken cancellationToken)
         {
             if (!modelTaskCache.TryGetValue(keyName, out Task<ContentModel> modelTask) || modelTask.IsFaulted)
@@ -52,7 +54,7 @@ namespace FreeTrainSimulator.Models.Handler
             {
                 ContentFolders = await FolderModelHandler.ExpandFolderModels(contentModel, cancellationToken).ConfigureAwait(false)
             };
-            await Create(contentModel, (ModelBase)null, cancellationToken).ConfigureAwait(false);
+            await SaveAsync(contentModel, cancellationToken).ConfigureAwait(false);
             return contentModel;
         }
     }

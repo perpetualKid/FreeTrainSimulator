@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Track;
 
@@ -86,7 +87,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     LogEmptyTrackPaths(logger, trackSectionsFilePath, string.Join(", ", items));
             }
 
-            await Create(trackSectionModel, routeModel, cancellationToken).ConfigureAwait(false);
+            await routeModel.SaveImportedAsync(trackSectionModel, cancellationToken).ConfigureAwait(false);
 
             return trackSectionModel;
         }

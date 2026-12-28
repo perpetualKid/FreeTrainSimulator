@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Imported.Shim;
 
 using Microsoft.Extensions.Logging;
@@ -119,7 +120,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     LogWagonRename(Logger, filePath, wagonReferenceModel.Id, wagonReferenceModel.Tags[SourceNameKey]);
                     wagonReferenceModel = wagonReferenceModel with { Id = wagonReferenceModel.Tags[SourceNameKey] };
                 }
-                await Create(wagonReferenceModel, folderModel, cancellationToken).ConfigureAwait(false);
+                await folderModel.SaveImportedAsync(wagonReferenceModel, cancellationToken).ConfigureAwait(false);
                 return wagonReferenceModel;
             }
             else

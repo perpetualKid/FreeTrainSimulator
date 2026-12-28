@@ -15,6 +15,8 @@ namespace FreeTrainSimulator.Models.Handler
     /// </summary>
     internal sealed class WagonSetModelHandler : ContentHandlerBase<WagonSetModel>
     {
+        public static Task SaveAsync(WagonSetModel model, FolderModel folder, CancellationToken cancellationToken) => Create(model, folder, cancellationToken);
+
         public static WagonSetModel Missing = new WagonSetModel()
         {
             Id = "<unknown>",

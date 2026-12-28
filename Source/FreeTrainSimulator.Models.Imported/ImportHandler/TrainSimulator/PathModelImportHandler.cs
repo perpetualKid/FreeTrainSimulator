@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Imported.Shim;
 
 using FreeTrainSimulator.Runtime.Track;
@@ -120,7 +121,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     LogPathRename(Logger, filePath, pathModel.Id, pathModel.Tags[SourceNameKey]);
                     pathModel = pathModel with { Id = pathModel.Tags[SourceNameKey] };
                 }
-                await Create(pathModel, routeModel, cancellationToken).ConfigureAwait(false);
+                await routeModel.SaveImportedAsync(pathModel, cancellationToken).ConfigureAwait(false);
                 return pathModel;
             }
             else

@@ -6,13 +6,13 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 
 using Orts.Formats.Msts.Files;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
-    internal sealed class VehicleModelImportHandler : ContentHandlerBase<VehicleModelHeader>
+    internal static class VehicleModelImportHandler
     {
         internal static async Task<VehicleModel> Convert(string vehiclePath, string name, bool powered, FolderModel folder, CancellationToken cancellationToken)
         {
@@ -77,9 +77,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 ServiceBrakeForce = 0,
             };
             cancellationToken.ThrowIfCancellationRequested();
-            await CreateWithHeader<VehicleModelHeader, VehicleModel, FolderModel>(vehicle, folder, cancellationToken).ConfigureAwait(false);
-            modelTaskCache[vehicle.Hierarchy()] = Task.FromResult<VehicleModelHeader>(vehicle);
-            collectionUpdateRequired[folder.Hierarchy()] = true;
+            await folder.SaveImportedAsync(vehicle, cancellationToken).ConfigureAwait(false);
             return vehicle;
         }
 

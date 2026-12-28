@@ -98,7 +98,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 },
             };
 
-            await Create(trackModel, routeModel, cancellationToken).ConfigureAwait(false);
+            await routeModel.SaveImportedAsync(trackModel, cancellationToken).ConfigureAwait(false);
             return trackModel;
         }
 

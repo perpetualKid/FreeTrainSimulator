@@ -42,12 +42,17 @@ namespace FreeTrainSimulator.Models.Handler
 
         private static async Task<FolderModel> Convert(FolderModel folderModel, CancellationToken cancellationToken)
         {
+            await PrepareDirectoryAsync(folderModel, cancellationToken).ConfigureAwait(false);
+            return folderModel;
+        }
+
+        public static Task PrepareDirectoryAsync(FolderModel folderModel, CancellationToken cancellationToken)
+        {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
 
             folderModel.RefreshModel();
 
-            await Create(folderModel, folderModel.Parent, false, true, cancellationToken).ConfigureAwait(false);
-            return folderModel;
+            return Create(folderModel, folderModel.Parent, false, true, cancellationToken);
         }
     }
 }

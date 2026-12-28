@@ -14,6 +14,8 @@ namespace FreeTrainSimulator.Models.Handler
     /// </summary>
     internal sealed class PathModelHandler : ContentHandlerBase<PathModelHeader>
     {
+        public static Task SaveAsync(PathModel model, RouteModelHeader route, CancellationToken cancellationToken) => Create(model, route, cancellationToken);
+
         public static Task<PathModelHeader> GetCore(PathModelHeader pathModel, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(pathModel, nameof(pathModel));

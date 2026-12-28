@@ -17,6 +17,8 @@ namespace FreeTrainSimulator.Models.Handler
     /// </summary>
     internal sealed class ActivityModelHandler : ContentHandlerBase<ActivityModelHeader>
     {
+        public static Task SaveAsync(ActivityModel model, RouteModelHeader route, CancellationToken cancellationToken) => Create(model, route, cancellationToken);
+
         public static Task<ActivityModelHeader> GetCore(ActivityModelHeader activityModel, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(activityModel, nameof(activityModel));

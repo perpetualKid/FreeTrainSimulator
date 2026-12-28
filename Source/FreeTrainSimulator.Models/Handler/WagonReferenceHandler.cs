@@ -1,4 +1,7 @@
-﻿using FreeTrainSimulator.Models.Content;
+﻿using System.Threading;
+using System.Threading.Tasks;
+
+using FreeTrainSimulator.Models.Content;
 
 namespace FreeTrainSimulator.Models.Handler
 {
@@ -9,6 +12,8 @@ namespace FreeTrainSimulator.Models.Handler
     /// </summary>
     internal class WagonReferenceHandler : ContentHandlerBase<WagonReferenceModel>
     {
+        public static Task SaveAsync(WagonReferenceModel model, FolderModel folder, CancellationToken cancellationToken) => Create(model, folder, cancellationToken);
+
         public static WagonReferenceModel Missing = new WagonReferenceModel()
         {
             Id = "<unknown>",

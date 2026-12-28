@@ -14,6 +14,8 @@ namespace FreeTrainSimulator.Models.Handler
     /// </summary>
     internal class SignalConfigurationModelHandler : ContentHandlerBase<SignalConfigurationModel>
     {
+        public static Task SaveAsync(SignalConfigurationModel model, RouteModelHeader route, CancellationToken cancellationToken) => Create(model, route, cancellationToken);
+
         public static Task<SignalConfigurationModel> GetCore(RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));

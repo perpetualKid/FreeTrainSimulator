@@ -11,6 +11,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Imported.Shim;
 
 using Microsoft.Extensions.Logging;
@@ -165,7 +166,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     Settings = settings.ToImmutableDictionary(),
                 };
 
-                await Create(activityModel, routeModel, cancellationToken).ConfigureAwait(false);
+                await routeModel.SaveImportedAsync(activityModel, cancellationToken).ConfigureAwait(false);
                 return activityModel;
             }
             else

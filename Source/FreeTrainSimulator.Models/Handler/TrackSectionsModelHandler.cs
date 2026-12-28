@@ -14,6 +14,8 @@ namespace FreeTrainSimulator.Models.Handler
     /// </summary>
     internal class TrackSectionsModelHandler : ContentHandlerBase<TrackSectionModel>
     {
+        public static Task SaveAsync(TrackSectionModel model, RouteModelHeader route, CancellationToken cancellationToken) => Create(model, route, cancellationToken);
+
         public static Task<TrackSectionModel> GetCore(RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));

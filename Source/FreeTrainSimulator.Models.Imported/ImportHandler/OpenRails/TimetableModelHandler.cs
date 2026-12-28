@@ -11,6 +11,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Imported.Shim;
 
 using Microsoft.Extensions.Logging;
@@ -110,7 +111,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails
                     };
                 }
 
-                await Create(timetableModel, routeModel, cancellationToken).ConfigureAwait(false);
+                await routeModel.SaveImportedAsync(timetableModel, cancellationToken).ConfigureAwait(false);
                 return timetableModel;
             }
             else

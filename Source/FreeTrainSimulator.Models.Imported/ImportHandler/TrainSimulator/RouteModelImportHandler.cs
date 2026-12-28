@@ -11,6 +11,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Imported.Shim;
 
 using Microsoft.Extensions.Logging;
@@ -156,8 +157,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             if (extendedModel == null)
                 return routeModel;
 
-            extendedModel.RefreshModel();
-            await Create(extendedModel, extendedModel.Parent, true, true, cancellationToken).ConfigureAwait(false);
+            await extendedModel.Parent.SaveImportedAsync(extendedModel, cancellationToken).ConfigureAwait(false);
 
             modelTaskCache[extendedModel.Hierarchy()] = Task.FromResult<RouteModelHeader>(extendedModel);
             return extendedModel;
@@ -231,7 +231,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     Settings = settings.ToImmutableDictionary(),
                     SuperElevationRadiusSettings = route.SuperElevationHgtpRadiusM,
                 };
-                await Create(routeModel, contentFolder, true, true, cancellationToken).ConfigureAwait(false);
+                await contentFolder.SaveImportedAsync(routeModel, cancellationToken).ConfigureAwait(false);
                 return routeModel;
             }
             else

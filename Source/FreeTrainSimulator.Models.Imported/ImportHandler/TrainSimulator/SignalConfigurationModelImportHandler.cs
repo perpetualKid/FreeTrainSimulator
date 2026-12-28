@@ -9,6 +9,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Signalling;
 
@@ -66,7 +67,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 CustomNormalSubTypes = ExtractCustomNormalSubTypes(signalConfigurationFile.TypeRegistry),
             };
 
-            await Create(signalConfigModel, routeModel, cancellationToken).ConfigureAwait(false);
+            await routeModel.SaveImportedAsync(signalConfigModel, cancellationToken).ConfigureAwait(false);
             return signalConfigModel;
         }
 

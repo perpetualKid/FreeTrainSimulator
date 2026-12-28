@@ -94,15 +94,19 @@ namespace FreeTrainSimulator.Models.Handler
             return model;
         }
 
-        protected static Task CreateWithHeader<THeader, TExtendedModel, TContainer>(TExtendedModel model, TContainer parent, CancellationToken cancellationToken)
-            where THeader : TModel, IMemoryPackable<THeader>, new() where TExtendedModel : THeader where TContainer : ModelBase
+        protected static async Task SaveWithHeader<THeader, TExtendedModel>(TExtendedModel model, ModelBase parent, CancellationToken cancellationToken)
+            where THeader : TModel, IMemoryPackable<THeader>, new() where TExtendedModel : THeader
         {
+            ArgumentNullException.ThrowIfNull(model);
             cancellationToken.ThrowIfCancellationRequested();
-            model.RefreshModel();
-            if (MemoryPackSerializer.Serialize<THeader>(model).Length > MaxContentHeaderLength)
-                throw new InvalidDataException($"Content header '{model.Id}' exceeds the {MaxContentHeaderLength}-byte limit.");
-
-            return Create(model, parent, cancellationToken);
+            model.Initialize(parent);
+            _ = await ToFile(model, async (stream, token) =>
+            {
+                await MemoryPackSerializer.SerializeAsync(stream, model, null, token).ConfigureAwait(false);
+                await HeaderModelHandler<THeader>.ValidateStagedSizeAsync(stream, MaxContentHeaderLength, token).ConfigureAwait(false);
+            }, FileAccess.ReadWrite, cancellationToken).ConfigureAwait(false);
+            modelTaskCache[model.Hierarchy()] = Task.FromResult<TModel>(model);
+            collectionUpdateRequired[parent.Hierarchy()] = true;
         }
 
         private static async Task<TActual> ReadModelAsync<TActual>(string path, ModelBase parent, bool ignoreSerializationErrors, CancellationToken cancellationToken) where TActual : TModel
@@ -123,7 +127,10 @@ namespace FreeTrainSimulator.Models.Handler
                 await MemoryPackSerializer.DeserializeAsync<TActual>(stream, null, token).ConfigureAwait(false);
         }
 
-        internal protected static async Task<TActual> ToFile<TActual>(TActual model, CancellationToken cancellationToken) where TActual : TModel
+        internal protected static Task<TActual> ToFile<TActual>(TActual model, CancellationToken cancellationToken) where TActual : TModel =>
+            ToFile(model, (stream, token) => MemoryPackSerializer.SerializeAsync(stream, model, null, token), FileAccess.Write, cancellationToken);
+
+        private static async Task<TActual> ToFile<TActual>(TActual model, Func<FileStream, CancellationToken, ValueTask> write, FileAccess access, CancellationToken cancellationToken) where TActual : TModel
         {
             ArgumentNullException.ThrowIfNull(model, nameof(model));
             cancellationToken.ThrowIfCancellationRequested();
@@ -135,8 +142,7 @@ namespace FreeTrainSimulator.Models.Handler
             {
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(targetFileName));
 
-                await FileStreamOperations.PublishOrReplaceAsync(targetFileName,
-                    (stream, token) => MemoryPackSerializer.SerializeAsync(stream, model, null, token), cancellationToken).ConfigureAwait(false);
+                await FileStreamOperations.PublishOrReplaceAsync(targetFileName, access, write, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -189,6 +195,8 @@ namespace FreeTrainSimulator.Models.Handler
         protected static Task<TModel> GetOrAddCore<TContainer>(string id, TContainer parent, Func<string, TContainer, CancellationToken, Task<TModel>> readModel, CancellationToken cancellationToken) where TContainer : ModelBase
         {
             ArgumentNullException.ThrowIfNull(parent, nameof(parent));
+            ArgumentNullException.ThrowIfNull(readModel, nameof(readModel));
+
             string key = parent.Hierarchy(id);
 
             if (!modelTaskCache.TryGetValue(key, out Task<TModel> modelTask) || modelTask.IsFaulted || modelTask.IsCanceled)

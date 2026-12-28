@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Imported.Shim;
 
 using Microsoft.Extensions.Logging;
@@ -68,7 +69,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.OpenRails
                     Id = id,
                     Tags = new Dictionary<string, string> { { SourceNameKey, Path.GetFileName(filePath) } }.ToImmutableDictionary(),
                 };
-                await Create(weatherModel, routeModel, cancellationToken).ConfigureAwait(false);
+                await routeModel.SaveImportedAsync(weatherModel, cancellationToken).ConfigureAwait(false);
                 return weatherModel;
             }
             else

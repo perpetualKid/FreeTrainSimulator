@@ -30,7 +30,11 @@ namespace FreeTrainSimulator.Common.IO
         /// <summary>Stages a buffered write beside the destination, then creates or replaces the destination.</summary>
         /// <remarks>The parent directory must exist. The callback must leave the stream open.</remarks>
         public static Task PublishOrReplaceAsync(string path, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken) => 
-            PublishAsync(path, FileAccess.Write, Publication.ReplaceExisting, false, write, cancellationToken);
+            PublishOrReplaceAsync(path, FileAccess.Write, write, cancellationToken);
+
+        /// <summary>Stages a buffered write with the requested access, then creates or replaces the destination.</summary>
+        public static Task PublishOrReplaceAsync(string path, FileAccess access, Func<FileStream, CancellationToken, ValueTask> write, CancellationToken cancellationToken) =>
+            PublishAsync(path, access, Publication.ReplaceExisting, false, write, cancellationToken);
 
         /// <summary>Stages a file beside the destination, requests a disk flush, then publishes it by moving it into place.</summary>
         /// <remarks>The parent directory must exist. The callback must leave the stream open. The disk flush does not make the rename durable.</remarks>

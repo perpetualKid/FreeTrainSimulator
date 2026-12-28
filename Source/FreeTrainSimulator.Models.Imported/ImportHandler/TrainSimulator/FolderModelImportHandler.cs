@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Shim;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -161,9 +162,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
 
-            folderModel.RefreshModel();
-
-            await Create(folderModel, folderModel.Parent, false, true, cancellationToken).ConfigureAwait(false);
+            await folderModel.PrepareDirectoryAsync(cancellationToken).ConfigureAwait(false);
             return folderModel;
         }
     }
