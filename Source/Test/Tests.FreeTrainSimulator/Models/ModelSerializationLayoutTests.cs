@@ -49,8 +49,8 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(TestActivityModel)] = ["Id", "Name", "Version", "Tags", "Description", "Briefing", "StartTime", "Season", "Weather", "Difficulty", "Duration", "ActivityType", "PathId", "ConsistId", "Folder", "Route", "Activity", "Tested", "Passed", "Errors", "Load", "FPS"],
             [typeof(TimetableModel)] = ["Id", "Name", "Version", "Tags", "TimetableTrains"],
             [typeof(TimetableTrainModel)] = ["Id", "Name", "Version", "Tags", "Group", "Briefing", "WagonSet", "WagonSetReverse", "Path", "StartTime"],
+            [typeof(VehicleModel)] = ["Id", "Name", "Version", "Tags", "Mass", "TractiveForce", "ServiceBrakeForce"],
             [typeof(WagonReferenceModel)] = ["Id", "Name", "Version", "Tags", "TrainCarType", "Description", "Uid", "Reverse", "Reference"],
-            [typeof(VehicleModel)] = ["Id", "Name", "Version", "Tags", "MassKg", "TractiveForceN", "ServiceBrakeForceN"],
             [typeof(WagonSetModel)] = ["Id", "Name", "Version", "Tags", "MaximumSpeed", "AccelerationFactor", "Durability", "TrainCars"],
             [typeof(WeatherModelHeader)] = ["Id", "Name", "Version", "Tags"],
 
