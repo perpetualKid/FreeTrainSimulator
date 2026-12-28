@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -5,12 +6,15 @@ using FreeTrainSimulator.Models.Content;
 
 namespace FreeTrainSimulator.Models.Handler
 {
-    internal sealed class VehicleModelHandler : ContentHandlerBase<VehicleModel>
+    internal sealed class VehicleModelHandler : ContentHandlerBase<VehicleModelHeader>
     {
-        public static Task<VehicleModel> GetCore(string vehicleId, FolderModel folderModel, CancellationToken cancellationToken)
+        public static Task<ImmutableArray<VehicleModelHeader>> GetVehicles(FolderModel folderModel, CancellationToken cancellationToken)
+            => GetOrAddCollection(folderModel, FromHeaderFile<VehicleModelHeader, FolderModel>, cancellationToken);
+
+        public static Task<VehicleModel> GetExtended(string vehicleId, FolderModel folderModel, CancellationToken cancellationToken)
         {
             ValidateFileId(vehicleId, nameof(vehicleId));
-            return GetOrAddCore(vehicleId, folderModel, cancellationToken);
+            return GetOrAddExtended<VehicleModel, FolderModel>(vehicleId, folderModel, cancellationToken);
         }
     }
 }

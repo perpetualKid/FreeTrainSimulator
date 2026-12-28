@@ -607,14 +607,18 @@ namespace Tests.FreeTrainSimulator.Runtime
             {
                 RouteModel authored = await CreateRouteAsync(CreateJunctionDatabase(0), routeId, folder).ConfigureAwait(false);
                 await SaveDivergingPathAsync(authored, pathId, 70).ConfigureAwait(false);
-                await TestModelHandler<VehicleModel>.SaveAsync(new VehicleModel
+                await TestModelHandler<VehicleModelHeader>.SaveAsync(new VehicleModel
                 {
                     Id = engineId, Mass = 40_000, TractiveForce = 60_000, ServiceBrakeForce = 50_000,
+                    Category = TrainCarType.Engine, Propulsion = VehiclePropulsion.Diesel,
                 }, folder).ConfigureAwait(false);
-                await TestModelHandler<VehicleModel>.SaveAsync(wagon, folder).ConfigureAwait(false);
-                await TestModelHandler<FormationModel>.SaveAsync(new FormationModel
+                await TestModelHandler<VehicleModelHeader>.SaveAsync(wagon, folder).ConfigureAwait(false);
+                await TestModelHandler<FormationModelHeader>.SaveAsync(new FormationModel
                 {
                     Id = formationId,
+                    VehicleCount = 2,
+                    PoweredVehicleCount = 1,
+                    PropulsionKinds = VehiclePropulsion.Diesel,
                     Vehicles = [new FormationVehicle { VehicleId = engineId }, new FormationVehicle { VehicleId = wagonId, Reversed = true }],
                 }, folder).ConfigureAwait(false);
                 return;
@@ -654,8 +658,8 @@ namespace Tests.FreeTrainSimulator.Runtime
                 Assert.Contains("different native formation or vehicle data", reordered.Message);
 
                 FormationModel edited = await folder.GetFormation(formationId, token).ConfigureAwait(false);
-                await TestModelHandler<FormationModel>.SaveAsync(edited with { Vehicles = [edited.Vehicles[1], edited.Vehicles[0]] }, folder).ConfigureAwait(false);
-                await TestModelHandler<VehicleModel>.SaveAsync(wagon with { Mass = 0 }, folder).ConfigureAwait(false);
+                await TestModelHandler<FormationModelHeader>.SaveAsync(edited with { Vehicles = [edited.Vehicles[1], edited.Vehicles[0]] }, folder).ConfigureAwait(false);
+                await TestModelHandler<VehicleModelHeader>.SaveAsync(wagon with { Mass = 0 }, folder).ConfigureAwait(false);
                 return;
             }
 
@@ -664,7 +668,7 @@ namespace Tests.FreeTrainSimulator.Runtime
                 InvalidDataException invalidVehicle = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
                     simulation.StartExploreAsync(pathId, formationId, token)).ConfigureAwait(false);
                 Assert.Contains("invalid mass or force data for vehicle 'wagon'", invalidVehicle.Message);
-                await TestModelHandler<VehicleModel>.SaveAsync(wagon with { Mass = 80_000 }, folder).ConfigureAwait(false);
+                await TestModelHandler<VehicleModelHeader>.SaveAsync(wagon with { Mass = 80_000 }, folder).ConfigureAwait(false);
                 return;
             }
 
@@ -691,7 +695,7 @@ namespace Tests.FreeTrainSimulator.Runtime
 
             // Leave the order edit for the next process to observe with an empty cache.
             FormationModel original = replay.Formation;
-            await TestModelHandler<FormationModel>.SaveAsync(original with { Vehicles = [original.Vehicles[1], original.Vehicles[0]] }, folder).ConfigureAwait(false);
+            await TestModelHandler<FormationModelHeader>.SaveAsync(original with { Vehicles = [original.Vehicles[1], original.Vehicles[0]] }, folder).ConfigureAwait(false);
         }
 
         [TestMethod]
@@ -723,7 +727,7 @@ namespace Tests.FreeTrainSimulator.Runtime
                     ) )
                     """, token).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Path.Combine(trainset, "Motor.eng"), signature + """
-                    Wagon ( Motor Type ( Engine ) Mass ( 40t ) MaxBrakeForce ( 100kN ) )
+                    Wagon ( Motor Type ( Passenger ) Mass ( 40t ) MaxBrakeForce ( 100kN ) )
                     Engine ( Motor Type ( Diesel ) MaxForce ( 60kN ) )
                     """, token).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Path.Combine(trainset, "Trailer.wag"), "\t" + signature + """
@@ -736,6 +740,10 @@ namespace Tests.FreeTrainSimulator.Runtime
                     """, token).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Path.Combine(trainset, "SubMotor.eng"), signature +
                     "Wagon ( SubMotor Mass ( 20q ) ) Engine ( SubMotor ORTSOptional ( 1 ) )", token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(trainset, "Control.eng"), signature +
+                    "Wagon ( Control Type ( Carriage ) Mass ( 20t ) ) Engine ( Control Type ( Control ) )", token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(trainset, "Untyped.eng"), signature +
+                    "Wagon ( Untyped Type Mass ( 30t ) ) Engine ( Untyped Type MaxForce ( 24kN ) )", token).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Path.Combine(trainset, "Light.wag"), signature +
                     "Wagon ( Light FreightAnim ( freight.s 1 1 ) )", token).ConfigureAwait(false);
                 await File.WriteAllTextAsync(Path.Combine(consists, "partial.con"), signature + """
@@ -744,10 +752,16 @@ namespace Tests.FreeTrainSimulator.Runtime
                         Wagon ( UiD ( 1 ) Flip ( ) WagonData ( Light Stock ) )
                         Wagon ( UiD ( 1 ) WagonData ( Light Stock ) )
                         Wagon ( UiD ( 0 ) WagonData ( Light Stock ) )
+                        Engine ( UiD ( 2 ) EngineData ( Control Stock ) )
                     ) )
                     """, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(consists, "untyped.con"), signature +
+                    "Train ( TrainCfg ( Untyped Engine ( UiD ( 0 ) EngineData ( Untyped Stock ) ) ) )", token).ConfigureAwait(false);
+                FormationModel untyped = await ContentModelConverter.ConvertFormation(folder, "untyped", token).ConfigureAwait(false);
+                VehicleModel untypedMotor = await folder.GetVehicle(untyped.Vehicles[0].VehicleId, token).ConfigureAwait(false);
+                Assert.AreEqual((30_000d, (double?)24_000d, VehiclePropulsion.Unknown), (untypedMotor.Mass, untypedMotor.TractiveForce, untypedMotor.Propulsion));
                 FormationModel partial = await ContentModelConverter.ConvertFormation(folder, "partial", token).ConfigureAwait(false);
-                CollectionAssert.AreEqual(new string[] { null, null, null, "0" }, partial.Vehicles.Select(entry => entry.MemberId).ToArray());
+                CollectionAssert.AreEqual(new string[] { null, null, null, "0", "2" }, partial.Vehicles.Select(entry => entry.MemberId).ToArray());
                 Assert.IsTrue(partial.Vehicles[1].Reversed);
                 VehicleModel incompleteEngine = await folder.GetVehicle(partial.Vehicles[0].VehicleId, token).ConfigureAwait(false);
                 Assert.AreEqual(10_000d, incompleteEngine.Mass);
@@ -815,6 +829,29 @@ namespace Tests.FreeTrainSimulator.Runtime
 
             Assert.IsFalse(Directory.Exists(source));
             string[] formationIds = await File.ReadAllLinesAsync(selectionFile, token).ConfigureAwait(false);
+            ImmutableArray<FormationModelHeader> formations = await folder.GetFormations(token).ConfigureAwait(false);
+            Assert.HasCount(4, formations);
+            FormationModelHeader imported = formations.Single(header => string.Equals(header.Id, formationIds[0], StringComparison.OrdinalIgnoreCase));
+            FormationModelHeader partialHeader = formations.Single(header => header.Id == "partial");
+            Assert.IsNotInstanceOfType<FormationModel>(imported);
+            Assert.AreEqual((2, 1, 1, VehiclePropulsion.Diesel), (imported.VehicleCount, imported.PoweredVehicleCount, imported.UnpoweredVehicleCount, imported.PropulsionKinds));
+            Assert.AreEqual((5, 1, 4, VehiclePropulsion.Unknown), (partialHeader.VehicleCount, partialHeader.PoweredVehicleCount, partialHeader.UnpoweredVehicleCount, partialHeader.PropulsionKinds));
+
+            ImmutableArray<VehicleModelHeader> vehicles = await folder.GetVehicles(token).ConfigureAwait(false);
+            VehicleModelHeader motorHeader = vehicles.Single(header => string.Equals(header.Id, "Stock-Motor.eng", StringComparison.OrdinalIgnoreCase));
+            VehicleModelHeader trailerHeader = vehicles.Single(header => string.Equals(header.Id, "Stock-Trailer.wag", StringComparison.OrdinalIgnoreCase));
+            Assert.IsNotInstanceOfType<VehicleModel>(motorHeader);
+            Assert.AreEqual((TrainCarType.Engine, VehiclePropulsion.Diesel), (motorHeader.Category, motorHeader.Propulsion));
+            Assert.AreEqual(VehicleLoadCapabilities.Passenger, motorHeader.LoadCapabilities);
+            Assert.AreEqual((TrainCarType.Wagon, VehiclePropulsion.None), (trailerHeader.Category, trailerHeader.Propulsion));
+            Assert.AreEqual(VehicleLoadCapabilities.Freight, trailerHeader.LoadCapabilities);
+            VehicleModelHeader controlHeader = vehicles.Single(header => header.Id == "Stock-Control.eng");
+            Assert.AreEqual((TrainCarType.Wagon, VehiclePropulsion.None), (controlHeader.Category, controlHeader.Propulsion));
+            Assert.AreEqual(VehicleLoadCapabilities.Passenger, controlHeader.LoadCapabilities);
+            VehicleModelHeader lightHeader = vehicles.Single(header => header.Id == "Stock-Light.wag");
+            Assert.AreEqual((TrainCarType.Wagon, VehiclePropulsion.None), (lightHeader.Category, lightHeader.Propulsion));
+            Assert.AreEqual(VehicleLoadCapabilities.None, lightHeader.LoadCapabilities);
+
             RouteModel route = await folder.RouteModel(routeId, token).ConfigureAwait(false);
             SimulationRoute simulation = await SimulationRoute.StartAsync(route, token).ConfigureAwait(false);
             InvalidDataException unknown = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>

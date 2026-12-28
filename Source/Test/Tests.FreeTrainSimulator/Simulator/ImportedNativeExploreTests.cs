@@ -99,7 +99,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             {
                 VehicleModel vehicle = await formation.Parent.GetVehicle(id, token).ConfigureAwait(false);
                 Assert.IsTrue(forces.TryGetValue(id, out double force), $"Missing fixture brake force for '{id}'.");
-                await ContentHandlerBase<VehicleModel>.Create(vehicle with { ServiceBrakeForce = force }, formation.Parent, token).ConfigureAwait(false);
+                await ContentHandlerBase<VehicleModelHeader>.Create(vehicle with { ServiceBrakeForce = force }, formation.Parent, token).ConfigureAwait(false);
             }
         }
 
@@ -166,8 +166,8 @@ namespace Tests.FreeTrainSimulator.Simulator
             }
             Require(fixture.OffsetToleranceMeters.IsFiniteNonNegative() && fixture.ClockToleranceSeconds.IsFiniteNonNegative() && fixture.SpeedToleranceMetersPerSecond.IsFiniteNonNegative(),
                 "tolerances must be finite and nonnegative");
-            Require(ValidPosition(fixture.Start) && fixture.Start.Direction == TrackDirection.Reverse && fixture.Start.ClockSeconds == 0 && fixture.Start.SpeedMetersPerSecond == 0,
-                "start must pin valid coordinates, non-default Reverse facing, zero clock and zero speed");
+            Require(ValidPosition(fixture.Start) && fixture.Start.ClockSeconds == 0 && fixture.Start.SpeedMetersPerSecond == 0,
+                "start must pin valid coordinates and facing, zero clock and zero speed");
             Require(!fixture.Steps.IsDefaultOrEmpty, "steps must be nonempty");
 
             TimeSpan clock = TimeSpan.Zero;

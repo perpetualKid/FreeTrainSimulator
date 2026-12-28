@@ -17,13 +17,15 @@ namespace FreeTrainSimulator.Models.Shim
         public static Task<ImmutableArray<RouteModelHeader>> GetRoutes(this FolderModel folderModel, CancellationToken cancellationToken) => RouteModelHandler.GetRoutes(folderModel, cancellationToken);
         public static Task<ImmutableArray<WagonSetModel>> GetWagonSets(this FolderModel folderModel, CancellationToken cancellationToken) => WagonSetModelHandler.GetWagonSets(folderModel, cancellationToken);
         public static ValueTask<ImmutableArray<WagonReferenceModel>> GetLocomotives(this FolderModel folderModel, CancellationToken cancellationToken) => WagonSetModelHandler.GetLocomotives(folderModel, cancellationToken);
+        public static Task<ImmutableArray<FormationModelHeader>> GetFormations(this FolderModel folderModel, CancellationToken cancellationToken) => FormationModelHandler.GetFormations(folderModel, cancellationToken);
+        public static Task<ImmutableArray<VehicleModelHeader>> GetVehicles(this FolderModel folderModel, CancellationToken cancellationToken) => VehicleModelHandler.GetVehicles(folderModel, cancellationToken);
 
         public static Task<FormationModel> GetFormation(this FolderModel folderModel, string formationId, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
             ArgumentException.ThrowIfNullOrEmpty(formationId, nameof(formationId));
 
-            return FormationModelHandler.GetCore(formationId, folderModel, cancellationToken);
+            return FormationModelHandler.GetExtended(formationId, folderModel, cancellationToken);
         }
 
         public static Task<VehicleModel> GetVehicle(this FolderModel folderModel, string vehicleId, CancellationToken cancellationToken)
@@ -31,7 +33,7 @@ namespace FreeTrainSimulator.Models.Shim
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
             ArgumentException.ThrowIfNullOrEmpty(vehicleId, nameof(vehicleId));
 
-            return VehicleModelHandler.GetCore(vehicleId, folderModel, cancellationToken);
+            return VehicleModelHandler.GetExtended(vehicleId, folderModel, cancellationToken);
         }
 
         public static async ValueTask<RouteModel> RouteModel(this FolderModel folderModel, string routeId, CancellationToken cancellationToken)

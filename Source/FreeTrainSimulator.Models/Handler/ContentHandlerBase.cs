@@ -26,6 +26,7 @@ namespace FreeTrainSimulator.Models.Handler
     public abstract partial class ContentHandlerBase<TModel> where TModel : ModelBase
     {
         public const string SaveStateExtension = FileNameExtensions.SaveFile;
+        protected const int MaxContentHeaderLength = 64 * 1024;
 
         protected static readonly string fileExtension = ModelFileResolver<TModel>.FileExtension;
         protected static readonly ConcurrentDictionary<string, bool> collectionUpdateRequired = new ConcurrentDictionary<string, bool>();
@@ -51,6 +52,57 @@ namespace FreeTrainSimulator.Models.Handler
         {
             string path = resolveName ? ModelFileResolver<TModel>.FilePath<TContainer>(name, parent) + SaveStateExtension : name;
             return await ReadModelAsync<TExtendedModel>(path, parent, ignoreSerializationErrors: false, cancellationToken).ConfigureAwait(false);
+        }
+
+        protected static async Task<THeader> FromHeaderFile<THeader, TContainer>(string id, TContainer parent, CancellationToken cancellationToken)
+            where THeader : TModel, IMemoryPackable<THeader>, new() where TContainer : ModelBase
+        {
+            string path = ModelFileResolver<TModel>.FilePath(id, parent) + SaveStateExtension;
+            if (!File.Exists(path))
+                return null;
+
+            try
+            {
+                THeader header = await HeaderModelHandler<THeader>.ReadAsync(path, MaxContentHeaderLength, cancellationToken).ConfigureAwait(false);
+                header.Initialize(parent);
+                return header;
+            }
+            catch (InvalidDataException error)
+            {
+                LogHeaderLoadFailure(ApplicationSession.GetLogger(typeof(ContentHandlerBase<TModel>)), path, error);
+                return null;
+            }
+        }
+
+        protected static async Task<TExtendedModel> GetOrAddExtended<TExtendedModel, TContainer>(string id, TContainer parent, CancellationToken cancellationToken)
+            where TExtendedModel : TModel where TContainer : ModelBase
+        {
+            ArgumentNullException.ThrowIfNull(parent);
+            string key = parent.Hierarchy(id);
+            _ = modelTaskCache.TryGetValue(key, out Task<TModel> cached);
+            if (cached?.IsCompletedSuccessfully == true && await cached.ConfigureAwait(false) is TExtendedModel extended)
+                return extended;
+
+            // Browsing must never wait for a payload read or inherit a payload failure.
+            TExtendedModel model = await FromFile<TExtendedModel, TContainer>(id, parent, cancellationToken).ConfigureAwait(false);
+            if (model != null)
+            {
+                Task<TModel> loaded = Task.FromResult<TModel>(model);
+                _ = cached == null ? modelTaskCache.TryAdd(key, loaded) : modelTaskCache.TryUpdate(key, loaded, cached);
+            }
+
+            return model;
+        }
+
+        protected static Task CreateWithHeader<THeader, TExtendedModel, TContainer>(TExtendedModel model, TContainer parent, CancellationToken cancellationToken)
+            where THeader : TModel, IMemoryPackable<THeader>, new() where TExtendedModel : THeader where TContainer : ModelBase
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            model.RefreshModel();
+            if (MemoryPackSerializer.Serialize<THeader>(model).Length > MaxContentHeaderLength)
+                throw new InvalidDataException($"Content header '{model.Id}' exceeds the {MaxContentHeaderLength}-byte limit.");
+
+            return Create(model, parent, cancellationToken);
         }
 
         private static async Task<TActual> ReadModelAsync<TActual>(string path, ModelBase parent, bool ignoreSerializationErrors, CancellationToken cancellationToken) where TActual : TModel
@@ -132,13 +184,16 @@ namespace FreeTrainSimulator.Models.Handler
         /// is cached or the cached load faulted, and marking the parent collection for refresh.
         /// </summary>
         protected static Task<TModel> GetOrAddCore<TContainer>(string id, TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase
+            => GetOrAddCore(id, parent, (name, container, token) => FromFile(name, container, token), cancellationToken);
+
+        protected static Task<TModel> GetOrAddCore<TContainer>(string id, TContainer parent, Func<string, TContainer, CancellationToken, Task<TModel>> readModel, CancellationToken cancellationToken) where TContainer : ModelBase
         {
             ArgumentNullException.ThrowIfNull(parent, nameof(parent));
             string key = parent.Hierarchy(id);
 
-            if (!modelTaskCache.TryGetValue(key, out Task<TModel> modelTask) || modelTask.IsFaulted)
+            if (!modelTaskCache.TryGetValue(key, out Task<TModel> modelTask) || modelTask.IsFaulted || modelTask.IsCanceled)
             {
-                modelTaskCache[key] = modelTask = FromFile(id, parent, cancellationToken);
+                modelTaskCache[key] = modelTask = readModel(id, parent, cancellationToken);
                 collectionUpdateRequired[parent.Hierarchy()] = true;
             }
 
@@ -150,19 +205,22 @@ namespace FreeTrainSimulator.Models.Handler
         /// when the collection was marked for refresh, is uncached, or the cached load faulted.
         /// </summary>
         protected static Task<ImmutableArray<TModel>> GetOrAddCollection<TContainer>(TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase
+            => GetOrAddCollection(parent, (id, container, token) => FromFile(id, container, token), cancellationToken);
+
+        protected static Task<ImmutableArray<TModel>> GetOrAddCollection<TContainer>(TContainer parent, Func<string, TContainer, CancellationToken, Task<TModel>> readModel, CancellationToken cancellationToken) where TContainer : ModelBase
         {
             ArgumentNullException.ThrowIfNull(parent, nameof(parent));
             string key = parent.Hierarchy();
 
-            if (collectionUpdateRequired.TryRemove(key, out _) || !modelSetTaskCache.TryGetValue(key, out Task<ImmutableArray<TModel>> modelSetTask) || modelSetTask.IsFaulted)
+            if (collectionUpdateRequired.TryRemove(key, out _) || !modelSetTaskCache.TryGetValue(key, out Task<ImmutableArray<TModel>> modelSetTask) || modelSetTask.IsFaulted || modelSetTask.IsCanceled)
             {
-                modelSetTaskCache[key] = modelSetTask = LoadFromFolder(parent, cancellationToken);
+                modelSetTaskCache[key] = modelSetTask = LoadFromFolder(parent, readModel, cancellationToken);
             }
 
             return modelSetTask;
         }
 
-        private static async Task<ImmutableArray<TModel>> LoadFromFolder<TContainer>(TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase
+        private static async Task<ImmutableArray<TModel>> LoadFromFolder<TContainer>(TContainer parent, Func<string, TContainer, CancellationToken, Task<TModel>> readModel, CancellationToken cancellationToken) where TContainer : ModelBase
         {
             string folder = ModelFileResolver<TModel>.FolderPath(parent);
             string pattern = ModelFileResolver<TModel>.WildcardSavePattern;
@@ -179,7 +237,7 @@ namespace FreeTrainSimulator.Models.Handler
                     if (id.EndsWith(fileExtension, StringComparison.OrdinalIgnoreCase))
                         id = id[..^fileExtension.Length];
 
-                    TModel model = await GetOrAddCore(id, parent, token).ConfigureAwait(false);
+                    TModel model = await GetOrAddCore(id, parent, readModel, token).ConfigureAwait(false);
                     if (null != model)
                         results.Add(model);
                 }).ConfigureAwait(false);
@@ -198,5 +256,8 @@ namespace FreeTrainSimulator.Models.Handler
 
         [LoggerMessage(EventId = 2, Level = LogLevel.Error, Message = "{ErrorMessage}")]
         private static partial void LogDirectoryCreationFailure(ILogger logger, string errorMessage);
+
+        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Unable to read content header '{Path}'.")]
+        private static partial void LogHeaderLoadFailure(ILogger logger, string path, Exception error);
     }
 }

@@ -26,6 +26,8 @@ namespace FreeTrainSimulator.Models.Base
 
         public virtual void Initialize(ModelBase parent)
         {
+            if (!ReferenceEquals(_parent, parent))
+                _hierarchy = null;
             _parent = parent;
         }
         #endregion

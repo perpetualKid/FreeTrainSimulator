@@ -20,7 +20,7 @@ using Orts.Formats.Msts.Models;
 namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 {
     /// <summary>Imports one legacy consist and its reusable vehicles.</summary>
-    internal sealed class FormationModelImportHandler : ContentHandlerBase<FormationModel>
+    internal sealed class FormationModelImportHandler : ContentHandlerBase<FormationModelHeader>
     {
         public static Task<FormationModel> ExpandFormationModel(FolderModel folder, string consistId, CancellationToken cancellationToken)
         {
@@ -29,6 +29,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             if (!IsValidSourceName(consistId) || consistId.EndsWith(".con", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Expected a consist filename stem.", nameof(consistId));
 
+            ValidateFileId(consistId, nameof(consistId));
             cancellationToken.ThrowIfCancellationRequested();
             return Convert(consistId, folder, cancellationToken);
         }
@@ -38,9 +39,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             FolderStructure.ContentFolder content = folder.MstsContentFolder();
             string consistPath = content.ConsistFile(consistId);
             ConsistFile consist = ConsistFile.ReadForImport(consistPath);
-            Dictionary<string, string> vehicleIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, VehicleModel> vehicles = new Dictionary<string, VehicleModel>(StringComparer.OrdinalIgnoreCase);
             Dictionary<int, int> occurrences = consist.Train.Wagons.Where(entry => entry.HasUiD).CountBy(entry => entry.UiD).ToDictionary();
             ImmutableArray<FormationVehicle>.Builder entries = ImmutableArray.CreateBuilder<FormationVehicle>();
+            int poweredVehicleCount = 0;
+            VehiclePropulsion propulsionKinds = VehiclePropulsion.None;
 
             foreach (Wagon entry in consist.Train.Wagons)
             {
@@ -60,19 +63,22 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     throw Invalid($"Expected a vehicle basename and a single TRAINSET folder at position {entries.Count + 1}.");
 
                 string vehiclePath = powered ? content.EngineFile(trainset, basename) : content.WagonFile(trainset, basename);
-                if (!vehicleIds.TryGetValue(vehiclePath, out string vehicleId))
+                if (!vehicles.TryGetValue(vehiclePath, out VehicleModel vehicle))
                 {
                     if (File.Exists(Path.Combine(content.TrainSetsFolder, trainset, "OpenRails", Path.GetFileName(vehiclePath))))
                         throw Invalid($"Open Rails vehicle overlay is not supported for '{vehiclePath}'.");
 
-                    VehicleModel vehicle = await VehicleModelImportHandler.Convert(vehiclePath, basename, powered, folder, cancellationToken).ConfigureAwait(false);
-                    vehicleId = vehicle.Id;
-                    vehicleIds.Add(vehiclePath, vehicleId);
+                    vehicle = await VehicleModelImportHandler.Convert(vehiclePath, basename, powered, folder, cancellationToken).ConfigureAwait(false);
+                    vehicles.Add(vehiclePath, vehicle);
                 }
+
+                if (vehicle.Propulsion != VehiclePropulsion.None)
+                    poweredVehicleCount++;
+                propulsionKinds |= vehicle.Propulsion;
 
                 entries.Add(new FormationVehicle()
                 {
-                    VehicleId = vehicleId,
+                    VehicleId = vehicle.Id,
                     Reversed = entry.Flip,
                     MemberId = uniqueId ? entry.UiD.ToString(CultureInfo.InvariantCulture) : null,
                 });
@@ -82,11 +88,13 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             {
                 Id = consistId,
                 Name = consist.Name,
+                VehicleCount = entries.Count,
+                PoweredVehicleCount = poweredVehicleCount,
+                PropulsionKinds = propulsionKinds,
                 Vehicles = entries.ToImmutable(),
             };
-            cancellationToken.ThrowIfCancellationRequested();
-            await Create(formation, folder, cancellationToken).ConfigureAwait(false);
-            modelTaskCache[formation.Hierarchy()] = Task.FromResult(formation);
+            await CreateWithHeader<FormationModelHeader, FormationModel, FolderModel>(formation, folder, cancellationToken).ConfigureAwait(false);
+            modelTaskCache[formation.Hierarchy()] = Task.FromResult<FormationModelHeader>(formation);
             collectionUpdateRequired[folder.Hierarchy()] = true;
             return formation;
 

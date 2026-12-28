@@ -1,16 +1,11 @@
-using FreeTrainSimulator.Models.Base;
-
 using MemoryPack;
 
 namespace FreeTrainSimulator.Models.Content
 {
     /// <summary>Reusable vehicle data for the native longitudinal motion model.</summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    [ModelResolver("Vehicles", ".vehicle")]
-    public sealed partial record VehicleModel : ModelBase
+    public sealed partial record VehicleModel : VehicleModelHeader
     {
-        public override FolderModel Parent => _parent as FolderModel;
-
         /// <summary>Vehicle mass in kilograms for the modeled load condition.</summary>
         public required double Mass { get; init; }
 

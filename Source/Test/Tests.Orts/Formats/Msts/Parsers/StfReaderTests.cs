@@ -1897,10 +1897,8 @@ namespace Tests.Orts.Formats.Msts.Parsers
                 Assert.IsTrue(consist.Train.Wagons[1].HasUiD);
                 Assert.AreEqual(0, consist.Train.Wagons[1].UiD);
                 Assert.IsTrue(consist.Train.Wagons[1].Flip);
-                EngineFile engine = EngineFile.ReadForImport(enginePath);
-                Assert.AreEqual(40000d, engine.Mass);
-                Assert.AreEqual(60000d, engine.MaxForce);
-                Assert.AreEqual(20000d, WagonFile.ReadForImport(wagonPath).Mass);
+                Assert.AreEqual(((double?)40000d, (double?)60000d, "Engine", "Diesel"), EngineFile.ReadForImport(enginePath));
+                Assert.AreEqual(((double?)20000d, "Freight"), WagonFile.ReadForImport(wagonPath));
             }
             finally
             {
@@ -1956,9 +1954,9 @@ namespace Tests.Orts.Formats.Msts.Parsers
             try
             {
                 File.WriteAllText(path, Signature + $"Wagon ( A Mass ( {mass} ) ) Engine ( A MaxForce ( {force} ) )");
-                EngineFile engine = EngineFile.ReadForImport(path);
-                Assert.AreEqual(expectedMass, engine.Mass);
-                Assert.AreEqual(expectedForce, engine.MaxForce);
+                (double? actualMass, double? actualForce, _, _) = EngineFile.ReadForImport(path);
+                Assert.AreEqual(expectedMass, actualMass);
+                Assert.AreEqual(expectedForce, actualForce);
             }
             finally
             {
@@ -1979,9 +1977,9 @@ namespace Tests.Orts.Formats.Msts.Parsers
                 Assert.IsFalse(consist.Train.Wagons[0].HasUiD);
                 Assert.IsNull(consist.Train.Wagons[0].LoadDataList);
                 File.WriteAllText(path, Signature + "Wagon ( A FreightAnim ( Mass ( 5t ) ) ) Engine ( A ORTSExtra ( MaxForce ( 8kN ) ) )");
-                EngineFile engine = EngineFile.ReadForImport(path);
-                Assert.IsNull(engine.Mass);
-                Assert.IsNull(engine.MaxForce);
+                (double? mass, double? force, _, _) = EngineFile.ReadForImport(path);
+                Assert.IsNull(mass);
+                Assert.IsNull(force);
             }
             finally
             {

@@ -27,43 +27,43 @@ namespace Orts.Formats.Msts.Files
     public class WagonFile
     {
         public string Name { get; private set; }
-        /// <summary>Explicit mass in kilograms, or null if absent or read in compatibility mode.</summary>
-        public double? Mass { get; }
 
         public WagonFile(string fileName)
-            : this(fileName, forImport: false)
-        {
-        }
-
-        public static WagonFile ReadForImport(string fileName) => new WagonFile(fileName, forImport: true);
-
-        private WagonFile(string fileName, bool forImport)
         {
             Name = Path.GetFileNameWithoutExtension(fileName);
-            using (STFReader stf = new STFReader(fileName, useTree: false, forImport))
+            using (STFReader stf = new STFReader(fileName, useTree: false))
             {
-                bool found = false;
-                double? mass = null;
                 stf.ParseFile(new STFReader.TokenProcessor[] {
                     new STFReader.TokenProcessor("wagon", () =>
                     {
-                        if (forImport)
-                        {
-                            (string name, double? value) = ReadWagonBlock(stf);
-                            Name = name ?? Name;
-                            mass = value;
-                            found = true;
-                            return;
-                        }
                         stf.ReadString();
                         stf.ParseBlock(new STFReader.TokenProcessor[] {
                             new STFReader.TokenProcessor("name", ()=>{ Name = stf.ReadStringBlock(null); }),
                         });
                     }),
                 });
-                if (forImport && !found)
+            }
+        }
+
+        /// <summary>Reads declared mass in kilograms and the source wagon type for native import.</summary>
+        public static (double? Mass, string WagonType) ReadForImport(string fileName)
+        {
+            using (STFReader stf = new STFReader(fileName, useTree: false, forImport: true))
+            {
+                bool found = false;
+                double? mass = null;
+                string wagonType = null;
+                stf.ParseFile(new STFReader.TokenProcessor[] {
+                    new STFReader.TokenProcessor("wagon", () =>
+                    {
+                        (mass, wagonType) = ReadWagonBlock(stf);
+                        found = true;
+                    }),
+                });
+                if (!found)
                     throw stf.InvalidStfData("Expected a Wagon block.");
-                Mass = mass;
+
+                return (mass, wagonType);
             }
         }
 
@@ -76,17 +76,20 @@ namespace Orts.Formats.Msts.Files
                 throw stf.InvalidStfData($"Expected a {record} label.");
         }
 
-        internal static (string Name, double? Mass) ReadWagonBlock(STFReader stf)
+        internal static (double? Mass, string WagonType) ReadWagonBlock(STFReader stf)
         {
             ReadVehicleBlockStart(stf, "Wagon");
-            string name = null;
             double? mass = null;
+            string type = null;
             stf.ParseBlock(new STFReader.TokenProcessor[] {
-                new STFReader.TokenProcessor("name", () => name = stf.ReadStringBlock(null)),
+                new STFReader.TokenProcessor("name", () => _ = stf.ReadStringBlock(null)),
                 new STFReader.TokenProcessor("mass", () => mass = stf.ReadFloatBlock(STFReader.Units.Mass, 0)),
+                new STFReader.TokenProcessor("type", () => type = ReadOptionalType(stf)),
             });
-            return (name, mass);
+            return (mass, type);
         }
+
+        internal static string ReadOptionalType(STFReader stf) => stf.PeekPastWhitespace() == '(' ? stf.ReadStringBlock(null) : null;
 
         public override string ToString()
         {

@@ -1252,7 +1252,7 @@ namespace FreeTrainSimulator.Common
     }
 
     /// <summary>
-    /// Defines different wagon types such as used in consist definition
+    /// Classifies rail vehicles by role, not by what they carry.
     /// </summary>
     public enum TrainCarType
     {
@@ -1272,6 +1272,27 @@ namespace FreeTrainSimulator.Common
         /// End-Of-Train devices
         /// </summary>
         Eot,
+    }
+
+    /// <summary>Vehicle propulsion; formation metadata can combine multiple kinds.</summary>
+    [Flags]
+    public enum VehiclePropulsion
+    {
+        None = 0,
+        /// <summary>The vehicle is classified as powered, but its propulsion type is unknown.</summary>
+        Unknown = 1,
+        Steam = 2,
+        Diesel = 4,
+        Electric = 8,
+    }
+
+    [Flags]
+    public enum VehicleLoadCapabilities
+    {
+        /// <summary>No carrying capability is recorded.</summary>
+        None = 0,
+        Passenger = 1,
+        Freight = 2,
     }
 
     /// <summary>
