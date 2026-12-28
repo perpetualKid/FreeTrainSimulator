@@ -14,10 +14,10 @@ namespace FreeTrainSimulator.Models.Content
         /// <summary>Vehicle mass in kilograms for the modeled load condition.</summary>
         public required double Mass { get; init; }
 
-        /// <summary>Force in newtons at full traction demand; zero for an unpowered vehicle.</summary>
-        public required double TractiveForce { get; init; }
+        /// <summary>Full-demand force in newtons; zero for an unpowered vehicle, null when unknown.</summary>
+        public double? TractiveForce { get; init; }
 
-        /// <summary>Effective longitudinal braking force in newtons at full service brake demand.</summary>
+        /// <summary>Default effective service-brake force in newtons, or zero when no default is known.</summary>
         public required double ServiceBrakeForce { get; init; }
     }
 }

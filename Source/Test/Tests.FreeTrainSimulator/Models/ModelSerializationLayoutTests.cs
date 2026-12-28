@@ -38,7 +38,7 @@ namespace Tests.FreeTrainSimulator.Models
             [typeof(ContentModel)] = ["Id", "Name", "Version", "Tags", "ContentFolders"],
             [typeof(FolderModel)] = ["Id", "Name", "Version", "Tags", "ContentPath"],
             [typeof(FormationModel)] = ["Id", "Name", "Version", "Tags", "Vehicles"],
-            [typeof(FormationVehicle)] = ["VehicleId", "Reversed"],
+            [typeof(FormationVehicle)] = ["VehicleId", "Reversed", "MemberId"],
             [typeof(PathModel)] = ["Id", "Name", "Version", "Tags", "Start", "End", "PlayerPath", "ValidationState", "PathNodes"],
             [typeof(PathModelHeader)] = ["Id", "Name", "Version", "Tags", "Start", "End", "PlayerPath", "ValidationState"],
             [typeof(PathNode)] = ["Location", "NodeType", "NodeIndex", "NextMainNode", "NextSidingNode", "WaitInfo"],

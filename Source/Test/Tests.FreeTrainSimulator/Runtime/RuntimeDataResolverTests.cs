@@ -13,6 +13,7 @@ using FreeTrainSimulator.Common.Xna;
 using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
+using FreeTrainSimulator.Models.Imported.ImportHandler;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Models.Signalling;
 using FreeTrainSimulator.Models.Track;
@@ -315,21 +316,29 @@ namespace Tests.FreeTrainSimulator.Runtime
         };
 
         [TestMethod]
-        public async Task ExploreRejectsJunctionDepartureWithoutReciprocalVectorEnd()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task ExploreRejectsJunctionDepartureWithoutReciprocalVectorEnd(bool missingBacklink)
         {
             _ = GameService<TrackWorld>.Set(null, null);
             TrackDatabase database = CreateJunctionDatabase(1);
             TrackNodeConnectorIndex junction = database.TrackNodeConnectors[4];
-            TrackNodeConnector wrongEnd = junction.TrackNodeConnectors[2] with { Direction = TrackDirection.Reverse };
+            ImmutableArray<TrackNodeConnector> pins = junction.TrackNodeConnectors;
             database = database with
             {
                 TrackNodeConnectors = database.TrackNodeConnectors.SetItem(4, junction with
                 {
-                    TrackNodeConnectors = junction.TrackNodeConnectors.SetItem(2, wrongEnd),
+                    TrackNodeConnectors = missingBacklink ? pins.SetItem(0, pins[0] with { Link = 2 })
+                        : pins.SetItem(2, pins[2] with { Direction = TrackDirection.Reverse }),
                 }),
             };
             RouteModel route = await CreateRouteAsync(database).ConfigureAwait(false);
             SimulationRoute simulation = await SimulationRoute.StartAsync(route, TestContext.CancellationToken).ConfigureAwait(false);
+            if (!missingBacklink)
+            {
+                await SaveDivergingPathAsync(route, "wrong-end", 40).ConfigureAwait(false);
+                await Assert.ThrowsExactlyAsync<InvalidDataException>(() => simulation.StartExploreAsync("wrong-end", 1, 1, TestContext.CancellationToken)).ConfigureAwait(false);
+            }
             ExploreSession session = simulation.StartExplore(CreateExploreStart(), pilotRates);
             session.ApplyControls(new DrivingControls { Traction = 1 });
             ExploreState before = session.Observe();
@@ -683,6 +692,156 @@ namespace Tests.FreeTrainSimulator.Runtime
             // Leave the order edit for the next process to observe with an empty cache.
             FormationModel original = replay.Formation;
             await TestModelHandler<FormationModel>.SaveAsync(original with { Vehicles = [original.Vehicles[1], original.Vehicles[0]] }, folder).ConfigureAwait(false);
+        }
+
+        [TestMethod]
+        public async Task ExploreDrivesImportedFormationWithoutLegacySource()
+        {
+            Assert.IsTrue(await NativeTestIsolation.InvokeSequenceAsync(typeof(RuntimeDataResolverTests),
+                [(nameof(RunImportedFormationAsync), [true]), (nameof(RunImportedFormationAsync), [false])], TestContext).ConfigureAwait(false));
+        }
+
+        internal async Task RunImportedFormationAsync(bool importing)
+        {
+            const string routeId = "imported-formation-route";
+            const string pathId = "diverging";
+            const string consistId = "imported";
+            CancellationToken token = TestContext.CancellationToken;
+            string source = Path.Combine(ModelStore.ContentRoot, "legacy-formation-fixture");
+            FolderModel folder = new FolderModel("imported-formation", source, new ContentModel());
+            string selectionFile = Path.Combine(ModelStore.ContentRoot, "imported-formation-id.txt");
+            if (importing)
+            {
+                const string signature = "SIMISA@@@@@@@@@@JINX0D0t______\n\n";
+                string consists = Directory.CreateDirectory(Path.Combine(source, "TRAINS", "CONSISTS")).FullName;
+                string trainset = Directory.CreateDirectory(Path.Combine(source, "TRAINS", "TRAINSET", "Stock")).FullName;
+                await File.WriteAllTextAsync(Path.Combine(consists, consistId + ".con"), signature + """
+                    Train ( TrainCfg ( Imported
+                        Name ( Comment ( "editor label" ) Include )
+                        Engine ( UiD ( 9 ) EngineData ( Motor Stock ) )
+                        Wagon ( UiD ( 0 ) Flip ( ) WagonData ( Trailer Stock ) )
+                    ) )
+                    """, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(trainset, "Motor.eng"), signature + """
+                    Wagon ( Motor Type ( Engine ) Mass ( 40t ) MaxBrakeForce ( 100kN ) )
+                    Engine ( Motor Type ( Diesel ) MaxForce ( 60kN ) )
+                    """, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(trainset, "Trailer.wag"), "\t" + signature + """
+                    Wagon ( Trailer Type ( Freight ) Comment "editor note" Mass ( 20t )
+                        UnknownBlock ( ")" "(" Comment ( Include ( ignored.inc ) ) )
+                        #marker "("
+                        MaxBrakeForce ( 100kN )
+                        Comment "trailing note"
+                    )
+                    """, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(trainset, "SubMotor.eng"), signature +
+                    "Wagon ( SubMotor Mass ( 20q ) ) Engine ( SubMotor ORTSOptional ( 1 ) )", token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(trainset, "Light.wag"), signature +
+                    "Wagon ( Light FreightAnim ( freight.s 1 1 ) )", token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(consists, "partial.con"), signature + """
+                    Train ( TrainCfg ( Partial
+                        Engine ( EngineData ( SubMotor Stock ) )
+                        Wagon ( UiD ( 1 ) Flip ( ) WagonData ( Light Stock ) )
+                        Wagon ( UiD ( 1 ) WagonData ( Light Stock ) )
+                        Wagon ( UiD ( 0 ) WagonData ( Light Stock ) )
+                    ) )
+                    """, token).ConfigureAwait(false);
+                FormationModel partial = await ContentModelConverter.ConvertFormation(folder, "partial", token).ConfigureAwait(false);
+                CollectionAssert.AreEqual(new string[] { null, null, null, "0" }, partial.Vehicles.Select(entry => entry.MemberId).ToArray());
+                Assert.IsTrue(partial.Vehicles[1].Reversed);
+                VehicleModel incompleteEngine = await folder.GetVehicle(partial.Vehicles[0].VehicleId, token).ConfigureAwait(false);
+                Assert.AreEqual(10_000d, incompleteEngine.Mass);
+                Assert.IsNull(incompleteEngine.TractiveForce);
+                Assert.AreEqual(10_000d, (await folder.GetVehicle(partial.Vehicles[1].VehicleId, token).ConfigureAwait(false)).Mass);
+
+                await RejectSourceEditAsync(Path.Combine(consists, consistId + ".con"), "Train (", "Unexpected (", "Expected 'train' block").ConfigureAwait(false);
+                await RejectSourceEditAsync(Path.Combine(consists, consistId + ".con"), "Motor Stock", "\"Sub\\Motor\" Stock", "vehicle basename").ConfigureAwait(false);
+                await RejectSourceEditAsync(Path.Combine(consists, consistId + ".con"), "Train (", "Include ( missing.inc )\nTrain (", "Include").ConfigureAwait(false);
+                await RejectSourceEditAsync(Path.Combine(trainset, "Trailer.wag"), "Mass ( 20t )", "UnknownBlock ( Include ( missing.inc ) ) Mass ( 20t )", "Include").ConfigureAwait(false);
+
+                FormationModel first = await ContentModelConverter.ConvertFormation(folder, consistId, token).ConfigureAwait(false);
+                string motorId = first.Vehicles[0].VehicleId;
+                Assert.AreEqual(consistId, first.Id);
+                Assert.AreEqual("Stock-Motor.eng", motorId);
+                Assert.AreEqual(0d, (await folder.GetVehicle(motorId, token).ConfigureAwait(false)).ServiceBrakeForce);
+
+                FormationModel formation = await ContentModelConverter.ConvertFormation(folder, consistId.ToUpperInvariant(), token).ConfigureAwait(false);
+                Assert.AreEqual("Include", formation.Name);
+                Assert.AreEqual(first.Id, formation.Id, true);
+                Assert.AreEqual(motorId, formation.Vehicles[0].VehicleId);
+                Assert.AreSame(formation, await folder.GetFormation(formation.Id, token).ConfigureAwait(false));
+
+                string stockA = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(trainset), "Stock-A")).FullName;
+                File.Copy(Path.Combine(trainset, "Trailer.wag"), Path.Combine(stockA, "Coach%2D.wag"));
+                File.Copy(Path.Combine(trainset, "Trailer.wag"), Path.Combine(trainset, "A-Coach%2D.wag"));
+                string originalConsist = await File.ReadAllTextAsync(Path.Combine(consists, consistId + ".con"), token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(consists, "other.con"), originalConsist.Replace(
+                    "Wagon ( UiD ( 0 ) Flip ( ) WagonData ( Trailer Stock ) )", """
+                    Wagon ( UiD ( 0 ) Flip ( ) WagonData ( TRAILER stock ) )
+                    Wagon ( UiD ( 1 ) WagonData ( Coach%2D Stock-A ) )
+                    Wagon ( UiD ( 2 ) WagonData ( A-Coach%2D Stock ) )
+                    """, StringComparison.Ordinal), token).ConfigureAwait(false);
+                FormationModel other = await ContentModelConverter.ConvertFormation(folder, "other", token).ConfigureAwait(false);
+                Assert.AreNotEqual(formation.Id, other.Id);
+                Assert.AreEqual(formation.Vehicles[0].VehicleId, other.Vehicles[0].VehicleId, true);
+                Assert.AreEqual(formation.Vehicles[1].VehicleId, other.Vehicles[1].VehicleId, true);
+                Assert.AreEqual("Stock%2DA-Coach%252D.wag", other.Vehicles[2].VehicleId);
+                Assert.AreEqual("Stock-A%2DCoach%252D.wag", other.Vehicles[3].VehicleId);
+                await ImportedNativeExploreTests.SupplyFixtureBrakesAsync(formation, ImmutableDictionary<string, double>.Empty
+                    .Add("Stock-Motor.eng", 50_000).Add("Stock-Trailer.wag", 10_000), token).ConfigureAwait(false);
+                RouteModel authored = await CreateRouteAsync(CreateJunctionDatabase(0), routeId, folder).ConfigureAwait(false);
+                await SaveDivergingPathAsync(authored, pathId, 70).ConfigureAwait(false);
+                await File.WriteAllLinesAsync(selectionFile, [formation.Id, other.Id], token).ConfigureAwait(false);
+                Directory.Delete(source, recursive: true);
+                return;
+
+                async Task RejectSourceEditAsync(string path, string originalText, string replacement, string diagnostic)
+                {
+                    string original = await File.ReadAllTextAsync(path, token).ConfigureAwait(false);
+                    Assert.Contains(originalText, original);
+                    await File.WriteAllTextAsync(path, original.Replace(originalText, replacement, StringComparison.Ordinal), token).ConfigureAwait(false);
+                    try
+                    {
+                        InvalidDataException error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                            ContentModelConverter.ConvertFormation(folder, consistId, token)).ConfigureAwait(false);
+                        Assert.Contains(diagnostic.ToUpperInvariant(), error.Message.ToUpperInvariant());
+                    }
+                    finally
+                    {
+                        await File.WriteAllTextAsync(path, original, token).ConfigureAwait(false);
+                    }
+                }
+            }
+
+            Assert.IsFalse(Directory.Exists(source));
+            string[] formationIds = await File.ReadAllLinesAsync(selectionFile, token).ConfigureAwait(false);
+            RouteModel route = await folder.RouteModel(routeId, token).ConfigureAwait(false);
+            SimulationRoute simulation = await SimulationRoute.StartAsync(route, token).ConfigureAwait(false);
+            InvalidDataException unknown = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                simulation.StartExploreAsync(pathId, "partial", token)).ConfigureAwait(false);
+            Assert.Contains("known tractive force", unknown.Message);
+            InvalidDataException incomplete = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+                simulation.StartExploreAsync(pathId, formationIds[1], token)).ConfigureAwait(false);
+            Assert.Contains("invalid mass or force data", incomplete.Message);
+            ExploreSession session = await simulation.StartExploreAsync(pathId, formationIds[0], token).ConfigureAwait(false);
+            Assert.HasCount(2, session.Formation.Vehicles);
+            FormationVehicle motor = session.Formation.Vehicles[0];
+            FormationVehicle trailer = session.Formation.Vehicles[1];
+            Assert.AreEqual("9", motor.MemberId);
+            Assert.AreEqual("0", trailer.MemberId);
+            Assert.IsFalse(motor.Reversed);
+            Assert.IsTrue(trailer.Reversed);
+            VehicleModel motorDefinition = await folder.GetVehicle(motor.VehicleId, token).ConfigureAwait(false);
+            VehicleModel trailerDefinition = await folder.GetVehicle(trailer.VehicleId, token).ConfigureAwait(false);
+            Assert.AreEqual((40_000d, (double?)60_000d, 50_000d), (motorDefinition.Mass, motorDefinition.TractiveForce, motorDefinition.ServiceBrakeForce));
+            Assert.AreEqual((20_000d, (double?)0d, 10_000d), (trailerDefinition.Mass, trailerDefinition.TractiveForce, trailerDefinition.ServiceBrakeForce));
+
+            session.ApplyControls(new DrivingControls { Traction = 1 });
+            session.Step(TimeSpan.FromSeconds(6));
+            AssertFormationCheckpoint(session.Observe(), 6, 6, 92);
+            session.ApplyControls(new DrivingControls { Brake = 1 });
+            session.Step(TimeSpan.FromSeconds(7));
+            AssertFormationCheckpoint(session.Observe(), 13, 0, 74);
         }
 
         private static void AssertFormationCheckpoint(ExploreState state, int seconds, double speed, double offset)

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+﻿using System.IO;
 
 namespace FreeTrainSimulator.Common
 {
@@ -44,5 +44,8 @@ namespace FreeTrainSimulator.Common
         /// The file extension for PNG image files.
         /// </summary>
         public const string ImageFile = ".png";
+
+        /// <summary>Checks that a filename component is not blank, has no invalid filename characters, and does not end in a dot or space.</summary>
+        public static bool ValidateFileNameComponent(this string name) => !string.IsNullOrWhiteSpace(name) && !name.EndsWith('.') && !name.EndsWith(' ') && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
     }
 }

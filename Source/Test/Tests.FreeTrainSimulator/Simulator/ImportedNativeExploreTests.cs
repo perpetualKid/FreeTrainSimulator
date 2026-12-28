@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
@@ -62,13 +63,15 @@ namespace Tests.FreeTrainSimulator.Simulator
             }
 
             _ = await NativeTestIsolation.InvokeSequenceAsync(typeof(ImportedNativeExploreTests),
-                [(nameof(ImportAsync), [source, fixture.FolderId]), (nameof(DriveAsync), [fixture with { LegacySourceDirectory = string.Empty }])],
+                [(nameof(ImportAsync), [source, fixture.FolderId, fixture.Formation]),
+                    (nameof(DriveAsync), [fixture with { LegacySourceDirectory = string.Empty, Formation = null }, fixture.Formation != null])],
                 TestContext).ConfigureAwait(false);
         }
 
         private static string CopiedSourcePath => Path.Combine(Path.GetDirectoryName(ModelStore.ContentRoot), "LegacySource");
+        private static string ImportedFormationIdPath => Path.Combine(Path.GetDirectoryName(ModelStore.ContentRoot), "formation-id.txt");
 
-        internal async Task ImportAsync(string source, string folderId)
+        internal async Task ImportAsync(string source, string folderId, FormationSelection formationSelection)
         {
             CancellationToken token = TestContext.CancellationToken;
             string copy = CopiedSourcePath;
@@ -76,12 +79,31 @@ namespace Tests.FreeTrainSimulator.Simulator
             Require(Path.IsPathRooted(relativeCopy) || relativeCopy.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal), "the source must not contain the worker directory");
             await CopySnapshotAsync(new DirectoryInfo(source), copy, token).ConfigureAwait(false);
             ContentModel content = await ((ContentModel)null).Setup([(folderId, copy)], token).ConfigureAwait(false);
-            await ContentModelConverter.ConvertConfiguredFolder(content.ContentFolders.Single(), true, token).ConfigureAwait(false);
+            FolderModel folder = content.ContentFolders.Single();
+            await ContentModelConverter.ConvertConfiguredFolder(folder, true, token).ConfigureAwait(false);
+            if (formationSelection != null)
+            {
+                FormationModel formation = await ContentModelConverter.ConvertFormation(folder, formationSelection.ConsistId, token).ConfigureAwait(false);
+                await SupplyFixtureBrakesAsync(formation, formationSelection.ServiceBrakeForces, token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(ImportedFormationIdPath, formation.Id, token).ConfigureAwait(false);
+            }
             Directory.Delete(copy, recursive: true);
             TestContext.WriteLine(EvidencePrefix + "{\"status\":\"passed\",\"phase\":\"import\"}");
         }
 
-        internal async Task DriveAsync(Fixture fixture)
+        // Temporary fixture input until native brake dynamics can determine effective service braking.
+        internal static async Task SupplyFixtureBrakesAsync(FormationModel formation, ImmutableDictionary<string, double> forces, CancellationToken token)
+        {
+            forces = forces.WithComparers(StringComparer.OrdinalIgnoreCase);
+            foreach (string id in formation.Vehicles.Select(entry => entry.VehicleId).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                VehicleModel vehicle = await formation.Parent.GetVehicle(id, token).ConfigureAwait(false);
+                Assert.IsTrue(forces.TryGetValue(id, out double force), $"Missing fixture brake force for '{id}'.");
+                await ContentHandlerBase<VehicleModel>.Create(vehicle with { ServiceBrakeForce = force }, formation.Parent, token).ConfigureAwait(false);
+            }
+        }
+
+        internal async Task DriveAsync(Fixture fixture, bool useImportedFormation)
         {
             CancellationToken token = TestContext.CancellationToken;
             ContentModel content = await ((ContentModel)null).Get(token).ConfigureAwait(false);
@@ -90,7 +112,9 @@ namespace Tests.FreeTrainSimulator.Simulator
             RouteModel route = await folder.RouteModel(fixture.RouteId, token).ConfigureAwait(false);
             Require(route != null, "the selected native route was not persisted");
             SimulationRoute runtime = await SimulationRoute.StartAsync(route, token).ConfigureAwait(false);
-            ExploreSession session = await runtime.StartExploreAsync(fixture.PathId, fixture.TractionAcceleration, fixture.BrakeDeceleration, token).ConfigureAwait(false);
+            ExploreSession session = useImportedFormation
+                ? await runtime.StartExploreAsync(fixture.PathId, await File.ReadAllTextAsync(ImportedFormationIdPath, token).ConfigureAwait(false), token).ConfigureAwait(false)
+                : await runtime.StartExploreAsync(fixture.PathId, fixture.TractionAcceleration, fixture.BrakeDeceleration, token).ConfigureAwait(false);
 
             Checkpoint(0, fixture.Start, default);
             for (int index = 0; index < fixture.Steps.Length; index++)
@@ -132,8 +156,15 @@ namespace Tests.FreeTrainSimulator.Simulator
             Require(fixture != null, "fixture JSON must contain an object");
             Require(!string.IsNullOrWhiteSpace(fixture.LegacySourceDirectory), "legacySourceDirectory is required");
             Require(ValidId(fixture.FolderId) && ValidId(fixture.RouteId) && ValidId(fixture.PathId), "folderId, routeId and pathId must be nonempty model IDs, not paths");
-            Require(Positive(fixture.TractionAcceleration) && Positive(fixture.BrakeDeceleration), "traction and braking rates must be finite and positive");
-            Require(Nonnegative(fixture.OffsetToleranceMeters) && Nonnegative(fixture.ClockToleranceSeconds) && Nonnegative(fixture.SpeedToleranceMetersPerSecond),
+            if (fixture.Formation == null)
+                Require(fixture.TractionAcceleration.IsFinitePositive() && fixture.BrakeDeceleration.IsFinitePositive(), "traction and braking rates must be finite and positive");
+            else
+            {
+                Require(fixture.TractionAcceleration == 0 && fixture.BrakeDeceleration == 0, "formation fixtures must not supply motion rates");
+                Require(ValidId(fixture.Formation.ConsistId) && fixture.Formation.ServiceBrakeForces?.Count > 0 &&
+                    fixture.Formation.ServiceBrakeForces.Values.All(FloatingPointExtensions.IsFinitePositive), "formation requires a consist ID and positive service brake forces in newtons");
+            }
+            Require(fixture.OffsetToleranceMeters.IsFiniteNonNegative() && fixture.ClockToleranceSeconds.IsFiniteNonNegative() && fixture.SpeedToleranceMetersPerSecond.IsFiniteNonNegative(),
                 "tolerances must be finite and nonnegative");
             Require(ValidPosition(fixture.Start) && fixture.Start.Direction == TrackDirection.Reverse && fixture.Start.ClockSeconds == 0 && fixture.Start.SpeedMetersPerSecond == 0,
                 "start must pin valid coordinates, non-default Reverse facing, zero clock and zero speed");
@@ -146,7 +177,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             foreach (DriveStep step in fixture.Steps)
             {
                 Require(step != null && step.Traction >= 0 && step.Traction <= 1 && step.Brake >= 0 && step.Brake <= 1 &&
-                    Positive(step.DurationSeconds) && ValidPosition(step.Expected), "each step must pin valid controls, duration and checkpoint");
+                    step.DurationSeconds.IsFinitePositive() && ValidPosition(step.Expected), "each step must pin valid controls, duration and checkpoint");
                 TimeSpan duration = TimeSpan.FromSeconds(step.DurationSeconds);
                 clock += duration;
                 Require(duration > TimeSpan.Zero && duration.TotalSeconds > fixture.ClockToleranceSeconds &&
@@ -164,9 +195,7 @@ namespace Tests.FreeTrainSimulator.Simulator
 
         private static bool ValidId(string value) => !string.IsNullOrWhiteSpace(value) && value != "." && value != ".." && value.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
         private static bool ValidPosition(Position position) => position != null && position.NodeIndex > 0 && position.SectionIndex >= 0 &&
-            Enum.IsDefined(position.Direction) && Nonnegative(position.SectionOffsetMeters) && Nonnegative(position.ClockSeconds) && Nonnegative(position.SpeedMetersPerSecond);
-        private static bool Positive(double value) => double.IsFinite(value) && value > 0;
-        private static bool Nonnegative(double value) => double.IsFinite(value) && value >= 0;
+            Enum.IsDefined(position.Direction) && position.SectionOffsetMeters.IsFiniteNonNegative() && position.ClockSeconds.IsFiniteNonNegative() && position.SpeedMetersPerSecond.IsFiniteNonNegative();
 
         private static void Require(bool condition, string message)
         {
@@ -208,13 +237,20 @@ namespace Tests.FreeTrainSimulator.Simulator
             public required string FolderId { get; init; }
             public required string RouteId { get; init; }
             public required string PathId { get; init; }
-            public required double TractionAcceleration { get; init; }
-            public required double BrakeDeceleration { get; init; }
+            public double TractionAcceleration { get; init; }
+            public double BrakeDeceleration { get; init; }
+            public FormationSelection Formation { get; init; }
             public required double OffsetToleranceMeters { get; init; }
             public required double ClockToleranceSeconds { get; init; }
             public required double SpeedToleranceMetersPerSecond { get; init; }
             public required Position Start { get; init; }
             public required ImmutableArray<DriveStep> Steps { get; init; }
+        }
+
+        internal sealed record FormationSelection
+        {
+            public required string ConsistId { get; init; }
+            public required ImmutableDictionary<string, double> ServiceBrakeForces { get; init; }
         }
 
         internal sealed record DriveStep

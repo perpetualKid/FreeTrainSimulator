@@ -1180,7 +1180,11 @@ namespace FreeTrainSimulator.Runtime.Track
             }
 
             if (incomingIdx < 0)
+            {
+                if (useDefaultSwitchRoutes)
+                    throw new InvalidOperationException($"Native junction {junctionNode.NodeIndex} has no reciprocal end for rail node {node.NodeIndex}.");
                 return null;
+            }
 
             TrackNodeConnector outgoing;
             if (incomingIdx < junctionConnectors.InboundCount)

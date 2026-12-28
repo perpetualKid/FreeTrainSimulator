@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Microsoft.Xna.Framework;
 
+using Orts.Formats.Msts.Files;
 using Orts.Formats.Msts.Parsers;
 
 namespace Tests.Orts.Formats.Msts.Parsers
@@ -1856,6 +1857,161 @@ namespace Tests.Orts.Formats.Msts.Parsers
     [TestClass]
     public class StfReaderIntegrationTests
     {
+        private const string Signature = "SIMISA@@@@@@@@@@JINX0D0t______\n\n";
+
+        [TestMethod]
+        public void ImportReadsResolverFixtureInSourceOrder()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory();
+            try
+            {
+                string consistPath = Path.Combine(directory.FullName, "Imported.con");
+                string enginePath = Path.Combine(directory.FullName, "Motor.eng");
+                string wagonPath = Path.Combine(directory.FullName, "Trailer.wag");
+                File.WriteAllText(consistPath, Signature + """
+                    Train ( TrainCfg ( Imported
+                        Name ( Comment ( "editor label" ) Include )
+                        Engine ( UiD ( 9 ) EngineData ( Motor Stock ) )
+                        Wagon ( UiD ( 0 ) Flip ( ) WagonData ( Trailer Stock ) )
+                    ) )
+                    """);
+                File.WriteAllText(enginePath, Signature + """
+                    Wagon ( Motor Type ( Engine ) Mass ( 40t ) MaxBrakeForce ( 100kN ) )
+                    Engine ( Motor Type ( Diesel ) MaxForce ( 60kN ) )
+                    """);
+                File.WriteAllText(wagonPath, "\t" + Signature + """
+                    Wagon ( Trailer Type ( Freight ) Comment "editor note" Mass ( 20t )
+                        UnknownBlock ( ")" "(" Comment ( Include ( ignored.inc ) ) )
+                        #marker "("
+                        MaxBrakeForce ( 100kN )
+                        Comment "trailing note"
+                    )
+                    """);
+
+                ConsistFile consist = ConsistFile.ReadForImport(consistPath);
+                Assert.AreEqual("Include", consist.Name);
+                Assert.HasCount(2, consist.Train.Wagons);
+                Assert.IsTrue(consist.Train.Wagons[0].IsEngine);
+                Assert.AreEqual(9, consist.Train.Wagons[0].UiD);
+                Assert.AreEqual("Trailer", consist.Train.Wagons[1].Name);
+                Assert.IsTrue(consist.Train.Wagons[1].HasUiD);
+                Assert.AreEqual(0, consist.Train.Wagons[1].UiD);
+                Assert.IsTrue(consist.Train.Wagons[1].Flip);
+                EngineFile engine = EngineFile.ReadForImport(enginePath);
+                Assert.AreEqual(40000d, engine.Mass);
+                Assert.AreEqual(60000d, engine.MaxForce);
+                Assert.AreEqual(20000d, WagonFile.ReadForImport(wagonPath).Mass);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("Include ( missing.inc )", "Include")]
+        [DataRow("Wagon ( A Unknown ( Include ( missing.inc ) ) )", "Include")]
+        [DataRow("Engine ( A )", "Wagon")]
+        [DataRow("Wagon ( )", "Wagon")]
+        public void ImportRejectsInvalidWagonInput(string body, string diagnostic)
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, Signature + body);
+                InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => WagonFile.ReadForImport(path));
+                StringAssert.Contains(error.Message, diagnostic);
+                StringAssert.Contains(error.Message, path);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("Unexpected ( TrainCfg ( C ) )", "Expected 'train' block")]
+        [DataRow("Train ( TrainCfg ( C Wagon ( EngineData ( A Stock ) WagonData ( B Stock ) ) ) )", "Ambiguous vehicle reference")]
+        public void ImportRejectsUnusableConsist(string body, string diagnostic)
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, Signature + body);
+                InvalidDataException error = Assert.ThrowsExactly<InvalidDataException>(() => ConsistFile.ReadForImport(path));
+                StringAssert.Contains(error.Message, diagnostic);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        [DataRow("4", "60", 4d, 60d)]
+        [DataRow("4bogus", "60kg", double.NaN, double.NaN)]
+        public void ImportDistinguishesBareValuesFromInvalidUnits(string mass, string force, double expectedMass, double expectedForce)
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, Signature + $"Wagon ( A Mass ( {mass} ) ) Engine ( A MaxForce ( {force} ) )");
+                EngineFile engine = EngineFile.ReadForImport(path);
+                Assert.AreEqual(expectedMass, engine.Mass);
+                Assert.AreEqual(expectedForce, engine.MaxForce);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        public void ImportSkipsExtensionsWithoutInventingMissingValues()
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, Signature + """Train ( TrainCfg ( C Name ( "A \"quoted\" name" ) ORTSExtra ( ) Wagon ( UiD ( 0 ) UiD ( 2 ) LoadData ( extra ) WagonData ( "Sub\A" Stock ) ) ) )""");
+                ConsistFile consist = ConsistFile.ReadForImport(path);
+                Assert.AreEqual("A \"quoted\" name", consist.Name);
+                Assert.AreEqual(@"Sub\A", consist.Train.Wagons[0].Name);
+                Assert.IsFalse(consist.Train.Wagons[0].HasUiD);
+                Assert.IsNull(consist.Train.Wagons[0].LoadDataList);
+                File.WriteAllText(path, Signature + "Wagon ( A FreightAnim ( Mass ( 5t ) ) ) Engine ( A ORTSExtra ( MaxForce ( 8kN ) ) )");
+                EngineFile engine = EngineFile.ReadForImport(path);
+                Assert.IsNull(engine.Mass);
+                Assert.IsNull(engine.MaxForce);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [TestMethod]
+        public void LegacyReaderStillExpandsIncludes()
+        {
+            DirectoryInfo directory = Directory.CreateTempSubdirectory();
+            try
+            {
+                string path = Path.Combine(directory.FullName, "parent.stf");
+                File.WriteAllText(path, "SIMISA@@@@@@@@@@JINX0D0t______\nInclude ( child.stf )\n");
+                File.WriteAllText(Path.Combine(directory.FullName, "child.stf"), "SIMISA@@@@@@@@@@JINX0D0t______\nValue ( 42 )\n");
+
+                using (STFReader reader = new STFReader(path, false))
+                {
+                    reader.MustMatch("Value");
+                    Assert.AreEqual(42, reader.ReadIntBlock(null));
+                    Assert.IsTrue(reader.ReadExternalInclude);
+                }
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
         [TestMethod]
         public void EncodingAscii()
         {

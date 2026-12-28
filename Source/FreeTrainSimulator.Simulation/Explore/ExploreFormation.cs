@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common.Calc;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Shim;
 
@@ -63,22 +64,23 @@ namespace FreeTrainSimulator.Simulation.Explore
 
                     if (vehicle == null || !string.Equals(entry.VehicleId, vehicle.Id, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException($"Native formation '{formationId}' could not resolve vehicle '{entry.VehicleId}'.");
-                    if (!double.IsFinite(vehicle.Mass) || vehicle.Mass <= 0 || !double.IsFinite(vehicle.TractiveForce) || vehicle.TractiveForce < 0 ||
-                        !double.IsFinite(vehicle.ServiceBrakeForce) || vehicle.ServiceBrakeForce <= 0)
+                    double tractiveForce = vehicle.TractiveForce ?? throw new InvalidDataException($"Explore requires a known tractive force for vehicle '{vehicle.Id}'.");
+                    if (!vehicle.Mass.IsFinitePositive() || !tractiveForce.IsFiniteNonNegative() || !vehicle.ServiceBrakeForce.IsFinitePositive())
                         throw new InvalidDataException($"Native formation '{formationId}' has invalid mass or force data for vehicle '{vehicle.Id}'.");
 
                     mass += vehicle.Mass;
-                    traction += vehicle.TractiveForce;
+                    traction += tractiveForce;
                     brake += vehicle.ServiceBrakeForce;
-                    if (vehicle.TractiveForce > 0)
+                    if (tractiveForce > 0)
                         poweredVehicles++;
 
-                    hash.AppendData(MemoryPackSerializer.Serialize((vehicle.Id, entry.Reversed, vehicle.Mass, vehicle.TractiveForce, vehicle.ServiceBrakeForce)));
+                    hash.AppendData(MemoryPackSerializer.Serialize((vehicle.Id, entry.Reversed, vehicle.Mass, tractiveForce, vehicle.ServiceBrakeForce)));
                 }
 
                 if (poweredVehicles != 1)
                     throw new InvalidDataException($"Native formation '{formationId}' must have exactly one powered vehicle for Explore.");
 
+                // Temporary point-train approximation until vehicle traction and brake dynamics replace constant rates.
                 ExploreDriveRates rates = new ExploreDriveRates { TractionAcceleration = traction / mass, BrakeDeceleration = brake / mass };
                 if (!double.IsFinite(mass) || !rates.Valid)
                     throw new InvalidDataException($"Native formation '{formationId}' produces invalid Explore motion rates.");

@@ -166,6 +166,25 @@ namespace Orts.Formats.Msts.Parsers
     /// </exception>
     public class STFReader : IDisposable
     {
+        internal bool ForImport { get; }
+        private bool quotedItem;
+
+        internal InvalidDataException InvalidStfData(string reason) => new InvalidDataException($"'{FileName}' (line {LineNumber}): {reason}");
+
+        private void WarnIfConsequential(string token)
+        {
+            if (token.StartsWith("orts", StringComparison.OrdinalIgnoreCase) ||
+                token.StartsWith("load", StringComparison.OrdinalIgnoreCase) ||
+                token.StartsWith("freight", StringComparison.OrdinalIgnoreCase))
+                STFException.TraceWarning(this, $"Ignoring {token} during import.");
+        }
+
+        internal void SkipOptionalBlock(string record)
+        {
+            WarnIfConsequential(record);
+            SkipBlock();
+        }
+
         internal bool ReadExternalInclude { get; private set; }
         /// <summary>
         /// Returned in lieu of an item for a comment that is the last item in a block.
@@ -179,9 +198,15 @@ namespace Orts.Formats.Msts.Parsers
         /// <param name="useTree"><para>true - if the consumer is going to use the Tree Property as it's parsing method (MSTS wagons &amp; engines)</para>
         /// <para>false - if Tree is not used which signicantly reduces GC</para></param>
         public STFReader(string filename, bool useTree)
+            : this(filename, useTree, forImport: false)
         {
-            streamSTF = new StreamReader(filename, true); // was System.Text.Encoding.Unicode ); but I found some ASCII files, ie GLOBAL\SHAPES\milemarker.s
+        }
+
+        internal STFReader(string filename, bool useTree, bool forImport)
+        {
+            ForImport = forImport;
             FileName = filename;
+            streamSTF = new StreamReader(filename, true);
             SimisSignature = streamSTF.ReadLine();
             LineNumber = 2;
             if (useTree) tree = new List<string>();
@@ -227,10 +252,13 @@ namespace Orts.Formats.Msts.Parsers
         {
             if (disposing)
             {
-                if (!IsEof(PeekPastWhitespace()))
-                    STFException.TraceWarning(this, "Expected end of file");
-                else if (block_depth != 0)
-                    STFException.TraceWarning(this, $"Expected depth 0; got depth {block_depth} at end of file (missing ')'?)");
+                if (!ForImport)
+                {
+                    if (!IsEof(PeekPastWhitespace()))
+                        STFException.TraceWarning(this, "Expected end of file");
+                    else if (block_depth != 0)
+                        STFException.TraceWarning(this, $"Expected depth 0; got depth {block_depth} at end of file (missing ')'?)");
+                }
                 streamSTF.Close(); streamSTF = null;
                 if (includeReader != null)
                     includeReader.Dispose();
@@ -532,6 +560,11 @@ namespace Orts.Formats.Msts.Parsers
         /// </summary>
         public void SkipRestOfBlock()
         {
+            SkipRestOfBlock(inspectDirectives: ForImport);
+        }
+
+        private void SkipRestOfBlock(bool inspectDirectives)
+        {
             if (stepbackoneitemFlag && (stepback.Item == ")"))
             {
                 // Consume the step-back end-of-block
@@ -549,10 +582,23 @@ namespace Orts.Formats.Msts.Parsers
             while (!Eof && depth > 0)
             {
                 string token = ReadItem(true, false);
+                if (quotedItem)
+                    continue;
                 if (token == "(")
                     ++depth;
-                if (token == ")")
+                else if (token == ")")
                     --depth;
+                else if (inspectDirectives && PeekPastWhitespace() == '(')
+                {
+                    string record = token.ToLowerInvariant();
+                    if (record == "include")
+                        throw InvalidStfData("Include directives are not allowed for this read.");
+                    if (IsCommentMarker(record))
+                    {
+                        _ = ReadItem(true, false);
+                        SkipRestOfBlock(inspectDirectives: false);
+                    }
+                }
             }
         }
 
@@ -676,7 +722,7 @@ namespace Orts.Formats.Msts.Parsers
             // and has been abandoned. </CJComment> 
 
             float val;
-            var scaling = ParseUnitSuffix(ref item, validUnits);
+            (double factor, double offset) scaling = ParseUnitSuffix(ref item, validUnits);
             if (item.Length == 0) return 0.0f;
             if (item[item.Length - 1] == ',') item = item.TrimEnd(',');
             if (float.TryParse(item, parseNum, parseNFI, out val)) return (scaling.factor == 1) ? val : 
@@ -838,10 +884,11 @@ namespace Orts.Formats.Msts.Parsers
                 if ((i == 0) && (c == '+')) { ++beg; continue; }
                 if ((i == 0) && (c == '-')) continue;
                 if ((c == '.') || (c == ',')) continue;
-                if ((c == 'e') || (c == 'E') && (i < constant.Length - 1))
+                if ((c == 'e' || c == 'E') && i < constant.Length - 1)
                 {
                     c = constant[i + 1];
                     if ((c == '+') || (c == '-')) { ++i; continue; }
+                    if (ForImport && char.IsAsciiDigit(c)) continue;
                 }
                 if ((c < '0') || (c > '9')) break;
             }
@@ -1138,7 +1185,7 @@ namespace Orts.Formats.Msts.Parsers
                     case "deg": return (Math.PI/180.0, 0);  // 1 deg = 0.0174533 radians
                 }
             STFException.TraceWarning(this, "Found a suffix '" + suffix + "' which could not be parsed as a " + validUnits.ToString() + " unit");
-            return (1.0f, 0);
+            return (ForImport ? double.NaN : 1.0, 0);
         }
 
         /// <summary>
@@ -1539,6 +1586,8 @@ namespace Orts.Formats.Msts.Parsers
                 int index = Array.BinarySearch(processors, token, TokenProcessorComparer.Instance);
                 if (index > -1)
                     processors[index].Processor();
+                else if (ForImport && !quotedItem)
+                    WarnIfConsequential(token);
 #line default
             } // Press F10 'Step Over' to jump to the next token
         }
@@ -1567,6 +1616,8 @@ namespace Orts.Formats.Msts.Parsers
 #pragma warning disable CA1062 // Validate arguments of public methods
                     processors[index].Processor();
 #pragma warning restore CA1062 // Validate arguments of public methods
+                else if (ForImport && !quotedItem)
+                    WarnIfConsequential(token);
             } // Press F10 'Step Over' to jump to the next token
         }
 
@@ -1738,6 +1789,7 @@ namespace Orts.Formats.Msts.Parsers
         #region *** Private Class Implementation
         private static bool IsWhiteSpace(int c) { return c >= 0 && c <= ' '; }
         private static bool IsEof(int c) { return c == -1; }
+        private static bool IsCommentMarker(string lowerCaseToken) => lowerCaseToken is "comment" or "skip" || lowerCaseToken.StartsWith('#') || lowerCaseToken.StartsWith('_');
         private int PeekChar()
         {
             return streamSTF.Peek();
@@ -1772,7 +1824,11 @@ namespace Orts.Formats.Msts.Parsers
         /// <param name="skip_mode">True - we are in a skip function, and so we don't want to do any special token processing.</param>
         /// <param name="string_mode">True - we are expecting a string, so don't skip comments.</param>
         /// <returns>The next item from the STF file</returns>
-        private string ReadItem(bool skip_mode, bool string_mode)
+        internal string ReadVehicleReference() => ForImport ? ReadItem(false, true, true) : ReadString();
+
+        private string ReadItem(bool skip_mode, bool string_mode) => ReadItem(skip_mode, string_mode, false);
+
+        private string ReadItem(bool skip_mode, bool string_mode, bool preserveSeparators)
         {
             #region If includeReader exists, then recurse down to get the next token from the included STF file
             if (includeReader != null)
@@ -1785,6 +1841,7 @@ namespace Orts.Formats.Msts.Parsers
             }
             #endregion
 
+            quotedItem = false;
             int c;
             #region Skip past any leading whitespace characters
             for (;;)
@@ -1807,7 +1864,7 @@ namespace Orts.Formats.Msts.Parsers
             }
             #endregion
             #region Handle #&_ markers
-            else if ((!skip_mode && !string_mode) && ((c == '#') || (c == '_')))
+            else if (!ForImport && !skip_mode && !string_mode && (c == '#' || c == '_'))
             {
                 #region Move on to a whitespace so we can pick up any token starting with a #
                 for (;;)
@@ -1841,6 +1898,7 @@ namespace Orts.Formats.Msts.Parsers
             #region Build Quoted Items - including append operations
             else if (c == '"')
             {
+                quotedItem = ForImport;
                 for (;;)
                 {
                     c = ReadChar();
@@ -1849,7 +1907,7 @@ namespace Orts.Formats.Msts.Parsers
                         STFException.TraceWarning(this, "Found an unexpected EOF, while reading an item started with a double-quote character.");
                         return UpdateTreeAndStepBack(itemBuilder.ToString());
                     }
-                    if (c == '\\') // escape sequence
+                    if (c == '\\' && !preserveSeparators)
                     {
                         c = ReadChar();
                         if (c == 'n') itemBuilder.Append('\n');
@@ -1902,7 +1960,7 @@ namespace Orts.Formats.Msts.Parsers
                     c = ReadChar();
                     if (IsEof(c)) break;
                     if (IsWhiteSpace(c)) break;
-                    if (c == '\\') // escape sequence
+                    if (c == '\\' && !preserveSeparators)
                     {
                         c = ReadChar();
                         if (c == 'n') itemBuilder.Append('\n');
@@ -1917,14 +1975,20 @@ namespace Orts.Formats.Msts.Parsers
             }
             #endregion
 
-            if (skip_mode) return "";
+            if (skip_mode && !ForImport) return "";
             string result = itemBuilder.ToString();
-            if (!string_mode)  // in string mode we don't exclude comments
+            if (ForImport && string_mode && !skip_mode && !quotedItem && result.Equals("include", StringComparison.OrdinalIgnoreCase) && PeekPastWhitespace() == '(')
+                throw InvalidStfData("Include directives are not allowed for this read.");
+            bool commentInValue = ForImport && !skip_mode && string_mode && !quotedItem &&
+                IsCommentMarker(result.ToLowerInvariant()) && PeekPastWhitespace() == '(';
+            if (!skip_mode && (!string_mode || commentInValue) && !quotedItem)
             {
                 switch (result.ToUpperInvariant())
                 {
                     #region Process special token - include
                     case "INCLUDE":
+                        if (ForImport)
+                            throw InvalidStfData("Include directives are not allowed for this read.");
                         ReadExternalInclude = true;
                         string fileName = ReadItem(skip_mode, string_mode);
                         if (fileName.Length > 0 && fileName[0] == '(')
@@ -1943,16 +2007,23 @@ namespace Orts.Formats.Msts.Parsers
                     #region Process special token - skip and comment
                     case "SKIP":
                     case "COMMENT":
+                    case string marker when ForImport && (marker.StartsWith('#') || marker.StartsWith('_')):
                         {
                             #region Skip the comment item or block
-                            string comment = ReadItem(skip_mode, string_mode);
-                            if (comment == "(") SkipRestOfBlock();
+                            if (ForImport && PeekPastWhitespace() is ')' or -1)
+                                return EndBlockCommentSentinel;
+                            string comment = ForImport ? ReadItem(true, true) : ReadItem(skip_mode, string_mode);
+                            if (comment == "(" && !quotedItem)
+                                SkipRestOfBlock(inspectDirectives: false);
                             #endregion
                             //If the next thing is end-of-block, we cannot just read it, because StepBackOneItem is not handling
                             //this correctly when using 'tree'
                             int c2 = PeekPastWhitespace();
-                            if (c2 == ')')
+                            if (c2 == ')' && !commentInValue)
+                            {
+                                quotedItem = false;
                                 return EndBlockCommentSentinel;
+                            }
                             string item = ReadItem(skip_mode, string_mode);
                             return item; // Now move on to the next token after the commented area
                         }

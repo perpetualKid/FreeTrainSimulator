@@ -30,11 +30,22 @@ namespace Orts.Formats.Msts.Files
         public TrainSet Train { get; private set; }
 
         public ConsistFile(string fileName)
+            : this(fileName, forImport: false)
         {
-            using (STFReader stf = new STFReader(fileName, false))
+        }
+
+        public static ConsistFile ReadForImport(string fileName) => new ConsistFile(fileName, forImport: true);
+
+        private ConsistFile(string fileName, bool forImport)
+        {
+            using (STFReader stf = new STFReader(fileName, useTree: false, forImport))
+            {
                 stf.ParseFile(new STFReader.TokenProcessor[] {
                     new STFReader.TokenProcessor("train", ()=>{ Train = new TrainSet(stf); }),
                 });
+                if (forImport && (Train == null || Train.Wagons.Count == 0))
+                    throw stf.InvalidStfData("Expected 'train' block with TrainCfg vehicle entries.");
+            }
             Name = Train.Name;
         }
 

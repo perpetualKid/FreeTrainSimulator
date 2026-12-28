@@ -29,11 +29,51 @@ namespace Orts.Formats.Msts.Files
         public string Name { get; private set; }
         public string Description { get; private set; }
         public string CabViewFile { get; private set; }
+        /// <summary>Explicit mass in kilograms from the common Wagon block, or null if absent or read in compatibility mode.</summary>
+        public double? Mass { get; }
+        /// <summary>Explicit maximum tractive force in newtons, or null if absent or read in compatibility mode.</summary>
+        public double? MaxForce { get; private set; }
 
         public EngineFile(string fileName)
+            : this(fileName, forImport: false)
+        {
+        }
+
+        public static EngineFile ReadForImport(string fileName) => new EngineFile(fileName, forImport: true);
+
+        private EngineFile(string fileName, bool forImport)
         {
             Name = Path.GetFileNameWithoutExtension(fileName);
-            using (STFReader stf = new STFReader(fileName, false))
+            using (STFReader stf = new STFReader(fileName, useTree: false, forImport))
+            {
+                if (forImport)
+                {
+                    bool wagonFound = false;
+                    bool engineFound = false;
+                    double? mass = null;
+                    stf.ParseFile(new STFReader.TokenProcessor[] {
+                        new STFReader.TokenProcessor("wagon", () =>
+                        {
+                            mass = WagonFile.ReadWagonBlock(stf).Mass;
+                            wagonFound = true;
+                        }),
+                        new STFReader.TokenProcessor("engine", () =>
+                        {
+                            WagonFile.ReadVehicleBlockStart(stf, "Engine");
+                            engineFound = true;
+                            stf.ParseBlock(new STFReader.TokenProcessor[] {
+                                new STFReader.TokenProcessor("name", () => Name = stf.ReadStringBlock(null)),
+                                new STFReader.TokenProcessor("description", () => Description = stf.ReadStringBlock(null)),
+                                new STFReader.TokenProcessor("cabview", () => CabViewFile = stf.ReadStringBlock(null)),
+                                new STFReader.TokenProcessor("maxforce", () => MaxForce = stf.ReadFloatBlock(STFReader.Units.Force, 0)),
+                            });
+                        }),
+                    });
+                    if (!wagonFound || !engineFound)
+                        throw stf.InvalidStfData("Expected Wagon and Engine blocks.");
+                    Mass = mass;
+                    return;
+                }
                 stf.ParseFile(new STFReader.TokenProcessor[] {
                     new STFReader.TokenProcessor("engine", ()=>{
                         stf.ReadString();
@@ -44,6 +84,7 @@ namespace Orts.Formats.Msts.Files
                         });
                     }),
                 });
+            }
         }
 
         public override string ToString()

@@ -28,14 +28,29 @@ namespace FreeTrainSimulator.Runtime.Track
         {
             List<SectionTraversal> sections = new List<SectionTraversal>();
             string reason = BuildMainTraversals(model, resolution, world, sections, new List<NodeTraversal>(), out _);
-            intervals = reason == null ? sections.Select(section => new PathSectionInterval
+            intervals = ImmutableArray<PathSectionInterval>.Empty;
+            if (reason != null)
+                return reason;
+
+            // Movement by intervals bypasses the traveller's junction crossing check.
+            TrackDatabase database = world.TrackDatabase;
+            foreach (TrackRouteTraversal crossing in resolution.MainRoute.Spans.SelectMany(span => span.Candidates[0].PhysicalTraversals))
+            {
+                if (database.TrackNodes[crossing.FromNodeIndex] is not JunctionNode || database.TrackNodes[crossing.ToNodeIndex] is not VectorNode)
+                    continue;
+                TrackNodeConnector exit = database.TrackNodeConnectors[crossing.FromNodeIndex].TrackNodeConnectors[crossing.FromConnectorIndex];
+                int entryPin = exit.Direction == TrackDirection.Reverse ? 0 : 1;
+                if (database.TrackNodeConnectors[crossing.ToNodeIndex].TrackNodeConnectors[entryPin].Link != crossing.FromNodeIndex)
+                    return UnprovenConnector;
+            }
+            intervals = sections.Select(section => new PathSectionInterval
             {
                 NodeIndex = section.Geometry.Node.NodeIndex,
                 SectionIndex = section.Geometry.SectionIndex,
                 StartOffset = section.StartOffset,
                 EndOffset = section.EndOffset,
-            }).ToImmutableArray() : ImmutableArray<PathSectionInterval>.Empty;
-            return reason;
+            }).ToImmutableArray();
+            return null;
         }
 
         /// <summary>Returns a diagnostic on failure, or the immutable physical main traversal on success.</summary>

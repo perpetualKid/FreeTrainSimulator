@@ -77,6 +77,12 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             }
         }
 
+        /// <summary>
+        /// Converts one selected legacy consist by filename stem, independently of folder refresh.
+        /// </summary>
+        public static Task<FormationModel> ConvertFormation(FolderModel folderModel, string consistId, CancellationToken cancellationToken)
+            => FormationModelImportHandler.ExpandFormationModel(folderModel, consistId, cancellationToken);
+
         private static async Task<FolderModel> ConvertContent(FolderModel folderModel, bool refresh, ILogger logger, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));

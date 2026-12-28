@@ -163,7 +163,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                     : request.Fixture == typeof(ImportedNativeExploreTests).FullName ? typeof(ImportedNativeExploreTests)
                     : throw new InvalidDataException($"Unknown native fixture: {request.Fixture}.");
                 bool internalCase = (fixture == typeof(Runtime.RuntimeDataResolverTests) && request.Method is nameof(Runtime.RuntimeDataResolverTests.ReplayCapturedExploreAsync)
-                    or nameof(Runtime.RuntimeDataResolverTests.RunAuthoredFormationAsync)) ||
+                    or nameof(Runtime.RuntimeDataResolverTests.RunAuthoredFormationAsync) or nameof(Runtime.RuntimeDataResolverTests.RunImportedFormationAsync)) ||
                     (fixture == typeof(ImportedNativeExploreTests) && request.Method is nameof(ImportedNativeExploreTests.ImportAsync) or nameof(ImportedNativeExploreTests.DriveAsync));
                 BindingFlags visibility = internalCase ? BindingFlags.Public | BindingFlags.NonPublic : BindingFlags.Public;
                 MethodInfo method = fixture.GetMethod(request.Method, visibility | BindingFlags.Instance | BindingFlags.DeclaredOnly);
