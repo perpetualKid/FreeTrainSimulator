@@ -499,8 +499,14 @@ namespace Tests.FreeTrainSimulator.Commanding
 
             ContentModel content = await ((ContentModel)null).Setup([(setup.RouteModel.Parent.Name, setup.RouteModel.Parent.ContentPath)], token).ConfigureAwait(false);
             Assert.IsNotNull(content);
-            Assert.IsTrue((await ActivityModelImportHandler.ExpandActivityModels(setup.RouteModel, token).ConfigureAwait(false))
-                .Any(activity => activity.Id == activityId));
+            ImmutableArray<ActivityModelHeader> importedActivities = await ActivityModelImportHandler.ExpandActivityModels(setup.RouteModel, token).ConfigureAwait(false);
+            ImmutableArray<ActivityModelHeader> browsedActivities = await setup.RouteModel.GetActivities(token).ConfigureAwait(false);
+            foreach (ImmutableArray<ActivityModelHeader> activities in new[] { importedActivities, browsedActivities })
+            {
+                Assert.AreEqual(1, activities.Count(activity => activity.Id == activityId));
+                Assert.AreEqual(1, activities.Count(activity => activity.ActivityType == ActivityType.Explorer));
+                Assert.AreEqual(1, activities.Count(activity => activity.ActivityType == ActivityType.ExploreActivity));
+            }
             ProfileSelectionsModel selections = new ProfileSelectionsModel
             {
                 ActivityType = ActivityType.Activity,

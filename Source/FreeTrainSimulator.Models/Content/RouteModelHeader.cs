@@ -27,6 +27,9 @@ namespace FreeTrainSimulator.Models.Content
         /// <summary>Graphic asset file names indexed by <see cref="GraphicType"/> (e.g. loading screen, route icon).</summary>
         public EnumArray<string, GraphicType> Graphics { get; init; }
 
+        /// <summary>Creates a header without a known route start location.</summary>
+        public RouteModelHeader() : this(WorldLocation.None) { }
+
         [MemoryPackConstructor]
         protected RouteModelHeader(in WorldLocation routeStart)
         {

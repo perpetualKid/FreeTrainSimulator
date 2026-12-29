@@ -17,6 +17,9 @@ using FreeTrainSimulator.Runtime;
 using FreeTrainSimulator.Runtime.Track;
 
 using GetText;
+
+using MemoryPack;
+
 using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox.PathEditing
@@ -55,6 +58,9 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
 
         [LoggerMessage(EventId = 10, Level = LogLevel.Warning, SkipEnabledCheck = true, Message = "Cannot capture train path undo snapshot because the current path is invalid. {SnapshotContext}")]
         private static partial void LogUndoSnapshotCaptureFailed(ILogger logger, string snapshotContext, Exception exception);
+
+        [LoggerMessage(EventId = 11, Level = LogLevel.Warning, Message = "Cannot validate path '{PathId}' for route '{RouteId}': the saved path could not be read.")]
+        private static partial void LogPathValidationReadFailed(ILogger logger, string pathId, string routeId, Exception exception);
 
         internal const string NewPathId = "<New Path>";
 
@@ -3616,7 +3622,18 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                     continue;
                 }
 
-                PathModel pathModel = await header.GetExtended(cancellationToken).ConfigureAwait(false);
+                PathModel pathModel;
+                try
+                {
+                    pathModel = await header.GetExtended(cancellationToken).ConfigureAwait(false);
+                }
+                catch (MemoryPackSerializationException error)
+                {
+                    LogPathValidationReadFailed(Logger, header.Id, routeModel.Id, error);
+                    invalidCount++;
+                    continue;
+                }
+
                 if (pathModel == null)
                     continue;
 

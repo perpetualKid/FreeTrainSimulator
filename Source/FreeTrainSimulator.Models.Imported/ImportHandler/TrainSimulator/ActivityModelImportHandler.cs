@@ -70,11 +70,10 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 }).ConfigureAwait(false);
             }
 
-            ImmutableArray<ActivityModelHeader> result = results.Concat(new ActivityModelHeader[] { CommonModelInstances.ExploreMode, CommonModelInstances.ExploreActivityMode }).ToImmutableArray();
             string key = routeModel.Hierarchy();
-            modelSetTaskCache[key] = Task.FromResult(result);
+            modelSetTaskCache[key] = Task.FromResult(results.ToImmutableArray());
             _ = collectionUpdateRequired.TryRemove(key, out _);
-            return result;
+            return await routeModel.GetActivities(cancellationToken).ConfigureAwait(false);
         }
 
         private static async Task<ActivityModel> Convert(string filePath, RouteModelHeader routeModel, CancellationToken cancellationToken)

@@ -16,14 +16,9 @@ namespace FreeTrainSimulator.Models.Handler
     {
         public static Task SaveAsync(RouteModel model, FolderModel folder, CancellationToken cancellationToken) => Create(model, folder, true, true, cancellationToken);
 
-        public static Task<RouteModelHeader> GetCore(RouteModelHeader routeModel, CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
-            return GetCore(routeModel.Id, routeModel.Parent, cancellationToken);
-        }
+        public static Task<RouteModelHeader> GetCore(RouteModelHeader routeModel, CancellationToken cancellationToken) => GetCore(routeModel.Id, routeModel.Parent, cancellationToken);
 
-        public static Task<RouteModelHeader> GetCore(string routeId, FolderModel folderModel, CancellationToken cancellationToken)
-            => GetOrAddCore(routeId, folderModel, cancellationToken);
+        public static Task<RouteModelHeader> GetCore(string routeId, FolderModel folderModel, CancellationToken cancellationToken) => GetOrAddCore(routeId, folderModel, FromCompatibleHeaderFile<RouteModelHeader, FolderModel>, cancellationToken);
 
         public static ValueTask<RouteModel> GetExtended(RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
@@ -31,22 +26,8 @@ namespace FreeTrainSimulator.Models.Handler
             return routeModel is RouteModel routeModelExtended ? ValueTask.FromResult(routeModelExtended) : GetExtended(routeModel.Id, routeModel.Parent, cancellationToken);
         }
 
-        public static async ValueTask<RouteModel> GetExtended(string routeId, FolderModel folderModel, CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
-            string key = folderModel.Hierarchy(routeId);
+        public static ValueTask<RouteModel> GetExtended(string routeId, FolderModel folderModel, CancellationToken cancellationToken) => new ValueTask<RouteModel>(GetOrAddExtended<RouteModel, FolderModel>(routeId, folderModel, waitForCachedRead: true, cancellationToken));
 
-            if (!modelTaskCache.TryGetValue(key, out Task<RouteModelHeader> modelTask) || modelTask.IsFaulted ||
-                await modelTask.ConfigureAwait(false) is not RouteModel)
-            {
-                modelTaskCache[key] = modelTask = Cast(FromFile<RouteModel, FolderModel>(routeId, folderModel, cancellationToken));
-                collectionUpdateRequired[folderModel.Hierarchy()] = true;
-            }
-
-            return await modelTask.ConfigureAwait(false) as RouteModel;
-        }
-
-        public static Task<ImmutableArray<RouteModelHeader>> GetRoutes(FolderModel folderModel, CancellationToken cancellationToken)
-            => GetOrAddCollection(folderModel, cancellationToken);
+        public static Task<ImmutableArray<RouteModelHeader>> GetRoutes(FolderModel folderModel, CancellationToken cancellationToken) => GetOrAddCollection(folderModel, FromCompatibleHeaderFile<RouteModelHeader, FolderModel>, cancellationToken);
     }
 }

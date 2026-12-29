@@ -54,7 +54,15 @@ namespace FreeTrainSimulator.Models.Handler
             return await ReadModelAsync<TExtendedModel>(path, parent, ignoreSerializationErrors: false, cancellationToken).ConfigureAwait(false);
         }
 
-        protected static async Task<THeader> FromHeaderFile<THeader, TContainer>(string id, TContainer parent, CancellationToken cancellationToken)
+        protected static Task<THeader> FromHeaderFile<THeader, TContainer>(string id, TContainer parent, CancellationToken cancellationToken)
+            where THeader : TModel, IMemoryPackable<THeader>, new() where TContainer : ModelBase
+            => ReadHeaderAsync<THeader, TContainer>(id, parent, preserveExistingRead: false, cancellationToken);
+
+        protected static Task<THeader> FromCompatibleHeaderFile<THeader, TContainer>(string id, TContainer parent, CancellationToken cancellationToken)
+            where THeader : TModel, IMemoryPackable<THeader>, new() where TContainer : ModelBase
+            => ReadHeaderAsync<THeader, TContainer>(id, parent, preserveExistingRead: true, cancellationToken);
+
+        private static async Task<THeader> ReadHeaderAsync<THeader, TContainer>(string id, TContainer parent, bool preserveExistingRead, CancellationToken cancellationToken)
             where THeader : TModel, IMemoryPackable<THeader>, new() where TContainer : ModelBase
         {
             string path = ModelFileResolver<TModel>.FilePath(id, parent) + SaveStateExtension;
@@ -69,17 +77,36 @@ namespace FreeTrainSimulator.Models.Handler
             }
             catch (InvalidDataException error)
             {
+                // Previously published models had no header size limit and could contain only a header.
+                if (preserveExistingRead && await ReadModelAsync<THeader>(path, parent, ignoreSerializationErrors: true, cancellationToken).ConfigureAwait(false) is THeader compatible)
+                    return compatible;
+
                 LogHeaderLoadFailure(ApplicationSession.GetLogger(typeof(ContentHandlerBase<TModel>)), path, error);
                 return null;
             }
         }
 
-        protected static async Task<TExtendedModel> GetOrAddExtended<TExtendedModel, TContainer>(string id, TContainer parent, CancellationToken cancellationToken)
+        protected static Task<TExtendedModel> GetOrAddExtended<TExtendedModel, TContainer>(string id, TContainer parent, CancellationToken cancellationToken)
+            where TExtendedModel : TModel where TContainer : ModelBase
+            => GetOrAddExtended<TExtendedModel, TContainer>(id, parent, waitForCachedRead: false, cancellationToken);
+
+        protected static async Task<TExtendedModel> GetOrAddExtended<TExtendedModel, TContainer>(string id, TContainer parent, bool waitForCachedRead, CancellationToken cancellationToken)
             where TExtendedModel : TModel where TContainer : ModelBase
         {
             ArgumentNullException.ThrowIfNull(parent);
             string key = parent.Hierarchy(id);
             _ = modelTaskCache.TryGetValue(key, out Task<TModel> cached);
+            if (waitForCachedRead && cached != null && !cached.IsCompleted)
+            {
+                try
+                {
+                    await cached.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cached.IsCanceled && !cancellationToken.IsCancellationRequested)
+                {
+                    // This open was not canceled; retry using its own token.
+                }
+            }
             if (cached?.IsCompletedSuccessfully == true && await cached.ConfigureAwait(false) is TExtendedModel extended)
                 return extended;
 
@@ -88,7 +115,8 @@ namespace FreeTrainSimulator.Models.Handler
             if (model != null)
             {
                 Task<TModel> loaded = Task.FromResult<TModel>(model);
-                _ = cached == null ? modelTaskCache.TryAdd(key, loaded) : modelTaskCache.TryUpdate(key, loaded, cached);
+                if (cached == null ? modelTaskCache.TryAdd(key, loaded) : modelTaskCache.TryUpdate(key, loaded, cached))
+                    collectionUpdateRequired[parent.Hierarchy()] = true;
             }
 
             return model;
@@ -97,7 +125,9 @@ namespace FreeTrainSimulator.Models.Handler
         protected static async Task SaveWithHeader<THeader, TExtendedModel>(TExtendedModel model, ModelBase parent, CancellationToken cancellationToken)
             where THeader : TModel, IMemoryPackable<THeader>, new() where TExtendedModel : THeader
         {
-            ArgumentNullException.ThrowIfNull(model);
+            ArgumentNullException.ThrowIfNull(model, nameof(model));
+            ArgumentNullException.ThrowIfNull(parent, nameof(parent));
+
             cancellationToken.ThrowIfCancellationRequested();
             model.Initialize(parent);
             _ = await ToFile(model, async (stream, token) =>
