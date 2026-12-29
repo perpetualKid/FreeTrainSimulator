@@ -89,15 +89,31 @@ namespace FreeTrainSimulator.Menu
 
         private async Task LoadActivitiesAsync()
         {
-            ctsTestActivityLoader = await ctsTestActivityLoader.ResetCancellationTokenSource(semaphoreSlim, true).ConfigureAwait(false);
+            ctsTestActivityLoader = await ctsTestActivityLoader.ResetCancellationTokenSource(semaphoreSlim, true).ConfigureAwait(true);
+            CancellationToken token = ctsTestActivityLoader.Token;
 
             UseWaitCursor = true;
             gridTestActivities.SuspendLayout();
-            testBindingSource.DataSource = new SortableBindingList<TestActivityModel>((await contentModel.LoadTestActivities(ctsTestActivityLoader.Token).ConfigureAwait(true)).Cast<TestActivityModel>().ToList());
-            testBindingSource.Sort = "DefaultSort";
-            gridTestActivities.ResumeLayout();
-            UseWaitCursor = false;
-            UpdateButtons();
+            try
+            {
+                List<TestActivityModel> activities = (await contentModel.LoadTestActivities(token).ConfigureAwait(true)).ToList();
+                if (token.IsCancellationRequested)
+                    return;
+
+                testBindingSource.DataSource = new SortableBindingList<TestActivityModel>(activities);
+                testBindingSource.Sort = "DefaultSort";
+                UpdateButtons();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            { }
+            finally
+            {
+                if (!IsDisposed)
+                {
+                    gridTestActivities.ResumeLayout();
+                    UseWaitCursor = false;
+                }
+            }
         }
 
         private async void ButtonTestAll_Click(object sender, EventArgs e)

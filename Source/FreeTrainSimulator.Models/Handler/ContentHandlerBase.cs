@@ -217,12 +217,21 @@ namespace FreeTrainSimulator.Models.Handler
         /// <summary>
         /// Returns the cached load task for a single model identified by <paramref name="id"/> within
         /// <paramref name="parent"/>, starting and caching a fresh <see cref="FromFile{TContainer}"/> load when none
-        /// is cached or the cached load faulted, and marking the parent collection for refresh.
+        /// is cached or the cached load faulted or was canceled, and marking the parent collection for refresh.
         /// </summary>
         protected static Task<TModel> GetOrAddCore<TContainer>(string id, TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase
             => GetOrAddCore(id, parent, (name, container, token) => FromFile(name, container, token), cancellationToken);
 
         protected static Task<TModel> GetOrAddCore<TContainer>(string id, TContainer parent, Func<string, TContainer, CancellationToken, Task<TModel>> readModel, CancellationToken cancellationToken) where TContainer : ModelBase
+            => GetOrAddCore(id, parent, readModel, invalidateCollection: true, cancellationToken);
+
+        protected static Task<TModel> GetOrAddSingleton<TContainer>(TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase
+        {
+            ArgumentNullException.ThrowIfNull(parent);
+            return GetOrAddCore(parent.Id, parent, (id, container, token) => FromFile(id, container, token), invalidateCollection: false, cancellationToken);
+        }
+
+        private static Task<TModel> GetOrAddCore<TContainer>(string id, TContainer parent, Func<string, TContainer, CancellationToken, Task<TModel>> readModel, bool invalidateCollection, CancellationToken cancellationToken) where TContainer : ModelBase
         {
             ArgumentNullException.ThrowIfNull(parent, nameof(parent));
             ArgumentNullException.ThrowIfNull(readModel, nameof(readModel));
@@ -232,7 +241,8 @@ namespace FreeTrainSimulator.Models.Handler
             if (!modelTaskCache.TryGetValue(key, out Task<TModel> modelTask) || modelTask.IsFaulted || modelTask.IsCanceled)
             {
                 modelTaskCache[key] = modelTask = readModel(id, parent, cancellationToken);
-                collectionUpdateRequired[parent.Hierarchy()] = true;
+                if (invalidateCollection)
+                    collectionUpdateRequired[parent.Hierarchy()] = true;
             }
 
             return modelTask;

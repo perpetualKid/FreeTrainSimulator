@@ -129,6 +129,74 @@ namespace Tests.FreeTrainSimulator.Models
             Assert.AreEqual(activity.InitialSpeed, opened.InitialSpeed);
         }
 
+        [TestMethod]
+        public async Task TestActivityDiscoveryReflectsRefreshedBrowseListAndExcludesExploreModes()
+        {
+            CancellationToken token = TestContext.CancellationToken;
+            FolderModel folder = CreateFolder();
+            ContentModel content = new ContentModel([folder]);
+            content.Initialize(null);
+            RouteModel route = CreateRoute(folder) with { Name = "Test route" };
+            await folder.SaveImportedAsync(route, token).ConfigureAwait(false);
+            Assert.IsEmpty(await content.LoadTestActivities(token).ConfigureAwait(false));
+
+            ActivityModel activity = new ActivityModel { Id = "authored", Name = "Authored activity", ActivityType = ActivityType.Activity };
+            await route.SaveImportedAsync(activity, token).ConfigureAwait(false);
+            // Opening a newly published activity marks the existing browse list for refresh.
+            Assert.IsNotNull(await route.ActivityModel(activity.Id, token).ConfigureAwait(false));
+
+            ImmutableArray<TestActivityModel> activities = await content.LoadTestActivities(token).ConfigureAwait(false);
+            Assert.HasCount(1, activities);
+            Assert.AreEqual((activity.Id, activity.Name, route.Name, folder.Name, ActivityType.Activity),
+                (activities[0].Id, activities[0].Activity, activities[0].Route, activities[0].Folder, activities[0].ActivityType));
+        }
+
+        [TestMethod]
+        public async Task CanceledTestActivityDiscoveryCanBeRetriedWithWarmBrowseLists()
+        {
+            CancellationToken token = TestContext.CancellationToken;
+            FolderModel folder = CreateFolder();
+            ContentModel content = new ContentModel([folder]);
+            content.Initialize(null);
+            RouteModel route = CreateRoute(folder);
+            await folder.SaveImportedAsync(route, token).ConfigureAwait(false);
+            ActivityModel activity = new ActivityModel { Id = "authored", ActivityType = ActivityType.Activity };
+            await route.SaveImportedAsync(activity, token).ConfigureAwait(false);
+            Assert.HasCount(1, await content.LoadTestActivities(token).ConfigureAwait(false));
+
+            await Assert.ThrowsAsync<OperationCanceledException>(() => content.LoadTestActivities(new CancellationToken(true))).ConfigureAwait(false);
+
+            ImmutableArray<TestActivityModel> activities = await content.LoadTestActivities(token).ConfigureAwait(false);
+            Assert.HasCount(1, activities);
+            Assert.AreEqual(activity.Id, activities[0].Id);
+        }
+
+        [TestMethod]
+        public async Task TestActivityDiscoveryReturnsEveryFolderInConfiguredOrder()
+        {
+            CancellationToken token = TestContext.CancellationToken;
+            ContentModel content = new ContentModel([CreateFolder(), CreateFolder(), CreateFolder()]);
+            content.Initialize(null);
+            foreach (FolderModel folder in content.ContentFolders)
+            {
+                RouteModel route = CreateRoute(folder);
+                await folder.SaveImportedAsync(route, token).ConfigureAwait(false);
+                await route.SaveImportedAsync(new ActivityModel { Id = "authored", Name = folder.Name, ActivityType = ActivityType.Activity }, token).ConfigureAwait(false);
+            }
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                ImmutableArray<TestActivityModel> activities = await content.LoadTestActivities(token).ConfigureAwait(false);
+                Assert.HasCount(content.ContentFolders.Length, activities);
+                for (int index = 0; index < activities.Length; index++)
+                {
+                    string folderName = content.ContentFolders[index].Name;
+                    Assert.AreEqual((folderName, folderName, ActivityType.Activity),
+                        (activities[index].Folder, activities[index].Activity, activities[index].ActivityType));
+                }
+            }
+        }
+
         private static FolderModel CreateFolder() => new FolderModel(Guid.NewGuid().ToString("N"), string.Empty, new ContentModel());
 
         private static RouteModel CreateRoute(FolderModel folder)

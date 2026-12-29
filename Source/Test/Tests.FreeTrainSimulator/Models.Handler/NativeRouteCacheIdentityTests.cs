@@ -112,10 +112,13 @@ namespace Tests.FreeTrainSimulator.Models.Handler
         }
 
         [TestMethod]
-        [DataRow("Track")]
-        [DataRow("TrackSections")]
-        [DataRow("Signals")]
-        public async Task FaultedReadRetriesOnlyItsOwnNamespace(string modelKind)
+        [DataRow("Track", false)]
+        [DataRow("TrackSections", false)]
+        [DataRow("Signals", false)]
+        [DataRow("Track", true)]
+        [DataRow("TrackSections", true)]
+        [DataRow("Signals", true)]
+        public async Task FaultedOrCanceledReadRetriesOnlyItsOwnNamespace(string modelKind, bool canceled)
         {
             string routeId = "Route" + Guid.NewGuid().ToString("N");
             RouteModel first = await CreateRouteAsync("First" + routeId, routeId, 101).ConfigureAwait(false);
@@ -123,9 +126,9 @@ namespace Tests.FreeTrainSimulator.Models.Handler
             ModelBase secondRead = await ReadAsync(second, modelKind).ConfigureAwait(false);
             switch (modelKind)
             {
-                case "Track": NativeModelCache<TrackModel>.Fault(first); break;
-                case "TrackSections": NativeModelCache<TrackSectionModel>.Fault(first); break;
-                case "Signals": NativeModelCache<SignalConfigurationModel>.Fault(first); break;
+                case "Track": NativeModelCache<TrackModel>.SetUnsuccessfulRead(first, canceled); break;
+                case "TrackSections": NativeModelCache<TrackSectionModel>.SetUnsuccessfulRead(first, canceled); break;
+                case "Signals": NativeModelCache<SignalConfigurationModel>.SetUnsuccessfulRead(first, canceled); break;
                 default: throw new ArgumentOutOfRangeException(nameof(modelKind));
             }
 
@@ -169,14 +172,13 @@ namespace Tests.FreeTrainSimulator.Models.Handler
                 await imported.ConfigureAwait(false);
 
             AssertPayload(await ReadAsync(second, modelKind).ConfigureAwait(false), 202);
-            if (modelKind == "TrackSections")
-                AssertPayload(await ReadAsync(first, modelKind).ConfigureAwait(false), 101);
-            else
+            if (modelKind == "Signals")
             {
-                // Direct handler cancellation/null-result semantics are unchanged, unlike runtime waiter cancellation.
-                Task nativeRead = modelKind == "Track" ? first.GetTrackModel(CancellationToken.None) : first.GetSignalConfigurationModel(CancellationToken.None);
-                Assert.AreSame(imported, nativeRead);
+                // A completed import with no signal configuration remains a valid cached result.
+                Assert.AreSame(imported, first.GetSignalConfigurationModel(CancellationToken.None));
             }
+            else
+                AssertPayload(await ReadAsync(first, modelKind).ConfigureAwait(false), 101);
             AssertFilesUnchanged();
         }
 
@@ -379,9 +381,11 @@ namespace Tests.FreeTrainSimulator.Models.Handler
 
             internal static Task<TModel> Get(RouteModel route) => modelTaskCache.TryGetValue(route.Hierarchy(route.Id), out Task<TModel> task) ? task : null;
 
-            internal static void Fault(RouteModel route)
+            internal static void SetUnsuccessfulRead(RouteModel route, bool canceled)
             {
-                Task<TModel> failed = Task.FromException<TModel>(new IOException("Native model read failed."));
+                Task<TModel> failed = canceled
+                    ? Task.FromCanceled<TModel>(new CancellationToken(true))
+                    : Task.FromException<TModel>(new IOException("Native model read failed."));
                 _ = failed.Exception;
                 modelTaskCache[route.Hierarchy(route.Id)] = failed;
             }
