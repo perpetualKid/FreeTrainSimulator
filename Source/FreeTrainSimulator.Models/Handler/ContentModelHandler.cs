@@ -23,7 +23,8 @@ namespace FreeTrainSimulator.Models.Handler
         {
             if (!modelTaskCache.TryGetValue(keyName, out Task<ContentModel> modelTask) || modelTask.IsFaulted)
             {
-                modelTaskCache[keyName] = modelTask = FromFile<ContentModel>(string.Empty, null, cancellationToken);
+                string path = ModelFileResolver<ContentModel>.NativePath(string.Empty, null);
+                modelTaskCache[keyName] = modelTask = FromFile<ContentModel>(path, null, cancellationToken, resolveName: false);
             }
 
             return modelTask;
