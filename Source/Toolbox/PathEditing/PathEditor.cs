@@ -618,7 +618,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 return PathEditorCommandResult.FromPathEditResult(combination);
 
             _ = BeginPathLoad();
-            PathModel combined = combination.PathModel with { Id = NewPathId, Name = NewPathId };
+            PathModel combined = combination.PathModel with { Id = NewPathId, Name = NewPathId, Imported = false };
             path = combined;
             currentPathModel = combined;
             repairMode = false;
@@ -3500,7 +3500,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             }
 
             PathModel sourceModel = currentPathModel;
-            PathModel pathModel = new PathModel(pathDetails) { PathNodes = sourceModel?.PathNodes ?? ImmutableArray<PathNode>.Empty };
+            PathModel pathModel = new PathModel(pathDetails) { Imported = false, PathNodes = sourceModel?.PathNodes ?? ImmutableArray<PathNode>.Empty };
             PathSaveOperation operation = new PathSaveOperation(true, sourceModel, sourceModel?.Id, PersistSaveAsync(pathModel));
             activeSaveOperation = operation;
             return operation;
@@ -3572,8 +3572,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 CatalogManager.Catalog.GetString("Finish or cancel the active path interaction before saving."), null);
         }
 
-        internal static async Task<PathPersistenceValidationResult> SaveValidatedPath(PathModel pathModel, RouteModel routeData, TrackWorld trackWorld,
-            CancellationToken cancellationToken)
+        internal static async Task<PathPersistenceValidationResult> SaveValidatedPath(PathModel pathModel, RouteModel routeData, TrackWorld trackWorld, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(pathModel);
             ArgumentNullException.ThrowIfNull(routeData);
@@ -3582,10 +3581,9 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             if (!validation.PersistenceAllowed)
                 return validation;
 
-            PathModel validatedModel = validation.PathModel with { ValidationState = ResolveValidationState(validation.Resolution) };
+            PathModel validatedModel = validation.PathModel with { Imported = false, ValidationState = ResolveValidationState(validation.Resolution) };
             PathModel savedModel = await routeData.Save(validatedModel, cancellationToken).ConfigureAwait(false);
-            return new PathPersistenceValidationResult(true, savedModel, validation.Resolution, validation.Diagnostics,
-                validation.ChangedNodeIndexes, null, null);
+            return new PathPersistenceValidationResult(true, savedModel, validation.Resolution, validation.Diagnostics, validation.ChangedNodeIndexes, null, null);
         }
 
         /// <summary>

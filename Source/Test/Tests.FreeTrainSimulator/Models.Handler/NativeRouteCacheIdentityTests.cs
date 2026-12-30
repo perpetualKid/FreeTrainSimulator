@@ -5,6 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
@@ -316,11 +317,11 @@ namespace Tests.FreeTrainSimulator.Models.Handler
         private async Task SaveAsync<TModel>(TModel model, RouteModel route, string extension) where TModel : ModelBase
         {
             await NativeModelCache<TModel>.SaveAsync(model, route).ConfigureAwait(false);
-            string file = ModelFileResolver<TModel>.FilePath(model) + ContentHandlerBase<TModel>.SaveStateExtension;
+            string file = ModelFileResolver<TModel>.FilePath(model) + FileNameExtensions.SaveFile;
             string expected = Path.Combine(ModelStore.ContentRoot, "Content", route.Parent.Id, route.Id,
-                route.Id + extension + ContentHandlerBase<TModel>.SaveStateExtension);
+                route.Id + extension + FileNameExtensions.SaveFile);
             Assert.AreEqual(expected, file);
-            Assert.AreEqual(file, ModelFileResolver<TModel>.FilePath(route.Id, route) + ContentHandlerBase<TModel>.SaveStateExtension);
+            Assert.AreEqual(file, ModelFileResolver<TModel>.FilePath(route.Id, route) + FileNameExtensions.SaveFile);
             savedFiles.Add(file, await File.ReadAllBytesAsync(file, TestContext.CancellationToken).ConfigureAwait(false));
         }
 

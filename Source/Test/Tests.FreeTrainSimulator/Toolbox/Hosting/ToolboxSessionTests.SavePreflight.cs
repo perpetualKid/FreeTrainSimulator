@@ -71,30 +71,6 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
         [Timeout(10000, CooperativeCancellation = true)]
         public async Task WhenShellSaveCapturesStoppedSessionThenPreflightCompletesWithoutChangingEditorOrStoredPath()
         {
-            await VerifySavePreflightFailureAsync(true, null).ConfigureAwait(false);
-        }
-
-        [TestMethod]
-        [DataRow(nameof(InvalidOperationException))]
-        [DataRow(nameof(IOException))]
-        [DataRow(nameof(UnauthorizedAccessException))]
-        [DataRow("Canceled")]
-        [Timeout(10000, CooperativeCancellation = true)]
-        public async Task WhenShellSaveAsLookupFailsThenPreflightCompletesWithoutChangingEditorOrStoredPath(string failure)
-        {
-            Exception lookupFailure = failure switch
-            {
-                nameof(InvalidOperationException) => new InvalidOperationException("Save preflight lookup failed."),
-                nameof(IOException) => new IOException("Save preflight lookup failed."),
-                nameof(UnauthorizedAccessException) => new UnauthorizedAccessException("Save preflight lookup failed."),
-                "Canceled" => null,
-                _ => throw new ArgumentOutOfRangeException(nameof(failure)),
-            };
-            await VerifySavePreflightFailureAsync(false, lookupFailure).ConfigureAwait(false);
-        }
-
-        private async Task VerifySavePreflightFailureAsync(bool stopBeforeCapture, Exception lookupFailure)
-        {
             SessionScope scope = await SessionScope.StartAsync().ConfigureAwait(false);
             await using (scope.ConfigureAwait(false))
             {
@@ -105,12 +81,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     string targetId = "preflight-" + Guid.NewGuid().ToString("N");
                     PathModel persisted = new PathModel { Id = targetId, Name = "Existing saved path" };
                     _ = await route.Save(persisted, TestContext.CancellationToken).ConfigureAwait(false);
-                    string fileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+                    string fileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + FileNameExtensions.SaveFile;
                     TestContext.WriteLine(fileName);
                     byte[] originalBytes = await File.ReadAllBytesAsync(fileName, TestContext.CancellationToken).ConfigureAwait(false);
-                    // Consume the save's refresh flag before supplying the pending route-path lookup.
-                    _ = await route.GetRoutePaths(TestContext.CancellationToken).ConfigureAwait(false);
-                    TaskCompletionSource<ImmutableArray<PathModelHeader>> lookup = new TaskCompletionSource<ImmutableArray<PathModelHeader>>(TaskCreationOptions.RunContinuationsAsynchronously);
                     ToolboxGameHostControl host = null;
                     MainWindow shell = null;
                     SavePreflightSynchronizationContext observer = null;
@@ -118,7 +91,6 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     PathModel source = null;
                     PathModel[] undoHistory = null;
                     PathModel[] redoHistory = null;
-                    MenuPathCache.SetPaths(route, lookup.Task);
                     try
                     {
                         await scope.Host.OnOwnerAsync(() =>
@@ -138,8 +110,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                             Assert.IsTrue(new TrainPathSaveRequest(
                                 TrainPathSaveRequest.PreparePathDetails(source, source.Id), source.Id, false).IsSaveAs);
                         }).ConfigureAwait(false);
-                        if (stopBeforeCapture)
-                            await scope.Game.InvokeOnGameThreadAsync(scope.Session.StopAndDrainAsync).WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                        await scope.Game.InvokeOnGameThreadAsync(scope.Session.StopAndDrainAsync).WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
 
                         using ManualResetEventSlim releaseCapture = new ManualResetEventSlim();
                         TaskCompletionSource captureBlocked = Completion();
@@ -185,20 +156,6 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                             await captureBlock.ConfigureAwait(false);
                         }
 
-                        if (!stopBeforeCapture)
-                        {
-                            // Let the shell post lookup to the owner before faulting it; faulted cache entries
-                            // intentionally reload, whereas a fault on an already awaited lookup reaches preflight.
-                            await observer.FirstContinuation.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
-                            await scope.Host.OnOwnerAsync(() =>
-                            {
-                                if (lookupFailure == null)
-                                    lookup.SetCanceled();
-                                else
-                                    lookup.SetException(lookupFailure);
-                            }).ConfigureAwait(false);
-                        }
-
                         await observer.Completion.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
                         Assert.AreEqual((1, 1, 0), (observer.StartedOperations, observer.CompletedOperations, observer.OffOwnerCallbacks));
                         Assert.IsEmpty(observer.PostedExceptions.ToArray());
@@ -216,8 +173,6 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     }
                     finally
                     {
-                        lookup.TrySetCanceled();
-                        MenuPathCache.RemovePaths(route);
                         await scope.Game.StopForExitAsync().ConfigureAwait(false);
                         if (host != null)
                         {

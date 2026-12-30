@@ -505,7 +505,7 @@ namespace FreeTrainSimulator.Toolbox
                 if (saveRequest.IsSaveAs && await MapHost.TrainPathIdExistsAsync(pathDetails.Id).ConfigureAwait(true))
                 {
                     MessageBoxResult overwriteResult = MessageBox.Show(this,
-                        CatalogManager.Catalog.GetString($"A path with ID '{pathDetails.Id}' already exists. Replace that path? The active path will remain unchanged unless the save succeeds."),
+                        CatalogManager.Catalog.GetString($"A path with ID '{pathDetails.Id}' already exists. Replace that path? The active path will remain unchanged until the save succeeded."),
                         CatalogManager.Catalog.GetString("Confirm Save As Overwrite"), MessageBoxButton.YesNo, MessageBoxImage.Warning);
                     if (overwriteResult != MessageBoxResult.Yes)
                         return;

@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
@@ -246,7 +247,7 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
 
-            string targetFileName = ModelFileResolver<RouteModelHeader>.FilePath(routeModel) + ContentHandlerBase<RouteModelHeader>.SaveStateExtension;
+            string targetFileName = ModelFileResolver<RouteModelHeader>.FilePath(routeModel) + FileNameExtensions.SaveFile;
             string targetDirectory = Path.GetDirectoryName(targetFileName) ?? throw new InvalidOperationException($"Unable to determine target directory for {targetFileName}.");
             _ = Directory.CreateDirectory(targetDirectory);
 
@@ -261,7 +262,7 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
 
-            string targetFileName = ModelFileResolver<RouteModelHeader>.FilePath(routeModel) + ContentHandlerBase<RouteModelHeader>.SaveStateExtension;
+            string targetFileName = ModelFileResolver<RouteModelHeader>.FilePath(routeModel) + FileNameExtensions.SaveFile;
 
             using (FileStream readFile = new FileStream(targetFileName, FileMode.Open, FileAccess.Read))
             {

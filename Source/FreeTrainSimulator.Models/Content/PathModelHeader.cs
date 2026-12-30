@@ -9,7 +9,7 @@ namespace FreeTrainSimulator.Models.Content
     /// Abstracts data originally stored in MSTS path files (<c>.pat</c>).
     /// </summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    [ModelResolver("TrainPaths", ".path")]
+    [ModelResolver("TrainPaths", ".path", ImportAware = true)]
     public partial record PathModelHeader : ModelBase
     {
         /// <inheritdoc/>

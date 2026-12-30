@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 
+using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Models.Base;
 
@@ -28,14 +29,12 @@ namespace FreeTrainSimulator.Models.Handler
     /// </summary>
     internal static class ModelStore
     {
-        private static string contentRoot = Path.GetFullPath(RuntimeInfo.UserDataFolder);
-
-        internal static string ContentRoot => contentRoot;
+        internal static string ContentRoot { get; private set; } = Path.GetFullPath(RuntimeInfo.UserDataFolder);
 
         internal static void RedirectContentRoot(string root)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(root, nameof(root));
-            contentRoot = Path.GetFullPath(root);
+            ContentRoot = Path.GetFullPath(root);
         }
     }
 
@@ -47,7 +46,7 @@ namespace FreeTrainSimulator.Models.Handler
     /// <typeparam name="TModel">The model type whose storage paths are resolved.</typeparam>
     public static class ModelFileResolver<TModel> where TModel : ModelBase
     {
-        private static string contentRoot => ModelStore.ContentRoot;
+        private static string ContentRoot => ModelStore.ContentRoot;
 
         private static class ModelTypeCache
         {
@@ -55,11 +54,12 @@ namespace FreeTrainSimulator.Models.Handler
 
             internal static string FileExtension { get; } = ReferenceEquals(resolverAttribute, ModelResolverAttribute.Empty) ? $".{typeof(TModel).Name}.invalid" : resolverAttribute.FileExtension;
             internal static string SubFolder => resolverAttribute.Folder ?? string.Empty;
+            internal static bool ImportAware => resolverAttribute.ImportAware;
         }
 
         private static string FolderPathInternal(ModelBase parent)
         {
-            return parent != null ? Path.Combine(FolderPathInternal(parent.Parent) ?? Path.Combine(contentRoot, ModelResolverCache.GetDeclaredMetadata(parent.GetType()).Folder), FileName(parent)) : null;
+            return parent != null ? Path.Combine(FolderPathInternal(parent.Parent) ?? Path.Combine(ContentRoot, ModelResolverCache.GetDeclaredMetadata(parent.GetType()).Folder), FileName(parent)) : null;
         }
 
 #pragma warning disable CA1000 // Do not declare static members on generic types
@@ -69,21 +69,30 @@ namespace FreeTrainSimulator.Models.Handler
 
         public static string FilePath<TOther>(string modelId, TOther parent) where TOther : ModelBase
         {
-            return Path.GetFullPath(Path.Combine(FolderPathInternal(parent) ?? contentRoot, SubFolder, modelId + FileExtension));
+            return Path.GetFullPath(Path.Combine(FolderPathInternal(parent) ?? ContentRoot, SubFolder, modelId + FileExtension));
         }
 
         public static string FilePath(TModel model)
         {
-            return Path.GetFullPath(Path.Combine(FolderPathInternal(model?.Parent) ?? contentRoot, SubFolder, FileName(model) + FileExtension));
+            return FilePath(FileName(model), model?.Parent);
         }
 
         public static string FolderPath(ModelBase parent)
         {
-            return Path.GetFullPath(Path.Combine(FolderPathInternal(parent) ?? contentRoot, SubFolder));
+            return Path.GetFullPath(Path.Combine(FolderPathInternal(parent) ?? ContentRoot, SubFolder));
         }
 
         public static string WildcardPattern => $"*{FileExtension}.*";
-        public static string WildcardSavePattern => $"*{FileExtension}{ContentHandlerBase<TModel>.SaveStateExtension}";
+        public static string WildcardSavePattern => $"*{FileExtension}{FileNameExtensions.SaveFile}";
+
+        internal static bool ImportAware => ModelTypeCache.ImportAware;
+        internal static string NativeEnding => FileExtension + FileNameExtensions.SaveFile;
+        internal static string ImportedEnding => FileExtension + FileNameExtensions.ImportedFile;
+
+        internal static string NativePath(string id, ModelBase parent) => FilePath(id, parent) + FileNameExtensions.SaveFile;
+        internal static string ImportedPath(string id, ModelBase parent) => ImportAware ? FilePath(id, parent) + FileNameExtensions.ImportedFile : throw new InvalidOperationException("This model type does not use separate imported storage.");
+
+        internal static bool FileImported(string file) => ImportAware && file.EndsWith(ImportedEnding, StringComparison.OrdinalIgnoreCase);
 
 #pragma warning restore CA1000 // Do not declare static members on generic types
     }

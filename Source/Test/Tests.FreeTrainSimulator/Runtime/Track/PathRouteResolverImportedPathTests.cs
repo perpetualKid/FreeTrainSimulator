@@ -66,6 +66,123 @@ namespace Tests.FreeTrainSimulator.Runtime.Track
             Assert.IsFalse(result.Diagnostics.Any(diagnostic => diagnostic.Code == PathRouteDiagnosticCode.PassingBranchDoesNotRejoinMain));
         }
 
+        [TestMethod]
+        public async Task RefreshUpdatesImportWithoutReadingOrReplacingNativeOverride()
+        {
+            CancellationToken token = TestContext.CancellationToken;
+            RouteModel route = CreateOwnershipRoute();
+            const string id = "Hill.loop";
+            string sourceFile = CreateOwnershipSource(route, id);
+            PathModel imported = (PathModel)(await PathModelImportHandler.ExpandPathModels(route, token).ConfigureAwait(false)).Single();
+            Assert.IsTrue(imported.Imported);
+            Assert.IsTrue((await route.GetPaths(token).ConfigureAwait(false)).Single().Imported);
+            ImmutableArray<PathModelHeader> validated = await new TrainPathToolingContext(route, true, null).ValidateAllPaths().ConfigureAwait(false);
+            Assert.AreEqual(PathValidationState.Valid, validated.Single().ValidationState);
+            Assert.AreEqual(PathValidationState.Valid, (await route.GetPaths(token).ConfigureAwait(false)).Single().ValidationState);
+            Assert.IsFalse(File.Exists(ModelFileResolver<PathModelHeader>.NativePath(imported.Id, route)));
+            string initialSource = await File.ReadAllTextAsync(sourceFile, token).ConfigureAwait(false);
+            await File.WriteAllTextAsync(sourceFile, initialSource.Replace("Imported Passing", "Updated Import", StringComparison.Ordinal), token).ConfigureAwait(false);
+            _ = await PathModelImportHandler.ExpandPathModels(route, token).ConfigureAwait(false);
+            Assert.AreEqual("Updated Import", (await route.PathModelUncached(id, token).ConfigureAwait(false)).Name);
+
+            PathModel edited = imported with { Name = "Toolbox edit", Imported = false };
+            PathModel authored = await route.Save(edited, token).ConfigureAwait(false);
+            Assert.IsFalse(authored.Imported);
+            Assert.IsTrue(imported.Imported);
+            string nativeFile = ModelFileResolver<PathModelHeader>.NativePath(authored.Id, route);
+            byte[] nativeBytes = await File.ReadAllBytesAsync(nativeFile, token).ConfigureAwait(false);
+            _ = await route.GetPaths(token).ConfigureAwait(false);
+            await File.WriteAllTextAsync(sourceFile, initialSource.Replace("Imported Passing", "Refreshed Again", StringComparison.Ordinal), token).ConfigureAwait(false);
+            using (FileStream locked = new FileStream(nativeFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                PathModelHeader refreshed = (await PathModelImportHandler.ExpandPathModels(route, token).ConfigureAwait(false)).Single();
+                Assert.AreEqual("Refreshed Again", refreshed.Name);
+            }
+            Assert.AreSequenceEqual(nativeBytes, await File.ReadAllBytesAsync(nativeFile, token).ConfigureAwait(false));
+            Assert.AreEqual("Toolbox edit", (await route.GetPaths(token).ConfigureAwait(false)).Single().Name);
+            Assert.AreEqual("Toolbox edit", (await imported.GetExtended(token).ConfigureAwait(false)).Name);
+            Assert.AreEqual("Toolbox edit", (await route.PathModelUncached(id, token).ConfigureAwait(false)).Name);
+            string importedFile = ModelFileResolver<PathModelHeader>.ImportedPath(imported.Id, route);
+            PathModel refreshedOnDisk = await ContentHandlerBase<PathModelHeader>.FromFile<PathModel, RouteModelHeader>(
+                importedFile, route, token, resolveName: false).ConfigureAwait(false);
+            Assert.AreEqual("Refreshed Again", refreshedOnDisk.Name);
+        }
+
+        [TestMethod]
+        public async Task RefreshRetainsCopiedImportWithoutSourceAndDoesNotBypassUnreadableOverride()
+        {
+            CancellationToken token = TestContext.CancellationToken;
+            RouteModel sourceRoute = CreateOwnershipRoute();
+            const string id = "Hill.loop";
+            _ = CreateOwnershipSource(sourceRoute, id);
+            PathModel imported = (PathModel)(await PathModelImportHandler.ExpandPathModels(sourceRoute, token).ConfigureAwait(false)).Single();
+
+            RouteModel destination = CreateOwnershipRoute();
+            string folder = ModelFileResolver<PathModelHeader>.FolderPath(destination);
+            _ = Directory.CreateDirectory(folder);
+            string copiedFile = Path.Combine(folder, "Hill.loop.path.import");
+            File.Copy(ModelFileResolver<PathModelHeader>.ImportedPath(imported.Id, sourceRoute), copiedFile);
+            File.Copy(copiedFile, copiedFile + ".bak");
+            byte[] copiedBytes = await File.ReadAllBytesAsync(copiedFile, token).ConfigureAwait(false);
+            Assert.IsEmpty(await PathModelImportHandler.ExpandPathModels(destination, token).ConfigureAwait(false));
+            PathModelHeader copied = (await destination.GetPaths(token).ConfigureAwait(false)).Single();
+            Assert.AreEqual(id, copied.Id);
+            PathModel opened = await destination.PathModelUncached(id, token).ConfigureAwait(false);
+            Assert.AreSame(destination, opened.Parent);
+            Assert.IsTrue(opened.Imported);
+            Assert.AreEqual(PathValidationState.NotValidated, opened.ValidationState);
+            Assert.AreSequenceEqual(copiedBytes, await File.ReadAllBytesAsync(copiedFile, token).ConfigureAwait(false));
+
+            const string caseVariant = "hILL.Loop";
+            bool filesystemMatches = File.Exists(Path.Combine(folder, caseVariant + ".path.import"));
+            Assert.AreEqual(filesystemMatches, destination.PathExists(caseVariant));
+            Assert.AreEqual(filesystemMatches ? id : null, (await destination.PathModelUncached(caseVariant, token).ConfigureAwait(false))?.Id);
+
+            string nativeFile = Path.Combine(folder, "Hill.loop.path.save");
+            await File.WriteAllBytesAsync(nativeFile, [1], token).ConfigureAwait(false);
+            Assert.IsTrue(destination.PathExists(id));
+            Assert.IsEmpty(await destination.GetPaths(token).ConfigureAwait(false));
+            _ = await Assert.ThrowsExactlyAsync<MemoryPack.MemoryPackSerializationException>(
+                () => destination.PathModelUncached(id, token)).ConfigureAwait(false);
+        }
+
+        [TestMethod]
+        public async Task ImportEnumeratesPatFilesWithoutGroupingWhitespaceVariants()
+        {
+            RouteModel route = CreateOwnershipRoute();
+            const string id = "Hill.loop";
+            const string spacedId = "Hill.loop ";
+            string sourceFile = CreateOwnershipSource(route, id);
+            string renamedSource = CreateOwnershipSource(route, "Other");
+            File.Move(renamedSource, Path.Combine(Path.GetDirectoryName(sourceFile), spacedId + ".pat"));
+            File.Copy(sourceFile, sourceFile + ".bak");
+
+            ImmutableArray<PathModelHeader> imported = await PathModelImportHandler.ExpandPathModels(route, TestContext.CancellationToken).ConfigureAwait(false);
+
+            CollectionAssert.AreEquivalent(new[] { id, spacedId }, imported.Select(path => path.Id).ToArray());
+        }
+
+        private static RouteModel CreateOwnershipRoute()
+        {
+            string routeId = "Route" + Guid.NewGuid().ToString("N");
+            RouteModel route = new RouteModel(new WorldLocation(new Tile(0, 0), Vector3.Zero))
+            {
+                Id = routeId,
+                Name = routeId,
+                Tags = ImmutableDictionary<string, string>.Empty.Add(RouteModelImportHandler.SourceNameKey, routeId),
+            };
+            route.Initialize(new FolderModel("Folder" + Guid.NewGuid().ToString("N"), CreateContentRoot(), null));
+            return route;
+        }
+
+        private static string CreateOwnershipSource(RouteModel route, string id) => CreatePathFile(route.Parent.ContentPath, route.Id, id,
+            """
+                    TrPathNode ( 00000000 1 4294967295 0 )
+                    TrPathNode ( 00000000 2 4294967295 1 )
+                    TrPathNode ( 00000000 3 4294967295 2 )
+                    TrPathNode ( 00000000 4294967295 4294967295 3 )
+            """);
+
         /// <summary>
         /// Verifies that an imported MSTS passing path that does not rejoin the main path is reported.
         /// </summary>
@@ -197,7 +314,7 @@ namespace Tests.FreeTrainSimulator.Runtime.Track
             route.Initialize(folder);
 
             PathModel imported = (await PathModelImportHandler.ExpandPathModels(route, TestContext.CancellationToken).ConfigureAwait(false)).OfType<PathModel>().Single();
-            PathModel reloaded = await ContentHandlerBase<PathModelHeader>.FromFile<PathModel, RouteModelHeader>(pathId, route, TestContext.CancellationToken).ConfigureAwait(false);
+            PathModel reloaded = await route.PathModelUncached(pathId, TestContext.CancellationToken).ConfigureAwait(false);
 
             Assert.HasCount(4, source.PathNodes);
             Assert.HasCount(4, imported.PathNodes);

@@ -104,6 +104,47 @@ namespace Tests.FreeTrainSimulator.Models.Handler
         }
 
         [TestMethod]
+        public void PathStorageNamesDoNotDependOnExistingFileCasing()
+        {
+            RouteModel route = new RouteModel(WorldLocation.None) { Id = $"Resolver-{System.Guid.NewGuid():N}" };
+            PathModel path = new PathModel { Id = "Hill.loop" };
+            path.Initialize(route);
+
+            string folder = ModelFileResolver<PathModelHeader>.FolderPath(route);
+            string nativePath = Path.Combine(folder, "Hill.loop.path.save");
+            string importedPath = Path.Combine(folder, "Hill.loop.path.import");
+            Assert.AreEqual(nativePath, ModelFileResolver<PathModelHeader>.NativePath(path.Id, route));
+            Assert.AreEqual(importedPath, ModelFileResolver<PathModelHeader>.ImportedPath(path.Id, route));
+
+            _ = Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "HILL.LOOP.PATH.SAVE"), []);
+            File.WriteAllBytes(Path.Combine(folder, "HILL.LOOP.PATH.IMPORT"), []);
+
+            Assert.AreEqual(nativePath, ModelFileResolver<PathModelHeader>.NativePath(path.Id, route));
+            Assert.AreEqual(importedPath, ModelFileResolver<PathModelHeader>.ImportedPath(path.Id, route));
+        }
+
+        [TestMethod]
+        [DataRow(false, " ")]
+        [DataRow(true, " ")]
+        [DataRow(false, "subfolder/path")]
+        [DataRow(true, "subfolder\\path")]
+        public async Task PathStorageNamesAreConstructedButWritesRejectInvalidIds(bool imported, string id)
+        {
+            RouteModel route = new RouteModel(WorldLocation.None) { Id = $"Resolver-{System.Guid.NewGuid():N}" };
+            PathModel path = new PathModel { Id = id, Imported = imported };
+
+            string folder = ModelFileResolver<PathModelHeader>.FolderPath(route);
+            string name = imported ? ModelFileResolver<PathModelHeader>.ImportedPath(id, route) : ModelFileResolver<PathModelHeader>.NativePath(id, route);
+            Assert.AreEqual(Path.GetFullPath(Path.Combine(folder, id + (imported ? ".path.import" : ".path.save"))), name);
+
+            _ = await Assert.ThrowsExactlyAsync<System.ArgumentException>(() => imported
+                ? ContentHandlerBase<PathModelHeader>.Create(path, route, CancellationToken.None)
+                : route.Save(path, CancellationToken.None)).ConfigureAwait(false);
+            Assert.IsFalse(Directory.Exists(folder));
+        }
+
+        [TestMethod]
         public void RouteFilePathTest()
         {
             ContentModel content = new ContentModel();
@@ -115,6 +156,7 @@ namespace Tests.FreeTrainSimulator.Models.Handler
             routeModel.Initialize(folder);
             string targetFileName = ModelFileResolver<RouteModelHeader>.FilePath(routeModel);
             Assert.IsTrue(targetFileName.EndsWith($"Content\\{folder.Name}\\{routeModel.Id}.route", System.StringComparison.OrdinalIgnoreCase));
+            Assert.AreEqual(targetFileName + ".save", ModelFileResolver<RouteModelHeader>.NativePath(routeModel.Id, folder));
         }
 
         [TestMethod]

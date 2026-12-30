@@ -17,5 +17,6 @@ namespace FreeTrainSimulator.Models.Shim
         public static ValueTask<PathModel> GetExtended(this RouteModelHeader routeModel, string pathId, CancellationToken cancellationToken) => PathModelHandler.GetExtended(pathId, routeModel, cancellationToken);
         public static ValueTask<PathModel> GetExtended(this PathModelHeader pathModel, CancellationToken cancellationToken) => PathModelHandler.GetExtended(pathModel, cancellationToken);
         public static Task<ImmutableArray<PathModelHeader>> GetRoutePaths(this RouteModelHeader routeModel, CancellationToken cancellationToken) => PathModelHandler.GetPaths(routeModel, cancellationToken);
+        public static bool PathExists(this RouteModelHeader routeModel, string pathId) => PathModelHandler.Exists(pathId, routeModel);
     }
 }

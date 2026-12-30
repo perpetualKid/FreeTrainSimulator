@@ -1,11 +1,11 @@
 ﻿using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.IO;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Base;
@@ -25,8 +25,6 @@ namespace FreeTrainSimulator.Models.Handler
     /// <typeparam name="TModel">The model type managed by this handler.</typeparam>
     public abstract partial class ContentHandlerBase<TModel> where TModel : ModelBase
     {
-        public const string SaveStateExtension = FileNameExtensions.SaveFile;
-
         protected static readonly string fileExtension = ModelFileResolver<TModel>.FileExtension;
         protected static readonly ConcurrentDictionary<string, bool> collectionUpdateRequired = new ConcurrentDictionary<string, bool>();
 
@@ -35,14 +33,14 @@ namespace FreeTrainSimulator.Models.Handler
 
         internal protected static async Task<TModel> FromFile<TContainer>(string name, TContainer parent, CancellationToken cancellationToken, bool resolveName = true) where TContainer : ModelBase
         {
-            string path = resolveName ? ModelFileResolver<TModel>.FilePath(name, parent) + SaveStateExtension : name;
-            return await ReadModelAsync<TModel>(path, parent, ignoreSerializationErrors: true, cancellationToken).ConfigureAwait(false);
+            string path = resolveName ? SelectReadPath(name, parent) : name;
+            return await ReadModelAsync<TModel>(path, parent, true, cancellationToken).ConfigureAwait(false);
         }
 
         internal protected static async Task<TExtendedModel> FromFile<TExtendedModel, TContainer>(string name, TContainer parent, CancellationToken cancellationToken, bool resolveName = true) where TExtendedModel : TModel where TContainer : ModelBase
         {
-            string path = resolveName ? ModelFileResolver<TModel>.FilePath<TContainer>(name, parent) + SaveStateExtension : name;
-            return await ReadModelAsync<TExtendedModel>(path, parent, ignoreSerializationErrors: false, cancellationToken).ConfigureAwait(false);
+            string path = resolveName ? SelectReadPath(name, parent) : name;
+            return await ReadModelAsync<TExtendedModel>(path, parent, false, cancellationToken).ConfigureAwait(false);
         }
 
         private static async Task<TActual> ReadModelAsync<TActual>(string path, ModelBase parent, bool ignoreSerializationErrors, CancellationToken cancellationToken) where TActual : TModel
@@ -54,36 +52,111 @@ namespace FreeTrainSimulator.Models.Handler
             try
             {
                 model = await FileStreamOperations.ReadAsync(path, FileShare.Read, 4096, FileOptions.None, DeserializeAsync, cancellationToken).ConfigureAwait(false);
-                model?.Initialize(parent);
+                if (model != null)
+                {
+                    if (ModelFileResolver<TModel>.FileImported(path))
+                        model = model with { Imported = true };
+                    model.Initialize(parent);
+                }
             }
             catch (MemoryPackSerializationException) when (ignoreSerializationErrors) { }
             return model;
 
-            static async Task<TActual> DeserializeAsync(FileStream stream, CancellationToken token) =>
-                await MemoryPackSerializer.DeserializeAsync<TActual>(stream, null, token).ConfigureAwait(false);
+            static async Task<TActual> DeserializeAsync(FileStream stream, CancellationToken token) => await MemoryPackSerializer.DeserializeAsync<TActual>(stream, null, token).ConfigureAwait(false);
         }
 
         internal protected static async Task<TActual> ToFile<TActual>(TActual model, CancellationToken cancellationToken) where TActual : TModel
         {
-            ArgumentNullException.ThrowIfNull(model, nameof(model));
+            ArgumentNullException.ThrowIfNull(model);
             cancellationToken.ThrowIfCancellationRequested();
 
-            string targetFileName = ModelFileResolver<TModel>.FilePath(model) + SaveStateExtension;
+            if (ModelFileResolver<TModel>.ImportAware)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(model.Id);
+
+                if (model.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || model.Id.Contains('/') || model.Id.Contains('\\'))
+                    throw new ArgumentException("Expected a model ID, not a file path.", nameof(model));
+            }
+
+            string targetFileName = model.Imported
+                ? ModelFileResolver<TModel>.ImportedPath(model.Id, model.Parent)
+                : ModelFileResolver<TModel>.NativePath(model.Id, model.Parent);
             model.RefreshModel();
 
             try
             {
                 _ = Directory.CreateDirectory(Path.GetDirectoryName(targetFileName));
 
-                await FileStreamOperations.PublishOrReplaceAsync(targetFileName,
-                    (stream, token) => MemoryPackSerializer.SerializeAsync(stream, model, null, token), cancellationToken).ConfigureAwait(false);
+                await FileStreamOperations.PublishOrReplaceAsync(targetFileName, (stream, token) => MemoryPackSerializer.SerializeAsync(stream, model, null, token), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 LogSaveFailure(ApplicationSession.GetLogger(typeof(ContentHandlerBase<TModel>)), ex.Message);
                 throw;
             }
+
+            if (ModelFileResolver<TModel>.ImportAware)
+            {
+                modelTaskCache.TryRemove(model.Parent.Hierarchy(model.Id), out _);
+                modelSetTaskCache.TryRemove(model.Parent.Hierarchy(), out _);
+            }
             return model;
+        }
+
+        protected static bool EffectiveFileExists(string id, ModelBase parent) => File.Exists(SelectReadPath(id, parent));
+
+        private static string SelectReadPath(string id, ModelBase parent)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(id);
+            if (Path.IsPathRooted(id) || id.Contains('/') || id.Contains('\\') || id.Contains('\0'))
+                return null;
+
+            string nativePath = ModelFileResolver<TModel>.NativePath(id, parent);
+            return ModelFileResolver<TModel>.ImportAware && !File.Exists(nativePath) ? ModelFileResolver<TModel>.ImportedPath(id, parent) : nativePath;
+        }
+
+        private static IEnumerable<string> EnumerateEffectiveFiles(ModelBase parent)
+        {
+            string folder = ModelFileResolver<TModel>.FolderPath(parent);
+            if (!Directory.Exists(folder))
+                yield break;
+
+            string nativeEnding = ModelFileResolver<TModel>.NativeEnding;
+            string importedEnding = ModelFileResolver<TModel>.ImportedEnding;
+            HashSet<string> nativeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<string> nativeFiles = new List<string>();
+            List<string> importedFiles = new List<string>();
+            foreach (string file in Directory.EnumerateFiles(folder, ModelFileResolver<TModel>.WildcardPattern))
+            {
+                string name = Path.GetFileName(file);
+                if (name.Length > nativeEnding.Length && name.EndsWith(nativeEnding, StringComparison.OrdinalIgnoreCase))
+                {
+                    _ = nativeIds.Add(name[..^nativeEnding.Length]);
+                    nativeFiles.Add(file);
+                }
+                else if (name.Length > importedEnding.Length && name.EndsWith(importedEnding, StringComparison.OrdinalIgnoreCase))
+                    importedFiles.Add(file);
+            }
+
+            foreach (string file in nativeFiles)
+                yield return file;
+            foreach (string file in importedFiles)
+                if (!nativeIds.Contains(Path.GetFileName(file)[..^importedEnding.Length]))
+                    yield return file;
+        }
+
+        protected static async Task<ImmutableArray<TModel>> ReadEffectiveCollectionAsync<TContainer>(TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ImmutableArray<TModel>.Builder models = ImmutableArray.CreateBuilder<TModel>();
+            foreach (string file in EnumerateEffectiveFiles(parent))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                TModel model = await FromFile(file, parent, cancellationToken, resolveName: false).ConfigureAwait(false);
+                if (model != null)
+                    models.Add(model);
+            }
+            return models.ToImmutable();
         }
 
         internal protected static Task Create<TActual, TContainer>(TActual model, TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase where TActual : TModel

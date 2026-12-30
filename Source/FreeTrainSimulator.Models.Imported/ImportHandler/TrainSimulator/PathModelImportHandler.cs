@@ -24,9 +24,6 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
     {
         private static ILogger Logger => ApplicationSession.GetLogger(typeof(PathModelImportHandler));
 
-        [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Found duplicate path file '{FilePath}' for base file name '{BaseFileName}' differing only by whitespace. Ignoring this file.")]
-        private static partial void LogDuplicatePathFile(ILogger logger, string filePath, string baseFileName);
-
         [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Path file {FilePath} refers to path Id {PathId}. Renaming to {SourceName}.")]
         private static partial void LogPathRename(ILogger logger, string filePath, string pathId, string sourceName);
 
@@ -58,35 +55,14 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             string sourceFolder = routeModel.MstsRouteFolder().PathsFolder;
             if (Directory.Exists(sourceFolder))
             {
-                // load existing MSTS files
-                List<string> pathFiles = new List<string>(Directory.EnumerateFiles(sourceFolder, "*.pat"));
-
-                foreach (IGrouping<string, string> item in pathFiles.GroupBy(f => Path.GetFileNameWithoutExtension(f).Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+                await Parallel.ForEachAsync(Directory.EnumerateFiles(sourceFolder, "*.pat"), cancellationToken, async (path, token) =>
                 {
-                    foreach (string file in item.OrderBy(i => i.Length))
-                    {
-                        if (string.Equals(Path.GetFileNameWithoutExtension(file), item.Key, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        LogDuplicatePathFile(Logger, file, item.Key);
-                        pathFiles.Remove(file);
-                    }
-                }
-
-                await Parallel.ForEachAsync(pathFiles, cancellationToken, async (path, token) =>
-                {
-                    Task<PathModelHeader> modelTask = Cast(Convert(path, routeModel, cancellationToken));
-
-                    PathModelHeader pathModel = await modelTask.ConfigureAwait(false);
-                    string key = pathModel.Hierarchy();
-                    results.Add(pathModel);
-                    modelTaskCache[key] = modelTask;
+                    PathModel pathModel = await Convert(path, routeModel, token).ConfigureAwait(false);
+                    if (pathModel != null)
+                        results.Add(pathModel);
                 }).ConfigureAwait(false);
             }
-            ImmutableArray<PathModelHeader> result = results.ToImmutableArray();
-            string key = routeModel.Hierarchy();
-            modelSetTaskCache[key] = Task.FromResult(result);
-            _ = collectionUpdateRequired.TryRemove(key, out _);
-            return result;
+            return results.ToImmutableArray();
         }
 
         private static async Task<PathModel> Convert(string filePath, RouteModelHeader routeModel, CancellationToken cancellationToken)
@@ -102,6 +78,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 {
                     Name = string.IsNullOrEmpty(patFile.Name) ? $"unnamed (@ {Path.GetFileNameWithoutExtension(filePath)})" : patFile.Name.Trim(),
                     Id = patFile.PathID.Trim(),
+                    Imported = true,
                     PlayerPath = patFile.PlayerPath,
                     Start = string.IsNullOrEmpty(patFile.Start) ? $"unnamed (@ {Path.GetFileNameWithoutExtension(filePath)})" : patFile.Start.Trim(),
                     End = string.IsNullOrEmpty(patFile.End) ? $"unnamed (@ {Path.GetFileNameWithoutExtension(filePath)})" : patFile.End.Trim(),

@@ -382,6 +382,6 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
         }
 
         private static string CompositionFile(PathModel model)
-            => ModelFileResolver<PathModelHeader>.FilePath(model) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            => ModelFileResolver<PathModelHeader>.FilePath(model) + FileNameExtensions.SaveFile;
     }
 }

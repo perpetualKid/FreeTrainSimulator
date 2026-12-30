@@ -51,7 +51,7 @@ namespace FreeTrainSimulator.Models.Shim
             ArgumentNullException.ThrowIfNull(routeModel);
             ArgumentException.ThrowIfNullOrWhiteSpace(pathId);
 
-            return PathModelHandler.FromFile<PathModel, RouteModelHeader>(pathId, routeModel, cancellationToken);
+            return PathModelHandler.ReadPathAsync(pathId, routeModel, cancellationToken);
         }
 
         public static async ValueTask<TimetableModel> TimetableModel(this RouteModelHeader routeModel, string timetableId, CancellationToken cancellationToken)
@@ -87,8 +87,8 @@ namespace FreeTrainSimulator.Models.Shim
         }
 
         /// <summary>
-        /// Persists <paramref name="pathModel"/> under <paramref name="routeModel"/> while observing
-        /// <paramref name="cancellationToken"/>.
+        /// Persists <paramref name="pathModel"/> under <paramref name="routeModel"/> in the storage
+        /// layer selected by <see cref="ModelBase.Imported"/> while observing <paramref name="cancellationToken"/>.
         /// </summary>
         public static Task<PathModel> Save(this RouteModelHeader routeModel, PathModel pathModel, CancellationToken cancellationToken)
         {

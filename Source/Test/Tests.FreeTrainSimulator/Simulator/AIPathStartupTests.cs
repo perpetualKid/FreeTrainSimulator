@@ -121,7 +121,7 @@ namespace Tests.FreeTrainSimulator.Simulator
                 TestContext.CancellationToken).ConfigureAwait(false);
             Assert.IsTrue(original.PersistenceAllowed, original.FailureMessage);
             PathModel source = await fixture.Route.PathModelUncached(original.PathModel.Id, TestContext.CancellationToken).ConfigureAwait(false);
-            string sourceFile = ModelFileResolver<PathModelHeader>.FilePath(source) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string sourceFile = ModelFileResolver<PathModelHeader>.FilePath(source) + FileNameExtensions.SaveFile;
             byte[] sourceBytes = await File.ReadAllBytesAsync(sourceFile, TestContext.CancellationToken).ConfigureAwait(false);
             ImmutableArray<PathNode> sourceNodes = source.PathNodes;
             using (PathEditor editor = new PathEditor(new ReversePathEditorContext(TrackWorld.Instance)))
@@ -196,8 +196,8 @@ namespace Tests.FreeTrainSimulator.Simulator
                         SyntheticPathFixture.Node(PathNodeType.Via, selectedVector, 50, selectedVector == 5 ? 100 : 0, 2, -1),
                         SyntheticPathFixture.Node(PathNodeType.End, 2, 150, 0, -1, -1)),
             }, TestContext.CancellationToken).ConfigureAwait(false);
-            string currentFile = ModelFileResolver<PathModelHeader>.FilePath(current) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
-            string extensionFile = ModelFileResolver<PathModelHeader>.FilePath(extension) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string currentFile = ModelFileResolver<PathModelHeader>.FilePath(current) + FileNameExtensions.SaveFile;
+            string extensionFile = ModelFileResolver<PathModelHeader>.FilePath(extension) + FileNameExtensions.SaveFile;
             byte[] currentBytes = await File.ReadAllBytesAsync(currentFile, TestContext.CancellationToken).ConfigureAwait(false);
             byte[] extensionBytes = await File.ReadAllBytesAsync(extensionFile, TestContext.CancellationToken).ConfigureAwait(false);
             ImmutableArray<PathNode> currentNodes = current.PathNodes;
@@ -806,7 +806,7 @@ namespace Tests.FreeTrainSimulator.Simulator
             TrackModel track = fixture.Track with { TrackDatabase = SyntheticPathFixture.CreateTwoSeparatedBranchesDatabase() };
             Simulation simulator = await fixture.CreateSimulator(track, locationPassingPaths, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel source = await fixture.RoundTripPathAsync(SeparatedPassingFixture.CreateMain(), TestContext.CancellationToken).ConfigureAwait(false);
-            string sourceFile = ModelFileResolver<PathModelHeader>.FilePath(source) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string sourceFile = ModelFileResolver<PathModelHeader>.FilePath(source) + FileNameExtensions.SaveFile;
             byte[] sourceBytes = await File.ReadAllBytesAsync(sourceFile, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel disk;
             using (SeparatedPassingFixture composition = await SeparatedPassingFixture.CreateAsync(TrackWorld.Instance, fixture.Sections).ConfigureAwait(false))

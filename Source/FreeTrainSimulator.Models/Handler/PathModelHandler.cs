@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,38 +22,72 @@ namespace FreeTrainSimulator.Models.Handler
         }
 
         public static Task<PathModelHeader> GetCore(string pathId, RouteModelHeader routeModel, CancellationToken cancellationToken)
-            => GetOrAddCore(pathId, routeModel, cancellationToken);
+            => FromFile(pathId, routeModel, cancellationToken);
+
+        internal static bool Exists(string pathId, RouteModelHeader routeModel) => EffectiveFileExists(pathId, routeModel);
 
         public static ValueTask<PathModel> GetExtended(PathModelHeader pathModel, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(pathModel, nameof(pathModel));
-            return pathModel is PathModel pathModelExtended ? ValueTask.FromResult(pathModelExtended) : GetExtended(pathModel.Id, pathModel.Parent, cancellationToken);
+            return GetExtended(pathModel.Id, pathModel.Parent, cancellationToken);
         }
 
         public static async ValueTask<PathModel> GetExtended(string pathId, RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
-            ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
+            ArgumentNullException.ThrowIfNull(routeModel);
+            cancellationToken.ThrowIfCancellationRequested();
             string key = routeModel.Hierarchy(pathId);
-
-            if (!modelTaskCache.TryGetValue(key, out Task<PathModelHeader> modelTask) || modelTask.IsFaulted ||
-                await modelTask.ConfigureAwait(false) is not PathModel)
+            if (modelTaskCache.TryGetValue(key, out Task<PathModelHeader> cached))
             {
-                modelTaskCache[key] = modelTask = Cast(FromFile<PathModel, RouteModelHeader>(pathId, routeModel, cancellationToken));
-                collectionUpdateRequired[routeModel.Hierarchy()] = true;
+                if (!cached.IsFaulted && !cached.IsCanceled && await cached.WaitAsync(cancellationToken).ConfigureAwait(false) is PathModel current)
+                    return current;
+                _ = modelTaskCache.TryRemove(new KeyValuePair<string, Task<PathModelHeader>>(key, cached));
             }
+            Task<PathModelHeader> pending = modelTaskCache.GetOrAdd(key, _ => Cast(ReadPathAsync(pathId, routeModel, CancellationToken.None)));
+            try
+            {
+                return await pending.WaitAsync(cancellationToken).ConfigureAwait(false) as PathModel;
+            }
+            finally
+            {
+                _ = modelTaskCache.TryRemove(new KeyValuePair<string, Task<PathModelHeader>>(key, pending));
+            }
+        }
 
-            return await modelTask.ConfigureAwait(false) as PathModel;
+        internal static Task<PathModel> ReadPathAsync(string pathId, RouteModelHeader routeModel, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
+            cancellationToken.ThrowIfCancellationRequested();
+            return FromFile<PathModel, RouteModelHeader>(pathId, routeModel, cancellationToken);
         }
 
         public static Task<PathModel> UpdatePath(PathModel pathModel, RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
             pathModel.Initialize(routeModel);
-            collectionUpdateRequired[routeModel.Hierarchy()] = true;
-            modelTaskCache.TryRemove(routeModel.Hierarchy(pathModel.Id), out _);
             return ToFile(pathModel, cancellationToken);
         }
 
-        public static Task<ImmutableArray<PathModelHeader>> GetPaths(RouteModelHeader routeModel, CancellationToken cancellationToken)
-            => GetOrAddCollection(routeModel, cancellationToken);
+        public static async Task<ImmutableArray<PathModelHeader>> GetPaths(RouteModelHeader routeModel, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(routeModel);
+            cancellationToken.ThrowIfCancellationRequested();
+            string key = routeModel.Hierarchy();
+            if (modelSetTaskCache.TryGetValue(key, out Task<ImmutableArray<PathModelHeader>> cached))
+            {
+                if (!cached.IsFaulted && !cached.IsCanceled)
+                    return await cached.WaitAsync(cancellationToken).ConfigureAwait(false);
+                _ = modelSetTaskCache.TryRemove(new KeyValuePair<string, Task<ImmutableArray<PathModelHeader>>>(key, cached));
+            }
+            Task<ImmutableArray<PathModelHeader>> pending = modelSetTaskCache.GetOrAdd(key, _ => ReadEffectiveCollectionAsync(routeModel, CancellationToken.None));
+            try
+            {
+                return await pending.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _ = modelSetTaskCache.TryRemove(new KeyValuePair<string, Task<ImmutableArray<PathModelHeader>>>(key, pending));
+            }
+        }
+
     }
 }

@@ -9,6 +9,7 @@ namespace FreeTrainSimulator.Models.Base
 
         public string Folder { get; }
         public string FileExtension { get; }
+        public bool ImportAware { get; init; }
 
         public ModelResolverAttribute(string fileExtension): this (string.Empty, fileExtension)
         {
@@ -18,6 +19,13 @@ namespace FreeTrainSimulator.Models.Base
         {
             Folder = folder;
             FileExtension = fileExtension;
+        }
+
+        public ModelResolverAttribute(string folder, string fileExtension, bool importAware)
+        {
+            Folder = folder;
+            FileExtension = fileExtension;
+            ImportAware = importAware;
         }
 
     }

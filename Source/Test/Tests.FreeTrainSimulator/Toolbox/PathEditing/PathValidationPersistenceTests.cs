@@ -71,7 +71,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             int eventIndex = prefix ? 1 : 4;
             _ = await fixture.Route.Save(source, TestContext.CancellationToken).ConfigureAwait(false);
             byte[] sourceBytes = MemoryPackSerializer.Serialize(source);
-            string nativeFile = ModelFileResolver<PathModelHeader>.FilePath(source) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string nativeFile = ModelFileResolver<PathModelHeader>.FilePath(source) + FileNameExtensions.SaveFile;
             byte[] storedBytes = await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false);
             using (PathEditor editor = new PathEditor(new TestPathEditorContext(world)))
             {
@@ -242,7 +242,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             };
             _ = await fixture.Route.Save(source, TestContext.CancellationToken).ConfigureAwait(false);
             byte[] sourceBytes = MemoryPackSerializer.Serialize(source);
-            string nativeFile = ModelFileResolver<PathModelHeader>.FilePath(source) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string nativeFile = ModelFileResolver<PathModelHeader>.FilePath(source) + FileNameExtensions.SaveFile;
             byte[] storedBytes = await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false);
 
             PathPersistenceValidationResult neutral = PathPersistenceValidationPolicy.ResolveAndMaterialize(source, world);
@@ -282,7 +282,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                 .Add(source.PathNodes[4] with { WaitInfo = PathWaitOperationCodec.FromMstsWaitTime(distinctPayloads ? 60 : 30) }) };
             _ = await fixture.Route.Save(source, TestContext.CancellationToken).ConfigureAwait(false);
             byte[] sourceBytes = MemoryPackSerializer.Serialize(source);
-            string nativeFile = ModelFileResolver<PathModelHeader>.FilePath(source) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string nativeFile = ModelFileResolver<PathModelHeader>.FilePath(source) + FileNameExtensions.SaveFile;
             byte[] storedBytes = await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false);
 
             PathPersistenceValidationResult neutral = PathPersistenceValidationPolicy.ResolveAndMaterialize(source, world);
@@ -665,8 +665,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                 """, Encoding.Unicode, TestContext.CancellationToken).ConfigureAwait(false);
             byte[] sourceBytes = await File.ReadAllBytesAsync(sourceFile, TestContext.CancellationToken).ConfigureAwait(false);
             PathModelHeader header = (await PathModelImportHandler.ExpandPathModels(route, TestContext.CancellationToken).ConfigureAwait(false)).Single();
-            PathModel imported = await ContentHandlerBase<PathModelHeader>.FromFile<PathModel, RouteModelHeader>(header.Id, route, TestContext.CancellationToken).ConfigureAwait(false);
-            string nativeFile = ModelFileResolver<PathModelHeader>.FilePath(imported) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            PathModel imported = await route.PathModelUncached(header.Id, TestContext.CancellationToken).ConfigureAwait(false);
+            string nativeFile = ModelFileResolver<PathModelHeader>.ImportedPath(imported.Id, route);
             byte[] nativeBytes = await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false);
 
             PathPersistenceValidationResult saved = await PathEditor.SaveValidatedPath(imported, route, world,
@@ -1038,7 +1038,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                     CreatePathNode(200, PathNodeType.End, -1) with { NodeIndex = 2 }),
             };
             _ = await route.Save(persisted, TestContext.CancellationToken).ConfigureAwait(false);
-            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + FileNameExtensions.SaveFile;
             byte[] originalBytes = await File.ReadAllBytesAsync(targetFileName, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel source = persisted with
             {
@@ -1084,7 +1084,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                     CreateAnchoredPathNode(world, 3, PathNodeType.End | PathNodeType.Junction, -1, -1)),
             };
             _ = await route.Save(persisted, TestContext.CancellationToken).ConfigureAwait(false);
-            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + FileNameExtensions.SaveFile;
             byte[] originalBytes = await File.ReadAllBytesAsync(targetFileName, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel invalid = persisted with
             {
@@ -1310,7 +1310,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             RouteModel route = CreateRoute();
             PathModel persisted = CreateLinearPath("atomic-replacement-path");
             _ = await route.Save(persisted, TestContext.CancellationToken).ConfigureAwait(false);
-            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + FileNameExtensions.SaveFile;
             byte[] originalBytes = await File.ReadAllBytesAsync(targetFileName, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel replacement = persisted with { Name = "Replacement That Must Not Persist" };
 
@@ -1329,7 +1329,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             RouteModel route = CreateRoute();
             PathModel persisted = CreateLinearPath("atomic-reload-path");
             _ = await route.Save(persisted, TestContext.CancellationToken).ConfigureAwait(false);
-            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + FileNameExtensions.SaveFile;
             PathModel replacement = persisted with { Name = "Replacement That Must Not Persist" };
 
             using (FileStream targetLock = new FileStream(targetFileName, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -1348,7 +1348,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             RouteModel route = CreateRoute();
             PathModel persisted = CreateLinearPath("atomic-cleanup-path");
             _ = await route.Save(persisted, TestContext.CancellationToken).ConfigureAwait(false);
-            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + FileNameExtensions.SaveFile;
             PathModel replacement = persisted with { Name = "Replacement That Must Not Persist" };
 
             using (FileStream targetLock = new FileStream(targetFileName, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -1366,7 +1366,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             RouteModel route = CreateRoute();
             PathModel persisted = CreateLinearPath("canceled-update-path");
             _ = await route.Save(persisted, TestContext.CancellationToken).ConfigureAwait(false);
-            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + ContentHandlerBase<PathModelHeader>.SaveStateExtension;
+            string targetFileName = ModelFileResolver<PathModelHeader>.FilePath(persisted) + FileNameExtensions.SaveFile;
             byte[] originalBytes = await File.ReadAllBytesAsync(targetFileName, TestContext.CancellationToken).ConfigureAwait(false);
             PathModel replacement = persisted with { Name = "Canceled Replacement" };
             using (CancellationTokenSource cancellationTokenSource = new CancellationTokenSource())

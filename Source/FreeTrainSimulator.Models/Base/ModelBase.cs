@@ -35,6 +35,11 @@ namespace FreeTrainSimulator.Models.Base
         /// </summary>
         [MemoryPackIgnore]
         public abstract ModelBase Parent { get; }
+
+        /// <summary>Whether to write to imported storage or, for a loaded model, whether it came from that layer.</summary>
+        [MemoryPackIgnore]
+        public bool Imported { get; init; }
+
         /// <summary>
         /// Unique Id of this instance within the parent entity, also need to be file-system compatible
         /// </summary>

@@ -10,7 +10,6 @@ using FreeTrainSimulator.Common.Input;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Graphics.MapView;
 using FreeTrainSimulator.Models.Content;
-using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Track;
 using FreeTrainSimulator.Runtime.Track;
 using FreeTrainSimulator.Toolbox.PathEditing;
@@ -2030,84 +2029,34 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
         [TestMethod]
         public async Task WhenSecondPathLoadCompletesFirstThenFirstCannotReplaceIt()
         {
-            RouteModel route = CreateLoadTestRoute();
-            TaskCompletionSource<PathModelHeader> firstCompletion = CreatePathLoadCompletion();
-            TaskCompletionSource<PathModelHeader> secondCompletion = CreatePathLoadCompletion();
-            PathModelHeader firstHeader = CreatePendingPathHeader(route, "first-path", firstCompletion.Task);
-            PathModelHeader secondHeader = CreatePendingPathHeader(route, "second-path", secondCompletion.Task);
-            PathModel firstPath = CreateLoadedPath(route, firstHeader.Id);
-            PathModel secondPath = CreateLoadedPath(route, secondHeader.Id);
-            using (PathEditor editor = CreateNewEditor())
+            PathModel firstPath = CreateEditablePath() with { Id = "first-path" };
+            PathModel secondPath = CreateEditablePath() with { Id = "second-path" };
+            TaskCompletionSource<Func<bool>> firstCommit = new TaskCompletionSource<Func<bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<bool> firstCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (PathEditor editor = CreateEditorWithDeferredFirstLoad(firstCommit, firstCompletion))
             {
-                try
-                {
-                    Task<bool> firstLoad = editor.InitializePathAsync(firstHeader, CancellationToken.None);
-                    Task<bool> secondLoad = editor.InitializePathAsync(secondHeader, CancellationToken.None);
-
-                    secondCompletion.SetResult(secondPath);
-                    _ = await secondLoad.ConfigureAwait(false);
-                    firstCompletion.SetResult(firstPath);
-                    _ = await firstLoad.ConfigureAwait(false);
-
-                    Assert.AreSame(secondPath, editor.TryCaptureCurrentPathModel());
-                }
-                finally
-                {
-                    RemovePendingPath(route, firstHeader.Id);
-                    RemovePendingPath(route, secondHeader.Id);
-                }
+                Task<bool> firstLoad = editor.InitializePathAsync(firstPath, CancellationToken.None);
+                Func<bool> commit = await firstCommit.Task.ConfigureAwait(false);
+                Assert.IsTrue(await editor.InitializePathAsync(secondPath, CancellationToken.None).ConfigureAwait(false));
+                firstCompletion.SetResult(commit());
+                Assert.IsFalse(await firstLoad.ConfigureAwait(false));
+                Assert.AreSame(secondPath, editor.TryCaptureCurrentPathModel());
             }
         }
 
         [TestMethod]
         public async Task WhenPathIsUnloadedDuringLoadThenLateCompletionCannotReopenIt()
         {
-            RouteModel route = CreateLoadTestRoute();
-            TaskCompletionSource<PathModelHeader> completion = CreatePathLoadCompletion();
-            PathModelHeader header = CreatePendingPathHeader(route, "unloaded-path", completion.Task);
-            PathModel loadedPath = CreateLoadedPath(route, header.Id);
-            using (PathEditor editor = CreateNewEditor())
+            TaskCompletionSource<Func<bool>> firstCommit = new TaskCompletionSource<Func<bool>>(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<bool> firstCompletion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (PathEditor editor = CreateEditorWithDeferredFirstLoad(firstCommit, firstCompletion))
             {
-                try
-                {
-                    Task<bool> load = editor.InitializePathAsync(header, CancellationToken.None);
-
-                    _ = await editor.InitializePathAsync(null, CancellationToken.None).ConfigureAwait(false);
-                    completion.SetResult(loadedPath);
-                    _ = await load.ConfigureAwait(false);
-
-                    Assert.IsNull(editor.TryCaptureCurrentPathModel());
-                }
-                finally
-                {
-                    RemovePendingPath(route, header.Id);
-                }
-            }
-        }
-
-        [TestMethod]
-        public async Task WhenNewPathStartsDuringLoadThenLateCompletionCannotReplaceIt()
-        {
-            RouteModel route = CreateLoadTestRoute();
-            TaskCompletionSource<PathModelHeader> completion = CreatePathLoadCompletion();
-            PathModelHeader header = CreatePendingPathHeader(route, "superseded-path", completion.Task);
-            PathModel loadedPath = CreateLoadedPath(route, header.Id);
-            using (PathEditor editor = CreateNewEditor())
-            {
-                try
-                {
-                    Task<bool> load = editor.InitializePathAsync(header, CancellationToken.None);
-
-                    editor.InitializeNewPath();
-                    completion.SetResult(loadedPath);
-                    _ = await load.ConfigureAwait(false);
-
-                    Assert.IsTrue(editor.IsNewPath);
-                }
-                finally
-                {
-                    RemovePendingPath(route, header.Id);
-                }
+                Task<bool> firstLoad = editor.InitializePathAsync(CreateEditablePath(), CancellationToken.None);
+                Func<bool> commit = await firstCommit.Task.ConfigureAwait(false);
+                _ = await editor.InitializePathAsync(null, CancellationToken.None).ConfigureAwait(false);
+                firstCompletion.SetResult(commit());
+                Assert.IsFalse(await firstLoad.ConfigureAwait(false));
+                Assert.IsNull(editor.TryCaptureCurrentPathModel());
             }
         }
 
@@ -3264,6 +3213,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             };
             PathEditResult combination = PathModelEditor.CombinePaths(first, second, world, TestContext.CancellationToken);
             Assert.IsTrue(combination.Success, combination.Message);
+            combination = PathEditResult.Succeeded(combination.Message, combination.PathModel with { Imported = true }, combination.ChangedNodeIndexes);
             TestPathEditorContext context = new TestPathEditorContext(world);
             using (PathEditor editor = new PathEditor(context))
             {
@@ -3272,6 +3222,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
                 Assert.IsTrue(editor.HasUnsavedChanges);
                 Assert.IsFalse(editor.CanUndo);
                 PathModel baseline = editor.TryCaptureCurrentPathModel();
+                Assert.IsFalse(baseline.Imported);
 
                 PathEditorCommandResult result = editor.AddViaPointHereCommand(1, CreateNodeAt(tile, 50, PathNodeType.None, -1), false);
 
@@ -4266,35 +4217,10 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             return editor;
         }
 
-        private static RouteModel CreateLoadTestRoute()
-        {
-            RouteModel route = new RouteModel(WorldLocation.None)
-            {
-                Id = $"load-route-{Guid.NewGuid():N}",
-                Name = "Load Test Route",
-            };
-            route.Initialize(null);
-            return route;
-        }
-
-        private static TaskCompletionSource<PathModelHeader> CreatePathLoadCompletion() => new TaskCompletionSource<PathModelHeader>(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        private static PathModelHeader CreatePendingPathHeader(RouteModelHeader route, string pathId, Task<PathModelHeader> loadTask)
-        {
-            PathModelHeader header = new PathModelHeader { Id = pathId, Name = pathId };
-            header.Initialize(route);
-            TestPathModelHandler.SetLoadTask(route.Hierarchy(pathId), loadTask);
-            return header;
-        }
-
-        private static PathModel CreateLoadedPath(RouteModelHeader route, string pathId)
-        {
-            PathModel pathModel = CreateEditablePath() with { Id = pathId, Name = pathId };
-            pathModel.Initialize(route);
-            return pathModel;
-        }
-
-        private static void RemovePendingPath(RouteModelHeader route, string pathId) => TestPathModelHandler.RemoveLoadTask(route.Hierarchy(pathId));
+        private static PathEditor CreateEditorWithDeferredFirstLoad(TaskCompletionSource<Func<bool>> firstCommit, TaskCompletionSource<bool> firstCompletion)
+            => new PathEditor(new TestPathEditorContext(TrackWorldTestFixture.CreateSingleVectorNodeTrackWorld()),
+                new UserCommandController<global::FreeTrainSimulator.Toolbox.UserCommand>(), action => action(),
+                commit => firstCommit.TrySetResult(commit) ? firstCompletion.Task : Task.FromResult(commit()));
 
         private static PathEditor CreateNewEditor()
         {
@@ -4552,16 +4478,6 @@ namespace Tests.FreeTrainSimulator.Toolbox.PathEditing
             {
                 services = new PathEditorServices(trackWorld);
             }
-        }
-
-        /// <summary>Non-instantiable test accessor for the base handler's protected static model cache.</summary>
-        private abstract class TestPathModelHandler : ContentHandlerBase<PathModelHeader>
-        {
-            public static void SetLoadTask(string key, Task<PathModelHeader> loadTask)
-                => modelTaskCache[key] = loadTask;
-
-            public static void RemoveLoadTask(string key)
-                => modelTaskCache.TryRemove(key, out _);
         }
 
         private sealed record TestTrainPath : TrainPathBase

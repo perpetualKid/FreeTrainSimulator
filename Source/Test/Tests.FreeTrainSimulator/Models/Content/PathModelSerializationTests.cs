@@ -26,6 +26,17 @@ namespace Tests.FreeTrainSimulator.Models.Content
         public TestContext TestContext { get; set; }
 
         [TestMethod]
+        public void WhenPathOwnershipChangesThenSerializedPayloadStaysTheSame()
+        {
+            PathModel path = CreatePathModel();
+            byte[] native = MemoryPackSerializer.Serialize(path);
+            PathModel imported = path with { Imported = true };
+
+            Assert.AreSequenceEqual(native, MemoryPackSerializer.Serialize(imported));
+            Assert.IsFalse(RoundTrip(imported).Imported);
+        }
+
+        [TestMethod]
         public void WhenPathModelRoundTripsThenNodeCountIsPreserved()
         {
             PathModel original = CreatePathModel();

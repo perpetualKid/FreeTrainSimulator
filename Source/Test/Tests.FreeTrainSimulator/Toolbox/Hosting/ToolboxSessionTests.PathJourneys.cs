@@ -219,7 +219,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                         Assert.AreNotSame(saved, disk);
                         AssertJourneyModel(saved, disk);
                         AssertJourneyTopology(disk, runtime.TrackWorld, passing);
-                        TestContext.WriteLine(ModelFileResolver<PathModelHeader>.FilePath(disk) + ContentHandlerBase<PathModelHeader>.SaveStateExtension);
+                        TestContext.WriteLine(ModelFileResolver<PathModelHeader>.FilePath(disk) + FileNameExtensions.SaveFile);
 
                         await CommandAsync(() => bridge.SelectPath(null)).ConfigureAwait(false);
                         Assert.IsNull(bridge.CaptureTrainPathSnapshot().SelectedPathId);

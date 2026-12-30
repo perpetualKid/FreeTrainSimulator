@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Immutable;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -72,14 +71,10 @@ namespace FreeTrainSimulator.Toolbox
             return new TrainPathSaveState(pathDetails, pathModel.Id);
         }
 
-        internal Task<bool> TrainPathIdExistsAsync(string pathId) => RunAsync(async () =>
+        internal Task<bool> TrainPathIdExistsAsync(string pathId) => RunAsync(() =>
         {
             RouteModelHeader route = selectedRoute;
-            if (string.IsNullOrWhiteSpace(pathId) || route == null)
-                return false;
-
-            ImmutableArray<PathModelHeader> paths = await route.GetRoutePaths(CancellationToken.None).WaitAsync(lifetime.Token).ConfigureAwait(false);
-            return paths.Any(path => string.Equals(path.Id, pathId, StringComparison.OrdinalIgnoreCase));
+            return Task.FromResult(!string.IsNullOrWhiteSpace(pathId) && route != null && route.PathExists(pathId));
         });
 
         internal Task SubmitTrainPathSaveAsync(TrainPathSaveRequest saveRequest) => RunAsync(() => SavePathCoreAsync(saveRequest));
@@ -104,8 +99,7 @@ namespace FreeTrainSimulator.Toolbox
 
             try
             {
-                ImmutableArray<PathModelHeader> routePaths = await route.GetRoutePaths(CancellationToken.None).WaitAsync(lifetime.Token).ConfigureAwait(false);
-                bool targetPathExists = routePaths.Any(path => string.Equals(path.Id, saveRequest.PathDetails.Id, StringComparison.OrdinalIgnoreCase));
+                bool targetPathExists = route.PathExists(saveRequest.PathDetails.Id);
 
                 if (!saveRequest.CanSubmit(targetPathExists))
                 {

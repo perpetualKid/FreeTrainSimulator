@@ -9,6 +9,10 @@ namespace FreeTrainSimulator.Common
         /// </summary>
         public const string SaveFile = ".save";
         /// <summary>
+        /// Imported file
+        /// </summary>
+        public const string ImportedFile = ".import";
+        /// <summary>
         /// The file extension used for save-pack files.
         /// </summary>
         public const string SavePackFile = ".savepack";
