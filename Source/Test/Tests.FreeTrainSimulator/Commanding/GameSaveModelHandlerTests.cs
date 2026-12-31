@@ -10,7 +10,6 @@ using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
-using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
@@ -177,7 +176,7 @@ namespace Tests.FreeTrainSimulator.Commanding
         [TestMethod]
         [DataRow("2.0.1-dev.619", false)]
         [DataRow(null, false)]
-        [DataRow(ContentModel.MinimumVersion, true)]
+        [DataRow("2.0.1-dev.620", true)]
         public async Task SaveCompatibilityUsesItsEmbeddedGameVersionAsync(string gameVersion, bool supported)
         {
             DirectoryInfo directory = Directory.CreateTempSubdirectory("fts-save-version-");

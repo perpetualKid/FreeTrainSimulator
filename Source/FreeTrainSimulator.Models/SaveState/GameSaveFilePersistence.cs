@@ -8,7 +8,6 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.IO;
-using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 
 using MemoryPack;
@@ -19,6 +18,7 @@ namespace FreeTrainSimulator.Models.SaveState
     internal static class GameSaveFilePersistence
     {
         internal const int MaxMetadataLength = 64 * 1024;
+        private const string MinimumSaveVersion = "2.0.1-dev.620";
         private const int GuidSize = 16;
         private static ReadOnlySpan<byte> TimelineSignature => "FTSTL1"u8;
         private static ReadOnlySpan<byte> MarkerTimelineSignature => "FTSTL2"u8;
@@ -60,12 +60,12 @@ namespace FreeTrainSimulator.Models.SaveState
             _ = await HeaderModelHandler<GameSaveHeader>.ReadAsync(stream, MaxMetadataLength, cancellationToken).ConfigureAwait(false);
         }
 
-        internal static bool IsSupportedVersion(GameSaveHeader metadata) => metadata.GameVersion.Compare(ContentModel.MinimumVersion) >= 0;
+        internal static bool IsSupportedVersion(GameSaveHeader metadata) => metadata.GameVersion.Compare(MinimumSaveVersion) >= 0;
 
         private static void ValidateVersion(GameSaveHeader metadata)
         {
             if (!IsSupportedVersion(metadata))
-                throw new InvalidDataException($"The save content version '{metadata.GameVersion}' is unsupported; the minimum supported version is '{ContentModel.MinimumVersion}'.");
+                throw new InvalidDataException($"The save content version '{metadata.GameVersion}' is unsupported; the minimum supported version is '{MinimumSaveVersion}'.");
         }
 
         internal static void ValidateGameTime(GameSaveHeader metadata)

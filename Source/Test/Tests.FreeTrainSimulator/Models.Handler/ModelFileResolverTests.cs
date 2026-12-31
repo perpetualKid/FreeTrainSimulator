@@ -30,6 +30,20 @@ namespace Tests.FreeTrainSimulator.Models.Handler
             Assert.IsNotNull(model);
         }
 
+#if !UPGRADECONTENT
+        [TestMethod]
+        [DataRow("2.1.2", true)]
+        [DataRow("2.1.3-dev.2", true)]
+        [DataRow("2.1.3-dev.3", false)]
+        [DataRow("2.1.3-dev.4", false)]
+        public void ContentRefreshUsesPathStorageVersionBoundary(string version, bool expectedRefresh)
+        {
+            ContentModel model = new ContentModel { Version = version };
+
+            Assert.AreEqual(expectedRefresh, model.RefreshRequired());
+        }
+#endif
+
         [TestMethod]
         public void ContentModelFolderPathTest()
         {

@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 
+using FreeTrainSimulator.Common;
+using FreeTrainSimulator.Models.Base;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Recovery;
 using FreeTrainSimulator.Models.SaveState;
@@ -30,6 +34,12 @@ namespace Tests.FreeTrainSimulator.Models
     [OSCondition(OperatingSystems.Windows)]
     public class ModelSerializationLayoutTests
     {
+        // Keep earlier baselines intact; append a new entry when raising the content refresh floor.
+        private static readonly IReadOnlyDictionary<string, string> ContentLayoutsByVersion = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["2.1.3-dev.3"] = "220D9C214D32398C1CB6373C20209887C1CD0AEFD354177E09AE0E9948C032D0",
+        };
+
         // Type -> exact expectedserialized member order (base-first flattened). Keep alphabetical by full name.
         private static readonly IReadOnlyDictionary<Type, string[]> Expected = new Dictionary<Type, string[]>
         {
@@ -195,11 +205,37 @@ namespace Tests.FreeTrainSimulator.Models
             ArgumentNullException.ThrowIfNull(modelType);
 
             string[] expected = Expected[modelType];
-            IReadOnlyList<string> actual = SerializedMemberOrder(modelType);
-            Assert.AreSequenceEqual(expected, actual.ToArray(), $"Serialized member order for {modelType.FullName} changed.{Environment.NewLine}" +
+            string[] actual = SerializedMembers(modelType).Select(member => member.Name).ToArray();
+            Assert.AreSequenceEqual(expected, actual, $"Serialized member order for {modelType.FullName} changed.{Environment.NewLine}" +
                 $"Expected: [{string.Join(", ", expected)}]{Environment.NewLine}" +
                 $"Actual:   [{string.Join(", ", actual)}]{Environment.NewLine}" +
                 "Append new members LAST (never insert ahead of existing/derived members) and update the expected list. See ADR 0001.");
+        }
+
+        [TestMethod]
+        public void ContentLayoutMatchesMinimumVersion()
+        {
+            List<string> layout = [$"{FileNameExtensions.SaveFile}|{FileNameExtensions.ImportedFile}"];
+            foreach (Type type in DiscoverMemoryPackableModelTypes()
+                .Where(type => type.Namespace is "FreeTrainSimulator.Models.Content" or "FreeTrainSimulator.Models.Track" or "FreeTrainSimulator.Models.Signalling")
+                .OrderBy(type => type.FullName, StringComparer.Ordinal))
+            {
+                CustomAttributeData format = type.CustomAttributes.Single(attribute => attribute.AttributeType == typeof(MemoryPackableAttribute));
+                ModelResolverAttribute storage = type.GetCustomAttribute<ModelResolverAttribute>(inherit: false);
+                layout.Add($"{type.FullName}|{string.Join(",", format.ConstructorArguments)}|{storage?.Folder}|{storage?.FileExtension}|{storage?.ImportAware}");
+                foreach (MemberInfo member in SerializedMembers(type))
+                {
+                    Type memberType = member is PropertyInfo property ? property.PropertyType : ((FieldInfo)member).FieldType;
+                    layout.Add($"{member.Name}:{memberType}");
+                }
+            }
+
+            string actual = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', layout))));
+            string version = ContentModel.MinimumVersion;
+            ContentLayoutsByVersion.TryGetValue(version, out string expected);
+            Assert.AreEqual(expected, actual,
+                $"Content layout no longer matches the baseline for {version}. For an intentional change, review authored-content compatibility, " +
+                $"raise ContentModel.MinimumVersion, and add a new baseline with fingerprint {actual}. Do not raise the saved-game minimum for a content-only change.");
         }
 
         [TestMethod]
@@ -239,7 +275,7 @@ namespace Tests.FreeTrainSimulator.Models
         // [MemoryPackConstructor] parameter (get-only records such as PathNode.Location). [MemoryPackIgnore] members
         // (inherited by overrides) and the compiler-generated record EqualityContract are excluded. For types mixing
         // serialized fields and auto-properties, their backing fields let us compare order in the same metadata table.
-        private static List<string> SerializedMemberOrder(Type modelType)
+        private static List<MemberInfo> SerializedMembers(Type modelType)
         {
             HashSet<string> constructorParameters = MemoryPackConstructorParameterNames(modelType);
 
@@ -248,7 +284,7 @@ namespace Tests.FreeTrainSimulator.Models
                 hierarchy.Add(current);
             hierarchy.Reverse();
 
-            List<string> members = new List<string>();
+            List<MemberInfo> members = new List<MemberInfo>();
             foreach (Type type in hierarchy)
             {
                 const BindingFlags declaredInstance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly;
@@ -276,18 +312,18 @@ namespace Tests.FreeTrainSimulator.Models
                     && field.GetCustomAttribute<MemoryPackIgnoreAttribute>() == null).ToArray();
                 if (fields.Length == 0)
                 {
-                    members.AddRange(properties.Select(property => property.Name));
+                    members.AddRange(properties);
                     continue;
                 }
 
-                List<(int Order, string Name)> orderedMembers = fields.Select(field => (field.MetadataToken, field.Name)).ToList();
+                List<(int Order, MemberInfo Member)> orderedMembers = fields.Select(field => (field.MetadataToken, (MemberInfo)field)).ToList();
                 foreach (PropertyInfo property in properties)
                 {
                     FieldInfo backingField = type.GetField($"<{property.Name}>k__BackingField", declaredInstance);
                     Assert.IsNotNull(backingField, $"Cannot determine the order of {type.FullName}.{property.Name} relative to serialized fields.");
-                    orderedMembers.Add((backingField.MetadataToken, property.Name));
+                    orderedMembers.Add((backingField.MetadataToken, property));
                 }
-                members.AddRange(orderedMembers.OrderBy(member => member.Order).Select(member => member.Name));
+                members.AddRange(orderedMembers.OrderBy(member => member.Order).Select(member => member.Member));
             }
             return members;
         }

@@ -19,8 +19,9 @@ namespace FreeTrainSimulator.Models.Content
         /// <inheritdoc/>
         public override ModelBase Parent => null; // Content is root and does not implement a parent
 
+        /// <summary>Oldest content store version that does not require a refresh.</summary>
         [MemoryPackIgnore]
-        public const string MinimumVersion = "2.0.1-dev.620";
+        public const string MinimumVersion = "2.1.3-dev.3";
 
         [MemoryPackIgnore]
         public static ContentModel None { get; } = default(ContentModel);
