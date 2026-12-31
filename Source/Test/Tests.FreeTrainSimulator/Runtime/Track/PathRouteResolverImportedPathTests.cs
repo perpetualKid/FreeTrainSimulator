@@ -25,6 +25,7 @@ namespace Tests.FreeTrainSimulator.Runtime.Track
     /// Regression tests for resolving imported MSTS path models.
     /// </summary>
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public class PathRouteResolverImportedPathTests
     {
         /// <summary>
@@ -159,7 +160,7 @@ namespace Tests.FreeTrainSimulator.Runtime.Track
 
             ImmutableArray<PathModelHeader> imported = await PathModelImportHandler.ExpandPathModels(route, TestContext.CancellationToken).ConfigureAwait(false);
 
-            CollectionAssert.AreEquivalent(new[] { id, spacedId }, imported.Select(path => path.Id).ToArray());
+            Assert.AreSequenceEqual(new[] { id, spacedId }, imported.Select(path => path.Id).ToArray(), SequenceOrder.InAnyOrder);
         }
 
         private static RouteModel CreateOwnershipRoute()

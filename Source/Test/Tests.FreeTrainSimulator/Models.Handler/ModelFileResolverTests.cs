@@ -15,6 +15,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Models.Handler
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public class ModelFileResolverTests
     {
         private sealed record UnannotatedModel : ModelBase

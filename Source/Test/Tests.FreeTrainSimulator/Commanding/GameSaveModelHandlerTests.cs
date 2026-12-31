@@ -114,7 +114,7 @@ namespace Tests.FreeTrainSimulator.Commanding
             byte[] bytes = MemoryPackSerializer.Serialize<GameSaveState>(snapshot);
             int tableLength = ReadMemberTableLength(bytes, FullMemberCount);
             int restoreOffset = GetRestoreDataOffset(tableLength, expected);
-            Assert.IsTrue(bytes.Length - restoreOffset >= restoreFileNameLength);
+            Assert.IsGreaterThanOrEqualTo(restoreFileNameLength, bytes.Length - restoreOffset);
             using (HeaderBoundedMemoryStream stream = new HeaderBoundedMemoryStream(bytes, restoreOffset))
             {
                 GameSaveHeader actual = await HeaderModelHandler<GameSaveHeader>.ReadAsync(stream, GameSaveFilePersistence.MaxMetadataLength, TestContext.CancellationToken).ConfigureAwait(false);
@@ -749,7 +749,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 using (FileStream lockedSave = File.Open(dedicatedSave, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
                     ILookup<Guid, SaveTimelineCheckpoint> result = await SaveTimelineCatalog.DiscoverAsync(directory.FullName, candidates, includeDedicatedFolder: true, token).ConfigureAwait(false);
-                    CollectionAssert.AreEquivalent(new[] { dedicatedSave, sessionSave }, result[sessionId].Select(checkpoint => checkpoint.SavePath).ToArray());
+                    Assert.AreSequenceEqual(new[] { dedicatedSave, sessionSave }, result[sessionId].Select(checkpoint => checkpoint.SavePath).ToArray(), Microsoft.VisualStudio.TestTools.UnitTesting.SequenceOrder.InAnyOrder);
                 }
 
                 using (FileStream activeJournal = File.Open(journal, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -1037,8 +1037,7 @@ namespace Tests.FreeTrainSimulator.Commanding
                 return base.ReadAsync(buffer, cancellationToken);
             }
 
-            private void AssertWithinHeader(int count) =>
-                Assert.IsTrue(count <= readLimit - Position, $"Read of {count} bytes at {Position} crosses the restore boundary at {readLimit}.");
+            private void AssertWithinHeader(int count) => Assert.IsLessThanOrEqualTo(readLimit - Position, count, $"Read of {count} bytes at {Position} crosses the restore boundary at {readLimit}.");
         }
     }
 }

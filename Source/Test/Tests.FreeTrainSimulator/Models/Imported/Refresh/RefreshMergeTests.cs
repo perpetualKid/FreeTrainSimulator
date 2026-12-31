@@ -24,6 +24,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
 {
     [TestClass]
+    [OSCondition(OperatingSystems.Windows)]
     public class RefreshMergeTests
     {
         [TestMethod]

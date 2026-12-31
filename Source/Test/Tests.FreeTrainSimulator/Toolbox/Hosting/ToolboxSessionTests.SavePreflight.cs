@@ -42,11 +42,11 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 {
                     SynchronizationContext previous = SynchronizationContext.Current;
                     observer = new SavePreflightSynchronizationContext(previous, shellOwner.OwnerThreadId);
-                    EventHandler fail = async (_, _) =>
+                    async void fail(object _1, EventArgs _2)
                     {
                         await release.Task.ConfigureAwait(true);
                         throw expected;
-                    };
+                    }
                     try
                     {
                         SynchronizationContext.SetSynchronizationContext(observer);
@@ -117,7 +117,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                         Task captureBlock = scope.Host.OnOwnerAsync(() =>
                         {
                             captureBlocked.SetResult();
-                            releaseCapture.Wait();
+                            releaseCapture.Wait(TestContext.CancellationToken);
                         });
                         try
                         {
@@ -140,8 +140,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                                 try
                                 {
                                     SynchronizationContext.SetSynchronizationContext(observer);
-                                    typeof(MainWindow).GetMethod("MapHost_SaveTrainPathRequested", BindingFlags.Instance | BindingFlags.NonPublic)
-                                        .Invoke(shell, new object[] { host, EventArgs.Empty });
+                                    typeof(MainWindow).GetMethod("MapHost_SaveTrainPathRequested", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(shell, new object[] { host, EventArgs.Empty });
                                 }
                                 finally
                                 {

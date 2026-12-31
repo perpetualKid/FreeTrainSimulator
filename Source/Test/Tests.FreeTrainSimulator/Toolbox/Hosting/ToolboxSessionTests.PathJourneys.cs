@@ -78,7 +78,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     SavePreflightSynchronizationContext observer = null;
                     EventHandler shellSave = null;
                     TaskCompletionSource<Task> saveDispatch = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    EventHandler requested = (sender, _) =>
+                    void requested(object sender, EventArgs _)
                     {
                         Assert.AreSame(scope.Game, sender);
                         Assert.AreEqual(scope.Host.OwnerThreadId, Environment.CurrentManagedThreadId);
@@ -96,7 +96,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                                 SynchronizationContext.SetSynchronizationContext(previous);
                             }
                         }));
-                    };
+                    }
                     try
                     {
                         await scope.Host.OnOwnerAsync(() =>
@@ -315,7 +315,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 Assert.AreSequenceEqual(journeyPassingVectorIndexes, branch.Spans.SelectMany(span => span.TrackVectorNodeIndexes).Distinct().ToArray());
                 Assert.AreEqual(SyntheticPathFixture.Location(0, 0), model.PathNodes[branch.StartNodeIndex].Location);
                 Assert.AreEqual(SyntheticPathFixture.Location(100, 0), model.PathNodes[branch.EndNodeIndex].Location);
-                Assert.IsTrue(model.PathNodes[branch.StartNodeIndex].NextSidingNode >= 0);
+                Assert.IsGreaterThanOrEqualTo(0, model.PathNodes[branch.StartNodeIndex].NextSidingNode);
             }
             else
             {

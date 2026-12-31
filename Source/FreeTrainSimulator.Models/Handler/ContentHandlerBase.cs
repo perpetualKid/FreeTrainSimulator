@@ -74,7 +74,7 @@ namespace FreeTrainSimulator.Models.Handler
             {
                 ArgumentException.ThrowIfNullOrWhiteSpace(model.Id);
 
-                if (model.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || model.Id.Contains('/') || model.Id.Contains('\\'))
+                if (model.Id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || model.Id.Contains('/', StringComparison.Ordinal) || model.Id.Contains('\\', StringComparison.Ordinal))
                     throw new ArgumentException("Expected a model ID, not a file path.", nameof(model));
             }
 
@@ -108,7 +108,7 @@ namespace FreeTrainSimulator.Models.Handler
         private static string SelectReadPath(string id, ModelBase parent)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(id);
-            if (Path.IsPathRooted(id) || id.Contains('/') || id.Contains('\\') || id.Contains('\0'))
+            if (Path.IsPathRooted(id) || id.Contains('/', StringComparison.Ordinal) || id.Contains('\\', StringComparison.Ordinal) || id.Contains('\0', StringComparison.Ordinal))
                 return null;
 
             string nativePath = ModelFileResolver<TModel>.NativePath(id, parent);

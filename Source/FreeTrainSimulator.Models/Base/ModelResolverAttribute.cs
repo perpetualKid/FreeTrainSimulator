@@ -20,13 +20,5 @@ namespace FreeTrainSimulator.Models.Base
             Folder = folder;
             FileExtension = fileExtension;
         }
-
-        public ModelResolverAttribute(string folder, string fileExtension, bool importAware)
-        {
-            Folder = folder;
-            FileExtension = fileExtension;
-            ImportAware = importAware;
-        }
-
     }
 }
