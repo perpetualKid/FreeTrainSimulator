@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Models.Imported.ImportHandler
 {
-    public static partial class ContentModelConverter
+    public static class ContentModelConverter
     {
         private static readonly Func<ILogger, string, IDisposable> folderScope = LoggerMessage.DefineScope<string>("Import folder={FolderId}");
         private static readonly Func<ILogger, string, IDisposable> routeScope = LoggerMessage.DefineScope<string>("Import route={RouteId}");
@@ -96,7 +96,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                 {
                     using (BeginRouteScope(logger, routeModel.Id))
                     {
-                        _ = await ConvertContent(routeModel, refresh, logger, iterationCancellationToken).ConfigureAwait(false);
+                        await ConvertRouteContent(routeModel, iterationCancellationToken).ConfigureAwait(false);
                     }
                 }).ConfigureAwait(false);
             }
@@ -104,34 +104,9 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             return folderModel;
         }
 
-        private static async Task<RouteModelHeader> ConvertContent(RouteModelHeader routeModel, bool refresh, ILogger logger, CancellationToken cancellationToken)
+        private static async Task ConvertRouteContent(RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
-
-            bool modelVersionUpgradeRequired = VersionInfo.Compare(routeModel.Version) > 0;
-            if (!routeModel.Imported && !modelVersionUpgradeRequired && !refresh)
-                return routeModel;
-
-            bool sourceBacked = RouteModelImportHandler.TryGetSourceFolderName(routeModel, out string sourceFolderName);
-
-            // Routes without a resolvable MSTS source cannot be re-imported. Migrate them in place only when
-            // the stored model version is behind the application version; otherwise preserve them untouched.
-            if (!sourceBacked || !RouteModelImportHandler.HasResolvableSourceRoute(routeModel, sourceFolderName))
-            {
-                if (modelVersionUpgradeRequired)
-                {
-                    LogPersistedRouteUpgrade(logger, routeModel.Id);
-                    return await RouteModelImportHandler.RefreshPersistedRouteModel(routeModel, cancellationToken).ConfigureAwait(false);
-                }
-
-                if (sourceBacked)
-                    LogUnavailableRouteSource(logger, routeModel.Id);
-                return routeModel;
-            }
-
-            // Only imported route models may replace generated infrastructure.
-            if (!routeModel.Imported)
-                return routeModel;
 
             await Task.WhenAll(
                 TrackSectionModelImportHandler.ExpandTrackSectionModel(routeModel, cancellationToken),
@@ -142,17 +117,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                 SignalConfigurationModelImportHandler.ExpandSignalConfigurationModel(routeModel, cancellationToken)
                 ).ConfigureAwait(false);
             // Expanding track model needs the track sections and signal config expanded before
-            await Task.WhenAll(
-                TrackModelImportHandler.ExpandTrackModel(routeModel, cancellationToken)
-                ).ConfigureAwait(false);
-
-            return routeModel;
+            await TrackModelImportHandler.ExpandTrackModel(routeModel, cancellationToken).ConfigureAwait(false);
         }
-
-        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Migrating persisted route '{RouteId}' in place due to version upgrade.")]
-        private static partial void LogPersistedRouteUpgrade(ILogger logger, string routeId);
-
-        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Preserving source-backed route '{RouteId}' although its MSTS source is unavailable; version is already current.")]
-        private static partial void LogUnavailableRouteSource(ILogger logger, string routeId);
     }
 }

@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
@@ -9,7 +7,6 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
-using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
@@ -21,6 +18,7 @@ using FreeTrainSimulator.Models.Track;
 using MemoryPack;
 
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
@@ -96,13 +94,14 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
         }
 
         [TestMethod]
-        public async Task VersionRefreshUpdatesImportedRouteAndSectionsWithoutReadingAuthoredPath()
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task VersionRefreshRegeneratesRouteWithoutReadingAuthoredPath(bool sourceChanged)
         {
             using (TemporaryRoute source = new TemporaryRoute())
             {
-                CapturingLogger logger = new CapturingLogger();
                 source.WriteSource("Original import", "Original description", 10);
-                await RefreshFolder(source.Folder, false, logger).ConfigureAwait(false);
+                await RefreshFolder(source.Folder, false).ConfigureAwait(false);
                 RouteModel initial = await RouteModelHandler.GetExtended(TemporaryRoute.RouteId, source.Folder, CancellationToken.None).ConfigureAwait(false);
                 Assert.IsTrue(initial.Imported);
                 Assert.AreEqual("Original import", initial.Name);
@@ -110,27 +109,36 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
 
                 PathModel path = await PathModelHandler.UpdatePath(new PathModel { Id = "Authored", Name = "Authored path" }, initial, CancellationToken.None).ConfigureAwait(false);
                 string pathFile = ModelFileResolver<PathModelHeader>.FilePath(path) + FileNameExtensions.SaveFile;
+                string routeFile = ModelFileResolver<RouteModelHeader>.FilePath(initial) + FileNameExtensions.ImportedFile;
                 string trackFile = ModelFileResolver<TrackModel>.FilePath(TemporaryRoute.RouteId, initial) + FileNameExtensions.SaveFile;
                 byte[] pathBefore = await File.ReadAllBytesAsync(pathFile).ConfigureAwait(false);
+                Assert.IsTrue(File.Exists(routeFile));
                 Assert.IsTrue(File.Exists(trackFile));
+                File.Delete(routeFile);
                 File.Delete(trackFile);
 
-                source.WriteSource("Refreshed import", "Refreshed description", 25);
+                string expectedName = sourceChanged ? "Refreshed import" : "Original import";
+                string expectedDescription = sourceChanged ? "Refreshed description" : "Original description";
+                int expectedSectionLength = sourceChanged ? 25 : 10;
+                if (sourceChanged)
+                    source.WriteSource(expectedName, expectedDescription, expectedSectionLength);
+
                 using (FileStream pathLock = File.Open(pathFile, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    await RefreshFolder(source.Folder, false, logger).ConfigureAwait(false);
+                    await RefreshFolder(source.Folder, false).ConfigureAwait(false);
                 }
                 Assert.AreSequenceEqual(pathBefore, await File.ReadAllBytesAsync(pathFile).ConfigureAwait(false));
+                Assert.IsTrue(File.Exists(routeFile));
                 Assert.IsTrue(File.Exists(trackFile));
                 RouteModelHeader listed = (await RouteModelHandler.GetRoutes(source.Folder, CancellationToken.None).ConfigureAwait(false)).Single();
                 RouteModel effective = await RouteModelHandler.GetExtended(listed, CancellationToken.None).ConfigureAwait(false);
                 Assert.IsTrue(listed.Imported);
-                Assert.AreEqual("Refreshed import", listed.Name);
-                Assert.AreEqual("Refreshed import", effective.Name);
-                Assert.AreEqual("Refreshed description", effective.Description);
+                Assert.AreEqual(expectedName, listed.Name);
+                Assert.AreEqual(expectedName, effective.Name);
+                Assert.AreEqual(expectedDescription, effective.Description);
                 Assert.AreEqual(TemporaryRoute.DatabaseKey, effective.RouteKey);
                 TrackSectionModel sections = await effective.GetTrackSectionModel(CancellationToken.None).ConfigureAwait(false);
-                Assert.AreEqual(25f, sections.TrackSections[1].Length);
+                Assert.AreEqual((float)expectedSectionLength, sections.TrackSections[1].Length);
             }
         }
 
@@ -163,17 +171,17 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
 
                 using (FileStream fileLock = lockProtectedFile ? File.Open(protectedFile, FileMode.Open, FileAccess.Read, FileShare.None) : null)
                 {
-                    await RefreshFolder(source.Folder, true, new CapturingLogger()).ConfigureAwait(false);
+                    await RefreshFolder(source.Folder, true).ConfigureAwait(false);
                 }
                 Assert.AreSequenceEqual(before, await File.ReadAllBytesAsync(protectedFile).ConfigureAwait(false));
                 Assert.IsTrue(File.Exists(trackFile));
                 Assert.IsTrue(File.Exists(routeModelPath + FileNameExtensions.ImportedFile));
                 ImmutableArray<RouteModelHeader> routes = await RouteModelHandler.GetRoutes(source.Folder, CancellationToken.None).ConfigureAwait(false);
                 Assert.HasCount(2, routes);
-                RouteModelHeader migrated = routes.Single(route => route.Id == unrelated.Id);
-                Assert.AreEqual(unrelated.Name, migrated.Name);
-                Assert.IsFalse(migrated.Imported);
-                Assert.IsLessThanOrEqualTo(0, VersionInfo.Compare(migrated.Version));
+                RouteModelHeader preserved = routes.Single(route => route.Id == unrelated.Id);
+                Assert.AreEqual(unrelated.Name, preserved.Name);
+                Assert.IsFalse(preserved.Imported);
+                Assert.AreEqual(unrelated.Version, preserved.Version);
                 RouteModelHeader listed = routes.Single(route => route.Id == TemporaryRoute.RouteId);
                 Assert.AreEqual(legacy.Name, listed.Name);
                 Assert.IsFalse(listed.Imported);
@@ -187,63 +195,15 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
         }
 
         [TestMethod]
-        public async Task ConvertContentRefreshesOutdatedRouteAndLogsScopedRouteDecisions()
+        [DataRow(true, false)]
+        [DataRow(true, true)]
+        [DataRow(false, false)]
+        [DataRow(false, true)]
+        public async Task RefreshLeavesOutdatedSavedRouteUnchangedWithoutLegacySource(bool refresh, bool sourceBacked)
         {
             string uniqueSuffix = Guid.NewGuid().ToString("N");
             ContentModel contentModel = new ContentModel();
-            FolderModel folderModel = new FolderModel($"Folder-{uniqueSuffix}", Path.Combine(Path.GetTempPath(), $"fts-content-{uniqueSuffix}"), contentModel);
-
-            contentModel = contentModel with
-            {
-                ContentFolders = ImmutableArray.Create(folderModel),
-            };
-            contentModel.Initialize(null);
-
-            RouteModel routeModel = new RouteModel(WorldLocation.None)
-            {
-                Id = $"Route-Outdated-{uniqueSuffix}",
-                Name = "Outdated Model Native Route",
-                Version = "0.0.0",
-                RouteKey = "OutdatedRouteKey",
-                Settings = new Dictionary<string, string> { { "SampleSetting", "SampleValue" } }.ToImmutableDictionary(),
-            };
-            routeModel.Initialize(folderModel);
-
-            await SaveRouteModelAsync(routeModel, CancellationToken.None).ConfigureAwait(false);
-            RouteModel unavailableRoute = new RouteModel(WorldLocation.None)
-            {
-                Id = $"Route-Unavailable-{uniqueSuffix}",
-                Name = "Unavailable Source Route",
-                Version = VersionInfo.Version,
-                Tags = new Dictionary<string, string>
-                {
-                    { RouteModelImportHandler.SourceNameKey, $"MissingRoute-{uniqueSuffix}" },
-                }.ToImmutableDictionary(),
-            };
-            unavailableRoute.Initialize(folderModel);
-            await SaveRouteModelAsync(unavailableRoute, CancellationToken.None).ConfigureAwait(false);
-
-            CapturingLogger logger = new CapturingLogger();
-            await RefreshFolder(folderModel, true, logger).ConfigureAwait(false);
-
-            Assert.HasCount(2, logger.Entries);
-            AssertRouteLog(logger, LogLevel.Information, 1, folderModel.Id, routeModel.Id);
-            AssertRouteLog(logger, LogLevel.Warning, 2, folderModel.Id, unavailableRoute.Id);
-
-            RouteModel refreshedRoute = await RouteModelHandler.GetExtended(routeModel.Id, folderModel, CancellationToken.None).ConfigureAwait(false);
-            Assert.IsNotNull(refreshedRoute);
-            Assert.IsLessThanOrEqualTo(0, VersionInfo.Compare(refreshedRoute.Version));
-            Assert.IsFalse(RouteModelImportHandler.TryGetSourceFolderName(refreshedRoute, out _));
-            Assert.AreEqual("OutdatedRouteKey", refreshedRoute.RouteKey);
-            Assert.IsTrue(refreshedRoute.Settings.ContainsKey("SampleSetting"));
-        }
-
-        [TestMethod]
-        public async Task RefreshPersistedRouteModelPreservesExtendedDataWhenMigratingOutdatedRoute()
-        {
-            string uniqueSuffix = Guid.NewGuid().ToString("N");
-            ContentModel contentModel = new ContentModel();
-            FolderModel folderModel = new FolderModel($"Folder-{uniqueSuffix}", Path.Combine(Path.GetTempPath(), $"fts-content-{uniqueSuffix}"), contentModel);
+            FolderModel folderModel = new FolderModel($"Folder-{uniqueSuffix}", Path.Combine(Path.GetTempPath(), $"fts-content-{uniqueSuffix}"), contentModel) { Version = "0.0.0" };
             folderModel.Initialize(contentModel);
 
             RouteModel routeModel = new RouteModel(WorldLocation.None)
@@ -252,76 +212,29 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
                 Name = "Extended Model Native Route",
                 Version = "0.0.0",
                 RouteKey = "ExtendedRouteKey",
-                Settings = new Dictionary<string, string> { { "SampleSetting", "SampleValue" } }.ToImmutableDictionary(),
+                Settings = ImmutableDictionary<string, string>.Empty.Add("SampleSetting", "SampleValue"),
+                Tags = sourceBacked ? ImmutableDictionary<string, string>.Empty.Add(RouteModelImportHandler.SourceNameKey, "MissingRoute") : null,
             };
             routeModel.Initialize(folderModel);
 
             await SaveRouteModelAsync(routeModel, CancellationToken.None).ConfigureAwait(false);
+            string routePath = ModelFileResolver<RouteModelHeader>.FilePath(routeModel);
+            string savedFile = routePath + FileNameExtensions.SaveFile;
+            byte[] before = await File.ReadAllBytesAsync(savedFile).ConfigureAwait(false);
 
-            // GetCore returns a header-only instance, mirroring the input the refresh pipeline feeds the migration.
-            RouteModelHeader persistedHeader = await RouteModelHandler.GetCore(routeModel.Id, folderModel, CancellationToken.None).ConfigureAwait(false);
-            Assert.IsFalse(persistedHeader is RouteModel);
+            await RefreshFolder(folderModel, refresh).ConfigureAwait(false);
 
-            _ = await RouteModelImportHandler.RefreshPersistedRouteModel(persistedHeader, CancellationToken.None).ConfigureAwait(false);
-
-            RouteModel reloaded = await ReadPersistedRouteModelAsync(routeModel, CancellationToken.None).ConfigureAwait(false);
-            Assert.IsNotNull(reloaded);
-            Assert.AreEqual("ExtendedRouteKey", reloaded.RouteKey);
-            Assert.IsTrue(reloaded.Settings.ContainsKey("SampleSetting"));
-            Assert.IsLessThanOrEqualTo(0, VersionInfo.Compare(reloaded.Version));
-        }
-
-        [TestMethod]
-        public async Task ExpandRouteModelsPreservesPersistedModelNativeRouteWhenLegacySourceIsUnavailable()
-        {
-            string uniqueSuffix = Guid.NewGuid().ToString("N");
-            ContentModel contentModel = new ContentModel();
-            FolderModel folderModel = new FolderModel($"Folder-{uniqueSuffix}", Path.Combine(Path.GetTempPath(), $"fts-content-{uniqueSuffix}"), contentModel);
-            folderModel.Initialize(contentModel);
-
-            RouteModel routeModel = new RouteModel(WorldLocation.None)
-            {
-                Id = $"Route-{uniqueSuffix}",
-                Name = "Model Native Route",
-            };
-            routeModel.Initialize(folderModel);
-
-            await SaveRouteModelAsync(routeModel, CancellationToken.None).ConfigureAwait(false);
-
-            ImmutableArray<RouteModelHeader> routes = await RouteModelImportHandler.ExpandRouteModels(folderModel, CancellationToken.None).ConfigureAwait(false);
-
-            RouteModelHeader preservedRoute = routes.Single(route => string.Equals(route.Id, routeModel.Id, StringComparison.OrdinalIgnoreCase));
-            Assert.AreEqual(routeModel.Name, preservedRoute.Name);
-            Assert.IsFalse(RouteModelImportHandler.TryGetSourceFolderName(preservedRoute, out _));
-        }
-
-        [TestMethod]
-        public async Task ExpandRouteModelsPreservesPersistedSourceBackedRouteWhenSourceIsUnavailable()
-        {
-            string uniqueSuffix = Guid.NewGuid().ToString("N");
-            ContentModel contentModel = new ContentModel();
-            FolderModel folderModel = new FolderModel($"Folder-{uniqueSuffix}", Path.Combine(Path.GetTempPath(), $"fts-content-{uniqueSuffix}"), contentModel);
-            folderModel.Initialize(contentModel);
-
-            RouteModel routeModel = new RouteModel(WorldLocation.None)
-            {
-                Id = $"Route-SourceBacked-{uniqueSuffix}",
-                Name = "Persisted Source Backed Route",
-                Tags = new Dictionary<string, string>
-                {
-                    { RouteModelImportHandler.SourceNameKey, $"MissingRoute-{uniqueSuffix}" },
-                }.ToImmutableDictionary(),
-            };
-            routeModel.Initialize(folderModel);
-
-            await SaveRouteModelAsync(routeModel, CancellationToken.None).ConfigureAwait(false);
-
-            ImmutableArray<RouteModelHeader> routes = await RouteModelImportHandler.ExpandRouteModels(folderModel, CancellationToken.None).ConfigureAwait(false);
-
-            RouteModelHeader preservedRoute = routes.Single(route => string.Equals(route.Id, routeModel.Id, StringComparison.OrdinalIgnoreCase));
-            Assert.IsTrue(RouteModelImportHandler.TryGetSourceFolderName(preservedRoute, out string sourceFolderName));
-            Assert.AreEqual($"MissingRoute-{uniqueSuffix}", sourceFolderName);
-            Assert.IsFalse(RouteModelImportHandler.HasResolvableSourceRoute(preservedRoute, sourceFolderName));
+            Assert.AreSequenceEqual(before, await File.ReadAllBytesAsync(savedFile).ConfigureAwait(false));
+            Assert.IsFalse(File.Exists(routePath + FileNameExtensions.ImportedFile));
+            Assert.IsEmpty(await RouteModelImportHandler.ExpandRouteModels(folderModel, CancellationToken.None).ConfigureAwait(false));
+            RouteModelHeader listed = (await RouteModelHandler.GetRoutes(folderModel, CancellationToken.None).ConfigureAwait(false)).Single();
+            Assert.AreEqual(routeModel.Id, listed.Id);
+            RouteModel reopened = await RouteModelHandler.GetExtended(listed, CancellationToken.None).ConfigureAwait(false);
+            Assert.IsNotNull(reopened);
+            Assert.IsFalse(reopened.Imported);
+            Assert.AreEqual(routeModel.Version, reopened.Version);
+            Assert.AreEqual(routeModel.RouteKey, reopened.RouteKey);
+            Assert.AreEqual("SampleValue", reopened.Settings["SampleSetting"]);
         }
 
         [TestMethod]
@@ -370,12 +283,12 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
             Assert.IsFalse(mergedFolders.Any(folder => string.Equals(folder.Id, legacySharedFolder.Id, StringComparison.OrdinalIgnoreCase)));
         }
 
-        private static Task<FolderModel> RefreshFolder(FolderModel folder, bool refresh, ILogger logger)
+        private static Task<FolderModel> RefreshFolder(FolderModel folder, bool refresh)
         {
             // Exercise the registered folder without discovering real installations from the registry.
             MethodInfo method = typeof(ContentModelConverter).GetMethod(nameof(ContentModelConverter.ConvertContent),
                 BindingFlags.Static | BindingFlags.NonPublic, [typeof(FolderModel), typeof(bool), typeof(ILogger), typeof(CancellationToken)]);
-            return method.CreateDelegate<Func<FolderModel, bool, ILogger, CancellationToken, Task<FolderModel>>>()(folder, refresh, logger, CancellationToken.None);
+            return method.CreateDelegate<Func<FolderModel, bool, ILogger, CancellationToken, Task<FolderModel>>>()(folder, refresh, NullLogger.Instance, CancellationToken.None);
         }
 
         private sealed class TemporaryRoute : IDisposable
@@ -428,34 +341,6 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
             public void Dispose() => Directory.Delete(root, recursive: true);
         }
 
-        private static void AssertRouteLog(CapturingLogger logger, LogLevel level, int eventId, string folderId, string routeId)
-        {
-            (LogLevel Level, EventId EventId, string RouteId, ImmutableArray<string> Scopes) entry = logger.Entries.Single(entry => entry.EventId.Id == eventId);
-            Assert.AreEqual(level, entry.Level);
-            Assert.AreEqual(routeId, entry.RouteId);
-            Assert.AreSequenceEqual(new[] { $"Import folder={folderId}", $"Import route={routeId}" }, entry.Scopes.ToArray());
-        }
-
-        private sealed class CapturingLogger : ILogger
-        {
-            private readonly LoggerExternalScopeProvider scopes = new LoggerExternalScopeProvider();
-
-            internal ConcurrentQueue<(LogLevel Level, EventId EventId, string RouteId, ImmutableArray<string> Scopes)> Entries { get; } = new();
-
-            public IDisposable BeginScope<TState>(TState state) where TState : notnull => scopes.Push(state);
-
-            public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
-
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
-            {
-                IEnumerable<KeyValuePair<string, object>> properties = Assert.IsInstanceOfType<IEnumerable<KeyValuePair<string, object>>>(state);
-                string routeId = Assert.IsInstanceOfType<string>(properties.Single(property => property.Key == "RouteId").Value);
-                ImmutableArray<string>.Builder activeScopes = ImmutableArray.CreateBuilder<string>();
-                scopes.ForEachScope(static (scope, destination) => destination.Add(scope?.ToString()), activeScopes);
-                Entries.Enqueue((logLevel, eventId, routeId, activeScopes.ToImmutable()));
-            }
-        }
-
         private static async Task SaveRouteModelAsync(RouteModel routeModel, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
@@ -471,16 +356,5 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
             }
         }
 
-        private static async Task<RouteModel> ReadPersistedRouteModelAsync(RouteModelHeader routeModel, CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
-
-            string targetFileName = ModelFileResolver<RouteModelHeader>.FilePath(routeModel) + FileNameExtensions.SaveFile;
-
-            using (FileStream readFile = new FileStream(targetFileName, FileMode.Open, FileAccess.Read))
-            {
-                return await MemoryPackSerializer.DeserializeAsync<RouteModel>(readFile, null, cancellationToken).ConfigureAwait(false);
-            }
-        }
     }
 }

@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -25,15 +24,6 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
     {
         private static ILogger Logger => ApplicationSession.GetLogger(typeof(RouteModelImportHandler));
 
-        [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Route refresh merge for folder '{FolderId}': imported={ImportedCount}, preserved={PreservedCount}, merged={MergedCount}")]
-        private static partial void LogRouteRefreshMerge(ILogger logger, string folderId, int importedCount, int preservedCount, int mergedCount);
-
-        [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Unable to resolve source route for '{RouteId}'.")]
-        private static partial void LogSourceRouteResolutionFailure(ILogger logger, string routeId, Exception exception);
-
-        [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "Unable to read protected route '{RouteId}' during content refresh.")]
-        private static partial void LogProtectedRouteReadFailure(ILogger logger, string routeId, Exception exception);
-
         [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "Skipping MSTS route definition '{FilePath}': RouteID is blank.")]
         private static partial void LogBlankRouteId(ILogger logger, string filePath);
 
@@ -43,7 +33,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
 
-            ConcurrentDictionary<string, RouteModelHeader> routesForRefresh = new ConcurrentDictionary<string, RouteModelHeader>(StringComparer.OrdinalIgnoreCase);
+            ConcurrentDictionary<string, RouteModelHeader> importedRoutes = new ConcurrentDictionary<string, RouteModelHeader>(StringComparer.OrdinalIgnoreCase);
 
             string sourceFolder = folderModel.MstsContentFolder().RoutesFolder;
 
@@ -53,88 +43,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 {
                     RouteModel importedRoute = await Convert(routePath, folderModel, token).ConfigureAwait(false);
                     if (importedRoute != null)
-                        routesForRefresh[importedRoute.Id] = importedRoute;
+                        importedRoutes[importedRoute.Id] = importedRoute;
                 }).ConfigureAwait(false);
             }
 
-            await AddRemainingSavedRouteModelHeaders(folderModel, routesForRefresh, cancellationToken).ConfigureAwait(false);
-
-            ImmutableArray<RouteModelHeader> result = routesForRefresh.Values.ToImmutableArray();
-
-            int importedCount = result.Count(static route => route.Imported);
-            LogRouteRefreshMerge(Logger, folderModel.Id, importedCount, result.Length - importedCount, result.Length);
-            return result;
-        }
-
-        private static async Task AddRemainingSavedRouteModelHeaders(FolderModel folderModel, ConcurrentDictionary<string, RouteModelHeader> routesForRefresh, CancellationToken cancellationToken)
-        {
-            string routesFolder = ModelFileResolver<RouteModelHeader>.FolderPath(folderModel);
-            if (!Directory.Exists(routesFolder))
-                return;
-
-            await Parallel.ForEachAsync(Directory.EnumerateFiles(routesFolder, ModelFileResolver<RouteModelHeader>.WildcardSavePattern), cancellationToken, async (file, token) =>
-            {
-                string routeId = Path.GetFileNameWithoutExtension(file);
-                if (routeId.EndsWith(fileExtension, StringComparison.OrdinalIgnoreCase))
-                    routeId = routeId[..^fileExtension.Length];
-
-                if (routesForRefresh.ContainsKey(routeId))
-                    return;
-
-                try
-                {
-                    RouteModelHeader routeModel = await FromFile(file, folderModel, token, resolveName: false).ConfigureAwait(false);
-                    if (routeModel != null && string.Equals(routeModel.Id, routeId, StringComparison.OrdinalIgnoreCase))
-                        routesForRefresh[routeId] = routeModel;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    LogProtectedRouteReadFailure(Logger, routeId, ex);
-                }
-            }).ConfigureAwait(false);
-        }
-
-        internal static bool TryGetSourceFolderName(RouteModelHeader routeModel, out string sourceFolderName)
-        {
-            ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
-
-            sourceFolderName = null;
-            return routeModel.Tags != null && routeModel.Tags.TryGetValue(SourceNameKey, out sourceFolderName) && !string.IsNullOrWhiteSpace(sourceFolderName);
-        }
-
-        internal static bool HasResolvableSourceRoute(RouteModelHeader routeModel, string sourceFolderName)
-        {
-            ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
-
-            if (routeModel.Parent == null)
-                return false;
-
-            try
-            {
-                FolderStructure.ContentFolder.RouteFolder routeFolder = routeModel.Parent.MstsContentFolder().Route(sourceFolderName);
-                return File.Exists(routeFolder.TrackFileName);
-            }
-            catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException or DirectoryNotFoundException)
-            {
-                LogSourceRouteResolutionFailure(Logger, routeModel.Id, ex);
-                return false;
-            }
-        }
-
-        internal static async Task<RouteModelHeader> RefreshPersistedRouteModel(RouteModelHeader routeModel, CancellationToken cancellationToken)
-        {
-            ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
-
-            // Load the full route model so version migration re-persists every property and does not
-            // truncate a persisted RouteModel down to its header.
-            RouteModel extendedModel = await FromFile<RouteModel, FolderModel>(routeModel.Id, routeModel.Parent, cancellationToken).ConfigureAwait(false);
-            if (extendedModel == null)
-                return routeModel;
-
-            extendedModel.RefreshModel();
-            await Create(extendedModel, extendedModel.Parent, true, true, cancellationToken).ConfigureAwait(false);
-
-            return extendedModel;
+            return importedRoutes.Values.ToImmutableArray();
         }
 
         private static async Task<RouteModel> Convert(string routePath, FolderModel folderModel, CancellationToken cancellationToken)
