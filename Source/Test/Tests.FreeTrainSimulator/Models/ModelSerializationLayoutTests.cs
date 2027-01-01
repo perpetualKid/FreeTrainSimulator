@@ -35,7 +35,7 @@ namespace Tests.FreeTrainSimulator.Models
     public class ModelSerializationLayoutTests
     {
         // Keep earlier baselines intact; append a new entry when raising the content refresh floor.
-        private static readonly IReadOnlyDictionary<string, string> ContentLayoutsByVersion = new Dictionary<string, string>(StringComparer.Ordinal)
+        private static readonly Dictionary<string, string> ContentLayoutsByVersion = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["2.1.3-dev.3"] = "220D9C214D32398C1CB6373C20209887C1CD0AEFD354177E09AE0E9948C032D0",
             ["2.1.3-dev.7"] = "F46946E878402E04EFBF774F7E2A8055DAD4B3A14BF27A972B70D09139C707BA",

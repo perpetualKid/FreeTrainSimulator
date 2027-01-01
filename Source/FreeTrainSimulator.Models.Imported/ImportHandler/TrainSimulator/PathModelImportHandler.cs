@@ -55,7 +55,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             string sourceFolder = routeModel.MstsRouteFolder().PathsFolder;
             if (Directory.Exists(sourceFolder))
             {
-                await Parallel.ForEachAsync(Directory.EnumerateFiles(sourceFolder, "*.pat"), cancellationToken, async (path, token) =>
+                await Parallel.ForEachAsync(Directory.EnumerateFiles(sourceFolder, "*.pat").DedupWhitespaceVariants(Logger), cancellationToken, async (path, token) =>
                 {
                     PathModel pathModel = await Convert(path, routeModel, token).ConfigureAwait(false);
                     if (pathModel != null)
@@ -91,11 +91,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                         WaitInfo = pathNode.WaitTime > 0 ? PathWaitOperationCodec.FromMstsWaitTime(pathNode.WaitTime) : null,
                     }).ToImmutableArray(),
                 };
-                //this is the case where a file may have been renamed but not the path id, ie. in case of copy cloning, so adopting the filename as path id
-                if (string.IsNullOrEmpty(pathModel.Id) || !string.Equals(pathModel.Tags[SourceNameKey].Trim(), pathModel.Id, StringComparison.OrdinalIgnoreCase))
+                string sourceId = pathModel.Tags[SourceNameKey].Trim();
+                if (!string.Equals(sourceId, pathModel.Id, StringComparison.OrdinalIgnoreCase))
                 {
-                    LogPathRename(Logger, filePath, pathModel.Id, pathModel.Tags[SourceNameKey]);
-                    pathModel = pathModel with { Id = pathModel.Tags[SourceNameKey] };
+                    LogPathRename(Logger, filePath, pathModel.Id, sourceId);
+                    pathModel = pathModel with { Id = sourceId };
                 }
                 await Create(pathModel, routeModel, cancellationToken).ConfigureAwait(false);
                 return pathModel;

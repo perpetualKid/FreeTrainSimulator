@@ -61,7 +61,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                             MaxRecursionDepth = 1,
                         }));
 
-                await Parallel.ForEachAsync(wagonFiles, cancellationToken, async (wagonFile, token) =>
+                await Parallel.ForEachAsync(wagonFiles.DedupWhitespaceVariants(Logger), cancellationToken, async (wagonFile, token) =>
                     {
                         Task<WagonReferenceModel> modelTask = Cast(Convert(wagonFile, folderModel, cancellationToken));
 
@@ -113,11 +113,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                         };
                         break;
                 }
-                //this is the case where a file may have been renamed but not the path id, ie. in case of copy cloning, so adopting the filename as path id
-                if (string.IsNullOrEmpty(wagonReferenceModel.Id) || !string.Equals(wagonReferenceModel.Tags[SourceNameKey].Trim(), wagonReferenceModel.Id, StringComparison.OrdinalIgnoreCase))
+                string sourceId = wagonReferenceModel.Tags[SourceNameKey].Trim();
+                if (!string.Equals(sourceId, wagonReferenceModel.Id, StringComparison.OrdinalIgnoreCase))
                 {
-                    LogWagonRename(Logger, filePath, wagonReferenceModel.Id, wagonReferenceModel.Tags[SourceNameKey]);
-                    wagonReferenceModel = wagonReferenceModel with { Id = wagonReferenceModel.Tags[SourceNameKey] };
+                    LogWagonRename(Logger, filePath, wagonReferenceModel.Id, sourceId);
+                    wagonReferenceModel = wagonReferenceModel with { Id = sourceId };
                 }
                 await Create(wagonReferenceModel, folderModel, cancellationToken).ConfigureAwait(false);
                 return wagonReferenceModel;

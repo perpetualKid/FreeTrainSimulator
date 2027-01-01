@@ -111,7 +111,7 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
                 PathModel path = await PathModelHandler.UpdatePath(new PathModel { Id = "Authored", Name = "Authored path" }, initial, CancellationToken.None).ConfigureAwait(false);
                 string pathFile = ModelFileResolver<PathModelHeader>.FilePath(path) + FileNameExtensions.SaveFile;
                 string trackFile = ModelFileResolver<TrackModel>.FilePath(TemporaryRoute.RouteId, initial) + FileNameExtensions.SaveFile;
-                byte[] pathBefore = File.ReadAllBytes(pathFile);
+                byte[] pathBefore = await File.ReadAllBytesAsync(pathFile).ConfigureAwait(false);
                 Assert.IsTrue(File.Exists(trackFile));
                 File.Delete(trackFile);
 
@@ -120,7 +120,7 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
                 {
                     await RefreshFolder(source.Folder, false, logger).ConfigureAwait(false);
                 }
-                Assert.AreSequenceEqual(pathBefore, File.ReadAllBytes(pathFile));
+                Assert.AreSequenceEqual(pathBefore, await File.ReadAllBytesAsync(pathFile).ConfigureAwait(false));
                 Assert.IsTrue(File.Exists(trackFile));
                 RouteModelHeader listed = (await RouteModelHandler.GetRoutes(source.Folder, CancellationToken.None).ConfigureAwait(false)).Single();
                 RouteModel effective = await RouteModelHandler.GetExtended(listed, CancellationToken.None).ConfigureAwait(false);
@@ -155,7 +155,7 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
                 await SaveRouteModelAsync(legacy, CancellationToken.None).ConfigureAwait(false);
                 string routeModelPath = ModelFileResolver<RouteModelHeader>.FilePath(legacy);
                 string protectedFile = routeModelPath + FileNameExtensions.SaveFile;
-                byte[] before = File.ReadAllBytes(protectedFile);
+                byte[] before = await File.ReadAllBytesAsync(protectedFile).ConfigureAwait(false);
                 string trackFile = ModelFileResolver<TrackModel>.FilePath(TemporaryRoute.RouteId, legacy) + FileNameExtensions.SaveFile;
                 RouteModel unrelated = new RouteModel(WorldLocation.None) { Id = "NativeOnly", Name = "Unrelated native route", Version = "0.0.0" };
                 unrelated.Initialize(source.Folder);
@@ -165,7 +165,7 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
                 {
                     await RefreshFolder(source.Folder, true, new CapturingLogger()).ConfigureAwait(false);
                 }
-                Assert.AreSequenceEqual(before, File.ReadAllBytes(protectedFile));
+                Assert.AreSequenceEqual(before, await File.ReadAllBytesAsync(protectedFile).ConfigureAwait(false));
                 Assert.IsTrue(File.Exists(trackFile));
                 Assert.IsTrue(File.Exists(routeModelPath + FileNameExtensions.ImportedFile));
                 ImmutableArray<RouteModelHeader> routes = await RouteModelHandler.GetRoutes(source.Folder, CancellationToken.None).ConfigureAwait(false);

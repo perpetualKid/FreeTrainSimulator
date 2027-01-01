@@ -47,8 +47,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
 
             if (Directory.Exists(sourceFolder))
             {
-                // load existing MSTS files
-                ConcurrentBag<string> consistFiles = new ConcurrentBag<string>(Directory.EnumerateFiles(sourceFolder, "*.con"));
+                IEnumerable<string> consistFiles = Directory.EnumerateFiles(sourceFolder, "*.con").DedupWhitespaceVariants(Logger);
 
                 await Parallel.ForEachAsync(consistFiles, cancellationToken, async (consistFile, token) =>
                 {
@@ -118,11 +117,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                     Tags = new Dictionary<string, string> { { SourceNameKey, Path.GetFileNameWithoutExtension(filePath) } }.ToImmutableDictionary(),
                     TrainCars = trainCars.ToImmutableArray(),
                 };
-                //this is the case where a file may have been renamed but not the consist id, ie. in case of copy cloning, so adopting the filename as id
-                if (string.IsNullOrEmpty(wagonSetModel.Id) || !string.Equals(wagonSetModel.Tags[SourceNameKey].Trim(), wagonSetModel.Id, StringComparison.OrdinalIgnoreCase))
+                string sourceId = wagonSetModel.Tags[SourceNameKey].Trim();
+                if (!string.Equals(sourceId, wagonSetModel.Id, StringComparison.OrdinalIgnoreCase))
                 {
-                    LogConsistRename(Logger, filePath, wagonSetModel.Id, wagonSetModel.Tags[SourceNameKey]);
-                    wagonSetModel = wagonSetModel with { Id = wagonSetModel.Tags[SourceNameKey] };
+                    LogConsistRename(Logger, filePath, wagonSetModel.Id, sourceId);
+                    wagonSetModel = wagonSetModel with { Id = sourceId };
                 }
                 await Create(wagonSetModel, folderModel, cancellationToken).ConfigureAwait(false);
                 return wagonSetModel;

@@ -148,19 +148,28 @@ namespace Tests.FreeTrainSimulator.Runtime.Track
         }
 
         [TestMethod]
-        public async Task ImportEnumeratesPatFilesWithoutGroupingWhitespaceVariants()
+        [DataRow(true)]
+        [DataRow(false)]
+        public async Task ImportTrimsPathIdAndPrefersUnspacedSource(bool hasCleanSource)
         {
             RouteModel route = CreateOwnershipRoute();
             const string id = "Hill.loop";
             const string spacedId = "Hill.loop ";
-            string sourceFile = CreateOwnershipSource(route, id);
-            string renamedSource = CreateOwnershipSource(route, "Other");
-            File.Move(renamedSource, Path.Combine(Path.GetDirectoryName(sourceFile), spacedId + ".pat"));
-            File.Copy(sourceFile, sourceFile + ".bak");
+            string original = CreateOwnershipSource(route, hasCleanSource ? id : "Other");
+            string spaced = Path.Combine(Path.GetDirectoryName(original), spacedId + ".pat");
+            File.Move(original, spaced);
+            if (hasCleanSource)
+                _ = CreateOwnershipSource(route, id);
+            File.Copy(spaced, spaced + ".bak");
 
-            ImmutableArray<PathModelHeader> imported = await PathModelImportHandler.ExpandPathModels(route, TestContext.CancellationToken).ConfigureAwait(false);
+            CancellationToken token = TestContext.CancellationToken;
+            PathModelHeader imported = (await PathModelImportHandler.ExpandPathModels(route, token).ConfigureAwait(false)).Single();
+            Assert.AreEqual(id, imported.Id);
+            Assert.AreEqual(hasCleanSource ? id : spacedId, imported.Tags[PathModelImportHandler.SourceNameKey]);
 
-            Assert.AreSequenceEqual(new[] { id, spacedId }, imported.Select(path => path.Id).ToArray(), SequenceOrder.InAnyOrder);
+            _ = await PathModelImportHandler.ExpandPathModels(route, token).ConfigureAwait(false);
+            PathModel reloaded = await route.PathModelUncached(id, token).ConfigureAwait(false);
+            Assert.AreEqual(imported.Tags[PathModelImportHandler.SourceNameKey], reloaded.Tags[PathModelImportHandler.SourceNameKey]);
         }
 
         private static RouteModel CreateOwnershipRoute()
