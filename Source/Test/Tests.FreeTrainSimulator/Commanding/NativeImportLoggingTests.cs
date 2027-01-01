@@ -13,6 +13,7 @@ using FreeTrainSimulator.Common.Position;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Handler;
 using FreeTrainSimulator.Models.Imported.ImportHandler;
+using FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator;
 using FreeTrainSimulator.Models.SaveState;
 using FreeTrainSimulator.Models.Shim;
 
@@ -25,6 +26,46 @@ namespace Tests.FreeTrainSimulator.Commanding
 {
     public sealed partial class NativeReplaySchedulerTests
     {
+        [TestMethod]
+        public async Task RouteImportLogsBlankRouteIdWithoutSubstitutingFilenameAsync()
+        {
+            if (await NativeTestIsolation.InvokeAsync(typeof(NativeReplaySchedulerTests), nameof(RouteImportLogsBlankRouteIdWithoutSubstitutingFilenameAsync), [], TestContext).ConfigureAwait(false))
+                return;
+
+            CancellationToken token = TestContext.CancellationToken;
+            string contentRoot = Path.Combine(RuntimeInfo.UserDataFolder, "LegacyContent");
+            string routeDirectory = Path.Combine(contentRoot, "Routes", "RouteFolder");
+            Directory.CreateDirectory(routeDirectory);
+            string routeFile = Path.Combine(routeDirectory, "RouteDefinition.trk");
+            await File.WriteAllTextAsync(routeFile, """
+                SIMISA@@@@@@@@@@JINX0r0t______
+                Tr_RouteFile ( RouteID ( " " ) Name ( Test ) Description ( Test ) FileName ( Database ) RouteStart ( 0 0 0 0 )
+                    Environment (
+                        SpringClear ( clear.env ) SpringRain ( rain.env ) SpringSnow ( snow.env )
+                        SummerClear ( clear.env ) SummerRain ( rain.env ) SummerSnow ( snow.env )
+                        AutumnClear ( clear.env ) AutumnRain ( rain.env ) AutumnSnow ( snow.env )
+                        WinterClear ( clear.env ) WinterRain ( rain.env ) WinterSnow ( snow.env )
+                    )
+                )
+                """, token).ConfigureAwait(false);
+
+            string importLogPath;
+            using (ApplicationSession session = ApplicationSession.Start())
+            {
+                importLogPath = Path.ChangeExtension(session.LogPath, ".content-import.log");
+                FolderModel folder = new FolderModel("LegacyContent", contentRoot, new ContentModel());
+                using (ApplicationSession.BeginContentImportLogging())
+                using (ApplicationSession.BeginContentImportFolderLogging())
+                {
+                    ImmutableArray<RouteModelHeader> routes = await RouteModelImportHandler.ExpandRouteModels(folder, token).ConfigureAwait(false);
+                    Assert.IsEmpty(routes);
+                }
+            }
+
+            string log = await File.ReadAllTextAsync(importLogPath, token).ConfigureAwait(false);
+            Assert.Contains($"Skipping MSTS route definition '{routeFile}': RouteID is blank.", log);
+        }
+
         [TestMethod]
         public async Task ParallelImportFoldersDrainInSeparateBlocksAsync()
         {

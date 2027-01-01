@@ -77,7 +77,7 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
                 .ToImmutableArray();
 
             // ContentModel is the singleton hierarchy root and intentionally has an empty Id
-            // (its descriptor persists as 'Content\.content.save'), so label it for readable diagnostics.
+            // (the content model is saved as 'Content\.content.save'), so label it for readable diagnostics.
             string contentModelId = string.IsNullOrEmpty(contentModel.Id) ? "content root" : contentModel.Id;
             LogFolderRefreshMerge(Logger, contentModelId, contentModel.ContentFolders.Length, legacyFolders.Length, result.Length);
 

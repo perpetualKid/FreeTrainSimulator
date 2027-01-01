@@ -34,9 +34,10 @@ namespace Tests.FreeTrainSimulator.Models.Handler
         [TestMethod]
         [DataRow("2.1.2", true)]
         [DataRow("2.1.3-dev.2", true)]
-        [DataRow("2.1.3-dev.3", false)]
-        [DataRow("2.1.3-dev.4", false)]
-        public void ContentRefreshUsesPathStorageVersionBoundary(string version, bool expectedRefresh)
+        [DataRow("2.1.3-dev.6", true)]
+        [DataRow("2.1.3-dev.7", false)]
+        [DataRow("2.1.3-dev.8", false)]
+        public void ContentRefreshUsesRouteStorageVersionBoundary(string version, bool expectedRefresh)
         {
             ContentModel model = new ContentModel { Version = version };
 

@@ -44,7 +44,22 @@ namespace Orts.Formats.Msts
 
                 public ContentFolder ContentFolder { get; }
 
-                public string TrackFileName => Directory.EnumerateFiles(CurrentFolder, "*.trk").FirstOrDefault();
+                public string TrackFileName
+                {
+                    get
+                    {
+                        string firstFile = null;
+                        foreach (string file in Directory.EnumerateFiles(CurrentFolder, "*.trk"))
+                        {
+                            if (string.Equals(Path.GetFileNameWithoutExtension(file), RouteName, StringComparison.OrdinalIgnoreCase))
+                                return file;
+
+                            firstFile ??= file;
+                        }
+
+                        return firstFile;
+                    }
+                }
 
                 public string ActivitiesFolder => Path.Combine(CurrentFolder, "Activities");
 

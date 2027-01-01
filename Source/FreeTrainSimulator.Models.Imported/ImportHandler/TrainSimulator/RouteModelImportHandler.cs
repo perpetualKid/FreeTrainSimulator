@@ -31,8 +31,11 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
         [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Unable to resolve source route for '{RouteId}'.")]
         private static partial void LogSourceRouteResolutionFailure(ILogger logger, string routeId, Exception exception);
 
-        [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "Route folder {RouteName} refers to non-existing route.")]
-        private static partial void LogMissingRoute(ILogger logger, string routeName);
+        [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "Unable to read protected route '{RouteId}' during content refresh.")]
+        private static partial void LogProtectedRouteReadFailure(ILogger logger, string routeId, Exception exception);
+
+        [LoggerMessage(EventId = 6, Level = LogLevel.Warning, Message = "Skipping MSTS route definition '{FilePath}': RouteID is blank.")]
+        private static partial void LogBlankRouteId(ILogger logger, string filePath);
 
         internal const string SourceNameKey = "MstsSourceRoute";
 
@@ -40,104 +43,76 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
 
-            ImmutableDictionary<string, RouteModelHeader> persistedRoutes = await LoadPersistedRouteModels(folderModel, cancellationToken).ConfigureAwait(false);
-            ConcurrentDictionary<string, RouteModelHeader> importedRoutes = new ConcurrentDictionary<string, RouteModelHeader>(StringComparer.OrdinalIgnoreCase);
-            ConcurrentDictionary<string, FolderStructure.ContentFolder.RouteFolder> routeFolders = new ConcurrentDictionary<string, FolderStructure.ContentFolder.RouteFolder>(StringComparer.OrdinalIgnoreCase);
+            ConcurrentDictionary<string, RouteModelHeader> routesForRefresh = new ConcurrentDictionary<string, RouteModelHeader>(StringComparer.OrdinalIgnoreCase);
 
             string sourceFolder = folderModel.MstsContentFolder().RoutesFolder;
 
             if (Directory.Exists(sourceFolder))
             {
-                // preload existing MSTS folders
-                foreach (string routeFolder in Directory.EnumerateDirectories(sourceFolder))
+                await Parallel.ForEachAsync(Directory.EnumerateDirectories(sourceFolder), cancellationToken, async (routePath, token) =>
                 {
-                    FolderStructure.ContentFolder.RouteFolder folder = FolderStructure.Route(routeFolder);
-                    if (folder.Valid)
-                        _ = routeFolders.TryAdd(folder.RouteName, folder);
-                }
-
-                await Parallel.ForEachAsync(routeFolders, cancellationToken, async (routeFolder, token) =>
-                {
-                    Task<RouteModelHeader> modelTask = Cast(Convert(routeFolder.Value, folderModel, token));
-                    RouteModelHeader routeModel = await modelTask.ConfigureAwait(false);
-                    if (routeModel == null || string.IsNullOrWhiteSpace(routeModel.Id))
-                        return;
-
-                    importedRoutes[routeModel.Id] = routeModel;
-                    modelTaskCache[routeModel.Hierarchy()] = modelTask;
+                    RouteModel importedRoute = await Convert(routePath, folderModel, token).ConfigureAwait(false);
+                    if (importedRoute != null)
+                        routesForRefresh[importedRoute.Id] = importedRoute;
                 }).ConfigureAwait(false);
             }
 
-            Dictionary<string, RouteModelHeader> mergedRoutes = new Dictionary<string, RouteModelHeader>(persistedRoutes, StringComparer.OrdinalIgnoreCase);
-            foreach ((string routeId, RouteModelHeader routeModel) in importedRoutes)
-            {
-                mergedRoutes[routeId] = routeModel;
-            }
+            await AddRemainingSavedRouteModelHeaders(folderModel, routesForRefresh, cancellationToken).ConfigureAwait(false);
 
-            ImmutableArray<RouteModelHeader> result = mergedRoutes.Values
-                .OrderBy(route => route?.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(route => route?.Id ?? string.Empty, StringComparer.OrdinalIgnoreCase)
-                .ToImmutableArray();
+            ImmutableArray<RouteModelHeader> result = routesForRefresh.Values.ToImmutableArray();
 
-            // imported routes are already cached above; cache the preserved (non-imported) persisted routes
-            foreach ((string routeId, RouteModelHeader persistedRoute) in persistedRoutes)
-            {
-                if (persistedRoute != null && !importedRoutes.ContainsKey(routeId))
-                    modelTaskCache[persistedRoute.Hierarchy()] = Task.FromResult(persistedRoute);
-            }
-
-            LogRouteRefreshMerge(Logger, folderModel.Id, importedRoutes.Count, result.Length - importedRoutes.Count, result.Length);
-
-            string key = folderModel.Hierarchy();
-            modelSetTaskCache[key] = Task.FromResult(result);
+            int importedCount = result.Count(static route => route.Imported);
+            LogRouteRefreshMerge(Logger, folderModel.Id, importedCount, result.Length - importedCount, result.Length);
             return result;
         }
 
-        private static async Task<ImmutableDictionary<string, RouteModelHeader>> LoadPersistedRouteModels(FolderModel folderModel, CancellationToken cancellationToken)
+        private static async Task AddRemainingSavedRouteModelHeaders(FolderModel folderModel, ConcurrentDictionary<string, RouteModelHeader> routesForRefresh, CancellationToken cancellationToken)
         {
-            ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
-
             string routesFolder = ModelFileResolver<RouteModelHeader>.FolderPath(folderModel);
-            string pattern = ModelFileResolver<RouteModelHeader>.WildcardSavePattern;
-            ConcurrentDictionary<string, RouteModelHeader> persistedRoutes = new ConcurrentDictionary<string, RouteModelHeader>(StringComparer.OrdinalIgnoreCase);
+            if (!Directory.Exists(routesFolder))
+                return;
 
-            if (Directory.Exists(routesFolder))
+            await Parallel.ForEachAsync(Directory.EnumerateFiles(routesFolder, ModelFileResolver<RouteModelHeader>.WildcardSavePattern), cancellationToken, async (file, token) =>
             {
-                await Parallel.ForEachAsync(Directory.EnumerateFiles(routesFolder, pattern), cancellationToken, async (file, token) =>
+                string routeId = Path.GetFileNameWithoutExtension(file);
+                if (routeId.EndsWith(fileExtension, StringComparison.OrdinalIgnoreCase))
+                    routeId = routeId[..^fileExtension.Length];
+
+                if (routesForRefresh.ContainsKey(routeId))
+                    return;
+
+                try
                 {
-                    string routeId = Path.GetFileNameWithoutExtension(file);
-                    if (routeId.EndsWith(fileExtension, StringComparison.OrdinalIgnoreCase))
-                        routeId = routeId[..^fileExtension.Length];
-
-                    RouteModelHeader routeModel = await FromFile<FolderModel>(routeId, folderModel, token).ConfigureAwait(false);
-                    if (routeModel != null && !string.IsNullOrWhiteSpace(routeModel.Id))
-                        persistedRoutes[routeModel.Id] = routeModel;
-                }).ConfigureAwait(false);
-            }
-
-            return persistedRoutes.ToImmutableDictionary(StringComparer.OrdinalIgnoreCase);
+                    RouteModelHeader routeModel = await FromFile(file, folderModel, token, resolveName: false).ConfigureAwait(false);
+                    if (routeModel != null && string.Equals(routeModel.Id, routeId, StringComparison.OrdinalIgnoreCase))
+                        routesForRefresh[routeId] = routeModel;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    LogProtectedRouteReadFailure(Logger, routeId, ex);
+                }
+            }).ConfigureAwait(false);
         }
 
-        internal static bool IsSourceBackedRoute(RouteModelHeader routeModel)
+        internal static bool TryGetSourceFolderName(RouteModelHeader routeModel, out string sourceFolderName)
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
 
-            return routeModel.Tags != null &&
-                routeModel.Tags.TryGetValue(SourceNameKey, out string sourceRouteName) &&
-                !string.IsNullOrWhiteSpace(sourceRouteName);
+            sourceFolderName = null;
+            return routeModel.Tags != null && routeModel.Tags.TryGetValue(SourceNameKey, out sourceFolderName) && !string.IsNullOrWhiteSpace(sourceFolderName);
         }
 
-        internal static bool HasResolvableSourceRoute(RouteModelHeader routeModel)
+        internal static bool HasResolvableSourceRoute(RouteModelHeader routeModel, string sourceFolderName)
         {
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
 
-            if (!IsSourceBackedRoute(routeModel) || routeModel.Parent == null)
+            if (routeModel.Parent == null)
                 return false;
 
             try
             {
-                FolderStructure.ContentFolder.RouteFolder routeFolder = routeModel.Parent.MstsContentFolder().Route(routeModel.Tags[SourceNameKey]);
-                return routeFolder.Valid && File.Exists(routeFolder.TrackFileName);
+                FolderStructure.ContentFolder.RouteFolder routeFolder = routeModel.Parent.MstsContentFolder().Route(sourceFolderName);
+                return File.Exists(routeFolder.TrackFileName);
             }
             catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException or ArgumentException or DirectoryNotFoundException)
             {
@@ -159,86 +134,86 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler.TrainSimulator
             extendedModel.RefreshModel();
             await Create(extendedModel, extendedModel.Parent, true, true, cancellationToken).ConfigureAwait(false);
 
-            modelTaskCache[extendedModel.Hierarchy()] = Task.FromResult<RouteModelHeader>(extendedModel);
             return extendedModel;
         }
 
-        private static async Task<RouteModel> Convert(FolderStructure.ContentFolder.RouteFolder routeFolder, FolderModel contentFolder, CancellationToken cancellationToken)
+        private static async Task<RouteModel> Convert(string routePath, FolderModel folderModel, CancellationToken cancellationToken)
         {
-            ArgumentNullException.ThrowIfNull(routeFolder, nameof(routeFolder));
+            FolderStructure.ContentFolder.RouteFolder routeFolder = FolderStructure.Route(routePath);
+            if (!routeFolder.Valid)
+                return null;
 
-            if (routeFolder.Valid)
+            string routeFileName = routeFolder.TrackFileName;
+            RouteFile routeFile = new RouteFile(routeFileName);
+            Route route = routeFile.Route;
+            if (string.IsNullOrWhiteSpace(route.RouteID))
             {
-                string routeFileName = routeFolder.TrackFileName;
-                RouteFile routeFile = new RouteFile(routeFileName);
-                Route route = routeFile.Route;
-
-                // these setting should be used as route specific overrides to standard values or user settings
-                Dictionary<string, string> settings = new Dictionary<string, string>()
-                {
-                    { "SingleTunnelArea",$"{route.SingleTunnelAreaM2}" }, // values for tunnel operation
-                    { "SingleTunnelPerimeter",$"{route.SingleTunnelPerimeterM}" }, // values for tunnel operation
-                    { "DoubleTunnelArea",$"{route.DoubleTunnelAreaM2}" }, // values for tunnel operation
-                    { "DoubleTunnelPerimeter",$"{route.DoubleTunnelPerimeterM}" }, // values for tunnel operation
-                    { "ForestClearDistance",$"{route.ForestClearDistance}" },   // if > 0 indicates distance from track without forest trees
-                    { "RemoveForestTreesFromRoads",$"{route.RemoveForestTreesFromRoads}" }, // if true removes forest trees also from roads
-                    { "OpenComputerTrainDoors",$"{route.OpenDoorsInAITrains}" },
-                    { "CurveSound",$"{route.CurveSMSNumber}" },
-                    { "CurveSwitchSound",$"{route.CurveSwitchSMSNumber}" },
-                    { "SwitchSound",$"{route.SwitchSMSNumber}" },
-                };
-
-                RouteModel routeModel = new RouteModel(route.RouteStart.Location)
-                {
-                    Name = route.Name,
-                    Description = route.Description,
-                    MetricUnits = route.MilepostUnitsMetric,
-                    Id = route.RouteID,    // ie JAPAN1  - used for TRK file and route folder name
-                    Tags = new Dictionary<string, string> { { SourceNameKey, routeFolder.RouteName } }.ToImmutableDictionary(),    //store the route folder name
-                    EnvironmentConditions = new EnumArray2D<string, SeasonType, WeatherType>(route.Environment.GetEnvironmentFileName),
-                    RouteKey = route.FileName,  // ie OdakyuSE - used for MKR,RDB,REF,RIT,TDB,TIT
-                    RouteSounds = new EnumArray<string, DefaultSoundType>(new string[]
-                    {
-                        /// elements need to be in same order as listed in <see cref="DefaultSoundType"/>
-                        route.DefaultSignalSMS, route.DefaultCrossingSMS, route.DefaultWaterTowerSMS, route.DefaultCoalTowerSMS, route.DefaultDieselTowerSMS, route.DefaultTurntableSMS,
-                    }),
-                    Graphics = new EnumArray<string, GraphicType>(new string[]
-                    {
-                        /// elements need to be in same order as listed in <see cref="GraphicType"/>
-                        route.Thumbnail, route.LoadingScreen, route.LoadingScreenWide,
-                    }),
-                    RouteConditions = new RouteConditionModel()
-                    {
-                        Electrified = route.Electrified,
-                        MaxLineVoltage = route.MaxLineVoltage,
-                        OverheadWireHeight = route.OverheadWireHeight,
-                        DoubleWireEnabled = string.Equals(route.DoubleWireEnabled, "On", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(route.DoubleWireEnabled, "Enabled", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(route.DoubleWireEnabled, "Yes", StringComparison.OrdinalIgnoreCase) ||
-                            bool.TryParse(route.DoubleWireEnabled, out bool doubleWireEnabled) && doubleWireEnabled,
-                        DoubleWireHeight = route.DoubleWireHeight,
-                        TriphaseEnabled = string.Equals(route.TriphaseEnabled, "On", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(route.TriphaseEnabled, "Enabled", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(route.TriphaseEnabled, "Yes", StringComparison.OrdinalIgnoreCase) ||
-                            bool.TryParse(route.TriphaseEnabled, out bool triphaseEnabled) && triphaseEnabled,
-                        TriphaseWidth = route.TriphaseWidth,
-                    },
-                    SpeedRestrictions = new EnumArray<float, SpeedRestrictionType>(new float[]
-                    {
-                        /// elements need to be in same order as listed in <see cref="SpeedRestrictionType"/>
-                        route.SpeedLimit, route.TempRestrictedSpeed
-                    }),
-                    Settings = settings.ToImmutableDictionary(),
-                    SuperElevationRadiusSettings = route.SuperElevationHgtpRadiusM,
-                };
-                await Create(routeModel, contentFolder, true, true, cancellationToken).ConfigureAwait(false);
-                return routeModel;
-            }
-            else
-            {
-                LogMissingRoute(Logger, routeFolder.RouteName);
+                LogBlankRouteId(Logger, routeFileName);
                 return null;
             }
+
+            // these setting should be used as route specific overrides to standard values or user settings
+            Dictionary<string, string> settings = new Dictionary<string, string>()
+            {
+                { "SingleTunnelArea",$"{route.SingleTunnelAreaM2}" }, // values for tunnel operation
+                { "SingleTunnelPerimeter",$"{route.SingleTunnelPerimeterM}" }, // values for tunnel operation
+                { "DoubleTunnelArea",$"{route.DoubleTunnelAreaM2}" }, // values for tunnel operation
+                { "DoubleTunnelPerimeter",$"{route.DoubleTunnelPerimeterM}" }, // values for tunnel operation
+                { "ForestClearDistance",$"{route.ForestClearDistance}" },   // if > 0 indicates distance from track without forest trees
+                { "RemoveForestTreesFromRoads",$"{route.RemoveForestTreesFromRoads}" }, // if true removes forest trees also from roads
+                { "OpenComputerTrainDoors",$"{route.OpenDoorsInAITrains}" },
+                { "CurveSound",$"{route.CurveSMSNumber}" },
+                { "CurveSwitchSound",$"{route.CurveSwitchSMSNumber}" },
+                { "SwitchSound",$"{route.SwitchSMSNumber}" },
+            };
+
+            RouteModel routeModel = new RouteModel(route.RouteStart.Location)
+            {
+                Imported = true,
+                Name = route.Name,
+                Description = route.Description,
+                MetricUnits = route.MilepostUnitsMetric,
+                Id = route.RouteID,
+                Tags = new Dictionary<string, string> { { SourceNameKey, routeFolder.RouteName } }.ToImmutableDictionary(),
+                EnvironmentConditions = new EnumArray2D<string, SeasonType, WeatherType>(route.Environment.GetEnvironmentFileName),
+                RouteKey = route.FileName,  // ie OdakyuSE - used for MKR,RDB,REF,RIT,TDB,TIT
+                RouteSounds = new EnumArray<string, DefaultSoundType>(new string[]
+                {
+                    /// elements need to be in same order as listed in <see cref="DefaultSoundType"/>
+                    route.DefaultSignalSMS, route.DefaultCrossingSMS, route.DefaultWaterTowerSMS, route.DefaultCoalTowerSMS, route.DefaultDieselTowerSMS, route.DefaultTurntableSMS,
+                }),
+                Graphics = new EnumArray<string, GraphicType>(new string[]
+                {
+                    /// elements need to be in same order as listed in <see cref="GraphicType"/>
+                    route.Thumbnail, route.LoadingScreen, route.LoadingScreenWide,
+                }),
+                RouteConditions = new RouteConditionModel()
+                {
+                    Electrified = route.Electrified,
+                    MaxLineVoltage = route.MaxLineVoltage,
+                    OverheadWireHeight = route.OverheadWireHeight,
+                    DoubleWireEnabled = string.Equals(route.DoubleWireEnabled, "On", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(route.DoubleWireEnabled, "Enabled", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(route.DoubleWireEnabled, "Yes", StringComparison.OrdinalIgnoreCase) ||
+                        bool.TryParse(route.DoubleWireEnabled, out bool doubleWireEnabled) && doubleWireEnabled,
+                    DoubleWireHeight = route.DoubleWireHeight,
+                    TriphaseEnabled = string.Equals(route.TriphaseEnabled, "On", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(route.TriphaseEnabled, "Enabled", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(route.TriphaseEnabled, "Yes", StringComparison.OrdinalIgnoreCase) ||
+                        bool.TryParse(route.TriphaseEnabled, out bool triphaseEnabled) && triphaseEnabled,
+                    TriphaseWidth = route.TriphaseWidth,
+                },
+                SpeedRestrictions = new EnumArray<float, SpeedRestrictionType>(new float[]
+                {
+                    /// elements need to be in same order as listed in <see cref="SpeedRestrictionType"/>
+                    route.SpeedLimit, route.TempRestrictedSpeed
+                }),
+                Settings = settings.ToImmutableDictionary(),
+                SuperElevationRadiusSettings = route.SuperElevationHgtpRadiusM,
+            };
+
+            await Create(routeModel, folderModel, true, true, cancellationToken).ConfigureAwait(false);
+            return routeModel;
         }
     }
 }

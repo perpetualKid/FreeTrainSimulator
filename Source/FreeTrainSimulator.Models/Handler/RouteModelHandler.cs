@@ -20,8 +20,7 @@ namespace FreeTrainSimulator.Models.Handler
             return GetCore(routeModel.Id, routeModel.Parent, cancellationToken);
         }
 
-        public static Task<RouteModelHeader> GetCore(string routeId, FolderModel folderModel, CancellationToken cancellationToken)
-            => GetOrAddCore(routeId, folderModel, cancellationToken);
+        public static Task<RouteModelHeader> GetCore(string routeId, FolderModel folderModel, CancellationToken cancellationToken) => GetOrAddCore(routeId, folderModel, cancellationToken);
 
         public static ValueTask<RouteModel> GetExtended(RouteModelHeader routeModel, CancellationToken cancellationToken)
         {
@@ -33,15 +32,40 @@ namespace FreeTrainSimulator.Models.Handler
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
             string key = folderModel.Hierarchy(routeId);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            if (!modelTaskCache.TryGetValue(key, out Task<RouteModelHeader> modelTask) || modelTask.IsFaulted ||
-                await modelTask.ConfigureAwait(false) is not RouteModel)
+            RouteModelHeader header = null;
+            if (modelTaskCache.TryGetValue(key, out Task<RouteModelHeader> cached) && !cached.IsFaulted && !cached.IsCanceled)
             {
-                modelTaskCache[key] = modelTask = Cast(FromFile<RouteModel, FolderModel>(routeId, folderModel, cancellationToken));
-                collectionUpdateRequired[folderModel.Hierarchy()] = true;
+                header = await cached.WaitAsync(cancellationToken).ConfigureAwait(false);
+                if (header is RouteModel route)
+                    return route;
             }
 
-            return await modelTask.ConfigureAwait(false) as RouteModel;
+            cancellationToken.ThrowIfCancellationRequested();
+            Task<RouteModelHeader> full;
+            lock (cacheLock)
+            {
+                if (header != null && (!modelTaskCache.TryGetValue(key, out Task<RouteModelHeader> current) || current != cached))
+                    header = null;
+
+                modelTaskCache[key] = header == null
+                    ? (full = Cast(FromFile<RouteModel, FolderModel>(routeId, folderModel, CancellationToken.None)))
+                    : (full = Cast(FromFile<RouteModel, FolderModel>(header.Imported
+                        ? ModelFileResolver<RouteModelHeader>.ImportedPath(routeId, folderModel)
+                        : ModelFileResolver<RouteModelHeader>.NativePath(routeId, folderModel), folderModel, CancellationToken.None, resolveName: false)));
+            }
+
+            try
+            {
+                return await full.WaitAsync(cancellationToken).ConfigureAwait(false) as RouteModel;
+            }
+            finally
+            {
+                // A failed full read must not evict readable metadata or overwrite a newer cache entry.
+                if (full.IsFaulted && header != null)
+                    modelTaskCache.TryUpdate(key, cached, full);
+            }
         }
 
         public static Task<ImmutableArray<RouteModelHeader>> GetRoutes(FolderModel folderModel, CancellationToken cancellationToken)

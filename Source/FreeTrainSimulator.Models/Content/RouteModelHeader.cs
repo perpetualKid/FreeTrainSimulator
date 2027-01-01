@@ -11,7 +11,7 @@ namespace FreeTrainSimulator.Models.Content
     /// Abstracts data originally stored in MSTS route files (<c>.trk</c>).
     /// </summary>
     [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Sequential)]
-    [ModelResolver(".route")]
+    [ModelResolver(".route", ImportAware = true)]
     public partial record RouteModelHeader : ModelBase
     {
         private readonly WorldLocation routeStart;

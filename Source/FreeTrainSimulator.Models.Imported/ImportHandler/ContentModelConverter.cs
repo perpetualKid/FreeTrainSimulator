@@ -109,14 +109,14 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             ArgumentNullException.ThrowIfNull(routeModel, nameof(routeModel));
 
             bool modelVersionUpgradeRequired = VersionInfo.Compare(routeModel.Version) > 0;
-            if (!modelVersionUpgradeRequired && !refresh)
+            if (!routeModel.Imported && !modelVersionUpgradeRequired && !refresh)
                 return routeModel;
 
-            bool sourceBacked = RouteModelImportHandler.IsSourceBackedRoute(routeModel);
+            bool sourceBacked = RouteModelImportHandler.TryGetSourceFolderName(routeModel, out string sourceFolderName);
 
             // Routes without a resolvable MSTS source cannot be re-imported. Migrate them in place only when
             // the stored model version is behind the application version; otherwise preserve them untouched.
-            if (!sourceBacked || !RouteModelImportHandler.HasResolvableSourceRoute(routeModel))
+            if (!sourceBacked || !RouteModelImportHandler.HasResolvableSourceRoute(routeModel, sourceFolderName))
             {
                 if (modelVersionUpgradeRequired)
                 {
@@ -128,6 +128,10 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
                     LogUnavailableRouteSource(logger, routeModel.Id);
                 return routeModel;
             }
+
+            // Only imported route models may replace generated infrastructure.
+            if (!routeModel.Imported)
+                return routeModel;
 
             await Task.WhenAll(
                 TrackSectionModelImportHandler.ExpandTrackSectionModel(routeModel, cancellationToken),

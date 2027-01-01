@@ -21,7 +21,7 @@ namespace FreeTrainSimulator.Models.Content
 
         /// <summary>Oldest content store version that does not require a refresh.</summary>
         [MemoryPackIgnore]
-        public const string MinimumVersion = "2.1.3-dev.3";
+        public const string MinimumVersion = "2.1.3-dev.7";
 
         [MemoryPackIgnore]
         public static ContentModel None { get; } = default(ContentModel);

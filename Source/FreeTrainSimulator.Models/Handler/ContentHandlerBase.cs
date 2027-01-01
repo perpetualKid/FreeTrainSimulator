@@ -31,6 +31,8 @@ namespace FreeTrainSimulator.Models.Handler
         protected static readonly ConcurrentDictionary<string, Task<TModel>> modelTaskCache = new ConcurrentDictionary<string, Task<TModel>>(StringComparer.OrdinalIgnoreCase);
         protected static readonly ConcurrentDictionary<string, Task<ImmutableArray<TModel>>> modelSetTaskCache = new ConcurrentDictionary<string, Task<ImmutableArray<TModel>>>(StringComparer.OrdinalIgnoreCase);
 
+        protected static readonly Lock cacheLock = new Lock();
+
         internal protected static async Task<TModel> FromFile<TContainer>(string name, TContainer parent, CancellationToken cancellationToken, bool resolveName = true) where TContainer : ModelBase
         {
             string path = resolveName ? SelectReadPath(name, parent) : name;
@@ -51,7 +53,8 @@ namespace FreeTrainSimulator.Models.Handler
             TActual model = null;
             try
             {
-                model = await FileStreamOperations.ReadAsync(path, FileShare.Read, 4096, FileOptions.None, DeserializeAsync, cancellationToken).ConfigureAwait(false);
+                FileShare share = ModelFileResolver<TModel>.ImportAware ? FileShare.Read | FileShare.Delete : FileShare.Read;
+                model = await FileStreamOperations.ReadAsync(path, share, 4096, FileOptions.None, DeserializeAsync, cancellationToken).ConfigureAwait(false);
                 if (model != null)
                 {
                     if (ModelFileResolver<TModel>.FileImported(path))
@@ -97,8 +100,12 @@ namespace FreeTrainSimulator.Models.Handler
 
             if (ModelFileResolver<TModel>.ImportAware)
             {
-                modelTaskCache.TryRemove(model.Parent.Hierarchy(model.Id), out _);
-                modelSetTaskCache.TryRemove(model.Parent.Hierarchy(), out _);
+                string key = model.Parent.Hierarchy(model.Id);
+                lock (cacheLock)
+                {
+                    modelTaskCache.TryRemove(key, out _);
+                    modelSetTaskCache.TryRemove(model.Parent.Hierarchy(), out _);
+                }
             }
             return model;
         }
@@ -201,12 +208,23 @@ namespace FreeTrainSimulator.Models.Handler
             ArgumentNullException.ThrowIfNull(parent, nameof(parent));
             string key = parent.Hierarchy(id);
 
+            if (ModelFileResolver<TModel>.ImportAware)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return Task.FromCanceled<TModel>(cancellationToken);
+                lock (cacheLock)
+                {
+                    if (!modelTaskCache.TryGetValue(key, out Task<TModel> pending) || pending.IsFaulted || pending.IsCanceled)
+                        modelTaskCache[key] = pending = FromFile(id, parent, CancellationToken.None);
+                    return pending.WaitAsync(cancellationToken);
+                }
+            }
+
             if (!modelTaskCache.TryGetValue(key, out Task<TModel> modelTask) || modelTask.IsFaulted)
             {
                 modelTaskCache[key] = modelTask = FromFile(id, parent, cancellationToken);
                 collectionUpdateRequired[parent.Hierarchy()] = true;
             }
-
             return modelTask;
         }
 
@@ -219,6 +237,18 @@ namespace FreeTrainSimulator.Models.Handler
             ArgumentNullException.ThrowIfNull(parent, nameof(parent));
             string key = parent.Hierarchy();
 
+            if (ModelFileResolver<TModel>.ImportAware)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return Task.FromCanceled<ImmutableArray<TModel>>(cancellationToken);
+                lock (cacheLock)
+                {
+                    if (!modelSetTaskCache.TryGetValue(key, out Task<ImmutableArray<TModel>> pending) || pending.IsFaulted || pending.IsCanceled)
+                        modelSetTaskCache[key] = pending = LoadFromFolder(parent, CancellationToken.None);
+                    return pending.WaitAsync(cancellationToken);
+                }
+            }
+
             if (collectionUpdateRequired.TryRemove(key, out _) || !modelSetTaskCache.TryGetValue(key, out Task<ImmutableArray<TModel>> modelSetTask) || modelSetTask.IsFaulted)
             {
                 modelSetTaskCache[key] = modelSetTask = LoadFromFolder(parent, cancellationToken);
@@ -229,26 +259,40 @@ namespace FreeTrainSimulator.Models.Handler
 
         private static async Task<ImmutableArray<TModel>> LoadFromFolder<TContainer>(TContainer parent, CancellationToken cancellationToken) where TContainer : ModelBase
         {
-            string folder = ModelFileResolver<TModel>.FolderPath(parent);
-            string pattern = ModelFileResolver<TModel>.WildcardSavePattern;
+            bool importAware = ModelFileResolver<TModel>.ImportAware;
+            IEnumerable<string> files;
+            if (importAware)
+            {
+                files = EnumerateEffectiveFiles(parent);
+            }
+            else
+            {
+                string folder = ModelFileResolver<TModel>.FolderPath(parent);
+                if (!Directory.Exists(folder))
+                    return ImmutableArray<TModel>.Empty;
+                files = Directory.EnumerateFiles(folder, ModelFileResolver<TModel>.WildcardSavePattern);
+            }
 
             ConcurrentBag<TModel> results = new ConcurrentBag<TModel>();
-
-            // Load each model file in the parent folder; a missing folder simply yields an empty collection.
-            if (Directory.Exists(folder))
+            await Parallel.ForEachAsync(files, cancellationToken, async (file, token) =>
             {
-                await Parallel.ForEachAsync(Directory.EnumerateFiles(folder, pattern), cancellationToken, async (file, token) =>
+                string id;
+                if (importAware)
                 {
-                    string id = Path.GetFileNameWithoutExtension(file);
-
+                    int endingLength = ModelFileResolver<TModel>.FileImported(file) ? ModelFileResolver<TModel>.ImportedEnding.Length : ModelFileResolver<TModel>.NativeEnding.Length;
+                    id = Path.GetFileName(file)[..^endingLength];
+                }
+                else
+                {
+                    id = Path.GetFileNameWithoutExtension(file);
                     if (id.EndsWith(fileExtension, StringComparison.OrdinalIgnoreCase))
                         id = id[..^fileExtension.Length];
+                }
 
-                    TModel model = await GetOrAddCore(id, parent, token).ConfigureAwait(false);
-                    if (null != model)
-                        results.Add(model);
-                }).ConfigureAwait(false);
-            }
+                TModel model = await GetOrAddCore(id, parent, token).ConfigureAwait(false);
+                if (model != null)
+                    results.Add(model);
+            }).ConfigureAwait(false);
 
             return results.ToImmutableArray();
         }
