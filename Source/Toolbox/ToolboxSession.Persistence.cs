@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using FreeTrainSimulator.Models.Content;
 using FreeTrainSimulator.Models.Shim;
 using FreeTrainSimulator.Toolbox.PathEditing;
+using GetText;
 using Microsoft.Extensions.Logging;
 
 namespace FreeTrainSimulator.Toolbox
@@ -46,6 +47,23 @@ namespace FreeTrainSimulator.Toolbox
         private PathEditor saveDialogEditor;
         private PathModel saveDialogSource;
         private long saveDialogRouteVersion;
+        private readonly SemaphoreSlim pathWriteGate = new SemaphoreSlim(1, 1);
+
+        private Task<T> SerializePathWrite<T>(Func<Task<T>> write) => SerializePathWrite(write, lifetime.Token);
+
+        private async Task<T> SerializePathWrite<T>(Func<Task<T>> write, CancellationToken cancellationToken)
+        {
+            await pathWriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return await write().ConfigureAwait(false);
+            }
+            finally
+            {
+                _ = pathWriteGate.Release();
+            }
+        }
 
         internal TrainPathSaveState CaptureTrainPathSaveState()
         {
@@ -77,7 +95,52 @@ namespace FreeTrainSimulator.Toolbox
             return Task.FromResult(!string.IsNullOrWhiteSpace(pathId) && route != null && route.PathExists(pathId));
         });
 
-        internal Task SubmitTrainPathSaveAsync(TrainPathSaveRequest saveRequest) => RunAsync(() => SavePathCoreAsync(saveRequest));
+        internal Task SubmitTrainPathSaveAsync(TrainPathSaveRequest saveRequest) => RunAsync(() => SerializePathWrite(async () =>
+        {
+            await SavePathCoreAsync(saveRequest).ConfigureAwait(false);
+            return true;
+        }));
+
+        internal Task<PathSourceUpdate> PreviewPathSourceUpdateAsync() => RunAsync(() =>
+        {
+            PathEditor editor = pathEditor;
+            PathModel path = editor?.TryCaptureCurrentPathModel();
+            long revision = editor?.CompositionRevision ?? 0;
+            return editor?.CanUpdateSource(path, revision) == true
+                ? PathSourceUpdate.PreviewAsync(path, revision, selectedRoute, routeContentVersion, editor.RuntimeTrackWorld, lifetime.Token)
+                : Task.FromResult(PathSourceUpdate.Refusal(CatalogManager.Catalog.GetString("Open a saved native path with no pending edits before updating it from source.")));
+        });
+
+        internal Task<string> ApplyPathSourceUpdateAsync(PathSourceUpdate preview) => RunAsync(() => SerializePathWrite(async () =>
+        {
+            PathEditor editor = null;
+            long routeVersion = 0;
+            PathSaveOperation operation = await game.InvokeOnGameThreadAsync(() =>
+            {
+                editor = pathEditor;
+                routeVersion = routeContentVersion;
+                return Task.FromResult(!IsStopping && preview.Candidate != null && preview.RouteVersion == routeVersion && ReferenceEquals(preview.Route, selectedRoute)
+                    ? editor?.BeginSourceUpdate(preview, lifetime.Token) : null);
+            }).ConfigureAwait(false);
+            Catalog catalog = CatalogManager.Catalog;
+            if (operation == null)
+                return catalog.GetString("The active route or path changed. Review the source update again.");
+
+            PathPersistenceValidationResult result = await PathSaveOperationConsumer.ConsumeAsync(editor, operation, game.InvokeOnGameThreadAsync).ConfigureAwait(false);
+            if (!result.PersistenceAllowed)
+                return result.FailureMessage;
+
+            string message = catalog.GetString("Source update saved.");
+            await game.InvokeOnGameThreadAsync(() =>
+            {
+                if (ReferenceEquals(editor, pathEditor) && ReferenceEquals(editor.TryCaptureCurrentPathModel(), result.PathModel))
+                    game.HostedServices?.TrainPathToolWindow?.CompleteSavedPath(operation.SourcePathId, result.PathModel.Id, result.PathModel, message);
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+            await RefreshSavedPathComparisonAfterSaveAsync(preview.Route, routeVersion, result.PathModel.Id).ConfigureAwait(false);
+            await RefreshPathListAfterSaveAsync(preview.Route, routeVersion).ConfigureAwait(false);
+            return message;
+        }));
 
         private async Task SavePathCoreAsync(TrainPathSaveRequest saveRequest)
         {

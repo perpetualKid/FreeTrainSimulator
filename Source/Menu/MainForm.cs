@@ -34,6 +34,7 @@ using FreeTrainSimulator.Common;
 using FreeTrainSimulator.Common.Info;
 using FreeTrainSimulator.Common.Logging;
 using FreeTrainSimulator.Models.Content;
+using FreeTrainSimulator.Models.Imported.ImportHandler;
 using FreeTrainSimulator.Models.Imported.Shim;
 using FreeTrainSimulator.Models.Settings;
 using FreeTrainSimulator.Models.Shim;
@@ -44,6 +45,8 @@ using GetText;
 using GetText.WindowsForms;
 
 using Microsoft.Extensions.Logging;
+
+using Orts.Formats.Msts.Parsers;
 
 namespace FreeTrainSimulator.Menu
 {
@@ -472,61 +475,77 @@ namespace FreeTrainSimulator.Menu
                 await InvokeAsync(async (ct) => { await ShowOptionsForm(initialSetup).ConfigureAwait(false); }).ConfigureAwait(false);
                 return;
             }
-            ImmutableArray<FolderModel> existingFolders = ContentModel.ContentFolders;
             using (OptionsForm form = new OptionsForm(ProfileUserSettings, updateManager, initialSetup, ContentModel))
             {
                 if (await form.ShowDialogAsync(this).ConfigureAwait(true) == DialogResult.OK)
                 {
-                    if (existingFolders.Except(form.ContentModel.ContentFolders).Any() || form.ContentModel.ContentFolders.Except(existingFolders).Any() ||
-                         ContentModel.RefreshRequired())
-                    {
-                        ModelConverterProgress progressForm = null;
-                        try
-                        {
-                            ProfileModel currentProfile = SelectedProfile;
-                            SelectedProfile = null;
-                            // Replace progressForm creation and its following block.
-                            // ShowAsync completes when the form closes—not when it becomes visible.
-                            // Awaiting it before Setup would prevent the import from starting.
-                            progressForm = new ModelConverterProgress();
-                            Task progressFormClosed = progressForm.ShowAsync(this);
-                            try
-                            {
-                                Enabled = false;
-                                try
-                                {
-                                    ContentModel = await form.ContentModel.Setup(progressForm, CancellationToken.None).ConfigureAwait(true);
-                                }
-                                catch (Exception error)
-                                {
-                                    LogContentImportFailed(ApplicationSession.GetLogger(typeof(MainForm)), error);
-                                    throw;
-                                }
-                                await ProfileChanged(currentProfile).ConfigureAwait(true);
-                                await Task.Delay(1200).ConfigureAwait(true);
-                                progressForm.Close();
-                            }
-                            finally
-                            {
-                                // Also complete and observe the form task if the import fails.
-                                progressForm.Dispose();
-                                await progressFormClosed.ConfigureAwait(true);
-                            }
-                        }
-                        finally
-                        {
-                            // Keep the existing outer finally to restore the main window.
-                            // ShowAsync addresses CA1849; responsiveness during import still depends
-                            // on Setup not performing lengthy synchronous work on the UI thread.
-                            Enabled = true;
-                            BringToFront();
-                        }
-                    }
+                    await ApplyContentOptions(form.ContentModel, form.FolderToRefresh, form.RefreshAllFolders).ConfigureAwait(true);
                 }
                 else
                 {
                     ProfileUserSettings.KeyboardSettings = null;
                     ProfileUserSettings.RailDriverSettings = null;
+                }
+            }
+        }
+
+        private async Task ApplyContentOptions(ContentModel configured, FolderModel selected, bool refreshAll)
+        {
+            bool required = ContentModel.RefreshRequired();
+            ImmutableArray<FolderModel> existing = ContentModel.ContentFolders;
+            ImmutableArray<FolderModel> changed = configured.ContentFolders.Where(folder => !existing.Any(previous =>
+                string.Equals(folder.Id, previous.Id, StringComparison.OrdinalIgnoreCase) && string.Equals(folder.ContentPath, previous.ContentPath, StringComparison.Ordinal))).ToImmutableArray();
+            bool registrationsChanged = existing.Length != configured.ContentFolders.Length || !changed.IsEmpty || !existing.Select(folder => (folder.Id, folder.Name)).SequenceEqual(configured.ContentFolders.Select(folder => (folder.Id, folder.Name)));
+            ImmutableArray<FolderModel> targets = refreshAll ? configured.ContentFolders : changed;
+            if (!refreshAll && selected != null && !targets.Contains(selected))
+                targets = targets.Add(selected);
+
+            if (!required && !registrationsChanged && targets.IsEmpty)
+                return;
+
+            Enabled = false;
+            try
+            {
+                try
+                {
+                    if (required || !targets.IsEmpty)
+                        await ImportContent(configured, targets, required).ConfigureAwait(true);
+                    if (!required && registrationsChanged)
+                        ContentModel = await configured.UpdateFolderRegistrations(CancellationToken.None).ConfigureAwait(true);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or STFException)
+                {
+                    LogContentImportFailed(ApplicationSession.GetLogger(typeof(MainForm)), error);
+                    MessageBox.Show(this, catalog.GetString("Content import could not finish. Check the import log and try again."),
+                        RuntimeInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+
+                SetupFoldersDropdown(ContentModel.ContentFolders);
+                await SetupFolderFromSelection().ConfigureAwait(true);
+            }
+            finally
+            {
+                Enabled = true;
+                BringToFront();
+            }
+        }
+
+        private async Task ImportContent(ContentModel configured, ImmutableArray<FolderModel> targets, bool required)
+        {
+            using (ModelConverterProgress progressForm = new ModelConverterProgress())
+            {
+                Task progressFormClosed = progressForm.ShowAsync(this);
+                try
+                {
+                    if (required)
+                        ContentModel = await configured.Setup(progressForm, CancellationToken.None).ConfigureAwait(true);
+                    else
+                        await ContentModelConverter.RefreshFolders(targets, progressForm, CancellationToken.None).ConfigureAwait(true);
+                }
+                finally
+                {
+                    progressForm.Dispose();
+                    await progressFormClosed.ConfigureAwait(true);
                 }
             }
         }

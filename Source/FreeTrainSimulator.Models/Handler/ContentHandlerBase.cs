@@ -68,7 +68,9 @@ namespace FreeTrainSimulator.Models.Handler
             static async Task<TActual> DeserializeAsync(FileStream stream, CancellationToken token) => await MemoryPackSerializer.DeserializeAsync<TActual>(stream, null, token).ConfigureAwait(false);
         }
 
-        internal protected static async Task<TActual> ToFile<TActual>(TActual model, CancellationToken cancellationToken) where TActual : TModel
+        internal protected static Task<TActual> ToFile<TActual>(TActual model, CancellationToken cancellationToken) where TActual : TModel => ToFile(model, true, cancellationToken);
+
+        private protected static async Task<TActual> ToFile<TActual>(TActual model, bool refreshVersion, CancellationToken cancellationToken) where TActual : TModel
         {
             ArgumentNullException.ThrowIfNull(model);
             cancellationToken.ThrowIfCancellationRequested();
@@ -84,7 +86,9 @@ namespace FreeTrainSimulator.Models.Handler
             string targetFileName = model.Imported
                 ? ModelFileResolver<TModel>.ImportedPath(model.Id, model.Parent)
                 : ModelFileResolver<TModel>.NativePath(model.Id, model.Parent);
-            model.RefreshModel();
+
+            if (refreshVersion)
+                model.RefreshModel();
 
             try
             {

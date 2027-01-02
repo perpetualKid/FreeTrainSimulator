@@ -45,6 +45,14 @@ namespace FreeTrainSimulator.Models.Handler
             return contentModel;
         }
 
+        public static async Task<ContentModel> UpdateFolderRegistrations(ContentModel contentModel, CancellationToken cancellationToken)
+        {
+            contentModel.Initialize(null);
+            contentModel = await ToFile(contentModel, refreshVersion: false, cancellationToken).ConfigureAwait(false);
+            modelTaskCache[keyName] = Task.FromResult(contentModel);
+            return contentModel;
+        }
+
         private static async Task<ContentModel> Convert(ContentModel contentModel, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(contentModel, nameof(contentModel));

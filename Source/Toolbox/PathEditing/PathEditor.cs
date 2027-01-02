@@ -90,6 +90,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
         private const long DoubleClickIntervalMilliseconds = 500;
         private PathModelHeader path;
         private PathModel currentPathModel;
+        private PathModel openedImport;
         private readonly RouteModel routeData;
 
         internal TrackWorld RuntimeTrackWorld => TrackWorld;
@@ -358,7 +359,8 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             int loadGeneration = BeginPathLoad();
             try
             {
-                PathModel pathModel = path as PathModel;
+                TransientPathDraft draft = path as TransientPathDraft;
+                PathModel pathModel = draft?.Model ?? path as PathModel;
                 if (path != null && pathModel == null)
                 {
                     // The handler caches this read for other consumers; only this editor's wait is cancelable.
@@ -382,6 +384,9 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             if (!OwnsPathLoad(loadGeneration))
                 return false;
 
+            openedImport = requestedPath is TransientPathDraft draft
+                ? draft.OpenedImport
+                : pathModel?.Imported == true ? pathModel with { } : null;
             pathModel = NormalizeEditorPathModel(pathModel);
             path = pathModel ?? requestedPath;
             currentPathModel = pathModel;
@@ -453,6 +458,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 return;
 
             _ = BeginPathLoad();
+            openedImport = null;
             PathModel newPath = new PathModel()
             {
                 Id = NewPathId,
@@ -618,7 +624,14 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 return PathEditorCommandResult.FromPathEditResult(combination);
 
             _ = BeginPathLoad();
-            PathModel combined = combination.PathModel with { Id = NewPathId, Name = NewPathId, Imported = false };
+            openedImport = null;
+            PathModel combined = combination.PathModel with
+            {
+                Id = NewPathId,
+                Name = NewPathId,
+                Imported = false,
+                Tags = PathSourceBaseline.RemoveReferences(combination.PathModel.Tags),
+            };
             path = combined;
             currentPathModel = combined;
             repairMode = false;
@@ -3486,6 +3499,54 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
         }
         #endregion
 
+        internal TransientPathDraft CaptureTransientDraft(PathModel model) => new TransientPathDraft(model, openedImport);
+
+        internal bool CanUpdateSource(PathModel model, long revision) => model != null && !model.Imported && !stopped && !HasUnsavedChanges && !IsSaveInProgress &&
+            !CanCancelPathInteraction && ReferenceEquals(currentPathModel, model) && CompositionRevision == revision;
+
+        internal PathSaveOperation BeginSourceUpdate(PathSourceUpdate preview, CancellationToken cancellationToken)
+        {
+            if (!CanUpdateSource(preview.EditorModel, preview.EditorRevision))
+                return null;
+
+            PathModel sourceModel = currentPathModel;
+            PathSaveOperation operation = new PathSaveOperation(true, sourceModel, sourceModel.Id, PersistSourceUpdate(preview, cancellationToken));
+            activeSaveOperation = operation;
+            return operation;
+        }
+
+        private async Task<PathPersistenceValidationResult> PersistSourceUpdate(PathSourceUpdate preview, CancellationToken cancellationToken)
+        {
+            PathPersistenceValidationResult validation = PathPersistenceValidationPolicy.ValidateForPersistence(preview.Candidate, TrackWorld);
+            if (!validation.PersistenceAllowed)
+                return validation;
+
+            PathModel candidate = await PathSourceBaseline.AttachRevisionAsync(preview.UpdatesTraversal ? validation.PathModel : preview.Candidate,
+                preview.IncomingBytes, routeData, cancellationToken).ConfigureAwait(false);
+            PathSourceUpdate latest = await PathSourceUpdate.PreviewAsync(preview.EditorModel, preview.EditorRevision, preview.Route, preview.RouteVersion,
+                TrackWorld, cancellationToken).ConfigureAwait(false);
+            if (latest.Candidate == null || !string.Equals(latest.NativeDigest, preview.NativeDigest, StringComparison.Ordinal) ||
+                !string.Equals(latest.IncomingDigest, preview.IncomingDigest, StringComparison.Ordinal))
+                return new PathPersistenceValidationResult(false, preview.EditorModel, null, default, default,
+                    CatalogManager.Catalog.GetString("The saved path or source changed. Review the source update again."), null);
+
+            Task<PathModel> publication = null;
+            bool admitted = await pathLoadCommitDispatcher(() =>
+            {
+                if (stopped || HasUnsavedChanges || CanCancelPathInteraction || CompositionRevision != preview.EditorRevision ||
+                    !ReferenceEquals(currentPathModel, preview.EditorModel))
+                    return false;
+                publication = routeData.Save(candidate with { Imported = false, ValidationState = ResolveValidationState(validation.Resolution) }, cancellationToken);
+                return true;
+            }).ConfigureAwait(false);
+            if (!admitted)
+                return new PathPersistenceValidationResult(false, preview.EditorModel, null, default, default,
+                    CatalogManager.Catalog.GetString("The active route or path changed. Review the source update again."), null);
+
+            PathModel saved = await publication.ConfigureAwait(false);
+            return new PathPersistenceValidationResult(true, saved, validation.Resolution, validation.Diagnostics, validation.ChangedNodeIndexes, null, null);
+        }
+
         internal PathSaveOperation BeginSave(PathModelHeader pathDetails)
         {
             ArgumentNullException.ThrowIfNull(pathDetails);
@@ -3500,15 +3561,16 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             }
 
             PathModel sourceModel = currentPathModel;
-            PathModel pathModel = new PathModel(pathDetails) { Imported = false, PathNodes = sourceModel?.PathNodes ?? ImmutableArray<PathNode>.Empty };
-            PathSaveOperation operation = new PathSaveOperation(true, sourceModel, sourceModel?.Id, PersistSaveAsync(pathModel));
+            PathModel pathModel = new PathModel(pathDetails)
+            {
+                Imported = false,
+                PathNodes = sourceModel?.PathNodes ?? ImmutableArray<PathNode>.Empty,
+                Tags = sourceModel != null ? sourceModel.Tags : pathDetails.Tags,
+            };
+            PathSaveOperation operation = new PathSaveOperation(true, sourceModel, sourceModel?.Id,
+                SaveValidatedPath(pathModel, routeData, TrackWorld, openedImport, CancellationToken.None));
             activeSaveOperation = operation;
             return operation;
-        }
-
-        private async Task<PathPersistenceValidationResult> PersistSaveAsync(PathModel pathModel)
-        {
-            return await SaveValidatedPath(pathModel, routeData, TrackWorld, CancellationToken.None).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -3534,6 +3596,9 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
             path = validation.PathModel;
             currentPathModel = validation.PathModel;
             unsavedChanges = false;
+            if (operation.SourceModel?.Imported == false && !string.Equals(operation.SourceModel.Tags?.GetValueOrDefault(PathSourceBaseline.Tag),
+                validation.PathModel.Tags?.GetValueOrDefault(PathSourceBaseline.Tag), StringComparison.Ordinal))
+                ClearHistory();
             RestorePath(validation.PathModel, false);
 
             OnPathChanged?.Invoke(this, new PathEditorChangedEventArgs(TrainPath));
@@ -3572,7 +3637,11 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 CatalogManager.Catalog.GetString("Finish or cancel the active path interaction before saving."), null);
         }
 
-        internal static async Task<PathPersistenceValidationResult> SaveValidatedPath(PathModel pathModel, RouteModel routeData, TrackWorld trackWorld, CancellationToken cancellationToken)
+        internal static Task<PathPersistenceValidationResult> SaveValidatedPath(PathModel pathModel, RouteModel routeData, TrackWorld trackWorld, CancellationToken cancellationToken) =>
+            SaveValidatedPath(pathModel, routeData, trackWorld, null, cancellationToken);
+
+        private static async Task<PathPersistenceValidationResult> SaveValidatedPath(PathModel pathModel, RouteModel routeData, TrackWorld trackWorld,
+            PathModel openedImport, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(pathModel);
             ArgumentNullException.ThrowIfNull(routeData);
@@ -3582,6 +3651,7 @@ namespace FreeTrainSimulator.Toolbox.PathEditing
                 return validation;
 
             PathModel validatedModel = validation.PathModel with { Imported = false, ValidationState = ResolveValidationState(validation.Resolution) };
+            validatedModel = await PathSourceBaseline.AttachAsync(validatedModel, openedImport, routeData, cancellationToken).ConfigureAwait(false);
             PathModel savedModel = await routeData.Save(validatedModel, cancellationToken).ConfigureAwait(false);
             return new PathPersistenceValidationResult(true, savedModel, validation.Resolution, validation.Diagnostics, validation.ChangedNodeIndexes, null, null);
         }

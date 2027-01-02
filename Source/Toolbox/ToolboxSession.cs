@@ -426,7 +426,7 @@ namespace FreeTrainSimulator.Toolbox
                     candidate = game.CreateRouteContent(prepared);
                     await candidate.InitializeAsync(completeAsync).ConfigureAwait(false);
                     token.ThrowIfCancellationRequested();
-                    await PathEditor.ValidateRoutePaths(routeModel, prepared.TrackWorld, false, CancellationToken.None).ConfigureAwait(false);
+                    await SerializePathWrite(() => PathEditor.ValidateRoutePaths(routeModel, prepared.TrackWorld, false, token), token).ConfigureAwait(false);
                     paths = await routeModel.GetRoutePaths(CancellationToken.None).WaitAsync(token).ConfigureAwait(false);
                 }, () =>
                 {
@@ -482,14 +482,20 @@ namespace FreeTrainSimulator.Toolbox
             if (context == null)
                 return false;
 
-            ImmutableArray<PathModelHeader> paths = await context.ValidateAllPaths().ConfigureAwait(false);
+            ImmutableArray<PathModelHeader> paths = await SerializePathWrite(() => game.InvokeOnGameThreadAsync(() => OwnsValidation()
+                ? context.ValidateAllPaths()
+                : Task.FromResult(default(ImmutableArray<PathModelHeader>)))).ConfigureAwait(false);
+            if (paths.IsDefault)
+                return false;
             await game.InvokeOnGameThreadAsync(() =>
             {
-                if (!IsStopping && version == routeContentVersion && ReferenceEquals(route, selectedRoute) && ReferenceEquals(content, toolboxContent))
+                if (OwnsValidation())
                     refresh(paths);
                 return Task.CompletedTask;
             }).ConfigureAwait(false);
             return true;
+
+            bool OwnsValidation() => !IsStopping && version == routeContentVersion && ReferenceEquals(route, selectedRoute) && ReferenceEquals(content, toolboxContent);
         });
 
         private async Task<bool> ConfirmDiscardUnsavedPathsCoreAsync()

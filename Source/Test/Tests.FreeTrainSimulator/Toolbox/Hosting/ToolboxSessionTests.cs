@@ -323,16 +323,21 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 PathCache.Set(header.Hierarchy(), read.Task);
                 bool refreshed = false;
                 Task<bool> validation = null;
+                Task<bool> queuedValidation = null;
                 await scope.Host.OnOwnerAsync(() =>
                 {
                     SetValidationRoute(scope.Session, route);
                     validation = scope.Session.ValidateAllPathsAsync(_ => refreshed = true);
+                    queuedValidation = scope.Session.ValidateAllPathsAsync(_ => refreshed = true);
+                    Assert.IsFalse(queuedValidation.IsCompleted);
                     SetField(scope.Session, "selectedRoute", CreateValidationRoute());
                 }).ConfigureAwait(false);
                 try
                 {
                     read.SetResult(source);
-                    _ = await validation.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
+                    Assert.IsTrue(await validation.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false));
+                    Assert.IsFalse(await queuedValidation.WaitAsync(TestContext.CancellationToken).ConfigureAwait(false),
+                        "Validation queued for the previous route must not start writing.");
 
                     Assert.IsFalse(refreshed);
                 }
@@ -340,6 +345,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 {
                     read.TrySetResult(source);
                     _ = await validation.ConfigureAwait(false);
+                    _ = await queuedValidation.ConfigureAwait(false);
                     PathCache.Remove(header.Hierarchy());
                 }
             }

@@ -22,51 +22,47 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
 
         internal static IDisposable BeginRouteScope(ILogger logger, string routeId) => routeScope(logger, routeId);
 
+        /// <summary>Reimports the supplied folders without discovering installations or updating the content root.</summary>
+        public static async Task RefreshFolders(ImmutableArray<FolderModel> folders, IProgress<int> progressClient, CancellationToken cancellationToken)
+        {
+            using (ApplicationSession.BeginContentImportLogging())
+            {
+                await ConvertFolders(folders, progressClient, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>Expands and saves the content root, then imports its folders, when forced or when the root version is older.</summary>
         public static async Task<ContentModel> SetupContent(ContentModel contentModel, bool refresh, IProgress<int> progressClient, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(contentModel, nameof(contentModel));
 
-            if (refresh = VersionInfo.Compare(contentModel.Version) > 0 || refresh)
+            if (VersionInfo.Compare(contentModel.Version) > 0 || refresh)
             {
                 using (ApplicationSession.BeginContentImportLogging())
                 {
                     contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
 
-                    ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
-                    int folderCount = contentModel.ContentFolders.Length;
-                    int completedCount = 0;
-                    await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
-                    {
-                        _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
-                        _ = Interlocked.Increment(ref completedCount);
-                        progressClient?.Report(completedCount * 100 / folderCount);
-                    }).ConfigureAwait(false);
+                    await ConvertFolders(contentModel.ContentFolders, progressClient, cancellationToken).ConfigureAwait(false);
                 }
             }
             return contentModel;
         }
 
-        public static async Task<ContentModel> ConvertContent(ContentModel contentModel, bool refresh, CancellationToken cancellationToken)
+        public static Task<ContentModel> ConvertContent(ContentModel contentModel, bool refresh, CancellationToken cancellationToken) => SetupContent(contentModel, refresh, null, cancellationToken);
+
+        private static Task ConvertFolders(ImmutableArray<FolderModel> folders, IProgress<int> progress, CancellationToken cancellationToken)
         {
-            ArgumentNullException.ThrowIfNull(contentModel, nameof(contentModel));
-
-            if (refresh = VersionInfo.Compare(contentModel.Version) > 0 || refresh)
+            ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
+            int completedCount = 0;
+            return Parallel.ForEachAsync(folders, cancellationToken, async (folderModel, token) =>
             {
-                using (ApplicationSession.BeginContentImportLogging())
-                {
-                    contentModel = await ContentModelImportHandler.ExpandContentModel(contentModel, cancellationToken).ConfigureAwait(false);
-
-                    ILogger logger = ApplicationSession.GetLogger(typeof(ContentModelConverter));
-                    await Parallel.ForEachAsync(contentModel.ContentFolders, cancellationToken, async (folderModel, cancellationToken) =>
-                    {
-                        _ = await ConvertContent(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
-                    }).ConfigureAwait(false);
-                }
-            }
-            return contentModel;
+                await ConvertFolder(folderModel, logger, token).ConfigureAwait(false);
+                int completed = Interlocked.Increment(ref completedCount);
+                progress?.Report(completed * 100 / folders.Length);
+            });
         }
 
-        private static async Task<FolderModel> ConvertContent(FolderModel folderModel, bool refresh, ILogger logger, CancellationToken cancellationToken)
+        private static async Task ConvertFolder(FolderModel folderModel, ILogger logger, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(folderModel, nameof(folderModel));
 
@@ -74,34 +70,22 @@ namespace FreeTrainSimulator.Models.Imported.ImportHandler
             {
                 using (ApplicationSession.BeginContentImportFolderLogging())
                 {
-                    return await ConvertFolder(folderModel, refresh, logger, cancellationToken).ConfigureAwait(false);
+                    Task<ImmutableArray<RouteModelHeader>> routesTask = RouteModelImportHandler.ExpandRouteModels(folderModel, cancellationToken);
+                    Task<ImmutableArray<WagonSetModel>> wagonSetsTask = WagonSetModelImportHandler.ExpandWagonSetModels(folderModel, cancellationToken);
+
+                    await Task.WhenAll(wagonSetsTask, routesTask).ConfigureAwait(false);
+
+                    ImmutableArray<RouteModelHeader> routes = await routesTask.ConfigureAwait(false);
+
+                    await Parallel.ForEachAsync(routes, cancellationToken, async (routeModel, iterationCancellationToken) =>
+                    {
+                        using (BeginRouteScope(logger, routeModel.Id))
+                        {
+                            await ConvertRouteContent(routeModel, iterationCancellationToken).ConfigureAwait(false);
+                        }
+                    }).ConfigureAwait(false);
                 }
             }
-        }
-
-        private static async Task<FolderModel> ConvertFolder(FolderModel folderModel, bool refresh, ILogger logger, CancellationToken cancellationToken)
-        {
-            if (VersionInfo.Compare(folderModel.Version) > 0 || refresh)
-            {
-                Task<ImmutableArray<RouteModelHeader>> routesTask =
-                    RouteModelImportHandler.ExpandRouteModels(folderModel, cancellationToken);
-                Task<ImmutableArray<WagonSetModel>> wagonSetsTask =
-                    WagonSetModelImportHandler.ExpandWagonSetModels(folderModel, cancellationToken);
-
-                await Task.WhenAll(wagonSetsTask, routesTask).ConfigureAwait(false);
-
-                ImmutableArray<RouteModelHeader> routes = await routesTask.ConfigureAwait(false);
-
-                await Parallel.ForEachAsync(routes, cancellationToken, async (routeModel, iterationCancellationToken) =>
-                {
-                    using (BeginRouteScope(logger, routeModel.Id))
-                    {
-                        await ConvertRouteContent(routeModel, iterationCancellationToken).ConfigureAwait(false);
-                    }
-                }).ConfigureAwait(false);
-            }
-
-            return folderModel;
         }
 
         private static async Task ConvertRouteContent(RouteModelHeader routeModel, CancellationToken cancellationToken)

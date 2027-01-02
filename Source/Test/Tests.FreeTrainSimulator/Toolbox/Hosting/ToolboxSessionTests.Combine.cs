@@ -114,7 +114,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     Assert.AreEqual(dirty, editor.HasUnsavedChanges);
                     Assert.AreSequenceEqual(undo, SavePreflightHistory(editor, "undoHistory"));
                     Assert.IsEmpty(SavePreflightHistory(editor, "redoHistory"));
-                    Assert.IsEmpty((Dictionary<string, PathModel>)typeof(TrainPathToolWindow).GetField("transientPaths", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bridge));
+                    Assert.IsEmpty((Dictionary<string, TransientPathDraft>)typeof(TrainPathToolWindow).GetField("transientPaths", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bridge));
                     editor.ClearRouteCandidatePreview();
                     Assert.AreSame(preview, typeof(PathEditorBase).GetProperty("PreviewPathModel", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(editor));
                     if (dirty)
@@ -253,7 +253,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     Assert.AreEqual(version, snapshot.CombineRequestVersion);
                     Assert.HasCount(transition == "supersede" ? 2 : 0, snapshot.CombinationCandidates);
                     Assert.AreEqual(-1, snapshot.PreviewedCombinationIndex);
-                    Assert.IsEmpty((Dictionary<string, PathModel>)typeof(TrainPathToolWindow).GetField("transientPaths", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bridge));
+                    Assert.IsEmpty((Dictionary<string, TransientPathDraft>)typeof(TrainPathToolWindow).GetField("transientPaths", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bridge));
                 }).ConfigureAwait(false);
             }
         }
@@ -566,6 +566,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
         public async Task WhenTwoSavedCheckboxesAreCombinedThenViewModeSaveAndReopenPreserveBothSourcesAndOverlays(string initialState)
         {
             (SyntheticPathFixture fixture, RuntimeDataResolver runtime, PathModel first, PathModel second, PathModel third) = await CreateCombineModelsAsync().ConfigureAwait(false);
+            first = await fixture.RoundTripPathAsync(first with { Tags = ImmutableDictionary<string, string>.Empty
+                .Add("MstsSourcePath", "Original path").Add(PathSourceBaseline.Tag, "Source digest") }, TestContext.CancellationToken).ConfigureAwait(false);
             byte[] firstBytes = await File.ReadAllBytesAsync(CompositionFile(first), TestContext.CancellationToken).ConfigureAwait(false);
             byte[] secondBytes = await File.ReadAllBytesAsync(CompositionFile(second), TestContext.CancellationToken).ConfigureAwait(false);
             SessionScope scope = await SessionScope.StartAsync().ConfigureAwait(false);
@@ -649,6 +651,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 Assert.AreSequenceEqual(secondBytes, await File.ReadAllBytesAsync(CompositionFile(second), TestContext.CancellationToken).ConfigureAwait(false));
                 await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.SubmitTrainPathSaveAsync(saveRequest)).WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
                 PathModel saved = await fixture.Route.PathModelUncached(saveRequest.PathDetails.Id, TestContext.CancellationToken).ConfigureAwait(false);
+                Assert.AreNotEqual(true, saved.Tags?.ContainsKey("MstsSourcePath"));
+                Assert.AreNotEqual(true, saved.Tags?.ContainsKey(PathSourceBaseline.Tag));
                 Assert.AreSequenceEqual(PathRouteResolver.Resolve(combined, runtime.TrackWorld, TestContext.CancellationToken).MainRoute.Spans.SelectMany(span => span.Candidates.Single().PhysicalTraversals).ToArray(),
                     PathRouteResolver.Resolve(saved, runtime.TrackWorld, TestContext.CancellationToken).MainRoute.Spans.SelectMany(span => span.Candidates.Single().PhysicalTraversals).ToArray());
                 Assert.IsTrue(await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.LoadPathAsync(null)).ConfigureAwait(false));
@@ -733,7 +737,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     Assert.AreSame(expected, editor.TryCaptureCurrentPathModel());
                     Assert.AreSequenceEqual(undo, SavePreflightHistory(editor, "undoHistory"));
                     Assert.AreSequenceEqual(redo, SavePreflightHistory(editor, "redoHistory"));
-                    Assert.IsEmpty((Dictionary<string, PathModel>)typeof(TrainPathToolWindow).GetField("transientPaths", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bridge),
+                    Assert.IsEmpty((Dictionary<string, TransientPathDraft>)typeof(TrainPathToolWindow).GetField("transientPaths", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(bridge),
                         "Canceled, failed and stale combines must not capture a transient path.");
                     bridge.RefreshSnapshot();
                     TrainPathSnapshot snapshot = bridge.CaptureTrainPathSnapshot();

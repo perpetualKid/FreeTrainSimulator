@@ -152,6 +152,9 @@ namespace FreeTrainSimulator.Menu
             tabPageContent = new System.Windows.Forms.TabPage();
             labelContent = new System.Windows.Forms.Label();
             buttonContentDelete = new System.Windows.Forms.Button();
+            buttonContentRefreshSelected = new System.Windows.Forms.Button();
+            buttonContentRefreshAll = new System.Windows.Forms.Button();
+            contentRefreshActions = new System.Windows.Forms.FlowLayoutPanel();
             groupBoxContent = new System.Windows.Forms.GroupBox();
             buttonContentBrowse = new System.Windows.Forms.Button();
             textBoxContentPath = new System.Windows.Forms.TextBox();
@@ -1766,6 +1769,7 @@ namespace FreeTrainSimulator.Menu
             // tabPageContent
             // 
             tabPageContent.Controls.Add(labelContent);
+            tabPageContent.Controls.Add(contentRefreshActions);
             tabPageContent.Controls.Add(buttonContentDelete);
             tabPageContent.Controls.Add(groupBoxContent);
             tabPageContent.Controls.Add(buttonContentAdd);
@@ -1777,7 +1781,35 @@ namespace FreeTrainSimulator.Menu
             tabPageContent.TabIndex = 9;
             tabPageContent.Text = "Content";
             tabPageContent.UseVisualStyleBackColor = true;
-            // 
+            //
+            // contentRefreshActions
+            //
+            contentRefreshActions.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
+            contentRefreshActions.Controls.Add(buttonContentRefreshSelected);
+            contentRefreshActions.Controls.Add(buttonContentRefreshAll);
+            contentRefreshActions.Location = new System.Drawing.Point(6, 26);
+            contentRefreshActions.Name = "contentRefreshActions";
+            contentRefreshActions.Size = new System.Drawing.Size(629, 34);
+            contentRefreshActions.TabIndex = 4;
+            //
+            // buttonContentRefreshSelected
+            //
+            buttonContentRefreshSelected.AutoSize = true;
+            buttonContentRefreshSelected.Enabled = false;
+            buttonContentRefreshSelected.Name = "buttonContentRefreshSelected";
+            buttonContentRefreshSelected.TabIndex = 0;
+            buttonContentRefreshSelected.UseVisualStyleBackColor = true;
+            buttonContentRefreshSelected.Click += ButtonContentRefreshSelected_Click;
+            //
+            // buttonContentRefreshAll
+            //
+            buttonContentRefreshAll.AutoSize = true;
+            buttonContentRefreshAll.Enabled = false;
+            buttonContentRefreshAll.Name = "buttonContentRefreshAll";
+            buttonContentRefreshAll.TabIndex = 1;
+            buttonContentRefreshAll.UseVisualStyleBackColor = true;
+            buttonContentRefreshAll.Click += ButtonContentRefreshAll_Click;
+            //
             // labelContent
             // 
             labelContent.AutoSize = true;
@@ -1879,9 +1911,9 @@ namespace FreeTrainSimulator.Menu
             panelContent.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
             panelContent.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
             panelContent.Controls.Add(dataGridViewContent);
-            panelContent.Location = new System.Drawing.Point(6, 38);
+            panelContent.Location = new System.Drawing.Point(6, 63);
             panelContent.Name = "panelContent";
-            panelContent.Size = new System.Drawing.Size(629, 269);
+            panelContent.Size = new System.Drawing.Size(629, 244);
             panelContent.TabIndex = 2;
             // 
             // dataGridViewContent
@@ -2629,6 +2661,9 @@ namespace FreeTrainSimulator.Menu
         private System.Windows.Forms.Label labelOtherUnits;
         private System.Windows.Forms.ComboBox comboOtherUnits;
         private System.Windows.Forms.TabPage tabPageContent;
+        private System.Windows.Forms.FlowLayoutPanel contentRefreshActions;
+        private System.Windows.Forms.Button buttonContentRefreshSelected;
+        private System.Windows.Forms.Button buttonContentRefreshAll;
         private System.Windows.Forms.Panel panelContent;
         private System.Windows.Forms.DataGridView dataGridViewContent;
         private System.Windows.Forms.GroupBox groupBoxContent;

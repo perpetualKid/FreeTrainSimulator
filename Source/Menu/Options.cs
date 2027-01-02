@@ -54,12 +54,16 @@ namespace FreeTrainSimulator.Menu
         private const string baseUrl = "https://open-rails.readthedocs.io/en/latest";
         private readonly ProfileUserSettingsModel userSettings;
         internal ContentModel ContentModel { get; private set; }
+        internal bool RefreshAllFolders { get; private set; }
+        internal FolderModel FolderToRefresh { get; private set; }
 
         public OptionsForm(ProfileUserSettingsModel userSettings, UpdateManager updateManager, bool initialContentSetup, ContentModel contentModel)
         {
             InitializeComponent();
             catalog = CatalogManager.Catalog;
             Localizer.Localize(this, catalog);
+            buttonContentRefreshSelected.Text = catalog.GetString("Refresh Selected Folder");
+            buttonContentRefreshAll.Text = catalog.GetString("Refresh All");
 
             this.userSettings = userSettings ?? throw new ArgumentNullException(nameof(userSettings));
             this.ContentModel = contentModel ?? throw new ArgumentNullException(nameof(contentModel));
@@ -277,8 +281,22 @@ namespace FreeTrainSimulator.Menu
             base.Dispose(disposing);
         }
 
-        private async void ButtonOK_Click(object sender, EventArgs e)
+        private async void ButtonOK_Click(object sender, EventArgs e) => await AcceptOptions(null, false).ConfigureAwait(true);
+
+        private async void ButtonContentRefreshSelected_Click(object sender, EventArgs e)
         {
+            if (bindingSourceContent.Current is FolderModel folder)
+                await AcceptOptions(folder, false).ConfigureAwait(true);
+        }
+
+        private async void ButtonContentRefreshAll_Click(object sender, EventArgs e) => await AcceptOptions(null, true).ConfigureAwait(true);
+
+        private async Task AcceptOptions(FolderModel folderToRefresh, bool refreshAllFolders)
+        {
+            ImmutableArray<FolderModel> folders = (bindingSourceContent.DataSource as List<FolderModel>).ToImmutableArray();
+            if (!ValidateContentFolders(folders))
+                return;
+
             ProfileKeyboardSettingsModel defaultSettings = ProfileKeyboardSettingsModel.Default;
 
             string result = userSettings.KeyboardSettings.UserCommands.CheckForErrors(defaultSettings.UserCommands);
@@ -288,8 +306,6 @@ namespace FreeTrainSimulator.Menu
             result = CheckButtonAssignments();
             if (!string.IsNullOrEmpty(result) && DialogResult.Yes != MessageBox.Show(catalog.GetString("Continue with conflicting button assignments?\n\n") + result, RuntimeInfo.ProductName, MessageBoxButtons.YesNo))
                 return;
-
-            DialogResult = DialogResult.OK;
 
             // General tab
             userSettings.RecoveryRecording = checkRecoveryRecording.Checked;
@@ -370,7 +386,7 @@ namespace FreeTrainSimulator.Menu
             // Content tab
             ContentModel = ContentModel with
             {
-                ContentFolders = (bindingSourceContent.DataSource as List<FolderModel>).ToImmutableArray(),
+                ContentFolders = folders,
             };
 
             // Updater tab
@@ -392,7 +408,32 @@ namespace FreeTrainSimulator.Menu
             userSettings.WeatherRandomizationLevel = (int)numericActWeatherRandomizationLevel.Value;
 
             ProfileModel profile = userSettings.Parent;
+            FolderToRefresh = folderToRefresh;
+            RefreshAllFolders = refreshAllFolders;
+            DialogResult = DialogResult.OK;
             _ = await profile.UpdateSettingsModel(userSettings, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        private bool ValidateContentFolders(ImmutableArray<FolderModel> folders)
+        {
+            HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (FolderModel folder in folders)
+            {
+                if (string.IsNullOrWhiteSpace(folder.Id) || string.IsNullOrWhiteSpace(folder.ContentPath))
+                {
+                    MessageBox.Show(this, catalog.GetString("Each content registration needs a name and a folder."), RuntimeInfo.ProductName,
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return false;
+                }
+                if (!ids.Add(folder.Id) || !paths.Add(Path.GetFullPath(folder.ContentPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))
+                {
+                    MessageBox.Show(this, catalog.GetString("Each content registration needs a unique name and folder. Check the registration for {0}.", folder.Name),
+                        RuntimeInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>
@@ -485,6 +526,8 @@ namespace FreeTrainSimulator.Menu
         {
             FolderModel current = bindingSourceContent.Current as FolderModel;
             textBoxContentName.Enabled = buttonContentBrowse.Enabled = current != null;
+            buttonContentRefreshSelected.Enabled = current != null;
+            buttonContentRefreshAll.Enabled = bindingSourceContent.Count > 0;
             if (current == null)
             {
                 textBoxContentName.Text = textBoxContentPath.Text = "";
@@ -498,8 +541,13 @@ namespace FreeTrainSimulator.Menu
 
         private void ButtonContentAdd_Click(object sender, EventArgs e)
         {
+            int newIndex = bindingSourceContent.Count;
             bindingSourceContent.AddNew();
-            ButtonContentBrowse_Click(sender, e);
+            if (!BrowseContentFolder(true))
+            {
+                bindingSourceContent.RemoveAt(newIndex);
+                bindingSourceContent.ResetBindings(false);
+            }
         }
 
         private void ButtonContentDelete_Click(object sender, EventArgs e)
@@ -514,7 +562,9 @@ namespace FreeTrainSimulator.Menu
             bindingSourceContent.ResetBindings(false);
         }
 
-        private void ButtonContentBrowse_Click(object sender, EventArgs e)
+        private void ButtonContentBrowse_Click(object sender, EventArgs e) => BrowseContentFolder(false);
+
+        private bool BrowseContentFolder(bool adding)
         {
             using (FolderBrowserDialog folderBrowser = new FolderBrowserDialog())
             {
@@ -523,6 +573,8 @@ namespace FreeTrainSimulator.Menu
                 folderBrowser.ShowNewFolderButton = false;
                 if (folderBrowser.ShowDialog(this) == DialogResult.OK)
                 {
+                    if (!ContentFolderLocationAllowed(folderBrowser.SelectedPath))
+                        return false;
                     FolderModel current = bindingSourceContent.Current as FolderModel;
                     System.Diagnostics.Debug.Assert(current != null, "List should not be empty");
                     textBoxContentPath.Text = folderBrowser.SelectedPath;
@@ -531,18 +583,35 @@ namespace FreeTrainSimulator.Menu
                     {
                         (bindingSourceContent.DataSource as List<FolderModel>)[index] = current = current with
                         {
-                            Name = null,
+                            Name = adding ? null : current.Name,
                             ContentPath = folderBrowser.SelectedPath,
                         };
                     }
 
-                    if (string.IsNullOrEmpty(current.Name))
-                        // Don't need to set current.Name here as next statement triggers event textBoxContentName_TextChanged()
-                        // which does that and also checks for duplicate names 
-                        textBoxContentName.Text = Path.GetFileName(textBoxContentPath.Text);
+                    if (adding)
+                    {
+                        string name = Path.GetFileName(textBoxContentPath.Text);
+                        if (textBoxContentName.Text == name)
+                            TextBoxContentName_TextChanged(textBoxContentName, EventArgs.Empty);
+                        else
+                            textBoxContentName.Text = name;
+                    }
                     bindingSourceContent.ResetCurrentItem();
+                    return true;
                 }
             }
+            return false;
+        }
+
+        private bool ContentFolderLocationAllowed(string path)
+        {
+            string relativePath = Path.GetRelativePath(RuntimeInfo.ProgramRoot, path);
+            if (relativePath == path || relativePath.StartsWith("..", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            MessageBox.Show(this, catalog.GetString($"Cannot use content from any folder inside the {RuntimeInfo.ApplicationName} folder {RuntimeInfo.ProgramRoot}\n\n"),
+                catalog.GetString("Invalid content location"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
         }
 
         /// <summary>
@@ -556,15 +625,8 @@ namespace FreeTrainSimulator.Menu
         {
             if (bindingSourceContent.Current is FolderModel current && current.Name != textBoxContentName.Text)
             {
-                string commonRoot;
-                if (!((commonRoot = Path.GetRelativePath(RuntimeInfo.ProgramRoot, current.ContentPath)) == current.ContentPath || commonRoot.StartsWith("..", StringComparison.OrdinalIgnoreCase)))
+                if (!ContentFolderLocationAllowed(current.ContentPath))
                 {
-                    // Block added because a succesful Update operation will empty the Open Rails folder and lose any content stored within it.
-                    MessageBox.Show(catalog.GetString
-                        ($"Cannot use content from any folder inside the {RuntimeInfo.ApplicationName} folder {RuntimeInfo.ProgramRoot}\n\n")
-                        , "Invalid content location"
-                        , MessageBoxButtons.OK
-                        , MessageBoxIcon.Error);
                     DeleteContent();
                     return;
                 }
@@ -574,8 +636,8 @@ namespace FreeTrainSimulator.Menu
                 while (uniqueName)
                 {
                     uniqueName = false; // to exit after a single pass
-                    foreach (object item in bindingSourceContent)
-                        if (((FolderModel)item).Name == textBoxContentName.Text + suffix)
+                    foreach (FolderModel folder in bindingSourceContent)
+                        if (!ReferenceEquals(folder, current) && string.Equals(folder.Name, textBoxContentName.Text + suffix, StringComparison.OrdinalIgnoreCase))
                         {
                             suffix += " copy"; // To ensure uniqueness
                             uniqueName = true; // to force another pass
@@ -586,10 +648,13 @@ namespace FreeTrainSimulator.Menu
                 int index = (bindingSourceContent.DataSource as List<FolderModel>).IndexOf(current);
                 if (index > -1)
                 {
-                    (bindingSourceContent.DataSource as List<FolderModel>)[index] = current with
+                    string name = textBoxContentName.Text + suffix;
+                    (bindingSourceContent.DataSource as List<FolderModel>)[index] = string.Equals(current.Id, name, StringComparison.OrdinalIgnoreCase)
+                        ? current with { Name = name }
+                        : new FolderModel(name, current.ContentPath, ContentModel)
                     {
-                        Name = textBoxContentName.Text + suffix,
-                        Id = textBoxContentName.Text + suffix,
+                        Version = current.Version,
+                        Tags = current.Tags,
                     };
                 }
                 bindingSourceContent.ResetCurrentItem();
