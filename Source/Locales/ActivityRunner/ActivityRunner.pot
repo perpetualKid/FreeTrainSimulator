@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: ActivityRunner\n"
-"POT-Creation-Date: 2025-01-10 20:24:22+0100\n"
-"PO-Revision-Date: 2025-01-10 20:24:24+0100\n"
+"POT-Creation-Date: 2027-01-02 12:06:42+0100\n"
+"PO-Revision-Date: 2027-01-02 12:06:43+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -10,2541 +10,2858 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: GetText.NET Extractor\n"
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:174
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:174
 msgid " Activated by other train."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:178
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:358
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:178
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:358
 msgid " Activation time : "
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:209
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:209
 msgid " Distributed power management not available with this player train. "
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:157
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:184
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:185
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:186
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:187
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:195
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:196
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:197
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:198
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:199
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:200
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:158
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:185
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:186
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:187
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:188
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:196
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:197
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:198
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:199
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:200
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:201
 msgid "-"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:55
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:55
 msgid "---"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:284
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:286
 msgid "———"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:35
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:35
 msgid ".Cruise control"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:161
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:161
 msgid "(Abs.)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:161
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:161
 msgid "(absolute)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:178
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:182
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:540
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:542
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:210
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:384
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:479
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:482
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:180
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:184
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:210
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:384
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:479
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:482
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:542
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:544
 msgid "(missed)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:169
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:169
 msgid "(safe range)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:169
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:169
 msgid "(safe)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:178
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:179
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:180
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:191
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:179
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:180
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:181
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:192
 #, csharp-format
 msgid "{0:0.#%}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:738
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:740
 #, csharp-format
 msgid "{0:0}%"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Materials.cs:422
+#: ..\..\ActivityRunner\Viewer3D\Materials.cs:422
 #, csharp-format
 msgid "{0:F0} material"
 msgid_plural "{0:F0} materials"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Shapes\SharedShapeManager.cs:65
+#: ..\..\ActivityRunner\Viewer3D\Shapes\SharedShapeManager.cs:65
 #, csharp-format
 msgid "{0:F0} shape"
 msgid_plural "{0:F0} shapes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Materials.cs:195
+#: ..\..\ActivityRunner\Viewer3D\Materials.cs:195
 #, csharp-format
 msgid "{0:F0} texture"
 msgid_plural "{0:F0} textures"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Terrain.cs:123
+#: ..\..\ActivityRunner\Viewer3D\Terrain.cs:123
 #, csharp-format
 msgid "{0:F0} tile"
 msgid_plural "{0:F0} tiles"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:266
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:512
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:268
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:514
 #, csharp-format
 msgid "{0:F0}{1}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:520
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:522
 #, csharp-format
 msgid "{0:F0}% {1:F0}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:144
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:166
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:145
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:167
 #, csharp-format
 msgid "{0:F1}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:498
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:91
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:91
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:500
 #, csharp-format
 msgid "{0:F1}% {1}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\TimetableWindow.cs:123
+#: ..\..\ActivityRunner\Viewer3D\Debugging\TimetableWindow.cs:123
 #, csharp-format
 msgid "{0:hh}:{1:mm}:{2:ss}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:205
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:206
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:233
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:251
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:254
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:270
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:298
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:479
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:485
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:489
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:528
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:539
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:737
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:122
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:540
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:542
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:74
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:76
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:77
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:972
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\SpeedDistanceMonitoring.cs:370
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\SpeedDistanceMonitoring.cs:373
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:206
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:207
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:235
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:253
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:256
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:272
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:300
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:122
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:74
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:76
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:77
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:542
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:544
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:481
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:491
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:530
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:541
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:739
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:837
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\SpeedDistanceMonitoring.cs:370
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\SpeedDistanceMonitoring.cs:373
 #, csharp-format
 msgid "{0}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:61
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:62
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:666
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:672
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NotificationOverlay.cs:96
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:82
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:83
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:61
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:62
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NotificationOverlay.cs:96
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:82
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:83
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:668
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:674
 #, csharp-format
 msgid "{0} {1}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:873
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:884
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:737
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:747
 #, csharp-format
 msgid "{0} meter"
 msgid_plural "{0} meters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:967
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:832
 #, csharp-format
 msgid "{0} now loaded."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:88
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:93
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:88
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:93
 #, csharp-format
 msgid "{0} portion will form train : {1}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:753
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:785
 #, csharp-format
 msgid "{0} viewpoint stored. Use Shift+8 to restore viewpoints."
 msgid_plural "{0} viewpoints stored. Use Shift+8 to restore viewpoints."
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:251
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:252
 #, csharp-format
 msgid "{0}({1}@"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:358
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:358
 #, csharp-format
 msgid "{0}{1:c}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:139
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:139
 #, csharp-format
 msgid "{0}{1}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:262
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.cs:263
 #, csharp-format
 msgid "{0}{1})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:178
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:178
 #, csharp-format
 msgid "{0}{1}{2}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:584
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:586
 #, csharp-format
 msgid "{0}% {1}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:199
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:201
 msgid "1st car"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:395
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:395
 msgid "3D"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:2132
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:2141
 msgid "3D Cab"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\TextMessages.cs:51
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\TextMessages.cs:51
 msgid "Acknowledge"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:397
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:397
 msgid "Active only"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:165
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:165
 msgid "Active sounds"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:465
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:465
 msgid "Activity completed."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:38
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:39
 msgid "Activity Events"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:163
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:165
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:66
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:68
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:66
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:68
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:165
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:167
 msgid "Actual"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:26
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:26
 msgid "AI data"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:286
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:288
 msgid "AI Fire"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:122
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:641
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:122
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:641
 msgid "AI Fireman"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:25
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:25
 msgid "AI mode"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:122
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:122
 msgid "AIFR"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:348
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:348
 msgid "AL Sources"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:408
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:408
 msgid "All"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:313
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:345
 #, csharp-format
 msgid "Allowed speed raised to {0}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:33
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:350
+msgid ""
+"An incomplete final journal write was skipped. Recovery used only committed "
+"progress."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:33
 msgid "Angle Cock"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:163
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:163
 msgid "ApplQ"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:164
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:164
 msgid "ApplS"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:162
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:162
 msgid "Apply"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:163
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:163
 msgid "Apply Quick"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:162
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:162
 msgid "apply Service"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:164
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:164
 msgid "Apply Slow"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:64
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:64
 msgid "Approach"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:162
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:65
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:65
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:164
 msgid "Arrive"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:217
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:219
 msgid "Assemble Train"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:269
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:269
 msgid "Assist"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:221
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:223
 msgid "At Location"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:28
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:28
 msgid "Authorization"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:123
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:123
 msgid "AUTO"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:138
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:138
 msgid "Auto Switch"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:154
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:155
 msgid "Automatic platform and siding labels visible."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:123
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:600
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:123
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:600
 msgid "Autopilot"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:284
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:286
 msgid "AutoPilot"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:26
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:26
 msgid "Aux Res"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:26
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:26
 msgid "Auxiliary"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:26
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:25
 msgid "Available EOT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:124
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:124
 msgid "BATT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:245
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:253
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:247
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:255
 msgid "Batt Sw"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:27
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:27
 msgid "Battery"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:124
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:124
 msgid "Battery switch"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:67
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:66
 msgid "Battery Switch"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:21
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:446
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:455
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:470
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:513
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:515
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:522
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:540
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:547
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:21
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:446
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:455
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:470
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:513
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:515
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:522
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:540
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:547
 msgid "BC"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:132
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:132
 msgid "BDYN"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:38
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:38
 msgid "Bearing Temp"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:90
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:294
+msgid ""
+"Best-effort replay: AI traffic and signals may differ from the original run."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:89
 msgid "Bleed Off Valve"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:101
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:100
 msgid "Bleed off valve closed"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:101
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:100
 msgid "Bleed off valve opened"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:34
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:34
 msgid "BleedOff Valve"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:134
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:134
 msgid "BLOC"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:539
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:395
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:541
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:395
 msgid "Blocked"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:231
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:233
 msgid "Boil Pres"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:125
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:125
 msgid "Boiler pressure"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:126
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:126
 msgid "Boiler water glass"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:127
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:127
 msgid "Boiler water level"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:22
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:22
 msgid "BP"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:24
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:24
 msgid "Brake"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:36
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:36
 msgid "Brake Friction"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:35
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:35
 msgid "Brake Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:37
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:37
 msgid "Brake Slide"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:32
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:32
 msgid "Brakehose Connected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:1773
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:1811
 msgid "Brakeman"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:35
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:43
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:37
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:45
 msgid "Briefing"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:136
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:218
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:138
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:220
 msgid "Brk Cyl"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:130
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:132
 msgid "Brk Pipe"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:155
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:155
 msgid "BTRN"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:165
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:165
 msgid "c"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:2393
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:29
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:2401
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:29
 msgid "Cab"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:34
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:66
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:34
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:66
 msgid "Cab Aspect"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:286
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:286
 msgid "Cab ORIEN"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:679
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:1216
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:711
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1207
 msgid "Cab view not available"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:76
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:76
 msgid "Call On"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:246
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:246
 msgid "Can Join"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:80
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:79
 msgid "Can't attach EOT if player train not stopped"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:101
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:96
 msgid "Can't mount an EOT if another one is mounted"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:65
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:65
 msgid "Car"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:19
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:21
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:19
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:19
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:21
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:19
 msgid "Car Id"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarIdentifierOverlay.cs:140
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarIdentifierOverlay.cs:140
 msgid "Car labels visible."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:26
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:25
 msgid "Car Operations"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:196
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:198
 msgid "Car(s)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:263
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:265
 msgid "CC Stat"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:267
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:269
 msgid "CC Targ"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:129
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:129
 msgid "CCOK"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:7
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:7
 msgid "Change Screen Mode"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:27
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:27
 msgid "Change Signal"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SwitchChangeWindow.cs:28
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SwitchChangeWindow.cs:28
 msgid "Change Switch"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:255
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1441
+msgid ""
+"Checkpoint replay paused. Use the train brake keys or a supported throttle "
+"key to take control."
+msgstr ""
+
+#: ..\..\ActivityRunner\Program.cs:127
+#, csharp-format
+msgid "Checkpoint replay requires its original recording profile '{0}'."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:257
 msgid "Cir Break"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:128
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:128
 msgid "CIRC"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:128
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:128
 msgid "Circuit breaker"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:23
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:23
 msgid "CircuitBreaker"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DriverMachineInterface.cs:642
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DriverMachineInterface.cs:642
 msgid "Close"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:528
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:870
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:375
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:758
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:530
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:872
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:375
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:758
 msgid "Closed"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:666
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:165
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:668
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:165
 msgid "coal"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:123
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:125
 msgid "Command"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:29
+#: ..\..\ActivityRunner\Processes\CommandJournalSession.cs:85
+msgid ""
+"Command journal recording did not finish normally. See the log for details."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:29
 msgid "Compass"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerMessaging.cs:29
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerMessaging.cs:29
 msgid "Compose Message (<<receiver1, receiver2: message text>>)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:207
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:207
 msgid "Compose MSG"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:717
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:750
 msgid "Confirmations suppressed"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:717
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:750
 msgid "Confirmations visible"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:32
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:32
 msgid "Consist Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:872
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:736
 #, csharp-format
 msgid "Container crane: Distance to {0} supply is {1}."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:54
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:56
+msgid ""
+"Continue an explicitly closed Explore run from its exact final snapshot."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:60
 #, csharp-format
 msgid "Continue playing ({0})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:32
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:64
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:54
+msgid "Continue replay"
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:32
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:64
 msgid "Control Mode"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:30
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:318
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:341
+#, csharp-format
+msgid ""
+"Could not continue the closed session from '{0}'. Check the log for details."
+msgstr ""
+
+#: ..\..\ActivityRunner\Program.cs:110
+#, csharp-format
+msgid "Could not open the checkpoint replay in '{0}'."
+msgstr ""
+
+#: ..\..\ActivityRunner\Program.cs:111
+#, csharp-format
+msgid "Could not open the closed session in '{0}'."
+msgstr ""
+
+#: ..\..\ActivityRunner\Program.cs:112
+#, csharp-format
+msgid ""
+"Could not open the recovery session '{0}'. Check the folder and its journal "
+"files."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:317
+#, csharp-format
+msgid ""
+"Could not recover the command journal from '{0}'. Check the log for details."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:319
+#, csharp-format
+msgid ""
+"Could not replay from a previous save to '{0}'. Check the log for details."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:320
+#, csharp-format
+msgid ""
+"Could not replay to the saved checkpoint '{0}'. Check the log for details."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\GameStateViewer3D.cs:311
+msgid "Could not save the game."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:30
 msgid "Coupler"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:36
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:69
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:78
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:36
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:69
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:78
 msgid "Cruise control"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:106
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:106
 #, csharp-format
 msgid "Current Delay: {0} "
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:27
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:27
 msgid "Curve"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:35
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:35
 msgid "Curve Radius"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:187
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:189
 msgid "Cyl Cocks"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:129
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:380
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:129
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:380
 msgid "Cylinder cocks"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:443
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:443
 msgid "Daylight offset (hrs)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:16
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:16
 msgid "Debug Information (Tab)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:19
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:19
 msgid "Debug Stepwise"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:24
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:24
 msgid "Delay"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:164
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:67
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:67
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:166
 msgid "Depart"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:290
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:292
 msgid "Derail"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:39
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:39
 msgid "Derail Coeff"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:804
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:806
 #, csharp-format
 msgid "Derailed {0})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:53
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:55
 msgid "Details"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:47
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:46
 msgid "Device Name"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:130
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:130
 msgid "DIRC"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:181
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:279
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:130
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:183
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:130
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:279
 msgid "Direction"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:496
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:496
 msgid "Dispatch"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:39
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:39
 msgid "Dispatcher Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\DispatcherWindow.cs:131
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\DispatcherWindow.cs:135
 msgid "Dispatcher View"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:310
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:310
 msgid "Dist"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:29
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:31
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:542
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:64
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:66
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:61
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:29
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:31
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:542
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:66
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:64
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:61
 msgid "Distance"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:61
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:62
 msgid "Distributed Power"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:86
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:88
 msgid "Distributed Power Info"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:37
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:37
 msgid "Distributed Power Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:85
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:87
 msgid "Distributed power management not available with this player train."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:552
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:554
 msgid "Done"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:131
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:131
 msgid "DOOR"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:294
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:296
 msgid "Doors"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:131
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:743
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:757
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:131
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:743
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:757
 msgid "Doors open"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:90
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:92
 msgid "DPU Info"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:225
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:227
 msgid "Drop Off"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:70
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:70
 msgid "Drv/Cabs"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:223
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:225
 msgid "Dyn Brk"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:132
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:570
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:578
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:132
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:570
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:578
 msgid "Dynamic brake"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:248
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:256
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:250
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:258
 msgid "Elec Sup"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:133
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:133
 msgid "Electric train supply"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:71
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:70
 msgid "Electric Train Supply"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:166
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:166
 msgid "EmerBPB"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:166
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:166
 msgid "Emergency Braking Push Button"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:27
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:27
 msgid "Emergency Res"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:214
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:62
+msgid "Enable the multiplayer client."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:216
 msgid "Eng Brk"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:22
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:242
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:135
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:22
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:244
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:135
 msgid "Engine"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:134
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:544
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:559
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:134
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:544
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:559
 msgid "Engine brake"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:135
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:135
 msgid "ENGN"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:452
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:454
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:456
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:461
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:489
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:491
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:497
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:452
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:454
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:456
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:461
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:489
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:491
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:497
 msgid "EOT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:202
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:204
 msgid "EOT car"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:276
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:278
 msgid "EOT Dev"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:420
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:436
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:445
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:420
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:436
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:445
 msgid "EQ"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:135
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:195
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:137
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:197
 msgid "EQ Res"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:30
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:30
 msgid "ETS"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:31
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:31
 msgid "ETS Cable"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:41
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:43
 msgid "Evaluation"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:49
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:50
 msgid "Event:"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:659
+#: ..\..\ActivityRunner\Program.cs:128
+msgid "Exact Continue requires the original recording profile."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:659
 msgid "Exceeded"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:136
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:136
 msgid "FIRE"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:136
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:136
 msgid "Fire mass"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:236
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:238
 msgid "Fire Mass"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:244
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:246
 msgid "Fix Gear"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:137
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:137
 msgid "Fixed gear"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:66
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:66
 msgid "Flipped"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:73
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:73
 msgid "Flow"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:73
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:73
 msgid "FLOW"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:34
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:34
 msgid "Force Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:91
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:91
 msgid "Forw."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:91
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:91
 msgid "Forward"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:1254
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1248
 #, csharp-format
 msgid "FOV: {0:F0}�"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:590
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:590
 msgid "FPS"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:135
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:140
 msgid "Frame rate fps"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:136
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:141
 msgid "Frame time ms"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:775
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:804
 msgid "Free"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:59
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:53
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:83
+msgid "Free Train Simulator Activity Runner."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:59
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:53
 msgid "Freight"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:25
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:25
 msgid "Friction"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:79
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:79
 msgid "Front"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:80
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:79
 msgid "Front Angle Cock"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:115
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:114
 msgid "Front angle cock closed"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:115
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:114
 msgid "Front angle cock opened"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:76
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:75
 msgid "Front Brake Hose"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:122
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:121
 msgid "Front brake hose connected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:122
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:121
 msgid "Front brake hose disconnected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:129
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:128
 msgid "Front ETS cable connected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:129
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:128
 msgid "Front ETS cable disconnected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:74
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:74
 msgid "Fuel"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:74
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:138
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:74
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:138
 msgid "FUEL"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:138
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:138
 msgid "Fuel levels"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:238
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:239
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:240
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:241
 msgid "Fuel Lvl"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:38
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:38
 msgid "Game Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:31
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:31
 msgid "Game Performance Details"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Processes\GameStateViewer3D.cs:160
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:516
+msgid ""
+"Game resumed without replay history. New saves from this session will not "
+"have a replay."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\GameStateViewer3D.cs:260
 msgid "Game save is not allowed during container load/unload"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:1636
+#: ..\..\ActivityRunner\Processes\GameStateViewer3D.cs:266
+msgid ""
+"Game save is not available while a timetable turntable lacks train position "
+"data."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1807
 msgid "Game saved"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:139
+#: ..\..\ActivityRunner\Processes\GameStateViewer3D.cs:354
+msgid "Game saved, but replay is unavailable for this save."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:139
 msgid "Gear"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:137
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:139
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:137
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:139
 msgid "GEAR"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:140
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:140
 msgid "GRAD"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:34
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:176
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:269
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:140
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:287
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:34
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:178
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:140
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:269
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:287
 msgid "Gradient"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:141
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:141
 msgid "GRAT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:288
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:290
 msgid "Grate Lim"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:141
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:658
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:672
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:141
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:658
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:672
 msgid "Grate limit"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:26
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:26
 msgid "Gravity"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:125
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:127
 msgid "Group"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:76
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:76
 msgid "GRUP"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:31
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:31
 msgid "Handbrake"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:156
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:155
 msgid "Handbrake off"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:156
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:155
 msgid "Handbrake set"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:2329
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:2337
 msgid "Head out"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\HelpWindow.cs:17
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:87
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\HelpWindow.cs:17
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:89
 msgid "Help"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:18
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:18
 msgid "Help Window (Tab)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:92
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:92
 msgid "Idle"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:552
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:581
 msgid "In multiplayer mode, use Alt-F4 to quit directly"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:178
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:178
 msgid "Inactive sounds"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:1012
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:1031
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:868
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:899
 msgid "Incompatible pickup type"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:31
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:31
 msgid "Indication"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:383
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:126
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:383
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:128
 msgid "Key"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:33
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:35
 msgid "Key Commands"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:825
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:838
 #, csharp-format
 msgid "Keyboard map image saved to '{0}'."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:821
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:834
 #, csharp-format
 msgid "Keyboard map list saved to '{0}'."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:167
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:167
 msgid "Lap Self"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:167
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:167
 msgid "LapS"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:32
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:32
 msgid "Lat:"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:478
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:480
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:481
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:488
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:478
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:480
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:481
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:488
 msgid "Lead"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:864
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:737
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:866
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:737
 msgid "Left"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:68
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:29
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:62
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:68
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:29
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:62
 msgid "Length"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:127
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:127
 msgid "LEVL"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:50
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:60
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:252
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:309
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:50
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:60
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:252
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:309
 msgid "Limit"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:75
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:75
 msgid "Load"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:75
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:75
 msgid "LOAD"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:139
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:144
 msgid "Loader Process %"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:197
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:199
 msgid "Location"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:76
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:195
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:76
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:195
 msgid "Loco Groups"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:33
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:33
 msgid "Locomotive Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:127
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:281
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:129
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:283
 msgid "Locos"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:33
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CompassWindow.cs:33
 msgid "Lon:"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:28
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:28
 msgid "Low Voltage"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:104
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:104
 msgid "m"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:25
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:25
 msgid "Main"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:137
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:139
 msgid "Main Res"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:28
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:28
 msgid "Main Res Pipe"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SwitchChangeWindow.cs:63
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SwitchChangeWindow.cs:63
 msgid "Main Route"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:598
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:598
 msgid "Map Window"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:33
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:33
 msgid "Mass"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:142
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:142
 msgid "MAST"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:142
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:142
 msgid "Master key"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:23
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:23
 msgid "Max"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:38
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:73
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:80
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:38
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:73
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:80
 msgid "Max Acceleration"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:269
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:271
 msgid "Max Accl"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:59
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:308
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:59
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:308
 msgid "Milepost"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:168
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:168
 msgid "Minimum Reduction"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:106
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:106
 #, csharp-format
 msgid "minute"
 msgid_plural "minutes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:27
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:27
 msgid "Mode"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:23
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:23
 msgid "Motive"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:194
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:199
 msgid "Motive Force"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:11
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:11
 msgid "Move Down (South)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:8
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:8
 msgid "Move Left (East)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:9
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:9
 msgid "Move Right (West)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:10
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:10
 msgid "Move Up (North)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:168
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:168
 msgid "MRedc"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.cs:371
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:193
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.cs:371
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:193
 msgid "MSG to All"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:178
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:178
 msgid "MSG to Selected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.cs:367
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.cs:367
 msgid "MSG to Server"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:246
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:254
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:248
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:256
 msgid "Mstr Key"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:143
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:142
 msgid "MU signal disconnected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:36
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:36
 msgid "Multiplayer Info"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerMessaging.cs:22
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerMessaging.cs:22
 msgid "Multiplayer Messaging Window"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:143
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:142
 msgid "MultiUnit signal connected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:78
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:78
 msgid "n/a"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:20
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:473
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:20
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:473
 msgid "Name"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DataEntry.cs:524
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DataEntry.cs:534
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DataEntry.cs:524
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DataEntry.cs:534
 msgid "Next"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:47
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:47
 msgid "Next Station"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:79
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:58
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:79
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:58
 msgid "No"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:66
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:65
 msgid "No EOT devices available"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:223
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:396
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:223
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:396
 msgid "No more stations."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:281
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:815
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:845
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:673
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:721
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:281
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:817
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:847
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:673
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:721
 msgid "Normal"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:40
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:40
 msgid "Number"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:195
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:200
 msgid "Number of Substeps"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:177
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:179
 msgid "Odometer"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:539
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:772
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:405
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:579
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:601
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:642
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:541
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:774
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:405
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:579
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:601
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:642
 msgid "Off"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:77
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:77
 msgid "OIL"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:77
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:77
 msgid "Oil Pressure"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:539
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:772
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:395
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:601
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:642
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:541
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:774
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:395
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:601
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:642
 msgid "On"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:528
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:370
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:530
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:370
 msgid "Open"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:33
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:65
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:33
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:65
 msgid "Out of Control"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:1139
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:1169
 msgid "Outside Front"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:1139
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:1169
 msgid "Outside Rear"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:51
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:53
 msgid "Overview"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:143
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:143
 msgid "PANT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:252
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:254
 msgid "Panto"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:21
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:21
 msgid "Pantograph"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:143
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:143
 msgid "Pantographs"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:2055
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:59
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:53
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:2059
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:59
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:53
 msgid "Passenger"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:32
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:32
 msgid "Path"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:25
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:24
 msgid "Pause Menu"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:295
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:295
 msgid "Penalty"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:47
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:47
 msgid "Perform Detach"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:229
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:231
 msgid "Pick Up"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:326
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:326
 msgid "Pick up train ahead"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:120
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:121
 msgid "Platform and siding labels hidden."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:157
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:158
 msgid "Platform and siding labels visible."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:148
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:149
 msgid "Platform labels visible."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:57
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:82
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:142
+msgid "Playback from the start requires a local or portable checkpoint."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1440
+msgid ""
+"Playback paused at an Activity message. Use Resume in that message to take "
+"control."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:57
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:82
 #, csharp-format
 msgid "player"
 msgid_plural "players"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:26
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:57
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:26
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:57
 msgid "Player"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:65
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:65
 msgid "Player Train"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:87
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\EndOfTrainDeviceWindow.cs:86
 msgid "Player train already has a mounted EOT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:116
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:116
 msgid "Player train can't be switched when in turntable not aligned to a track"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:50
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:50
 msgid "Player:"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:32
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:249
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:257
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:78
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:144
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:32
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:251
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:259
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:78
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:144
 msgid "Power"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:172
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:177
 msgid "Power Input"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:150
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:149
 msgid "Power OFF command sent"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:150
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:149
 msgid "Power ON command sent"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:173
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:178
 msgid "Power Output"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:36
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:36
 msgid "Power Supply Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:78
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:144
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:78
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:144
 msgid "POWR"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:309
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:309
 msgid "Prefer Green"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:125
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:125
 msgid "PRES"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:45
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:47
 msgid "Procedures"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:70
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:70
 msgid "Proceed"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:47
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:245
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:47
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:245
 msgid "Projected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:41
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:39
 #, csharp-format
 msgid "Quit {0} ({1})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:60
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:61
 #, csharp-format
 msgid "Quit game ({0})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:78
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:78
 msgid "Rear"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:84
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:83
 msgid "Rear Angle Cock"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:108
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:107
 msgid "Rear angle cock closed"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:108
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:107
 msgid "Rear angle cock opened"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:923
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:944
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:50
+msgid "Recover a closed command journal session from the specified folder."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1443
+msgid ""
+"Recovery paused. Use the train brake keys or a supported throttle key to take "
+"control and start a new recording."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1444
+msgid ""
+"Recovery paused. Use the train brake keys or a supported throttle key to take "
+"control without recording."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1472
+msgid ""
+"Recovery recording could not start. You can still save the game manually."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\CommandJournalSession.cs:56
+msgid ""
+"Recovery recording is nearing its history limit. You can still save manually."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\CommandJournalSession.cs:90
+msgid ""
+"Recovery recording stopped at the history limit. Only the baseline and "
+"previously committed progress are available for recovery. You can still save "
+"manually."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\CommandJournalSession.cs:50
+msgid ""
+"Recovery recording stopped. Earlier recorded progress is still available. You "
+"can still save and resume. See the log for details."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1447
+msgid "Recovery: paused for takeover"
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1449
+msgid "Recovery: recording"
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1451
+msgid "Recovery: recording disabled by profile"
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1450
+msgid "Recovery: recording failed to start"
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1449
+msgid "Recovery: recording stopped early"
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1452
+msgid "Recovery: recording unavailable for this session"
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:782
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:803
 #, csharp-format
 msgid "Refill: {0} supply now replenished."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:883
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:746
 #, csharp-format
 msgid "Refill: Distance to {0} supply is {1}."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:861
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:724
 msgid "Refill: Electric loco and no pickup. Command rejected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:829
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:692
 msgid "Refill: Immediate refill process selected, refilling immediately."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:892
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:753
 #, csharp-format
 msgid "Refill: Loco must be stationary to refill {0}."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:898
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:759
 #, csharp-format
 msgid "Refill: Loco speed must exceed {0}."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:905
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:766
 #, csharp-format
 msgid "Refill: Loco speed must not exceed {0}."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:145
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:145
 msgid "REGL"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:183
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:145
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:185
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:145
 msgid "Regulator"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:131
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:79
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:133
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:79
 msgid "Remote"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:124
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:124
 msgid "Remove"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:137
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:142
 msgid "Render Process %"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:174
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:146
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:253
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:176
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:146
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:253
 msgid "Replay"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:232
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:66
+msgid "Replay a checkpoint from its imported save-pack history."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1136
+msgid ""
+"Replay cannot continue at the current simulation state. Continue playing to "
+"take control."
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:210
+msgid "Replay could not be opened. You can still resume a valid game save."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:286
+#, csharp-format
+msgid "Replay started: {0} remaining"
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:285
+#, csharp-format
+msgid "Replay started: ending at {0} after {1}"
+msgstr ""
+
+#: ..\..\ActivityRunner\Processes\GameStateViewer3D.cs:173
+msgid ""
+"Replay stopped before the selected save. You can still resume a valid game "
+"save."
+msgstr ""
+
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:44
+msgid ""
+"Replay the command journal to the exact marker bound to the specified save."
+msgstr ""
+
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:38
+msgid ""
+"Replay the local command journal from the previous save to the specified "
+"save."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:232
 msgid "Reply to Selected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:55
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:57
 msgid "Report"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:219
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:219
 msgid "Res"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:642
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:642
 msgid "Reset"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:14
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:14
 msgid "Reset Zoom and Center Location"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:58
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:59
 #, csharp-format
 msgid "Resume ({0})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:29
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:29
 msgid "Retainer Valve"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:212
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:147
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:535
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:214
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:147
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:535
 msgid "Retainers"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:147
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:147
 msgid "RETN"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:180
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:279
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:81
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:148
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:182
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:81
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:148
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:279
 msgid "Reverser"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:81
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:148
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:81
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:148
 msgid "REVR"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:865
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:739
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:867
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:739
 msgid "Right"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:79
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:79
 msgid "RMT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:146
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:146
 msgid "RPLY"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:80
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:80
 msgid "RPM"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:93
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:93
 msgid "Runn"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:93
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:93
 msgid "Running"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:149
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:149
 msgid "SAND"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:189
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:149
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:394
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:404
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:191
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:149
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:394
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:404
 msgid "Sander"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:56
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\ActivityWindow.cs:57
 #, csharp-format
 msgid "Save game ({0})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:48
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\QuitWindow.cs:46
 #, csharp-format
 msgid "Save your game ({0})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\PlanningWindow.cs:94
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\PlanningWindow.cs:94
 msgid "Scale Down"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\PlanningWindow.cs:93
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\PlanningWindow.cs:93
 msgid "Scale Up"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\TextMessages.cs:66
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\TextMessages.cs:66
 msgid "Scroll Down"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\TextMessages.cs:58
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\TextMessages.cs:58
 msgid "Scroll Up"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:322
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:322
 msgid "See in Game"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:382
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:382
 msgid "Selected sound"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:41
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:41
 msgid "Service Name"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:26
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:25
 msgid "Settings"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:20
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:20
 msgid "Settings Window (Tab)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:571
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:571
 msgid "Setup"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:152
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:152
 msgid "Show Avatars"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:38
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:80
+msgid ""
+"Show journal playback from the start instead of opening at the saved "
+"checkpoint."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:37
 msgid "Show Platform Names"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:45
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:44
 msgid "Show Siding Names"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:52
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:51
 msgid "Show Station Names"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:59
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SettingsWindow.cs:58
 msgid "Show Train Names"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:357
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:357
 msgid "Show:"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SwitchChangeWindow.cs:69
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SwitchChangeWindow.cs:69
 msgid "Side Route"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:151
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\LocationOverlay.cs:152
 msgid "Siding labels visible."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:30
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:56
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:58
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:30
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:56
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:58
 msgid "Signal"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:31
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:31
 msgid "Signal State"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:17
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:17
 msgid "Signal State Window"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:334
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:334
 msgid "Simulation Time"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:345
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:345
 msgid "SimulationTime"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:839
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:170
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:707
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:841
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:170
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:707
 msgid "skid"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:170
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:170
 msgid "Skid"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:32
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:32
 msgid "Slack"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:827
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:172
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:691
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:829
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:172
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:691
 msgid "slip"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:172
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:172
 msgid "Slip"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:833
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:171
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:699
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:835
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:171
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:699
 msgid "slip warning"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:214
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1375
+msgid ""
+"Some commands were not recorded. Replay and recovery may differ from the "
+"original drive."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1393
+msgid ""
+"Some slippery track conditions were not recorded. Train motion may differ "
+"from the original drive."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1381
+msgid ""
+"Some weather effects could not be replayed. Train motion may differ from the "
+"original drive."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:214
 msgid "Sound cache"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:566
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:566
 msgid "Sound Debug"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:140
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:145
 msgid "Sound Process %"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:150
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:111
+#, csharp-format
+msgid "Specify a profile name with {0}."
+msgstr ""
+
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:177
+#, csharp-format
+msgid ""
+"Specify a saved checkpoint with {0} and its recording profile with {1}. Do "
+"not combine checkpoint replay with other launch options."
+msgstr ""
+
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:178
+#, csharp-format
+msgid ""
+"Specify a saved checkpoint with {0}. Portable checkpoint replay uses the "
+"recording profile and cannot be combined with other launch options."
+msgstr ""
+
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:179
+#, csharp-format
+msgid ""
+"Specify one closed session folder with {0}. Do not combine Exact Continue "
+"with other launch options except the original profile."
+msgstr ""
+
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:112
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:161
+#, csharp-format
+msgid ""
+"Specify one recovery session folder with {0}. Do not combine recovery with "
+"other launch options except the profile."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:150
 msgid "SPED"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:22
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:468
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:49
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:64
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:175
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:44
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:238
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:150
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:269
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:22
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:468
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:49
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:64
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:177
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:44
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:150
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrackMonitorDisplay.cs:238
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:269
 msgid "Speed"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:23
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:23
 msgid "Srv Pipe"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:1018
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:1036
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:694
 msgid "Starting refill"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:82
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:82
 msgid "STAT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:519
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:519
 msgid "State"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:74
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:74
 msgid "static consist"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:161
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:63
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:63
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:163
 msgid "Station"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:198
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:82
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:200
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:82
 msgid "Status"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:53
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:53
 msgid "Status:"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:151
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:151
 msgid "Steam usage"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:230
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:232
 msgid "Steam use"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:151
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:151
 msgid "STEM"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:58
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:58
 msgid "Stop"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:24
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:24
 msgid "Str Pipe"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\SwitchWindow.cs:36
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\SwitchWindow.cs:41
 msgid "Switch"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:136
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:135
 msgid "Switch off battery command sent"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:136
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:135
 msgid "Switch on battery command sent"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:890
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:877
 msgid "Switched to autopilot"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:879
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:865
 msgid "Switched to player control"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SwitchChangeWindow.cs:83
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SwitchChangeWindow.cs:83
 msgid "Switching Request sent to the server"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:52
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalChangeWindow.cs:52
 msgid "System Controlled"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:30
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:30
 msgid "System Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:37
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:72
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:79
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:37
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:72
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:79
 msgid "Target Speed"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:195
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:197
 msgid "Task"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:72
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:72
 msgid "Temp"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:83
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:83
 msgid "TEMP"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:83
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:83
 msgid "Temperature"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:686
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1387
+msgid ""
+"The adhesion control was replayed, but wheel slip and train motion may differ "
+"from the original drive."
+msgstr ""
+
+#: ..\..\ActivityRunner\Program.cs:129
+#, csharp-format
+msgid ""
+"The recovery profile is unknown or unavailable. Specify an existing profile "
+"with {0}."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:718
 msgid "This car doesn't have a 2D cab"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:690
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:722
 msgid "This car doesn't have a 3D cab"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:87
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:92
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:87
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:92
 #, csharp-format
 msgid "This portion will continue as train : {0}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:37
+#: ..\..\ActivityRunner\Processes\GameStateRunActivity.cs:197
+msgid ""
+"This save cannot be resumed because its signalling or track layout does not "
+"match the installed route. Use the original route version or start a new game."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:37
 msgid "This train is about to split."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:84
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:152
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:84
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:152
 msgid "THRO"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:128
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:171
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:184
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:84
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:152
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:130
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:176
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:186
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:84
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:152
 msgid "Throttle"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:27
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:58
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:27
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:58
 msgid "Tilting"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:172
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:85
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:153
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:246
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:174
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:85
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:153
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:246
 msgid "Time"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:85
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:153
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:85
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:153
 msgid "TIME"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:46
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:46
 msgid "Time:"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:507
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:37
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:507
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:39
 msgid "Timetable"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:29
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:29
 msgid "Timetable Detach Menu"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:459
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:459
 msgid "To pan, drag with left mouse."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:542
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:542
 msgid "To zoom in to a location, press Shift and click the left mouse."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:553
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:553
 msgid "To zoom out of a location, press Alt and click the left mouse."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:531
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:531
 msgid "To zoom, drag with left and right mouse or scroll mouse wheel."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:48
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:47
 msgid "Toggle Handbrake"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:60
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:59
 msgid "Toggle Multi Unit"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:56
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarOperationsWindow.cs:55
 msgid "Toggle Power"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:31
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:60
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:31
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:60
 msgid "Tonnage"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:22
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:22
 msgid "Total"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:154
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:154
 msgid "TRAC"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:247
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:249
 msgid "Trac Cut"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:129
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DistributedPowerWindow.cs:131
 msgid "Trac Eff"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:34
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrackMonitorWindow.cs:34
 msgid "Track Monitor"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Cameras.cs:2695
+#: ..\..\ActivityRunner\Viewer3D\Cameras.cs:2731
 msgid "Trackside"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:86
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:86
 msgid "TRACT"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:154
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:154
 msgid "Traction cut-off relay"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:24
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:24
 msgid "Traction CutOff"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:86
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDpuDisplay.cs:86
 msgid "Tractive Effort"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:60
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:83
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:60
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:83
 #, csharp-format
 msgid "train"
 msgid_plural "trains"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:46
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:48
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:55
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:57
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:46
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:55
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\SignalStateWindow.cs:57
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:48
 msgid "Train"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarIdentifierOverlay.cs:109
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarIdentifierOverlay.cs:109
 msgid "Train and car labels hidden."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:155
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:439
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:484
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:518
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:155
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:439
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:484
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:518
 msgid "Train brake"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:191
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:193
 msgid "Train Brk"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:118
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:119
 msgid "Train Driving Info"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:183
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:183
 msgid "Train has terminated."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:166
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:166
 msgid "Train inactive."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:38
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\PopupWindows\TrainInformationWindow.cs:38
 msgid "Train Information"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:21
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:21
 msgid "Train Information (Tab)"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:308
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:308
 #, csharp-format
 msgid "Train is to attach to : {0}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:313
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:313
 #, csharp-format
 msgid "Train is to attach to : {0}; other train not yet ready"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:321
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:321
 msgid "Train is to pickup train at end of path"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:372
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:372
 msgid "Train labels"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\CarIdentifierOverlay.cs:137
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\CarIdentifierOverlay.cs:137
 msgid "Train labels visible."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:28
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:28
 msgid "Train List"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:169
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:353
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:169
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:353
 msgid "Train not active."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:111
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrainListWindow.cs:111
 msgid "Train on turntable not aligned to a track can't be selected"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrainOperationsWindow.cs:33
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrainOperationsWindow.cs:34
 msgid "Train Operations"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:168
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:168
 msgid "Train static."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:59
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\MultiPlayerWindow.cs:59
 msgid "Trains:"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:268
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:268
 #, csharp-format
 msgid "Transfer units at next station with train {0}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:277
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:277
 #, csharp-format
 msgid "Transfer units with train {0}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:336
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:336
 msgid "Transfer units with train ahead"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:21
+#: ..\..\ActivityRunner\Viewer3D\Common\DispatcherInformation.cs:21
 msgid "Travelled"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:30
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:30
 msgid "Triple Valve"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:133
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:76
+msgid ""
+"Try periodic recovery journal snapshots for a new single-player Explore run."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:133
 msgid "TSUP"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:28
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:28
 msgid "Tunnel"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:67
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:20
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:28
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:59
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:67
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:20
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:28
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:59
 msgid "Type"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TrainOperationsWindow.cs:95
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TrainOperationsWindow.cs:97
 msgid "Uncoupling using this window is not allowed in Timetable mode"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:950
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\MSTSLocomotiveViewer.cs:809
 #, csharp-format
 msgid "Unload: {0} fuel or freight now unloaded."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:138
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DebugOverlay.cs:143
 msgid "Update Process %"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:44
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\TimetableDetachWindow.cs:44
 msgid "Use 'cab switch' command to select cab in required train part."
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:25
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:72
+msgid ""
+"Use shorter recovery journal rollover thresholds for testing on Windows."
+msgstr ""
+
+#: ..\..\ActivityRunner\ActivityRunnerCommandLine.cs:32
+msgid "Use the named simulator profile."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Common\BrakeInformation.cs:25
 msgid "Vacuum Res"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:531
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:531
 msgid "Variable 1"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:499
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:499
 msgid "Variable 2"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:520
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:520
 msgid "Variable 3"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:711
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:745
 #, csharp-format
 msgid "Vibrating at level {0}"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\TimetableWindow.cs:76
+#: ..\..\ActivityRunner\Viewer3D\Debugging\TimetableWindow.cs:76
 msgid "View Self"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:91
+#: ..\..\ActivityRunner\Viewer3D\Debugging\DebugViewerForm.Designer.cs:91
 msgid "View Train"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:553
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:553
 msgid "Volume"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:173
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:173
 msgid "w"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:20
+#: ..\..\ActivityRunner\Viewer3D\Common\PowerSupplyInformation.cs:20
 msgid "Wagon Type"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:133
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:133
 msgid "Waiting for train to attach"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:139
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:139
 msgid "Waiting for train to attach : "
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:152
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\NextStationWindow.cs:152
 msgid "Waiting for transfer"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:171
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:171
 msgid "Warning"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:810
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:812
 #, csharp-format
 msgid "Warning {0})"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:672
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:173
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:674
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:173
 msgid "water"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:126
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:126
 msgid "WATR"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:287
+#: ..\..\ActivityRunner\Viewer3D\Debugging\SoundDebugForm.Designer.cs:287
 msgid "WavCache"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:69
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:30
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:63
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:69
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:30
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:63
 msgid "Weight"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:156
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:690
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:698
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:706
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:720
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:156
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:690
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:698
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:706
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:720
 msgid "Wheel"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:292
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:294
 msgid "Wheel Slip"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:71
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:71
 msgid "Wheels"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:156
+#: ..\..\ActivityRunner\Viewer3D\WebServices\TrainDrivingDisplay.cs:156
 msgid "WHEL"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:29
+#: ..\..\ActivityRunner\Viewer3D\Common\ForceInformation.cs:29
 msgid "Wind"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:39
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\HelpWindow.cs:41
 msgid "Work Orders"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:232
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:234
 msgid "Wtr Glass"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:235
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:237
 msgid "Wtr Level"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:79
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:58
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DataEntry.cs:481
-#: ..\..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DataEntry.cs:507
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:79
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:58
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DataEntry.cs:481
+#: ..\..\ActivityRunner\Viewer3D\RollingStock\SubSystems\ETCS\DataEntry.cs:507
 msgid "Yes"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Viewer.cs:885
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:871
 msgid "You can't switch from manual to autopilot mode"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:15
+#: ..\..\ActivityRunner\Viewer3D\Viewer.cs:1483
+msgid "You have control. Recovery recording is disabled in this profile."
+msgstr ""
+
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:15
 msgid "Zoom and Follow Player Train"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:12
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:12
 msgid "Zoom In"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:13
+#: ..\..\ActivityRunner\Viewer3D\Dispatcher\UserCommand.cs:13
 msgid "Zoom Out"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:81
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:81
 msgctxt "Cab"
 msgid "D"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:81
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:57
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:81
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:57
 msgctxt "Cab"
 msgid "F"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:81
-#: ..\..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:57
+#: ..\..\ActivityRunner\Viewer3D\Common\ConsistInformation.cs:81
+#: ..\..\ActivityRunner\Viewer3D\Common\TrainInformation.cs:57
 msgctxt "Cab"
 msgid "R"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:609
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:611
 msgctxt "DynamicBrake"
 msgid "Off"
 msgstr ""
 
-#: ..\..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:608
+#: ..\..\ActivityRunner\Viewer3D\PopupWindows\DrivingTrainWindow.cs:610
 msgctxt "DynamicBrake"
 msgid "Setup"
 msgstr ""

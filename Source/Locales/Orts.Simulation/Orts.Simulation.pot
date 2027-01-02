@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Orts.Simulation\n"
-"POT-Creation-Date: 2025-01-10 20:24:43+0100\n"
-"PO-Revision-Date: 2025-01-10 20:24:45+0100\n"
+"POT-Creation-Date: 2027-01-02 12:06:51+0100\n"
+"PO-Revision-Date: 2027-01-02 12:06:52+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -10,1625 +10,1647 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: GetText.NET Extractor\n"
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:116
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\EPBrakeSystem.cs:80
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:125
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:118
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:127
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\EPBrakeSystem.cs:80
 #, csharp-format
 msgid " BC {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:117
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:127
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:76
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:104
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:119
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:129
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:76
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:104
 #, csharp-format
 msgid " BP {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:129
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:92
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:101
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:132
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:131
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:92
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:101
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:132
 msgid " EOT "
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:124
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:122
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:126
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:122
 #, csharp-format
 msgid " EQ {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\ChatMessage.cs:39
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\ChatMessage.cs:39
 #, csharp-format
 msgid " From {0}: {1}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:131
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\EPBrakeSystem.cs:82
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:94
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:103
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:134
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\AirSinglePipe.cs:133
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\EPBrakeSystem.cs:82
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:94
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:103
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:134
 #, csharp-format
 msgid " Handbrake {0:F0}%"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:127
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:127
 #, csharp-format
 msgid " Lead BP {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:90
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:123
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:90
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\VacuumSinglePipe.cs:123
 #, csharp-format
 msgid " V {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8656
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8686
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8649
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8679
 msgid ", backward"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8671
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8686
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8664
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8679
 msgid ", forward"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7415
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7562
 msgid "(absolute)"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1474
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1480
 msgid "(flipped)"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7411
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7558
 msgid "(safe range)"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:195
+#: ..\..\Orts.Simulation\Confirmer.cs:195
 msgid "{0:0}%"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:190
+#: ..\..\Orts.Simulation\Confirmer.cs:190
 msgid "{0:0}% {1}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:170
+#: ..\..\Orts.Simulation\Confirmer.cs:170
 msgid "{0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:202
-#: ..\..\..\Orts.Simulation\Confirmer.cs:207
+#: ..\..\Orts.Simulation\Confirmer.cs:202
+#: ..\..\Orts.Simulation\Confirmer.cs:207
 msgid "{0} {1:0}%"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:185
+#: ..\..\Orts.Simulation\Confirmer.cs:185
 msgid "{0} {1:0}% {2}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:166
-#: ..\..\..\Orts.Simulation\Confirmer.cs:175
-#: ..\..\..\Orts.Simulation\Confirmer.cs:212
+#: ..\..\Orts.Simulation\Confirmer.cs:166
+#: ..\..\Orts.Simulation\Confirmer.cs:175
+#: ..\..\Orts.Simulation\Confirmer.cs:212
 msgid "{0} {1}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\LostMessage.cs:21
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\LostMessage.cs:21
 #, csharp-format
 msgid "{0} lost."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\QuitMessage.cs:17
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\QuitMessage.cs:17
 #, csharp-format
 msgid "{0} quit."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:180
+#: ..\..\Orts.Simulation\Confirmer.cs:180
 msgid "{0} to {1:0}%"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:69
+#: ..\..\Orts.Simulation\Confirmer.cs:69
 msgid "<none>"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:126
+#: ..\..\Orts.Simulation\Commanding\CommandLog.CabMultiPosition.cs:24
+msgid ""
+"A journal checkpoint cannot skip multi-position cab controller history. A "
+"standalone save is still available."
+msgstr ""
+
+#: ..\..\Orts.Simulation\Commanding\CommandLog.Adhesion.cs:19
+msgid ""
+"A journal checkpoint cannot skip wheel-slip reset or adhesion changes. A "
+"standalone save is still available."
+msgstr ""
+
+#: ..\..\Orts.Simulation\Confirmer.cs:126
 msgid "acknowledge"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:150
+#: ..\..\Orts.Simulation\Confirmer.cs:150
 msgid "Activity"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:101
+#: ..\..\Orts.Simulation\Confirmer.cs:101
 msgid "add shovel-full"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7291
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7438
 msgid "AI Fireman has been reset"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7278
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7424
 msgid "AI Fireman has started adding fuel to fire"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7284
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7431
 msgid "AI Fireman has stopped adding fuel to fire"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:126
+#: ..\..\Orts.Simulation\Confirmer.cs:126
 msgid "Alerter"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:112
-#: ..\..\..\Orts.Simulation\Confirmer.cs:113
-#: ..\..\..\Orts.Simulation\Confirmer.cs:114
-#: ..\..\..\Orts.Simulation\Confirmer.cs:116
+#: ..\..\Orts.Simulation\Confirmer.cs:112
+#: ..\..\Orts.Simulation\Confirmer.cs:113
+#: ..\..\Orts.Simulation\Confirmer.cs:114
+#: ..\..\Orts.Simulation\Confirmer.cs:116
 msgid "apply"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1127
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1131
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1133
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1137
 msgid "Async"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:153
+#: ..\..\Orts.Simulation\Confirmer.cs:153
 msgid "auto"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:117
+#: ..\..\Orts.Simulation\Confirmer.cs:117
 msgid "Bail Off"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Controllers\ScriptedBrakeController.cs:617
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Controllers\ScriptedBrakeController.cs:623
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Controllers\ScriptedBrakeController.cs:780
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Controllers\ScriptedBrakeController.cs:786
 msgid "BailOff"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:135
+#: ..\..\Orts.Simulation\Confirmer.cs:135
 msgid "Battery"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1136
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1208
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SMEBrakeSystem.cs:84
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1142
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1214
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SMEBrakeSystem.cs:84
 msgid "BC"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:129
+#: ..\..\Orts.Simulation\Confirmer.cs:129
 msgid "Bell"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:128
+#: ..\..\Orts.Simulation\Confirmer.cs:128
 msgid "blow"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:94
+#: ..\..\Orts.Simulation\Confirmer.cs:94
 msgid "Blowdown Valve"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:95
+#: ..\..\Orts.Simulation\Confirmer.cs:95
 msgid "Blower"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:5750
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:5870
 msgid "Boiler no longer priming."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:5744
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:5864
 msgid "Boiler overfull and priming."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:87
+#: ..\..\Orts.Simulation\Confirmer.cs:87
 msgid "Boiler Water Tank"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1118
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1202
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1124
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1208
 msgid "BP"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:80
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:99
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:80
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SingleTransferPipe.cs:99
 #, csharp-format
 msgid "BP {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:121
+#: ..\..\Orts.Simulation\Confirmer.cs:121
 msgid "Brake Hose"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:114
+#: ..\..\Orts.Simulation\Confirmer.cs:114
 msgid "Brakeman Brake"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:118
+#: ..\..\Orts.Simulation\Confirmer.cs:118
 msgid "Brakes"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:130
+#: ..\..\Orts.Simulation\Confirmer.cs:130
 msgid "bright"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:133
+#: ..\..\Orts.Simulation\Confirmer.cs:133
 msgid "Cab"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:131
+#: ..\..\Orts.Simulation\Confirmer.cs:131
 msgid "Cab Light"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:157
+#: ..\..\Orts.Simulation\Confirmer.cs:157
 msgid "Cab Radio"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7363
+#: ..\..\Orts.Simulation\Physics\Train.cs:7401
 msgid "Cannot change to Manual Mode while in Explorer Mode"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7367
+#: ..\..\Orts.Simulation\Physics\Train.cs:7405
 msgid ""
 "Cannot change to Manual Mode. Use the Reset Out Of Control Mode command to "
 "release brakes"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7691
+#: ..\..\Orts.Simulation\Physics\Train.cs:7742
 msgid "Cannot clear signal behind train while in AUTO mode"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:328
+#: ..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:326
 #, csharp-format
 msgid "Cannot decouple: train has {0} player, need to completely stop."
 msgid_plural "Cannot decouple: train has {0} players, need to completely stop."
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:118
+#: ..\..\Orts.Simulation\Confirmer.cs:118
 msgid "cannot initialize. Stop train then re-try."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:11304
+#: ..\..\Orts.Simulation\Physics\Train.cs:11403
 msgid "Car  has stuck brakes"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:1261
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:1268
 #, csharp-format
 msgid "Car {0} has derailed on the curve."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:2893
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:2906
 #, csharp-format
 msgid "Car {0} temperature is too cold for the freight."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:2889
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:2902
 #, csharp-format
 msgid "Carriage {0} temperature is too cold, the passengers are freezing."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:133
+#: ..\..\Orts.Simulation\Confirmer.cs:133
 msgid ""
 "changing disabled. Close throttle, set reverser to neutral, stop train then "
 "re-try."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:133
+#: ..\..\Orts.Simulation\Confirmer.cs:133
 msgid "changing is not available"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:80
-#: ..\..\..\Orts.Simulation\Confirmer.cs:81
+#: ..\..\Orts.Simulation\Confirmer.cs:80
+#: ..\..\Orts.Simulation\Confirmer.cs:81
 msgid "Circuit breaker"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:82
+#: ..\..\Orts.Simulation\Confirmer.cs:82
 msgid "Circuit breaker closing authorization"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\CircuitBreaker.cs:422
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\CircuitBreaker.cs:426
 msgid "Circuit breaker closing not authorized"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:423
+#: ..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:421
 msgid "Client"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:72
-#: ..\..\..\Orts.Simulation\Confirmer.cs:80
-#: ..\..\..\Orts.Simulation\Confirmer.cs:81
-#: ..\..\..\Orts.Simulation\Confirmer.cs:88
-#: ..\..\..\Orts.Simulation\Confirmer.cs:91
-#: ..\..\..\Orts.Simulation\Confirmer.cs:92
-#: ..\..\..\Orts.Simulation\Confirmer.cs:93
-#: ..\..\..\Orts.Simulation\Confirmer.cs:94
-#: ..\..\..\Orts.Simulation\Confirmer.cs:97
-#: ..\..\..\Orts.Simulation\Confirmer.cs:98
-#: ..\..\..\Orts.Simulation\Confirmer.cs:102
-#: ..\..\..\Orts.Simulation\Confirmer.cs:103
-#: ..\..\..\Orts.Simulation\Confirmer.cs:141
-#: ..\..\..\Orts.Simulation\Confirmer.cs:142
+#: ..\..\Orts.Simulation\Confirmer.cs:72
+#: ..\..\Orts.Simulation\Confirmer.cs:80
+#: ..\..\Orts.Simulation\Confirmer.cs:81
+#: ..\..\Orts.Simulation\Confirmer.cs:88
+#: ..\..\Orts.Simulation\Confirmer.cs:91
+#: ..\..\Orts.Simulation\Confirmer.cs:92
+#: ..\..\Orts.Simulation\Confirmer.cs:93
+#: ..\..\Orts.Simulation\Confirmer.cs:94
+#: ..\..\Orts.Simulation\Confirmer.cs:97
+#: ..\..\Orts.Simulation\Confirmer.cs:98
+#: ..\..\Orts.Simulation\Confirmer.cs:102
+#: ..\..\Orts.Simulation\Confirmer.cs:103
+#: ..\..\Orts.Simulation\Confirmer.cs:141
+#: ..\..\Orts.Simulation\Confirmer.cs:142
 msgid "close"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7569
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7716
 msgid "Closed"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:107
+#: ..\..\Orts.Simulation\Confirmer.cs:107
 msgid "Coal level"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:107
+#: ..\..\Orts.Simulation\Confirmer.cs:107
 msgid "Coal re-filled"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:121
+#: ..\..\Orts.Simulation\Confirmer.cs:121
 msgid "connect"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:424
+#: ..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:422
 msgid "Connection to the server lost"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3897
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3910
 msgid "Container station busy with preceding mission"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3918
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3928
 msgid "Container station full, can't unload"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:1560
+#: ..\..\Orts.Simulation\Physics\Train.cs:1675
 msgid "Coupler broken!"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:1563
+#: ..\..\Orts.Simulation\Physics\Train.cs:1678
 msgid "Coupler overloaded!"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:102
+#: ..\..\Orts.Simulation\Confirmer.cs:102
 msgid "Cylinder Cocks"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:103
+#: ..\..\Orts.Simulation\Confirmer.cs:103
 msgid "Cylinder Compound"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:97
+#: ..\..\Orts.Simulation\Confirmer.cs:97
 msgid "Damper"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:95
-#: ..\..\..\Orts.Simulation\Confirmer.cs:96
-#: ..\..\..\Orts.Simulation\Confirmer.cs:99
-#: ..\..\..\Orts.Simulation\Confirmer.cs:104
-#: ..\..\..\Orts.Simulation\Confirmer.cs:105
-#: ..\..\..\Orts.Simulation\Confirmer.cs:115
-#: ..\..\..\Orts.Simulation\Confirmer.cs:148
+#: ..\..\Orts.Simulation\Confirmer.cs:95
+#: ..\..\Orts.Simulation\Confirmer.cs:96
+#: ..\..\Orts.Simulation\Confirmer.cs:99
+#: ..\..\Orts.Simulation\Confirmer.cs:104
+#: ..\..\Orts.Simulation\Confirmer.cs:105
+#: ..\..\Orts.Simulation\Confirmer.cs:115
+#: ..\..\Orts.Simulation\Confirmer.cs:148
 msgid "decrease"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\DieselEngine.cs:1155
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\DieselEngine.cs:1166
 msgid "Diesel Engine has stalled due to overspeed."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\DieselEngine.cs:1136
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\DieselEngine.cs:1147
 msgid "Diesel Engine has stalled due to underspeed."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:86
+#: ..\..\Orts.Simulation\Confirmer.cs:86
 msgid "Diesel Tank"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:130
+#: ..\..\Orts.Simulation\Confirmer.cs:130
 msgid "dim"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:121
+#: ..\..\Orts.Simulation\Confirmer.cs:121
 msgid "disconnect"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:117
+#: ..\..\Orts.Simulation\Confirmer.cs:117
 msgid "disengage"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:421
+#: ..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:419
 msgid "Dispatcher"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\SwitchChangeMessage.cs:32
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\SwitchChangeMessage.cs:32
 msgid "Dispatcher does not allow hand throw at this time"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:141
+#: ..\..\Orts.Simulation\Confirmer.cs:141
 msgid "Doors Left"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:142
+#: ..\..\Orts.Simulation\Confirmer.cs:142
 msgid "Doors Right"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:110
-#: ..\..\..\Orts.Simulation\Confirmer.cs:152
+#: ..\..\Orts.Simulation\Confirmer.cs:110
+#: ..\..\Orts.Simulation\Confirmer.cs:152
 msgid "down"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:115
+#: ..\..\Orts.Simulation\Confirmer.cs:115
 msgid "Dynamic Brake"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:116
+#: ..\..\Orts.Simulation\Confirmer.cs:116
 msgid "Emergency Brake"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:117
+#: ..\..\Orts.Simulation\Confirmer.cs:117
 msgid "engage"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:113
+#: ..\..\Orts.Simulation\Confirmer.cs:113
 msgid "Engine Brake"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1118
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1124
 msgid "EOT"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1136
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1142
 msgid "EQ"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1207
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1213
 msgid "ER"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3592
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3713
 msgid "Exceeded"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:120
+#: ..\..\Orts.Simulation\Confirmer.cs:120
 msgid "Exhaust"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:143
+#: ..\..\Orts.Simulation\Confirmer.cs:143
 msgid "extend"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:106
+#: ..\..\Orts.Simulation\Confirmer.cs:106
 msgid "fast"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:101
+#: ..\..\Orts.Simulation\Confirmer.cs:101
 msgid "Fire"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3025
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3153
 msgid "Fire has dropped too far. Your loco will fail."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:98
+#: ..\..\Orts.Simulation\Confirmer.cs:98
 msgid "Firebox Door"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3119
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3240
 msgid "FireMass is back within limits. Your fireman will shovel as per normal."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3107
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3228
 msgid ""
 "FireMass is getting low. Your fireman will shovel faster, but don't wear him "
 "out."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:99
+#: ..\..\Orts.Simulation\Confirmer.cs:99
 msgid "Firing Rate"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:71
-#: ..\..\..\Orts.Simulation\Confirmer.cs:90
+#: ..\..\Orts.Simulation\Confirmer.cs:71
+#: ..\..\Orts.Simulation\Confirmer.cs:90
 msgid "forward"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:11785
+#: ..\..\Orts.Simulation\Physics\Train.cs:11886
 msgid "Freight"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:155
+#: ..\..\Orts.Simulation\Confirmer.cs:155
 msgid "Freight load"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:119
+#: ..\..\Orts.Simulation\Confirmer.cs:119
 msgid "full"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:152
+#: ..\..\Orts.Simulation\Confirmer.cs:152
 msgid "Gearbox"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:6445
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:6517
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:6570
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:6637
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:6650
 msgid "Gears can't be changed unless throttle is at zero."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:82
+#: ..\..\Orts.Simulation\Confirmer.cs:82
 msgid "give"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:11974
+#: ..\..\Orts.Simulation\Physics\Train.cs:12075
 msgid "Granted"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3593
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3714
 msgid "Grate limit exceeded - boiler heat rate cannot increase."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3601
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3722
 msgid "Grate limit return to normal."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:119
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SMEBrakeSystem.cs:86
+#: ..\..\Orts.Simulation\Confirmer.cs:119
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\SMEBrakeSystem.cs:86
 msgid "Handbrake"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:130
+#: ..\..\Orts.Simulation\Confirmer.cs:130
 msgid "Headlight"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8568
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8561
 msgid "Held for connecting train : "
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:422
+#: ..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:420
 msgid "Helper"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:85
+#: ..\..\Orts.Simulation\Confirmer.cs:85
 msgid "Helper Diesel Power"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:120
+#: ..\..\Orts.Simulation\Confirmer.cs:120
 msgid "High Pressure"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:127
+#: ..\..\Orts.Simulation\Confirmer.cs:127
 msgid "Horn"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1199
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1205
 msgid "ID"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3849
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3858
 msgid "Incompatible data"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:95
-#: ..\..\..\Orts.Simulation\Confirmer.cs:96
-#: ..\..\..\Orts.Simulation\Confirmer.cs:99
-#: ..\..\..\Orts.Simulation\Confirmer.cs:104
-#: ..\..\..\Orts.Simulation\Confirmer.cs:105
-#: ..\..\..\Orts.Simulation\Confirmer.cs:115
-#: ..\..\..\Orts.Simulation\Confirmer.cs:148
+#: ..\..\Orts.Simulation\Confirmer.cs:95
+#: ..\..\Orts.Simulation\Confirmer.cs:96
+#: ..\..\Orts.Simulation\Confirmer.cs:99
+#: ..\..\Orts.Simulation\Confirmer.cs:104
+#: ..\..\Orts.Simulation\Confirmer.cs:105
+#: ..\..\Orts.Simulation\Confirmer.cs:115
+#: ..\..\Orts.Simulation\Confirmer.cs:148
 msgid "increase"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:118
+#: ..\..\Orts.Simulation\Confirmer.cs:118
 msgid "initialize"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:92
+#: ..\..\Orts.Simulation\Confirmer.cs:92
 msgid "Injector 1"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:93
+#: ..\..\Orts.Simulation\Confirmer.cs:93
 msgid "Injector 2"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\AIs\AITrain.cs:3951
+#: ..\..\Orts.Simulation\AIs\AITrain.cs:3932
 #, csharp-format
 msgid ""
 "Join success: Train {0} service {1} has been incorporated into train {2} "
 "service {3}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:104
+#: ..\..\Orts.Simulation\Commanding\CommandLog.Adhesion.cs:58
+msgid "Journal adhesion input does not match the recorded control state."
+msgstr ""
+
+#: ..\..\Orts.Simulation\Commanding\CommandLog.CabMultiPosition.cs:96
+msgid ""
+"Journal multi-position input does not match the recorded cab controller "
+"state."
+msgstr ""
+
+#: ..\..\Orts.Simulation\Confirmer.cs:104
 msgid "LargeEjector"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:86
-#: ..\..\..\Orts.Simulation\Confirmer.cs:87
+#: ..\..\Orts.Simulation\Confirmer.cs:86
+#: ..\..\Orts.Simulation\Confirmer.cs:87
 msgid "level"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1201
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1207
 msgid "Load"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:84
+#: ..\..\Orts.Simulation\Confirmer.cs:84
 msgid "locked. Close throttle then re-try."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:71
-#: ..\..\..\Orts.Simulation\Confirmer.cs:90
+#: ..\..\Orts.Simulation\Confirmer.cs:71
+#: ..\..\Orts.Simulation\Confirmer.cs:90
 msgid "locked. Close throttle, stop train then re-try."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:72
+#: ..\..\Orts.Simulation\Confirmer.cs:72
 msgid "locked. Release dynamic brake then re-try."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:153
+#: ..\..\Orts.Simulation\Confirmer.cs:153
 msgid "locked. Stop train, then re-try."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:145
-#: ..\..\..\Orts.Simulation\Confirmer.cs:146
+#: ..\..\Orts.Simulation\Confirmer.cs:145
+#: ..\..\Orts.Simulation\Confirmer.cs:146
 msgid "locked. Use Control+M to change signals to manual mode then re-try."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:152
+#: ..\..\Orts.Simulation\Confirmer.cs:152
 msgid "locked. Use shaft before changing gear."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:11383
+#: ..\..\Orts.Simulation\Physics\Train.cs:11482
 #, csharp-format
 msgid "Locomotive {0} compressor blown"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:11378
+#: ..\..\Orts.Simulation\Physics\Train.cs:11477
 #, csharp-format
 msgid "Locomotive {0} partial failure: 1 unpowered bogie"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:120
+#: ..\..\Orts.Simulation\Confirmer.cs:120
 msgid "Low Pressure"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:76
-#: ..\..\..\Orts.Simulation\Confirmer.cs:77
-#: ..\..\..\Orts.Simulation\Confirmer.cs:78
-#: ..\..\..\Orts.Simulation\Confirmer.cs:79
+#: ..\..\Orts.Simulation\Confirmer.cs:76
+#: ..\..\Orts.Simulation\Confirmer.cs:77
+#: ..\..\Orts.Simulation\Confirmer.cs:78
+#: ..\..\Orts.Simulation\Confirmer.cs:79
 msgid "lower"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\SwitchChangeMessage.cs:70
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\SwitchChangeMessage.cs:69
 msgid "main route"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:153
+#: ..\..\Orts.Simulation\Confirmer.cs:153
 msgid "manual"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\ManualBraking.cs:215
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\ManualBraking.cs:222
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\ManualBraking.cs:304
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\ManualBraking.cs:231
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\ManualBraking.cs:238
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\ManualBraking.cs:320
 msgid "Manual Brake"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:100
+#: ..\..\Orts.Simulation\Confirmer.cs:100
 msgid "Manual Firing"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:136
+#: ..\..\Orts.Simulation\Confirmer.cs:136
 msgid "Master key"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:138
+#: ..\..\Orts.Simulation\Confirmer.cs:138
 msgid "Max acceleration"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:143
+#: ..\..\Orts.Simulation\Confirmer.cs:143
 msgid "Mirror"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:748
+#: ..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:746
 msgid "Missing car, have substituted with other one."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1209
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1215
 msgid "MR"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\ControlMessage.cs:53
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\ControlMessage.cs:53
 msgid "Name conflicted with people in the game, will play in single mode"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:71
-#: ..\..\..\Orts.Simulation\Confirmer.cs:90
+#: ..\..\Orts.Simulation\Confirmer.cs:71
+#: ..\..\Orts.Simulation\Confirmer.cs:90
 msgid "neutral"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\ServerMessage.cs:29
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\ServerMessage.cs:29
 #, csharp-format
 msgid "New dispatcher is {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:5809
+#: ..\..\Orts.Simulation\Physics\Train.cs:5928
 msgid "Next signal already allocated to other train"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3096
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3140
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3159
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7570
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7571
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7605
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7606
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7607
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7608
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7609
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7610
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7611
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7612
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7613
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7621
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7628
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7645
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7655
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7656
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7657
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7658
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7670
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7677
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7686
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7699
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7700
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3109
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3153
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3172
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7717
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7718
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7752
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7753
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7754
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7755
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7756
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7757
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7758
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7759
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7760
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7768
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7775
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7792
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7802
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7803
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7804
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7805
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7817
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7824
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7833
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7846
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7847
 msgid "No"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3904
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3917
 msgid "No containers to load"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:5802
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:6898
+#: ..\..\Orts.Simulation\Physics\Train.cs:5921
+#: ..\..\Orts.Simulation\Physics\Train.cs:7017
 msgid "No signal in train's path"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\ContainerHandlingStation.cs:789
+#: ..\..\Orts.Simulation\World\ContainerHandlingStation.cs:700
 msgid "No suitable container to load"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\ContainerHandlingStation.cs:729
+#: ..\..\Orts.Simulation\World\ContainerHandlingStation.cs:672
 msgid "No suitable position to unload"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:5967
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7002
+#: ..\..\Orts.Simulation\Physics\Train.cs:6042
 msgid "No switch found"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2912
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2962
 msgid "No water scoop on this loco"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:119
+#: ..\..\Orts.Simulation\Confirmer.cs:119
 msgid "none"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:106
+#: ..\..\Orts.Simulation\Confirmer.cs:106
 msgid "normal"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3603
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3724
 msgid "Normal"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:398
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:399
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:398
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:399
 msgid "NOT OK"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1369
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1550
 #, csharp-format
 msgid "Number of axles decreased to {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1354
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1535
 #, csharp-format
 msgid "Number of axles increased to {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:73
+#: ..\..\Orts.Simulation\Confirmer.cs:73
 msgid "occurring. Tractive power greatly reduced."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:134
+#: ..\..\Orts.Simulation\Confirmer.cs:134
 msgid "Odometer"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:75
-#: ..\..\..\Orts.Simulation\Confirmer.cs:84
-#: ..\..\..\Orts.Simulation\Confirmer.cs:85
-#: ..\..\..\Orts.Simulation\Confirmer.cs:92
-#: ..\..\..\Orts.Simulation\Confirmer.cs:93
-#: ..\..\..\Orts.Simulation\Confirmer.cs:100
-#: ..\..\..\Orts.Simulation\Confirmer.cs:115
-#: ..\..\..\Orts.Simulation\Confirmer.cs:120
-#: ..\..\..\Orts.Simulation\Confirmer.cs:122
-#: ..\..\..\Orts.Simulation\Confirmer.cs:123
-#: ..\..\..\Orts.Simulation\Confirmer.cs:125
-#: ..\..\..\Orts.Simulation\Confirmer.cs:127
-#: ..\..\..\Orts.Simulation\Confirmer.cs:128
-#: ..\..\..\Orts.Simulation\Confirmer.cs:129
-#: ..\..\..\Orts.Simulation\Confirmer.cs:130
-#: ..\..\..\Orts.Simulation\Confirmer.cs:131
-#: ..\..\..\Orts.Simulation\Confirmer.cs:132
-#: ..\..\..\Orts.Simulation\Confirmer.cs:135
-#: ..\..\..\Orts.Simulation\Confirmer.cs:136
-#: ..\..\..\Orts.Simulation\Confirmer.cs:139
-#: ..\..\..\Orts.Simulation\Confirmer.cs:157
+#: ..\..\Orts.Simulation\Confirmer.cs:75
+#: ..\..\Orts.Simulation\Confirmer.cs:84
+#: ..\..\Orts.Simulation\Confirmer.cs:85
+#: ..\..\Orts.Simulation\Confirmer.cs:92
+#: ..\..\Orts.Simulation\Confirmer.cs:93
+#: ..\..\Orts.Simulation\Confirmer.cs:100
+#: ..\..\Orts.Simulation\Confirmer.cs:115
+#: ..\..\Orts.Simulation\Confirmer.cs:120
+#: ..\..\Orts.Simulation\Confirmer.cs:122
+#: ..\..\Orts.Simulation\Confirmer.cs:123
+#: ..\..\Orts.Simulation\Confirmer.cs:125
+#: ..\..\Orts.Simulation\Confirmer.cs:127
+#: ..\..\Orts.Simulation\Confirmer.cs:128
+#: ..\..\Orts.Simulation\Confirmer.cs:129
+#: ..\..\Orts.Simulation\Confirmer.cs:130
+#: ..\..\Orts.Simulation\Confirmer.cs:131
+#: ..\..\Orts.Simulation\Confirmer.cs:132
+#: ..\..\Orts.Simulation\Confirmer.cs:135
+#: ..\..\Orts.Simulation\Confirmer.cs:136
+#: ..\..\Orts.Simulation\Confirmer.cs:139
+#: ..\..\Orts.Simulation\Confirmer.cs:157
 msgid "off"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:392
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:393
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:395
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1440
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1441
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1443
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7462
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7572
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:392
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:393
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:395
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1446
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1447
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1449
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7609
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7719
 msgid "Off"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:398
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:399
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:398
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:399
 msgid "OK"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:75
-#: ..\..\..\Orts.Simulation\Confirmer.cs:84
-#: ..\..\..\Orts.Simulation\Confirmer.cs:85
-#: ..\..\..\Orts.Simulation\Confirmer.cs:92
-#: ..\..\..\Orts.Simulation\Confirmer.cs:93
-#: ..\..\..\Orts.Simulation\Confirmer.cs:100
-#: ..\..\..\Orts.Simulation\Confirmer.cs:120
-#: ..\..\..\Orts.Simulation\Confirmer.cs:122
-#: ..\..\..\Orts.Simulation\Confirmer.cs:123
-#: ..\..\..\Orts.Simulation\Confirmer.cs:125
-#: ..\..\..\Orts.Simulation\Confirmer.cs:131
-#: ..\..\..\Orts.Simulation\Confirmer.cs:132
-#: ..\..\..\Orts.Simulation\Confirmer.cs:135
-#: ..\..\..\Orts.Simulation\Confirmer.cs:136
-#: ..\..\..\Orts.Simulation\Confirmer.cs:139
-#: ..\..\..\Orts.Simulation\Confirmer.cs:157
+#: ..\..\Orts.Simulation\Confirmer.cs:75
+#: ..\..\Orts.Simulation\Confirmer.cs:84
+#: ..\..\Orts.Simulation\Confirmer.cs:85
+#: ..\..\Orts.Simulation\Confirmer.cs:92
+#: ..\..\Orts.Simulation\Confirmer.cs:93
+#: ..\..\Orts.Simulation\Confirmer.cs:100
+#: ..\..\Orts.Simulation\Confirmer.cs:120
+#: ..\..\Orts.Simulation\Confirmer.cs:122
+#: ..\..\Orts.Simulation\Confirmer.cs:123
+#: ..\..\Orts.Simulation\Confirmer.cs:125
+#: ..\..\Orts.Simulation\Confirmer.cs:131
+#: ..\..\Orts.Simulation\Confirmer.cs:132
+#: ..\..\Orts.Simulation\Confirmer.cs:135
+#: ..\..\Orts.Simulation\Confirmer.cs:136
+#: ..\..\Orts.Simulation\Confirmer.cs:139
+#: ..\..\Orts.Simulation\Confirmer.cs:157
 msgid "on"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:392
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:393
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:395
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1440
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1441
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1443
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7463
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7572
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:392
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:393
+#: ..\..\Orts.Simulation\RollingStocks\MSTSElectricLocomotive.cs:395
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1446
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1447
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1449
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7610
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7719
 msgid "On"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:72
-#: ..\..\..\Orts.Simulation\Confirmer.cs:80
-#: ..\..\..\Orts.Simulation\Confirmer.cs:81
-#: ..\..\..\Orts.Simulation\Confirmer.cs:88
-#: ..\..\..\Orts.Simulation\Confirmer.cs:91
-#: ..\..\..\Orts.Simulation\Confirmer.cs:92
-#: ..\..\..\Orts.Simulation\Confirmer.cs:93
-#: ..\..\..\Orts.Simulation\Confirmer.cs:94
-#: ..\..\..\Orts.Simulation\Confirmer.cs:97
-#: ..\..\..\Orts.Simulation\Confirmer.cs:98
-#: ..\..\..\Orts.Simulation\Confirmer.cs:102
-#: ..\..\..\Orts.Simulation\Confirmer.cs:103
-#: ..\..\..\Orts.Simulation\Confirmer.cs:141
-#: ..\..\..\Orts.Simulation\Confirmer.cs:142
+#: ..\..\Orts.Simulation\Confirmer.cs:72
+#: ..\..\Orts.Simulation\Confirmer.cs:80
+#: ..\..\Orts.Simulation\Confirmer.cs:81
+#: ..\..\Orts.Simulation\Confirmer.cs:88
+#: ..\..\Orts.Simulation\Confirmer.cs:91
+#: ..\..\Orts.Simulation\Confirmer.cs:92
+#: ..\..\Orts.Simulation\Confirmer.cs:93
+#: ..\..\Orts.Simulation\Confirmer.cs:94
+#: ..\..\Orts.Simulation\Confirmer.cs:97
+#: ..\..\Orts.Simulation\Confirmer.cs:98
+#: ..\..\Orts.Simulation\Confirmer.cs:102
+#: ..\..\Orts.Simulation\Confirmer.cs:103
+#: ..\..\Orts.Simulation\Confirmer.cs:141
+#: ..\..\Orts.Simulation\Confirmer.cs:142
 msgid "open"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7569
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7716
 msgid "Open"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7352
+#: ..\..\Orts.Simulation\Physics\Train.cs:7390
 msgid ""
 "Original route is reverse from present direction, stop train before switching"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:4503
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:4508
+#: ..\..\Orts.Simulation\Physics\Train.cs:4622
+#: ..\..\Orts.Simulation\Physics\Train.cs:4627
 msgid "Other train is blocking path"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7900
+#: ..\..\Orts.Simulation\Physics\Train.cs:8023
 msgid "Out of control mode reset"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:73
+#: ..\..\Orts.Simulation\Confirmer.cs:73
 msgid "over"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:123
+#: ..\..\Orts.Simulation\Confirmer.cs:123
 msgid "Overcharge"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:151
+#: ..\..\Orts.Simulation\Confirmer.cs:151
 msgid "Overriding camera replay. Press Escape to resume camera replay."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:76
+#: ..\..\Orts.Simulation\Confirmer.cs:76
 msgid "Pantograph 1"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:77
+#: ..\..\Orts.Simulation\Confirmer.cs:77
 msgid "Pantograph 2"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:78
+#: ..\..\Orts.Simulation\Confirmer.cs:78
 msgid "Pantograph 3"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:79
+#: ..\..\Orts.Simulation\Confirmer.cs:79
 msgid "Pantograph 4"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\Pantograph.cs:385
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\Pantograph.cs:385
 msgid "Pantograph raised even though this route is not electrified"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:11785
+#: ..\..\Orts.Simulation\Physics\Train.cs:11886
 msgid "Passenger"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Activities\ActivityTask.cs:289
-#: ..\..\..\Orts.Simulation\AIs\AITrain.cs:4806
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8750
+#: ..\..\Orts.Simulation\Activities\ActivityTask.cs:292
+#: ..\..\Orts.Simulation\AIs\AITrain.cs:4787
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8743
 msgid "Passenger boarding completed. Waiting for signal ahead to clear."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Activities\ActivityTask.cs:294
-#: ..\..\..\Orts.Simulation\AIs\AITrain.cs:4811
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8759
+#: ..\..\Orts.Simulation\Activities\ActivityTask.cs:297
+#: ..\..\Orts.Simulation\AIs\AITrain.cs:4792
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8752
 msgid "Passenger boarding completed. You may depart now."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Activities\ActivityTask.cs:270
-#: ..\..\..\Orts.Simulation\AIs\AITrain.cs:4818
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8766
+#: ..\..\Orts.Simulation\Activities\ActivityTask.cs:273
+#: ..\..\Orts.Simulation\AIs\AITrain.cs:4799
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8759
 #, csharp-format
 msgid "Passenger boarding completes in {0:D2}:{1:D2}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8741
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8734
 msgid "Passenger detraining completed. Train terminated."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:84
+#: ..\..\Orts.Simulation\Confirmer.cs:84
 msgid "Player Diesel Power"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Simulator.cs:922
-#: ..\..\..\Orts.Simulation\AIs\AITrain.cs:3437
+#: ..\..\Orts.Simulation\Simulator.cs:1008
+#: ..\..\Orts.Simulation\AIs\AITrain.cs:3433
 #, csharp-format
 msgid ""
 "Player train has been included into train {0} service {1}, that automatically "
 "becomes the new player train"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:75
+#: ..\..\Orts.Simulation\Confirmer.cs:75
 msgid "Power"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3873
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3924
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3882
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3936
 msgid "Preparing for unload"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:122
+#: ..\..\Orts.Simulation\Confirmer.cs:122
 msgid "Quick Release"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:150
+#: ..\..\Orts.Simulation\Confirmer.cs:150
 msgid "quit"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:76
-#: ..\..\..\Orts.Simulation\Confirmer.cs:77
-#: ..\..\..\Orts.Simulation\Confirmer.cs:78
-#: ..\..\..\Orts.Simulation\Confirmer.cs:79
+#: ..\..\Orts.Simulation\Confirmer.cs:76
+#: ..\..\Orts.Simulation\Confirmer.cs:77
+#: ..\..\Orts.Simulation\Confirmer.cs:78
+#: ..\..\Orts.Simulation\Confirmer.cs:79
 msgid "raise"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:86
-#: ..\..\..\Orts.Simulation\Confirmer.cs:87
+#: ..\..\Orts.Simulation\Confirmer.cs:86
+#: ..\..\Orts.Simulation\Confirmer.cs:87
 msgid "re-fueled"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2947
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2997
 msgid "Refill: Loco must be moving forward."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2956
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:3006
 #, csharp-format
 msgid "Refill: Loco speed must exceed {0} for water to enter tender."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2966
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:3016
 msgid "Refill: Water supply now replenished."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:91
+#: ..\..\Orts.Simulation\Confirmer.cs:91
 msgid "Regulator"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:112
-#: ..\..\..\Orts.Simulation\Confirmer.cs:113
-#: ..\..\..\Orts.Simulation\Confirmer.cs:114
-#: ..\..\..\Orts.Simulation\Confirmer.cs:116
+#: ..\..\Orts.Simulation\Confirmer.cs:112
+#: ..\..\Orts.Simulation\Confirmer.cs:113
+#: ..\..\Orts.Simulation\Confirmer.cs:114
+#: ..\..\Orts.Simulation\Confirmer.cs:116
 msgid "release"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1206
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1213
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1212
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1219
 msgid "Remote"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:82
+#: ..\..\Orts.Simulation\Confirmer.cs:82
 msgid "remove"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:151
+#: ..\..\Orts.Simulation\Confirmer.cs:151
 msgid "Replay"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:5864
+#: ..\..\Orts.Simulation\Physics\Train.cs:5984
 msgid "Request to clear signal cannot be processed"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:148
+#: ..\..\Orts.Simulation\Confirmer.cs:148
 msgid "reset"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7464
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7611
 msgid "Reset"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:139
+#: ..\..\Orts.Simulation\Confirmer.cs:139
 msgid "Restricted speed zone"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:150
+#: ..\..\Orts.Simulation\Confirmer.cs:150
 msgid "resume"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:120
+#: ..\..\Orts.Simulation\Confirmer.cs:120
 msgid "Retainers"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:143
+#: ..\..\Orts.Simulation\Confirmer.cs:143
 msgid "retract"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7452
+#: ..\..\Orts.Simulation\Physics\Train.cs:7498
 msgid "Reversal required and rear of train not on required route"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:71
-#: ..\..\..\Orts.Simulation\Confirmer.cs:90
+#: ..\..\Orts.Simulation\Confirmer.cs:71
+#: ..\..\Orts.Simulation\Confirmer.cs:90
 msgid "reverse"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:129
+#: ..\..\Orts.Simulation\Confirmer.cs:129
 msgid "ring"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Transfertables.cs:255
-#: ..\..\..\Orts.Simulation\World\Turntable.cs:268
+#: ..\..\Orts.Simulation\World\Transfertables.cs:278
+#: ..\..\Orts.Simulation\World\Turntable.cs:293
 msgid "Rotation can't start: check throttle, speed, direction and control mode"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:3294
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:3341
 msgid "Sand supply has been exhausted"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:125
+#: ..\..\Orts.Simulation\Confirmer.cs:125
 msgid "Sander"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2926
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2976
 msgid "Scoop is broken by junction track"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2919
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2969
 msgid "Scoop is broken, can't refill"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2936
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:2986
 msgid "Scoop is not over trough, can't refill"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1239
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1299
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1340
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1419
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1479
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1521
 #, csharp-format
 msgid "Selected speed changed to {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1413
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1583
 #, csharp-format
 msgid "Selected speed set to {0} {1}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:115
+#: ..\..\Orts.Simulation\Confirmer.cs:115
 msgid "setup"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:997
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1056
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1003
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1062
 msgid "Setup"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\SwitchChangeMessage.cs:70
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\SwitchChangeMessage.cs:69
 msgid "side route"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:153
+#: ..\..\Orts.Simulation\Confirmer.cs:153
 msgid "Signal mode"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:148
+#: ..\..\Orts.Simulation\Confirmer.cs:148
 msgid "Simulation Speed"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:120
+#: ..\..\Orts.Simulation\Confirmer.cs:120
 msgid "Slow Direct"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:105
+#: ..\..\Orts.Simulation\Confirmer.cs:105
 msgid "SmallEjector"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:847
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:898
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1021
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1070
 #, csharp-format
 msgid "Speed regulator mode changed to {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:931
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:963
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:998
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1103
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1135
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\CruiseControl.cs:1170
 #, csharp-format
 msgid "Speed selector mode changed to {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3908
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3922
 msgid "Starting load"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3864
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:3873
 msgid "Starting refill"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:1970
+#: ..\..\Orts.Simulation\RollingStocks\MSTSWagon.cs:1976
 msgid "Starting unload"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:96
+#: ..\..\Orts.Simulation\Confirmer.cs:96
 msgid "SteamHeat"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:5202
+#: ..\..\Orts.Simulation\Physics\Train.cs:5321
 msgid "Stopped due to errors in route setting"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Activities\Activity.cs:205
+#: ..\..\Orts.Simulation\Activities\Activity.cs:246
 msgid "successfully"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:145
+#: ..\..\Orts.Simulation\Confirmer.cs:145
 msgid "Switch Ahead"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:146
+#: ..\..\Orts.Simulation\Confirmer.cs:146
 msgid "Switch Behind"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\SwitchChangeMessage.cs:69
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\SwitchChangeMessage.cs:68
 #, csharp-format
 msgid "Switched, current route is {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1127
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1131
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1133
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1137
 msgid "Sync"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:107
-#: ..\..\..\Orts.Simulation\Confirmer.cs:108
+#: ..\..\Orts.Simulation\Confirmer.cs:107
+#: ..\..\Orts.Simulation\Confirmer.cs:108
 msgid "Tender"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:2808
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:2938
 msgid "Tender coal supply is empty. Your loco will fail."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:2906
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:3034
 msgid "Tender water supply is empty. Your loco will fail."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:2952
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:2965
 msgid ""
 "The steam usage has exceeded the capacity of the steam boiler. Steam boiler "
 "locked out."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Activities\Activity.cs:205
+#: ..\..\Orts.Simulation\Activities\Activity.cs:246
 #, csharp-format
 msgid ""
 "This activity has ended {0}.\n"
 "For a detailed evaluation, see the Help Window (F1)."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:72
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1200
+#: ..\..\Orts.Simulation\Confirmer.cs:72
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1206
 msgid "Throttle"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSControlTrailerCar.cs:257
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSControlTrailerCar.cs:285
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:4101
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:4160
+#: ..\..\Orts.Simulation\RollingStocks\MSTSControlTrailerCar.cs:257
+#: ..\..\Orts.Simulation\RollingStocks\MSTSControlTrailerCar.cs:285
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:4659
+#: ..\..\Orts.Simulation\RollingStocks\MSTSLocomotive.cs:4719
 msgid "Throttle must be reduced to Idle before gear change can happen."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Simulator.cs:1901
+#: ..\..\Orts.Simulation\Simulator.cs:2019
 msgid "To return to static train speed must be = 0"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:88
+#: ..\..\Orts.Simulation\Confirmer.cs:88
 msgid "Traction cut-off relay"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\TractionCutOffRelay.cs:422
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\PowerSupplies\TractionCutOffRelay.cs:466
 msgid "Traction cut-off relay closing not authorized"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:112
+#: ..\..\Orts.Simulation\Confirmer.cs:112
 msgid "Train Brake"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Simulator.cs:1784
+#: ..\..\Orts.Simulation\Simulator.cs:1902
 msgid "Train can't be suspended with speed not equal 0"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\MovingTable.cs:212
+#: ..\..\Orts.Simulation\World\MovingTable.cs:229
 #, csharp-format
 msgid "Train front on {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\MovingTable.cs:220
+#: ..\..\Orts.Simulation\World\MovingTable.cs:237
 #, csharp-format
 msgid "Train front outside {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7344
+#: ..\..\Orts.Simulation\Physics\Train.cs:7382
 msgid "Train is not back on original route"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8680
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8687
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8673
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8680
 msgid "Train is ready to attach to : "
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Transfertables.cs:278
+#: ..\..\Orts.Simulation\World\Transfertables.cs:301
 msgid "Train partially on transfertable, can't transfer"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Turntable.cs:304
+#: ..\..\Orts.Simulation\World\Turntable.cs:329
 msgid "Train partially on turntable, can't rotate"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\MovingTable.cs:254
+#: ..\..\Orts.Simulation\World\MovingTable.cs:271
 #, csharp-format
 msgid "Train rear on {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\MovingTable.cs:262
+#: ..\..\Orts.Simulation\World\MovingTable.cs:279
 #, csharp-format
 msgid "Train rear outside {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\MovingTable.cs:203
-#: ..\..\..\Orts.Simulation\World\MovingTable.cs:246
+#: ..\..\Orts.Simulation\World\MovingTable.cs:220
+#: ..\..\Orts.Simulation\World\MovingTable.cs:263
 #, csharp-format
 msgid "Train slipped into non aligned {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:8169
+#: ..\..\Orts.Simulation\Physics\Train.cs:8283
 #, csharp-format
 msgid "Train stopped due to problems with other train: train {0} , reason: {1}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\TrainCoupleMessage.cs:55
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\TrainCoupleMessage.cs:160
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\TrainCoupleMessage.cs:55
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\TrainCoupleMessage.cs:161
 msgid "Trains coupled, hit \\ then Shift-? to release brakes"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\TrainUncoupleMessage.cs:85
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\TrainUncoupleMessage.cs:290
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\TrainUncoupleMessage.cs:85
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\TrainUncoupleMessage.cs:292
 msgid "Trains uncoupled, gain back control by Alt-E"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\MovingTable.cs:184
+#: ..\..\Orts.Simulation\World\MovingTable.cs:201
 msgid "transfertable"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Transfertables.cs:375
+#: ..\..\Orts.Simulation\World\Transfertables.cs:398
 msgid "Transfertable connected"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Transfertables.cs:310
+#: ..\..\Orts.Simulation\World\Transfertables.cs:333
 msgid "Transfertable starting transferring train"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:10768
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:10736
 msgid "Triggered Activation"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\MovingTable.cs:184
+#: ..\..\Orts.Simulation\World\MovingTable.cs:201
 msgid "turntable"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Turntable.cs:440
+#: ..\..\Orts.Simulation\World\Turntable.cs:512
 msgid "Turntable backward connected"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Turntable.cs:426
+#: ..\..\Orts.Simulation\World\Turntable.cs:498
 msgid "Turntable forward connected"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Turntable.cs:295
+#: ..\..\Orts.Simulation\World\Turntable.cs:320
 msgid "Turntable is at its bound, can't rotate"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTurntable.cs:1634
-#: ..\..\..\Orts.Simulation\Timetables\TTTurntable.cs:1674
+#: ..\..\Orts.Simulation\Timetables\TTTurntable.cs:1656
+#: ..\..\Orts.Simulation\Timetables\TTTurntable.cs:1696
 #, csharp-format
 msgid "Turntable is ready for access - allowed speed set to {0}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\Turntable.cs:317
+#: ..\..\Orts.Simulation\World\Turntable.cs:342
 msgid "Turntable starting rotation with train"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:149
+#: ..\..\Orts.Simulation\Confirmer.cs:149
 msgid "Uncouple After"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:110
-#: ..\..\..\Orts.Simulation\Confirmer.cs:152
+#: ..\..\Orts.Simulation\Confirmer.cs:110
+#: ..\..\Orts.Simulation\Confirmer.cs:152
 msgid "up"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:106
+#: ..\..\Orts.Simulation\Confirmer.cs:106
 msgid "VacuumExhauster"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:155
+#: ..\..\Orts.Simulation\Confirmer.cs:155
 msgid "Wagon"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:155
+#: ..\..\Orts.Simulation\Confirmer.cs:155
 msgid "Wagon fully loaded"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:155
+#: ..\..\Orts.Simulation\Confirmer.cs:155
 msgid "Wagon fully unloaded"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\World\ContainerHandlingStation.cs:405
+#: ..\..\Orts.Simulation\World\ContainerHandlingStation.cs:443
 #, csharp-format
 msgid "Wagon out of range: move wagon towards crane by {0} metres"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8605
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8598
 msgid "Waiting for train to arrive : "
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8576
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8569
 msgid "Waiting for train to attach : "
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Timetables\TTTrain.cs:8591
+#: ..\..\Orts.Simulation\Timetables\TTTrain.cs:8584
 msgid "Waiting for transfer with train : "
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:73
+#: ..\..\Orts.Simulation\Confirmer.cs:73
 msgid "warning"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:108
+#: ..\..\Orts.Simulation\Confirmer.cs:108
 msgid "Water level"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:5737
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:5857
 msgid "Water level dropped too far. Plug has fused and loco has failed."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:108
+#: ..\..\Orts.Simulation\Confirmer.cs:108
 msgid "Water re-filled"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:110
+#: ..\..\Orts.Simulation\Confirmer.cs:110
 msgid "Water Scoop"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:73
+#: ..\..\Orts.Simulation\Confirmer.cs:73
 msgid "Wheel-slip"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:128
+#: ..\..\Orts.Simulation\Confirmer.cs:128
 msgid "Whistle"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:132
+#: ..\..\Orts.Simulation\Confirmer.cs:132
 msgid "Wipers"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Activities\Activity.cs:205
+#: ..\..\Orts.Simulation\Activities\Activity.cs:246
 msgid "without success"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3096
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3140
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3159
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7570
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7571
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7605
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7606
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7607
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7608
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7609
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7610
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7611
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7612
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7613
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7621
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7628
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7645
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7655
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7656
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7657
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7658
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7670
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7677
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7686
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7699
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7700
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3109
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3153
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:3172
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7717
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7718
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7752
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7753
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7754
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7755
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7756
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7757
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7758
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7759
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7760
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7768
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7775
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7792
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7802
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7803
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7804
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7805
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7817
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7824
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7833
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7846
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7847
 msgid "Yes"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\AiderMessage.cs:19
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\AiderMessage.cs:19
 msgid "You are an assistant now, will be able to handle switches and signals."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\AiderMessage.cs:24
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\AiderMessage.cs:24
 msgid "You are no longer an assistant."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\ServerMessage.cs:24
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\ServerMessage.cs:24
 msgid "You are the new dispatcher. Enjoy!"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:1519
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:1526
 #, csharp-format
 msgid ""
 "You are travelling too fast for this curve. Slow down, your freight car {0} "
 "may be damaged. The recommended speed for this curve is {1}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:1523
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:1530
 #, csharp-format
 msgid ""
 "You are travelling too fast for this curve. Slow down, your passengers in car "
 "{0} are feeling uncomfortable. The recommended speed for this curve is {1}"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7905
+#: ..\..\Orts.Simulation\Physics\Train.cs:7995
 msgid ""
 "You can only reset if you passed a signal at danger or if you passed a "
 "misaligned switch."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7329
+#: ..\..\Orts.Simulation\Physics\Train.cs:7367
 msgid "You cannot enter manual mode when autopiloted"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Physics\Train.cs:7333
+#: ..\..\Orts.Simulation\Physics\Train.cs:7371
 msgid "You cannot use this command for pathless trains"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:151
-#: ..\..\..\Orts.Simulation\MultiPlayer\Messaging\TrainControlMessage.cs:28
+#: ..\..\Orts.Simulation\MultiPlayer\MultiPlayerManager.cs:149
+#: ..\..\Orts.Simulation\MultiPlayer\Messaging\TrainControlMessage.cs:26
 msgid "You gained back the control of your train"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\TrainCar.cs:1555
+#: ..\..\Orts.Simulation\RollingStocks\TrainCar.cs:1562
 msgid ""
 "You were travelling too fast for this curve, and have snapped a brake hose on "
 "Car . You will need to repair the hose and restart."
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:126
+#: ..\..\Orts.Simulation\Confirmer.cs:126
 msgctxt "Alerter"
 msgid "sound"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\ManualBraking.cs:306
+#: ..\..\Orts.Simulation\RollingStocks\SubSystems\Brakes\MSTS\ManualBraking.cs:322
 msgctxt "Braking"
 msgid "Manual"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:133
+#: ..\..\Orts.Simulation\Confirmer.cs:133
 msgctxt "Cab"
 msgid "change"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSControlTrailerCar.cs:226
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1437
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7408
+#: ..\..\Orts.Simulation\RollingStocks\MSTSControlTrailerCar.cs:226
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1443
+#: ..\..\Orts.Simulation\RollingStocks\MSTSSteamLocomotive.cs:7555
 msgctxt "Gear"
 msgid "N"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:127
+#: ..\..\Orts.Simulation\Confirmer.cs:127
 msgctxt "Horn"
 msgid "sound"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:71
+#: ..\..\Orts.Simulation\Confirmer.cs:71
 msgctxt "NonSteam"
 msgid "Reverser"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:985
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:993
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1044
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1052
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:991
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:999
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1050
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1058
 msgctxt "Notch"
 msgid "B"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:999
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1058
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1005
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1064
 msgctxt "Notch"
 msgid "Idle"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:978
-#: ..\..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1036
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:984
+#: ..\..\Orts.Simulation\RollingStocks\MSTSDieselLocomotive.cs:1042
 msgctxt "Notch"
 msgid "N"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:134
+#: ..\..\Orts.Simulation\Confirmer.cs:134
 msgctxt "Odometer"
 msgid "counting down"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:134
+#: ..\..\Orts.Simulation\Confirmer.cs:134
 msgctxt "Odometer"
 msgid "counting up"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:134
+#: ..\..\Orts.Simulation\Confirmer.cs:134
 msgctxt "Odometer"
 msgid "reset"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:90
+#: ..\..\Orts.Simulation\Confirmer.cs:90
 msgctxt "Steam"
 msgid "Reverser"
 msgstr ""
 
-#: ..\..\..\Orts.Simulation\Confirmer.cs:145
-#: ..\..\..\Orts.Simulation\Confirmer.cs:146
+#: ..\..\Orts.Simulation\Confirmer.cs:145
+#: ..\..\Orts.Simulation\Confirmer.cs:146
 msgctxt "Switch"
 msgid "change"
 msgstr ""

@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Toolbox\n"
-"POT-Creation-Date: 2026-11-25 15:16:59+0100\n"
-"PO-Revision-Date: 2026-11-25 15:17:00+0100\n"
+"POT-Creation-Date: 2027-01-02 12:06:55+0100\n"
+"PO-Revision-Date: 2027-01-02 12:06:55+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -10,69 +10,75 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: GetText.NET Extractor\n"
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:188
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:95
 msgid " *"
 msgstr ""
 
-#: ..\..\Toolbox\GameWindow.cs:88
+#: ..\..\Toolbox\GameWindow.cs:97
 #, csharp-format
 msgid " Route: {0}"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:75
+#: ..\..\Toolbox\MainWindow.xaml:81
 msgid "_About"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:25
+#: ..\..\Toolbox\MainWindow.xaml:28
 msgid "_Close Route"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:45
+#: ..\..\Toolbox\MainWindow.xaml:44
 msgid "_Debug Window"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:21
+#: ..\..\Toolbox\MainWindow.xaml:24
 msgid "_File"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:74
+#: ..\..\Toolbox\MainWindow.xaml:80
 msgid "_Help"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:57
+#: ..\..\Toolbox\MainWindow.xaml:63
 msgid "_Help Window"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:41
-msgid "_Location Window"
-msgstr ""
-
-#: ..\..\Toolbox\MainWindow.xaml:22
+#: ..\..\Toolbox\MainWindow.xaml:25
 msgid "_Open Route"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:65
+#: ..\..\Toolbox\MainWindow.xaml:71
 msgid "_Path Editor"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:37
+#: ..\..\Toolbox\MainWindow.xaml:40
 msgid "_Routes"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:61
+#: ..\..\Toolbox\MainWindow.xaml:67
 msgid "_Settings Window"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:36
+#: ..\..\Toolbox\MainWindow.xaml:39
 msgid "_View"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:405
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:332
 msgid "–"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:505
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:507
 msgid ":"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:217
+#, csharp-format
+msgid "{0:N2} km | {1:N1} m | {2:N2}% | {3:N2} /km"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:219
+#, csharp-format
+msgid "{0:N2} mi | {1:N1} ft | {2:N2}% | {3:N2} /km"
 msgstr ""
 
 #: ..\..\Toolbox\ToolWindows\TrainPathCombinationRow.cs:26
@@ -80,44 +86,41 @@ msgstr ""
 msgid "{0} ({1}); then {2} ({3}). Start: {4}. End: {5}."
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:518
+#: ..\..\Toolbox\Views\PathChartControl.cs:525
 #, csharp-format
 msgid "{0} km/h"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:519
+#: ..\..\Toolbox\Views\PathChartControl.cs:526
 #, csharp-format
 msgid "{0} mph"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:454
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:389
 msgid "#"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:215
-msgid "↶"
-msgstr ""
-
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:216
-msgid "↷"
-msgstr ""
-
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:398
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:428
 msgid "A chart item cannot be located unambiguously on its owning track."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:424
+#: ..\..\Toolbox\MainWindow.xaml.cs:508
 #, csharp-format
 msgid ""
 "A path with ID '{0}' already exists. Replace that path? The active path will "
-"remain unchanged unless the save succeeds."
+"remain unchanged until the save succeeded."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:397
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:427
 msgid "A platform pair cannot be established on the traversed track."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Combine.cs:116
+#: ..\..\Toolbox\ViewModels\ManageProfilesViewModel.cs:111
+#, csharp-format
+msgid "A profile named '{0}' already exists."
+msgstr ""
+
+#: ..\..\Toolbox\ToolboxSession.Combine.cs:128
 msgid ""
 "A selected saved path could not be read. Verify the native model and access "
 "permissions, then retry."
@@ -127,15 +130,15 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:412
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:128
 msgid "Accept candidate"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3398
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3454
 msgid "Accept or cancel the pending route candidate before editing the path."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:368
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:115
 msgid "Accept orientation"
 msgstr ""
 
@@ -143,96 +146,97 @@ msgstr ""
 msgid "Accept Route Candidate"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:120
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:108
+msgid "Accept the latest import as the baseline without changing path values?"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:171
+msgid "Active"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:133
 #, csharp-format
 msgid "Active profile: {0}"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:383
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:119
 msgid "Add route point"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:555
+#: ..\..\Toolbox\MainWindow.xaml.cs:639
 msgid "Add Route Point Here"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1117
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2012
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1147
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2058
 msgid ""
 "Adding a passing branch must preserve the main route and every existing "
 "passing branch."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1072
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1102
 msgid "Advanced wait operation set."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:534
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:535
-msgid "Apply Operation"
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:97
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:466
+msgid "American sequence"
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Comparison.cs:63
+#: ..\..\Toolbox\ToolboxSession.Comparison.cs:69
 msgid ""
 "At most six saved paths can be compared. Uncheck a comparison before adding "
 "another."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1138
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1168
 msgid "At most two strictly separated passing branches can be authored."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1208
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1265
 msgid "Basic wait"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1068
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:464
+#, csharp-format
+msgid "Basic wait ({0} s)"
+msgstr ""
+
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1098
 msgid ""
 "Basic wait time must be between 1 and 29999 seconds. Values of 30000 or "
 "greater may encode legacy AI operations instead of a duration."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:497
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:494
 msgid "Basic wait time: 1 to 29999 seconds."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:83
-msgid ""
-"Basic wait time: 1 to 29999 seconds. Larger values may encode legacy AI "
-"operations. Clear the value or enter zero to remove existing wait data."
-msgstr ""
-
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1213
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1270
 msgid "Blow horn"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:522
-msgid "Blow horn for"
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:467
+#, csharp-format
+msgid "Blow horn ({0} s)"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1090
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1100
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1120
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1130
 msgid "Both paths must belong to the same route."
 msgstr ""
 
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:174
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:130
 #: ..\..\Toolbox\Dialogs\QuitDialog.xaml:30
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:369
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:397
 msgid "Cancel"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:227
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:137
 msgid "Cancel combining paths"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:380
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:385
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:392
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:413
-msgid "Cancel interaction"
-msgstr ""
-
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:233
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:68
 msgid "Cancel new path"
 msgstr ""
 
@@ -240,71 +244,79 @@ msgstr ""
 msgid "Cancel or Close"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:548
+#: ..\..\Toolbox\MainWindow.xaml.cs:632
 msgid "Cancel Passing Branch"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:537
+#: ..\..\Toolbox\MainWindow.xaml.cs:621
 msgid "Cancel Placement"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:513
-msgid "Cars to keep"
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:141
+#, csharp-format
+msgid "Cannot read the saved path, source baseline, or latest import: {0}"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:514
-msgid "cars, then wait"
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:92
+msgid "Cars to keep"
 msgstr ""
 
 #: ..\..\Toolbox\Enums.cs:16
 msgid "Change Screen Mode"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:226
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:136
 msgid ""
 "Check exactly two saved paths in the Paths list to combine them into a new "
 "unsaved path."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1089
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1119
 msgid "Choose a different saved path as the extension."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Combine.cs:87
+#: ..\..\Toolbox\ToolboxSession.Combine.cs:99
 msgid "Choose a path orientation to preview, then accept it or Cancel."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1286
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1347
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1743
 msgid "Choose a supported wait operation."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3037
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3083
 msgid "Choose a track location for the passing-branch via."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:378
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:116
 msgid "Choose a track location on the map, then confirm placement."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:395
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:118
+msgid ""
+"Choose a track location to add a route point, or finish at the last committed "
+"point."
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:124
 msgid ""
 "Choose one passing via on the track. Confirm its preview before selecting any "
 "ambiguous route legs."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2212
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2258
 msgid "Choose one passing-branch via on the track, preview it, then confirm."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:362
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:114
 msgid "Choose path orientation - selecting a candidate previews it."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:401
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:126
 msgid "Choose route — selecting a candidate previews it."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1099
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1129
 msgid "Choose two different saved paths to combine."
 msgstr ""
 
@@ -313,26 +325,24 @@ msgstr ""
 msgid "Clear column filter"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:542
+#: ..\..\Toolbox\MainWindow.xaml.cs:626
 msgid "Clear Reversal Point"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:540
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:536
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:537
+#: ..\..\Toolbox\MainWindow.xaml.cs:624
 msgid "Clear Wait Point"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:28
+#: ..\..\Toolbox\MainWindow.xaml:31
 msgid "Close the current route after confirming any unsaved path changes"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:54
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:55
 #, csharp-format
 msgid "Collapse encounters at {0}"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:68
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:82
 msgid "Colors"
 msgstr ""
 
@@ -341,29 +351,29 @@ msgstr ""
 msgid "Column filter"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:224
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:225
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:134
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:135
 msgid "Combine Paths"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:556
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:586
 msgid "Combine Paths is not available in this host."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1109
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1139
 msgid ""
 "Combine Paths is unavailable during repair, placement, route selection, or "
 "saving."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Combine.cs:44
+#: ..\..\Toolbox\ToolboxSession.Combine.cs:47
 msgid ""
 "Combine Paths requires exactly two checked, loaded saved paths and an idle "
 "editor."
 msgstr ""
 
-#: ..\..\Toolbox\Views\HelpToolView.xaml:25
-#: ..\..\Toolbox\Views\HelpToolView.xaml:36
+#: ..\..\Toolbox\Views\HelpToolView.xaml:32
+#: ..\..\Toolbox\Views\HelpToolView.xaml:43
 msgid "Command"
 msgstr ""
 
@@ -371,35 +381,39 @@ msgstr ""
 msgid "Commit Path Placement"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:29
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:42
 msgid "Common"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:284
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:205
 msgid "Compare"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:25
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:42
 msgid "Compare saved path"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:396
+#: ..\..\Toolbox\Dialogs\QuitDialog.xaml:27
+msgid "Confirm Close"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:125
 msgid "Confirm passing via"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:547
+#: ..\..\Toolbox\MainWindow.xaml.cs:631
 msgid "Confirm Passing Via"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:379
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:117
 msgid "Confirm placement"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:425
+#: ..\..\Toolbox\MainWindow.xaml.cs:509
 msgid "Confirm Save As Overwrite"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\RouteBrowserViewModel.cs:78
+#: ..\..\Toolbox\ViewModels\RouteBrowserViewModel.cs:87
 msgid ""
 "Content analysis is required. Import or refresh content before opening a "
 "route."
@@ -409,19 +423,49 @@ msgstr ""
 msgid "Content Folder"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:416
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:109
 msgid "Continue path"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:554
+#: ..\..\Toolbox\MainWindow.xaml.cs:638
 msgid "Continue Path"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:357
+#: ..\..\Toolbox\MainWindow.Settings.cs:139
+#: ..\..\Toolbox\Views\SettingsToolView.xaml.cs:289
+#, csharp-format
+msgid "Could not complete the profile deletion: {0}"
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml.cs:185
+#, csharp-format
+msgid "Could not create the profile: {0}"
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml.cs:99
+#, csharp-format
+msgid "Could not load profiles: {0}"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.Settings.cs:67
+#, csharp-format
+msgid "Could not reopen the route: {0}"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.Settings.cs:140
+#, csharp-format
+msgid "Could not switch Toolbox profiles: {0}"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:175
+msgid "Create Profile"
+msgstr ""
+
+#: ..\..\Toolbox\Views\PathChartControl.cs:362
 msgid "Curvature (1/km; + right)"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:193
+#: ..\..\Toolbox\MainWindow.xaml:198
 msgid "Debug Information"
 msgstr ""
 
@@ -429,151 +473,172 @@ msgstr ""
 msgid "Debug Information (Tab)"
 msgstr ""
 
+#: ..\..\Toolbox\MainWindow.Settings.cs:141
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:177
+#: ..\..\Toolbox\Views\SettingsToolView.xaml.cs:270
+msgid "Delete Profile"
+msgstr ""
+
 #: ..\..\Toolbox\Views\RouteToolView.xaml:72
 msgid "Description of the selected route"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:176
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:542
-msgid "Details"
-msgstr ""
-
-#: ..\..\Toolbox\ViewModels\RouteBrowserViewModel.cs:69
+#: ..\..\Toolbox\ViewModels\RouteBrowserViewModel.cs:78
 msgid "Discovering content folders..."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\RouteBrowserViewModel.cs:112
+#: ..\..\Toolbox\ViewModels\RouteBrowserViewModel.cs:121
 #: ..\..\Toolbox\ViewModels\ToolboxMenuViewModel.cs:60
 msgid "Discovering routes..."
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartToolView.xaml:162
+#: ..\..\Toolbox\Views\PathChartToolView.xaml:141
 msgid "Distance"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:189
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:201
 #, csharp-format
 msgid ""
 "Distance {0:N2} km; elevation {1:N1} m; grade {2:N2}%; curvature {3:N2} /km "
 "(positive right)"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:191
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:203
 #, csharp-format
 msgid ""
 "Distance {0:N2} mi; elevation {1:N1} ft; grade {2:N2}%; curvature {3:N2} /km "
 "(positive right)"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:377
+#: ..\..\Toolbox\Views\PathChartControl.cs:382
 msgid "Distance along main route (km)"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:377
+#: ..\..\Toolbox\Views\PathChartControl.cs:382
 msgid "Distance along main route (mi)"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:34
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:176
+msgid "Duplicate Profile"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.xaml:37
 msgid "E_xit"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:351
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:71
 msgid "Editor"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:354
+#: ..\..\Toolbox\Views\PathChartControl.cs:359
 msgid "Elevation (ft)"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:354
+#: ..\..\Toolbox\Views\PathChartControl.cs:359
 msgid "Elevation (m)"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:31
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:44
 msgid "Enable Logging"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:331
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:95
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:79
 msgid "End"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:131
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1741
+msgid "Enter 1 to 99 cars and a wait from 0 to 99 seconds."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1742
+msgid "Enter a horn duration from 1 to 10 seconds for a single blast."
+msgstr ""
+
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:144
 msgid "Enter a track item index to center the map on it."
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:162
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:175
 msgid "Enter a track node index to center and highlight it on the map."
 msgstr ""
 
+#: ..\..\Toolbox\ViewModels\ManageProfilesViewModel.cs:106
+msgid "Enter a valid profile name without periods or reserved file names."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1739
+msgid ""
+"Enter a wait duration from 1 to 29,999 seconds, or choose No wait point."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1740
+msgid "Enter an hour from 0 to 23 and a minute from 0 to 59."
+msgstr ""
+
 #: ..\..\Toolbox\Dialogs\QuitDialog.xaml:5
-#: ..\..\Toolbox\Dialogs\QuitDialog.xaml:26
 msgid "Exit"
 msgstr ""
 
-#: ..\..\Toolbox\Dialogs\QuitDialog.xaml.cs:17
-#, csharp-format
-msgid "Exit {0}?"
-msgstr ""
-
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:55
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:56
 #, csharp-format
 msgid "Expand encounters at {0}"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:65
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:78
 msgid "Filter platforms by name or station"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:87
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:100
 msgid "Filter sidings by name or nearest station"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:44
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:57
 msgid "Filter stations by name"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:109
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:140
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:122
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:153
 msgid "Find"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:113
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:126
 msgid "Find Track Item by Index"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:144
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:157
 msgid "Find Track Node by Index"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:1012
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2534
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3381
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:1058
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2580
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3437
 msgid "Finish or cancel the active path interaction before editing the path."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3529
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3637
 msgid "Finish or cancel the active path interaction before saving."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1029
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1059
 msgid "Finish or cancel the path combination before editing the path."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2573
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2637
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2619
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2683
 msgid ""
 "Finish or cancel the path combination before selecting a connecting route."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:384
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:120
 msgid "Finish path"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:557
+#: ..\..\Toolbox\MainWindow.xaml.cs:641
 msgid "Finish Path"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:556
+#: ..\..\Toolbox\MainWindow.xaml.cs:640
 msgid "Finish Path Here"
 msgstr ""
 
@@ -581,33 +646,41 @@ msgstr ""
 msgid "Free Train Simulator Toolbox"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:25
+#: ..\..\Toolbox\Enums.cs:27
+msgid "Freeze or resume map inspection (map focus)"
+msgstr ""
+
+#: ..\..\Toolbox\Views\MapInspectorToolView.xaml.cs:23
+msgid "Frozen"
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:38
 msgid "General"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:356
+#: ..\..\Toolbox\Views\PathChartControl.cs:361
 msgid "Grade (%; + uphill)"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:55
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:69
 msgid "Graphics"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2497
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2543
 msgid "Guided passing branch created and resolved."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2511
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2557
 msgid "Guided passing-branch interaction canceled."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2441
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2487
 msgid ""
 "Guided passing-route candidate previewed; compatible remaining legs are "
 "previews only."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:185
+#: ..\..\Toolbox\MainWindow.xaml:191
 msgid "Help"
 msgstr ""
 
@@ -615,80 +688,104 @@ msgstr ""
 msgid "Help Window (Tab)"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:524
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:94
+msgid "Horn duration (seconds)"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:549
 msgid "Horn duration seconds"
 msgstr ""
 
-#: ..\..\Toolbox\GameWindow.UserActivity.cs:552
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:95
+msgid "Horn pattern"
+msgstr ""
+
+#: ..\..\Toolbox\GameWindow.UserActivity.cs:559
 msgid "Image files (*.png)"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1214
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1271
 msgid "Imported operation"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:356
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:354
 #, csharp-format
 msgid ""
 "Imported operation code {0} is not editable here; clear it or preserve it "
 "unchanged."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:538
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:2086
+msgid "Index"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.xaml.cs:622
 msgid "Insert Via Point Here"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1160
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1190
 #, csharp-format
 msgid "Inserted passing-branch via point at node {0}."
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:133
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:167
 msgid "Interactives"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:166
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:83
 msgid "Invalid path node"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:581
-msgid "Issues"
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:573
+#, csharp-format
+msgid "Issues ({0})"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:107
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:121
 msgid "Item Visibility"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1211
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1268
 msgid "Join or split"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:511
-msgid "Keep"
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:470
+#, csharp-format
+msgid "Keep {0} front cars and wait {1} s"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:518
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:469
+#, csharp-format
+msgid "Keep {0} rear cars and wait {1} s"
+msgstr ""
+
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:106
+#, csharp-format
+msgid "Keep native changes in: {0}."
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:93
 msgid "Keep rear"
 msgstr ""
 
-#: ..\..\Toolbox\Views\HelpToolView.xaml:29
-#: ..\..\Toolbox\Views\HelpToolView.xaml:37
+#: ..\..\Toolbox\Views\HelpToolView.xaml:36
+#: ..\..\Toolbox\Views\HelpToolView.xaml:44
 msgid "Key"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:43
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:57
 msgid "Language"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:49
+#: ..\..\Toolbox\MainWindow.xaml:48
 msgid "Lo_g Window"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:368
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:398
 msgid "Load a route to view its path chart."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:130
+#: ..\..\Toolbox\MainWindow.xaml.cs:215
 msgid "Loading profile settings..."
 msgstr ""
 
@@ -704,65 +801,66 @@ msgstr ""
 msgid "Loading saved path comparison..."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:159
-msgid "Location"
-msgstr ""
-
-#: ..\..\Toolbox\Enums.cs:27
-msgid "Location Window (Tab)"
-msgstr ""
-
 #: ..\..\Toolbox\Enums.cs:30
 msgid "Log Window (Tab)"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:139
+#: ..\..\Toolbox\MainWindow.xaml:145
 msgid "Logging"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:131
-#: ..\..\Toolbox\Views\PathChartToolView.xaml:96
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:140
 msgid "Main route"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:132
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:141
 #, csharp-format
 msgid "Main route: {0}"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:379
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:409
 msgid "Map centered on chart position."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:1052
+#: ..\..\Toolbox\MainWindow.Localization.cs:57
+#: ..\..\Toolbox\MainWindow.xaml:183
+msgid "Map Inspector"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.Localization.cs:87
+#: ..\..\Toolbox\MainWindow.xaml.cs:1277
 msgid "Map View"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:629
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:626
 msgid "Message"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:522
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:75
+msgid "Metadata"
+msgstr ""
+
+#: ..\..\Toolbox\Views\PathChartControl.cs:529
 #, csharp-format
 msgid "Milepost {0} km"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartControl.cs:521
+#: ..\..\Toolbox\Views\PathChartControl.cs:528
 #, csharp-format
 msgid "Milepost {0} mi"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:399
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:429
 msgid "Milepost units and direction are not retained in this track model."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1106
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1136
 msgid ""
 "More than one orientation connects these two paths. Preview and accept an "
 "orientation using Combine Paths."
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:32
+#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:48
 msgid ""
 "Mouse wheel: zoom; drag or Page Up/Down: pan; arrow keys: select distance; "
 "Home/End: route ends; +/-: zoom"
@@ -776,7 +874,7 @@ msgstr ""
 msgid "Move Left (East)"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:536
+#: ..\..\Toolbox\MainWindow.xaml.cs:620
 msgid "Move Node"
 msgstr ""
 
@@ -788,60 +886,106 @@ msgstr ""
 msgid "Move Up (North)"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1540
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1570
 msgid ""
 "Multiple reversals in one continuous vector occurrence at node {0}; the "
 "circuit consumer cannot preserve every leg."
 msgstr ""
 
-#: ..\..\Toolbox\Views\DebugToolView.xaml:22
-#: ..\..\Toolbox\Views\LocationToolView.xaml:22
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:183
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:285
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:294
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:327
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:551
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:93
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:77
+#: ..\..\Toolbox\Views\DebugToolView.xaml:25
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:206
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:215
 msgid "Name"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:95
+#: ..\..\Toolbox\Views\MapInspectorToolView.xaml.cs:21
+msgid "Nearby Item"
+msgstr ""
+
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:108
 msgid "Nearest Station"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:213
-msgid "New"
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:2095
+msgid "Nearest Track Node"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:2096
+msgid "Nearest Track Section"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:59
+msgid "New path"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:172
+msgid "New profile name"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:2093
+msgid "Next Main"
 msgstr ""
 
 #: ..\..\Toolbox\Enums.cs:37
 msgid "Next Route Candidate"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1104
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:2094
+msgid "Next Siding"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:98
+msgid "No"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:104
+msgid "No issues to show."
+msgstr ""
+
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1134
 msgid ""
 "No supported orientation connects these two paths. Add via points to bridge "
 "them manually, or choose different paths."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1158
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:460
+msgid "No wait operation."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1272
+msgid "No wait point"
+msgstr ""
+
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1188
 #, csharp-format
 msgid "Node {0} does not start a passing branch."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1156
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1186
 #, csharp-format
 msgid "Node {0} is a start or end node and is not a via point."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1154
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1184
 #, csharp-format
 msgid "Node {0} is null."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:420
-msgid "Node actions ▾"
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:110
+msgid "Node actions"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:405
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:85
+msgid "Node details"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:86
+msgid "Node properties"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:332
 msgid "Nodes "
 msgstr ""
 
@@ -849,117 +993,137 @@ msgstr ""
 msgid "OK"
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Comparison.cs:55
+#: ..\..\Toolbox\Views\MapInspectorToolView.xaml.cs:22
+msgid "On the map, press F6 to freeze details."
+msgstr ""
+
+#: ..\..\Toolbox\ToolboxSession.Comparison.cs:61
 msgid "Only saved paths in the current route can be compared."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:370
-msgid "Open or create a path to view its main-route chart."
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:38
+msgid "Open a saved native path before applying a source update."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathCombinationRow.cs:43
-msgid "original direction"
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:111
+msgid ""
+"Open a saved native path with no pending edits before updating it from "
+"source."
 msgstr ""
 
 #: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:400
+msgid "Open or create a path to view its main-route chart."
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:89
+msgid "Operation type"
+msgstr ""
+
+#: ..\..\Toolbox\ToolWindows\TrainPathCombinationRow.cs:30
+msgid "original direction"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:430
 msgid "Passing branch profiles are not included in the main path chart."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1140
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1170
 msgid ""
 "Passing branches must be strictly separated; touching, nested, or overlapping "
 "branches are not supported."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1148
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1178
 msgid "Passing topology requires exactly one main-route start node."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1119
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1149
 msgid ""
 "Passing-branch materialization did not preserve the selected route or "
 "supported events."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1120
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1150
 msgid "Passing-branch preview resolved."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2409
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2455
 msgid ""
 "Passing-branch via confirmed; explicitly preview and accept every ambiguous "
 "leg."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1124
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3028
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1154
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3074
 msgid ""
 "Passing-branch via previewed; confirm this via or choose another track "
 "location."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2452
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2498
 msgid ""
 "Passing-route leg accepted; explicitly preview and accept the remaining leg."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:219
-msgid "Path actions ▾"
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:63
+msgid "Path actions"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:69
-#: ..\..\Toolbox\MainWindow.xaml:147
+#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:42
+#: ..\..\Toolbox\MainWindow.xaml:75
+#: ..\..\Toolbox\MainWindow.xaml:153
 msgid "Path Chart"
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Combine.cs:34
-#: ..\..\Toolbox\ToolboxSession.Combine.cs:180
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2800
+#: ..\..\Toolbox\ToolboxSession.Combine.cs:37
+#: ..\..\Toolbox\ToolboxSession.Combine.cs:192
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2846
 msgid "Path combination canceled."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:365
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:289
 msgid "Path combination orientations"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1102
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1132
 msgid ""
 "Path combination requires complete, reachable main paths with exactly one "
 "Start and End, no siding links, and only basic interior waits of 1 to 29999 "
 "seconds."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Composition.cs:31
+#: ..\..\Toolbox\ToolboxSession.Composition.cs:34
 msgid "Path composition canceled."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1092
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1122
 msgid ""
 "Path composition requires complete, reachable, event-free main paths with "
 "exactly one Start and End and no siding links or wait payloads."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1094
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1124
 msgid ""
 "Path composition requires unambiguous matching track anchors and continuous "
 "routes without repeated track nodes or duplicate connectors."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1098
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1128
 msgid ""
 "Path composition would change a selected track route or require a reversal at "
 "the join. Choose an extension with a compatible departure direction."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:315
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:72
 msgid "Path Details"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3377
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3433
 msgid "Path editing is unavailable after the editor has stopped."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:127
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:58
+#: ..\..\Toolbox\MainWindow.xaml:133
 msgid "Path Editor"
 msgstr ""
 
@@ -975,73 +1139,105 @@ msgstr ""
 msgid "Path Editor Undo"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1086
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:83
+msgid "Path end"
+msgstr ""
+
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1116
 msgid "Path extension composed at the matching endpoint."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Combine.cs:195
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:105
+msgid "Path issues"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:81
+msgid "Path name"
+msgstr ""
+
+#: ..\..\Toolbox\ToolboxSession.Combine.cs:207
 msgid ""
 "Path orientation previewed. Accept to create a new unsaved path, or Cancel."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1079
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1109
 msgid "Path reversed."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:132
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:219
 msgid ""
 "Path save was canceled. Your changes are still available; try saving again."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:117
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:204
 msgid "Path saved."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:248
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:82
+msgid "Path start"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:70
 msgid "Paths"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1107
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1137
 msgid "Paths combined into a new unsaved path."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1535
+#: ..\..\Toolbox\Views\SettingsToolView.xaml.cs:269
+#, csharp-format
+msgid "Permanently delete profile '{0}' and its stored settings?"
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml.cs:268
+#, csharp-format
+msgid ""
+"Permanently delete profile '{0}' and its stored settings? Toolbox will close "
+"the map and open another profile."
+msgstr ""
+
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1565
 msgid "Place a single wait or reversal on an ordinary main-path node."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1538
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1568
 msgid "Place the event on the main path outside the passing interior."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1532
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1562
 msgid "Place the wait or reversal after the first main node."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1544
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1574
 msgid "Place the wait or reversal outside the common passing prefix or suffix."
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:74
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:87
 msgid "Platform"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:59
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:72
 msgid "Platforms"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:333
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:96
+msgid "Player path"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:80
 msgid "Player Path"
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Combine.cs:187
+#: ..\..\Toolbox\ToolboxSession.Combine.cs:199
 msgid "Preview a current path orientation before accepting it."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2398
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2444
 msgid "Preview a valid passing-branch via before confirming it."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:546
+#: ..\..\Toolbox\MainWindow.xaml.cs:630
 msgid "Preview Passing Via Here"
 msgstr ""
 
@@ -1049,44 +1245,63 @@ msgstr ""
 msgid "Previous Route Candidate"
 msgstr ""
 
+#: ..\..\Toolbox\Views\SettingsToolView.xaml.cs:282
+#, csharp-format
+msgid "Profile '{0}' was deleted."
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml.cs:172
+msgid "Profile created. The active profile has not changed."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:170
+msgid "Profiles"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\RouteNavigationToolWindowViewModel.cs:33
+#: ..\..\Toolbox\Views\MapInspectorToolView.xaml.cs:18
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:73
+msgid "Property"
+msgstr ""
+
 #: ..\..\Toolbox\Enums.cs:17
 msgid "Quit"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:220
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:66
 msgid "Re-resolve path"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:558
+#: ..\..\Toolbox\MainWindow.xaml.cs:642
 msgid "Re-resolve Path"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:565
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:216
+#: ..\..\Toolbox\MainWindow.xaml.cs:649
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:62
 msgid "Redo"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:389
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:122
 msgid "Rejoin at selected node"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:544
+#: ..\..\Toolbox\MainWindow.xaml.cs:628
 msgid "Rejoin Passing Branch"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:545
+#: ..\..\Toolbox\MainWindow.xaml.cs:629
 msgid "Rejoin Passing Branch With Via"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:390
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:123
 msgid "Rejoin with one passing via"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:549
+#: ..\..\Toolbox\MainWindow.xaml.cs:633
 msgid "Remove Passing Branch"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:551
+#: ..\..\Toolbox\MainWindow.xaml.cs:635
 msgid "Remove Rest of Path"
 msgstr ""
 
@@ -1094,51 +1309,62 @@ msgstr ""
 msgid "Remove Selected Via Point"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:539
+#: ..\..\Toolbox\MainWindow.xaml.cs:623
 msgid "Remove Via Point"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:538
-msgid "Remove wait flags and wait data from the selected node."
-msgstr ""
-
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1162
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1192
 #, csharp-format
 msgid "Removed passing branch from node {0}."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1167
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1197
 #, csharp-format
 msgid "Removing node {0} would invalidate the supported passing branch: {1}"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:238
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:168
+msgid "Reopen last route on startup"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.Settings.cs:107
+#, csharp-format
+msgid ""
+"Reopen the current route under profile '{0}'? Choose No to switch with the "
+"map closed."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:169
+msgid "Reopens the last route and restores its saved path and map view."
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:148
 msgid ""
 "Repair mode: inspect issues and repair authored nodes. Runtime route "
 "rendering is disabled."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:652
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:649
 msgid "Repair node"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:550
+#: ..\..\Toolbox\MainWindow.xaml.cs:634
 msgid "Repair Node"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1212
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1269
 msgid "Request to pass red signal"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:20
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:23
 msgid "Reset to Defaults"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartToolView.xaml:151
+#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:44
 msgid "Reset View"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:21
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:24
 msgid ""
 "Reset window layout, colors, item visibility, and appearance options to their "
 "defaults"
@@ -1148,54 +1374,58 @@ msgstr ""
 msgid "Reset Zoom and Center Location"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:34
-msgid "Restore Last View on Start"
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:101
+msgid "Resize node list and details"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:221
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:222
+#: ..\..\Toolbox\MainWindow.Localization.cs:58
+msgid "Resume Live Inspection"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:131
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:132
 msgid "Reverse Path"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1081
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1111
 msgid ""
 "Reverse Path is unavailable during repair, placement, route selection, or "
 "saving."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1076
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1106
 msgid ""
 "Reverse Path requires a complete, reachable main chain with exactly one Start "
 "and End and at least two nodes."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1083
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1113
 msgid ""
 "Reverse Path requires an unambiguous route with exactly reversed track edges "
 "and matching anchors."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1085
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1115
 msgid "Reverse Path requires both directions to pass normal save validation."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1078
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1108
 msgid ""
 "Reverse Path supports only main paths with basic interior waits of 1 to 29999 "
 "seconds and no endpoint or junction waits, reversals, siding links, invalid "
 "nodes, or unknown flags."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathCombinationRow.cs:43
+#: ..\..\Toolbox\ToolWindows\TrainPathCombinationRow.cs:30
 msgid "reversed"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:122
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:166
 msgid "Road Items"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:127
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:158
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:140
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:171
 msgid "Roads"
 msgstr ""
 
@@ -1203,36 +1433,40 @@ msgstr ""
 msgid "Route"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:53
+#: ..\..\Toolbox\MainWindow.xaml:52
 msgid "Route Na_vigation"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:167
+#: ..\..\Toolbox\MainWindow.xaml:165
 msgid "Route Navigation"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:553
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:127
+msgid "Route span"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.xaml.cs:637
 msgid "Route Through Exit"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:119
+#: ..\..\Toolbox\MainWindow.xaml:125
 msgid "Routes"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:214
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:173
 msgid "Save"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:563
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:60
+msgid "Save path"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.xaml.cs:647
 msgid "Save Path"
 msgstr ""
 
 #: ..\..\Toolbox\ViewModels\TrainPathListItemViewModel.cs:76
 msgid "Save this new path before comparing it."
-msgstr ""
-
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:30
-msgid "Saved"
 msgstr ""
 
 #: ..\..\Toolbox\ViewModels\TrainPathListItemViewModel.cs:78
@@ -1242,28 +1476,28 @@ msgid ""
 "editor changes."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Comparison.cs:102
+#: ..\..\Toolbox\ToolboxSession.Comparison.cs:108
 msgid ""
 "Saved path comparison could not match its selected track geometry. Validate "
 "the route and saved path before comparing again."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Comparison.cs:86
+#: ..\..\Toolbox\ToolboxSession.Comparison.cs:92
 msgid "Saved path comparison displayed."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Comparison.cs:101
+#: ..\..\Toolbox\ToolboxSession.Comparison.cs:107
 msgid ""
 "Saved path comparison requires an unambiguous, resolved main and passing "
 "route. Open the saved path and repair or select its route, then save again."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Comparison.cs:94
+#: ..\..\Toolbox\ToolboxSession.Comparison.cs:100
 msgid ""
 "Saved path comparison was canceled. Check the saved path again to retry."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Composition.cs:48
+#: ..\..\Toolbox\ToolboxSession.Composition.cs:51
 msgid ""
 "Saved-path composition requires an idle, event-free main path and is "
 "unavailable during repair or saving."
@@ -1273,30 +1507,30 @@ msgstr ""
 msgid "Screenshot"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:31
+#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:47
 msgid "Scroll to pan the zoomed path chart"
 msgstr ""
 
-#: ..\..\Toolbox\Views\HelpToolView.xaml:19
+#: ..\..\Toolbox\Views\HelpToolView.xaml:26
 msgid "Search Help"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:517
-msgid "seconds"
-msgstr ""
-
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:388
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:121
 msgid "Select a later main-path node to rejoin the passing branch."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2199
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2245
 msgid "Select a later main-route node before placing a passing-branch via."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:1970
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2016
 msgid ""
 "Select a main-route start with an available strictly separated rejoin; at "
 "most two passing branches can be authored."
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:428
+msgid "Select a node to see its actions."
 msgstr ""
 
 #: ..\..\Toolbox\Views\RouteToolView.xaml:29
@@ -1307,41 +1541,57 @@ msgstr ""
 msgid "Select the content folder to load routes from"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:51
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:65
 msgid "Select the user interface language"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1541
+#: ..\..\Toolbox\ViewModels\RouteNavigationToolWindowViewModel.cs:64
+msgid "Selected Platform"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\RouteNavigationToolWindowViewModel.cs:65
+msgid "Selected Siding"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\RouteNavigationToolWindowViewModel.cs:63
+msgid "Selected Station"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\RouteNavigationToolWindowViewModel.cs:66
+msgid "Selected Track Item"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\RouteNavigationToolWindowViewModel.cs:67
+msgid "Selected Track Node"
+msgstr ""
+
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1571
 msgid ""
 "Separate successive reversals with a junction before using the path in "
 "Simulator."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:374
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:108
 msgid "Set end"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:562
+#: ..\..\Toolbox\MainWindow.xaml.cs:646
 msgid "Set End Here"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:541
+#: ..\..\Toolbox\MainWindow.xaml.cs:625
 msgid "Set Reversal Point"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:373
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:107
 msgid "Set start"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:561
+#: ..\..\Toolbox\MainWindow.xaml.cs:645
 msgid "Set Start Here"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:343
-msgid "Setting"
-msgstr ""
-
-#: ..\..\Toolbox\MainWindow.xaml:175
+#: ..\..\Toolbox\MainWindow.xaml:173
 msgid "Settings"
 msgstr ""
 
@@ -1349,268 +1599,367 @@ msgstr ""
 msgid "Settings Window (Tab)"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartToolView.xaml:150
+#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:43
 msgid "Show on Map"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:230
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:164
+msgid "Show or hide all items in this group"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:140
 msgid "Show Path Chart"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:1183
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:106
+msgid "Show route candidates"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.xaml.cs:1411
 msgid "Shutdown Failed"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:96
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:109
 msgid "Siding"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1543
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1573
 msgid ""
 "Siding projection changes branch participation in main event at node {0} in "
 "the common prefix or suffix."
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:81
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:94
 msgid "Sidings"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:96
+msgid "Single blast"
+msgstr ""
+
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:100
+#, csharp-format
+msgid "Source and native edits conflict in: {0}. No changes were applied."
+msgstr ""
+
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:133
+msgid "Source update saved."
 msgstr ""
 
 #: ..\..\Toolbox\Enums.cs:15
 msgid "Span another instance"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:329
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:94
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:78
 msgid "Start"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:559
+#: ..\..\Toolbox\MainWindow.xaml.cs:643
 msgid "Start New Path"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:560
+#: ..\..\Toolbox\MainWindow.xaml.cs:644
 msgid "Start New Path Here"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:543
+#: ..\..\Toolbox\MainWindow.xaml.cs:627
 msgid "Start Passing Branch"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:208
+#: ..\..\Toolbox\MainWindow.xaml.cs:291
 msgid "Starting the map workspace..."
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:52
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:73
-#: ..\..\Toolbox\Views\PathChartToolView.xaml:161
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:65
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:86
+#: ..\..\Toolbox\Views\PathChartToolView.xaml:140
 msgid "Station"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:38
-#: ..\..\Toolbox\Views\PathChartToolView.xaml:148
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:51
+#: ..\..\Toolbox\Views\PathChartToolView.xaml:123
 msgid "Stations"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:29
+#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:45
 msgid "Stations along the main route"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:33
+#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:49
 msgid ""
 "Stations encountered along the main route are not scheduled stops. Speedposts "
 "are source annotations, not an operating speed profile."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:647
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:88
+msgid "Stored operation"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:644
 msgid "Suggested Action"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml:31
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:76
+msgid "Summary"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.Settings.cs:88
+#: ..\..\Toolbox\MainWindow.Settings.cs:108
+#: ..\..\Toolbox\MainWindow.Settings.cs:132
+#: ..\..\Toolbox\MainWindow.Settings.cs:141
+msgid "Switch Toolbox Profile"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.Settings.cs:99
+msgid "Switching profiles will discard unsaved path changes. Continue?"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.xaml:34
 msgid "Take _Screenshot"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:391
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:100
+msgid "Technical details"
+msgstr ""
+
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:127
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3544
+msgid "The active route or path changed. Review the source update again."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:421
 msgid "The authored main path topology is not proven."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1096
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1126
 msgid ""
 "The current end and extension start must have the same track node, section, "
 "and stored location. Move the endpoints into alignment before composing paths."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1088
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1118
 msgid ""
 "The current path changed while its extension was loading. Select the saved "
 "path again to retry."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:372
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:402
 msgid "The current route geometry is not available for this path."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1122
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1152
 msgid ""
 "The forced passing via cannot form a continuous, physically distinct branch "
 "with the unchanged main route."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2256
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2261
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2483
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2302
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2307
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2529
 msgid "The guided passing-branch interaction is no longer current."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2417
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2421
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2432
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2463
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2467
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2478
 msgid "The guided passing-route candidate is no longer current."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:393
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:60
+msgid "The latest import does not identify the same legacy path."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:423
 msgid "The main path contains an unresolved or ambiguous span."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:394
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:424
 msgid "The main path contains missing or inconsistent track geometry."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:195
+#: ..\..\Toolbox\MainWindow.xaml.cs:278
 msgid "The map workspace could not start. See the log for details."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1150
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1180
 msgid ""
 "The passing branch already has authored interior anchors; insert a via point "
 "instead of replacing them."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1144
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1174
 msgid "The passing branch does not rejoin a later main-route node."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1142
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1172
 msgid ""
 "The passing branch is cyclic, shared, nested, or does not rejoin the main "
 "route."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1152
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1182
 msgid "The passing route candidate contains a null anchor."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:933
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1036
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:963
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1066
 msgid ""
 "The passing-branch interaction changed before the queued command ran; retry "
 "the current action."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3187
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3241
 msgid ""
 "The passing-branch preview could not be evaluated. Choose another track "
 "location to retry."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1254
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1284
 msgid ""
 "The path changed before the queued command ran; retry the current action."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:1358
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:1404
 msgid ""
 "The path changed while the route candidate was pending; the candidate was "
 "canceled."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:396
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:426
 msgid "The path chart exceeds the supported sample limit."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1146
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1176
 msgid ""
 "The path contains disconnected nodes outside the main route and passing "
 "branches."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:144
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:231
 msgid ""
 "The path could not be saved because access was denied. Your changes are still "
 "available; try saving again."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:145
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:232
 msgid ""
 "The path could not be saved. Your changes are still available; try saving "
 "again."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:390
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:420
 msgid "The path has no resolved main traversal."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:392
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:422
 msgid "The path resolution does not match the authored main path."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:380
+#: ..\..\Toolbox\ViewModels\ManageProfilesViewModel.cs:96
+#, csharp-format
+msgid "The profile '{0}' could not be removed from disk."
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.Settings.cs:62
+msgid "The requested route could not be loaded."
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:410
 msgid ""
 "The route or path has changed. Select a position on the current chart and try "
 "again."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.cs:550
+#: ..\..\Toolbox\ToolboxSession.cs:562
 msgid "The saved content folder is unavailable:"
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Composition.cs:94
+#: ..\..\Toolbox\ToolboxSession.Composition.cs:97
 msgid ""
 "The saved extension could not be read. Verify the native model and access "
 "permissions, then retry."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Comparison.cs:103
-#: ..\..\Toolbox\ToolboxSession.Comparison.cs:111
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:54
+msgid ""
+"The saved path and source baseline do not identify the same legacy path."
+msgstr ""
+
+#: ..\..\Toolbox\ToolboxSession.Comparison.cs:109
+#: ..\..\Toolbox\ToolboxSession.Comparison.cs:117
 msgid ""
 "The saved path could not be loaded for comparison. Verify the native saved "
 "model and access permissions, then try again."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.cs:566
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3531
+msgid "The saved path or source changed. Review the source update again."
+msgstr ""
+
+#: ..\..\Toolbox\ToolboxSession.cs:578
 msgid "The saved route is unavailable:"
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Composition.cs:43
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:512
+#: ..\..\Toolbox\ToolboxSession.Composition.cs:46
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:542
 msgid "The saved-path list changed. Select a current source to retry."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1070
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1665
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1100
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1704
 msgid "The selected advanced wait operation has invalid parameters."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:395
+#: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:425
 msgid "The selected main path connector cannot be established."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1111
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1141
 msgid ""
 "The selected paths or editor changed while loading. Select two saved paths "
 "again to retry."
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.Settings.cs:115
+#: ..\..\Toolbox\ViewModels\ManageProfilesViewModel.cs:91
+#: ..\..\Toolbox\ViewModels\ManageProfilesViewModel.cs:121
+msgid "The selected profile no longer exists."
+msgstr ""
+
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:64
+msgid "The source path has not changed since the last accepted import."
+msgstr ""
+
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:79
+msgid ""
+"The source traversal cannot be compared unambiguously on the loaded track."
 msgstr ""
 
 #: ..\..\Toolbox\ViewModels\ToolboxMenuViewModel.cs:63
 msgid "The Toolbox session has stopped."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:106
+#: ..\..\Toolbox\MainWindow.xaml.cs:177
 msgid ""
 "There are unsaved path changes. Changing the route will discard them. "
 "Continue?"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:527
-msgid "This operation uses a single encoded command and has no parameters."
+#: ..\..\Toolbox\Dialogs\QuitDialog.xaml:22
+msgid ""
+"There are unsaved path changes. If you exit now, those changes will be lost."
+msgstr ""
+
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:67
+msgid ""
+"These source revisions cannot be compared safely because their captured data "
+"may differ."
+msgstr ""
+
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:47
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:51
+msgid "This path has no verified source baseline."
 msgstr ""
 
 #: ..\..\Toolbox\Views\ColumnFilterHeader.xaml:26
@@ -1618,37 +1967,48 @@ msgstr ""
 msgid "Toggle column filter"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:1182
+#: ..\..\Toolbox\MainWindow.xaml.cs:1410
 msgid ""
 "Toolbox could not shut down safely. The window will remain open. See the log "
 "for details."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:1181
+#: ..\..\Toolbox\MainWindow.xaml.cs:1409
 msgid ""
 "Toolbox encountered an error while shutting down. Resources were released "
 "safely and the window will close. Changes may not have been saved. See the log "
 "for details."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:123
+#: ..\..\Toolbox\MainWindow.xaml.cs:208
 msgid "Toolbox startup failed. See the log for details."
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:103
+#: ..\..\Toolbox\MainWindow.Settings.cs:131
+#, csharp-format
+msgid ""
+"Toolbox switched profiles, but the shared selection could not be saved: {0}"
+msgstr ""
+
+#: ..\..\Toolbox\Views\MapInspectorToolView.xaml.cs:20
+msgid "Track / Road"
+msgstr ""
+
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:116
 msgid "Track Item"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:111
+#: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:165
 msgid "Track Items"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:134
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:2092
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:147
 msgid "Track Node"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:123
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:154
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:136
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:167
 msgid "Tracks"
 msgstr ""
 
@@ -1656,16 +2016,21 @@ msgstr ""
 msgid "Train Path Window (Tab)"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1164
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:73
+msgid "Traversal, branches and operations"
+msgstr ""
+
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1194
 #, csharp-format
 msgid "Truncating after node {0} would invalidate the passing topology: {1}"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:461
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:2087
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:396
 msgid "Type"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\RouteBrowserViewModel.cs:146
+#: ..\..\Toolbox\ViewModels\RouteBrowserViewModel.cs:155
 msgid "Unable to discover content folders or routes."
 msgstr ""
 
@@ -1673,124 +2038,142 @@ msgstr ""
 msgid "Unable to load routes or open the selected route."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1210
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1267
 msgid "Uncouple and wait"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:516
-msgid "Uncouple wait seconds"
-msgstr ""
-
-#: ..\..\Toolbox\MainWindow.xaml.cs:564
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:215
+#: ..\..\Toolbox\MainWindow.xaml.cs:648
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:61
 msgid "Undo"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:189
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:96
 msgid "Unsaved changes"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:107
+#: ..\..\Toolbox\MainWindow.Settings.cs:100
+#: ..\..\Toolbox\MainWindow.xaml.cs:178
 msgid "Unsaved Path Changes"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1534
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1564
 msgid "Unsupported junction or combined wait/reverse event at node {0}."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1537
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1567
 msgid ""
 "Unsupported siding event at node {0}; branch waits/reversals cannot be "
 "preserved."
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1531
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1561
 msgid ""
 "Unsupported wait/reverse event at first main node; the circuit consumer skips "
 "this event."
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:152
+#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:109
+#, csharp-format
+msgid "Update from source: {0}. Apply and save?"
+msgstr ""
+
+#: ..\..\Toolbox\MainWindow.xaml.cs:235
 msgid "Use File > Open Route to load the last route or choose a route."
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:57
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:71
 msgid "Use Font Outline"
 msgstr ""
 
-#: ..\..\Toolbox\Views\SettingsToolView.xaml:60
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:74
 msgid "Use Real Track Width"
 msgstr ""
 
-#: ..\..\Toolbox\MainWindow.xaml.cs:552
+#: ..\..\Toolbox\MainWindow.xaml.cs:636
 msgid "Use Route"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:161
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:78
 msgid "Valid path node"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:229
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:67
 msgid "Validate all paths"
 msgstr ""
 
-#: ..\..\Toolbox\Views\DebugToolView.xaml:23
-#: ..\..\Toolbox\Views\LocationToolView.xaml:23
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:184
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:344
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:552
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:2088
+msgid "Validation"
+msgstr ""
+
+#: ..\..\Toolbox\ViewModels\RouteNavigationToolWindowViewModel.cs:34
+#: ..\..\Toolbox\Views\MapInspectorToolView.xaml.cs:19
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:74
+#: ..\..\Toolbox\Views\DebugToolView.xaml:26
 msgid "Value"
 msgstr ""
 
-#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:30
+#: ..\..\Toolbox\Views\PathChartToolView.xaml.cs:46
 msgid "Visible main-route distance range"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:491
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:90
 msgid "Wait (seconds)"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:1423
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:1469
 msgid "Wait for the current save to finish before re-resolving the path."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:483
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:487
+#: ..\..\Toolbox\MainWindow.Settings.cs:87
+msgid ""
+"Wait for the map workspace to finish starting before switching profiles."
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:87
 msgid "Wait operation"
 msgstr ""
 
-#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1074
+#: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1104
 msgid "Wait operation is already set."
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:323
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:314
 msgid ""
 "Wait time cannot be changed on this node. Use Clear Wait Point to remove "
 "existing wait data when available."
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:498
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:495
 msgid "Wait time in seconds"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:502
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:91
 msgid "Wait until (HH:MM)"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:504
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:465
+#, csharp-format
+msgid "Wait until {0}"
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:506
 msgid "Wait until hour"
 msgstr ""
 
-#: ..\..\Toolbox\Views\TrainPathToolView.xaml:507
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:509
 msgid "Wait until minute"
 msgstr ""
 
-#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1209
+#: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:1266
 msgid "Wait until time"
 msgstr ""
 
 #: ..\..\Toolbox\ViewModels\ToolboxMenuViewModel.cs:59
 msgid "Waiting for confirmation of unsaved path changes."
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:99
+msgid "Yes"
 msgstr ""
 
 #: ..\..\Toolbox\Enums.cs:22
@@ -1801,11 +2184,49 @@ msgstr ""
 msgid "Zoom Out"
 msgstr ""
 
+#: ..\..\Toolbox\Views\PathChartToolView.xaml:127
+msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:190
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:122
+msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:219
 #: ..\..\Toolbox\Views\ColumnFilterHeader.xaml:49
 msgid ""
 msgstr ""
 
 #: ..\..\Toolbox\Views\ColumnFilterHeader.xaml:29
 msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\PathChartToolView.xaml:128
+msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:216
+msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:195
+msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:123
+msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:126
+msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\TrainPathToolView.xaml:125
+msgid ""
+msgstr ""
+
+#: ..\..\Toolbox\Views\SettingsToolView.xaml:192
+msgid ""
 msgstr ""
 

@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Orts.Formats\n"
-"POT-Creation-Date: 2025-01-10 20:24:38+0100\n"
-"PO-Revision-Date: 2025-01-10 20:24:39+0100\n"
+"POT-Creation-Date: 2027-01-02 12:06:50+0100\n"
+"PO-Revision-Date: 2027-01-02 12:06:50+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -10,56 +10,23 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: GetText.NET Extractor\n"
 
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:51
-msgid "Approach1"
-msgstr ""
-
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:54
-msgid "Approach2"
-msgstr ""
-
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:57
-msgid "Approach3"
-msgstr ""
-
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:60
-msgid "Clear1"
-msgstr ""
-
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:63
-msgid "Clear2"
-msgstr ""
-
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:623
+#: ..\..\Orts.Formats\Msts\Enums.cs:525
 msgid "Control"
 msgstr ""
 
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:619
+#: ..\..\Orts.Formats\Msts\Enums.cs:521
 msgid "Diesel"
 msgstr ""
 
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:621
+#: ..\..\Orts.Formats\Msts\Enums.cs:523
 msgid "Electric"
 msgstr ""
 
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:48
-msgid "Restricting"
-msgstr ""
-
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:617
+#: ..\..\Orts.Formats\Msts\Enums.cs:519
 msgid "Steam"
 msgstr ""
 
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:42
-msgid "Stop"
-msgstr ""
-
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:45
-msgid "StopProceed"
-msgstr ""
-
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:66
-#: ..\..\..\Orts.Formats\Msts\Enums.cs:615
+#: ..\..\Orts.Formats\Msts\Enums.cs:517
 msgid "Unknown"
 msgstr ""
 

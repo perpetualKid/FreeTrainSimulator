@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Menu\n"
-"POT-Creation-Date: 2025-01-10 20:24:36+0100\n"
-"PO-Revision-Date: 2025-01-10 20:24:36+0100\n"
+"POT-Creation-Date: 2027-01-02 11:38:36+0100\n"
+"PO-Revision-Date: 2027-01-02 11:38:36+0100\n"
 "Last-Translator: \n"
 "Language-Team: Open Rails Dev Team\n"
 "Language: qps-ploc\n"
@@ -12,11 +12,11 @@ msgstr ""
 "X-Generator: PowerShell Update-Pseudo.ps1\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: ..\..\..\Menu\MainForm.cs:609
+#: ..\..\Menu\MainForm.cs:660
 msgid ":"
 msgstr "[: !!!]"
 
-#: ..\..\..\Menu\Options.cs:425
+#: ..\..\Menu\Options.cs:455
 #, csharp-format
 msgid ""
 "{0:F0}° vertical FOV is the same as:\n"
@@ -27,69 +27,64 @@ msgstr ""
 "{1:F0}° λôřïƺôñƭáℓ FÓV ôñ 4:3\n"
 "{2:F0}° λôřïƺôñƭáℓ FÓV ôñ 16:9 !!!]"
 
-#: ..\..\..\Menu\MainForm.Selections.cs:265
+#: ..\..\Menu\MainForm.Selections.cs:268
 #, csharp-format
 msgid "{0:HH\\:mm\\:ss}"
 msgstr "[{0:HH\\:mm\\:ss} !!!]"
 
-#: ..\..\..\Menu\ResumeForm.cs:364
-#, csharp-format
-msgid "{0} invalid saves have been deleted."
-msgstr "[{0} ïñƲáℓïδ ƨáƲèƨ λáƲè βèèñ δèℓèƭèδ. !!!]"
-
-#: ..\..\..\Menu\ResumeForm.cs:204
+#: ..\..\Menu\ResumeForm.cs:274
 #, csharp-format
 msgid "{0} of {1} saves for this route can not be validated."
 msgstr "[{0} ôƒ {1} ƨáƲèƨ ƒôř ƭλïƨ řôúƭè çáñ ñôƭ βè Ʋáℓïδáƭèδ. !!!]"
 
-#: ..\..\..\Menu\Options.cs:470
-#: ..\..\..\Menu\Options.cs:436
-#: ..\..\..\Menu\Options.cs:437
-#: ..\..\..\Menu\Options.cs:430
+#: ..\..\Menu\Options.cs:497
+#: ..\..\Menu\Options.cs:466
+#: ..\..\Menu\Options.cs:467
+#: ..\..\Menu\Options.cs:460
 #, csharp-format
 msgid "{0}%"
 msgstr "[{0}% !!!]"
 
-#: ..\..\..\Menu\Options.cs:475
+#: ..\..\Menu\Options.cs:502
 #, csharp-format
 msgid "{0}x"
 msgstr "[{0}ж !!!]"
 
-#: ..\..\..\Menu\Options.cs:148
+#: ..\..\Menu\Options.cs:151
 #, csharp-format
 msgid "{0}x{1}"
 msgstr "[{0}ж{1} !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1123
+#: ..\..\Menu\Options.Designer.cs:1109
 msgid "% cab 2D stretch"
 msgstr "[% çáβ 2Ð ƨƭřèƭçλ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:767
+#: ..\..\Menu\Options.Designer.cs:766
 msgid "% external sound heard internally"
 msgstr "[% èжƭèřñáℓ ƨôúñδ λèářδ ïñƭèřñáℓℓ¥ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:792
+#: ..\..\Menu\Options.Designer.cs:791
 msgid "% sound volume"
 msgstr "[% ƨôúñδ Ʋôℓú₥è !!!]"
 
-#: ..\..\..\Menu\KeyInputEditControl.Designer.cs:90
-#: ..\..\..\Menu\RDButtonInputControl.Designer.cs:84
+#: ..\..\Menu\KeyInputEditControl.Designer.cs:90
+#: ..\..\Menu\RDButtonInputControl.Designer.cs:84
 msgid "↺"
 msgstr "[↺ !!!]"
 
-#: ..\..\..\Menu\KeyInputEditControl.Designer.cs:54
-#: ..\..\..\Menu\RDButtonInputControl.Designer.cs:48
-#: ..\..\..\Menu\TextInputControl.Designer.cs:46
+#: ..\..\Menu\KeyInputEditControl.Designer.cs:54
+#: ..\..\Menu\RDButtonInputControl.Designer.cs:48
+#: ..\..\Menu\TextInputControl.Designer.cs:46
 msgid "✔"
 msgstr "[✔ !!!]"
 
-#: ..\..\..\Menu\KeyInputEditControl.Designer.cs:66
-#: ..\..\..\Menu\RDButtonInputControl.Designer.cs:59
-#: ..\..\..\Menu\TextInputControl.Designer.cs:58
+#: ..\..\Menu\KeyInputEditControl.Designer.cs:66
+#: ..\..\Menu\RDButtonInputControl.Designer.cs:59
+#: ..\..\Menu\TextInputControl.Designer.cs:58
 msgid "✘"
 msgstr "[✘ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1113
+#: ..\..\Menu\Options.Designer.cs:1099
 msgid ""
 "0 to clip cab view, 100 to stretch it. For cab views that match the display, "
 "use 100."
@@ -97,12 +92,12 @@ msgstr ""
 "[0 ƭô çℓïƥ çáβ Ʋïèω, 100 ƭô ƨƭřèƭçλ ïƭ. Fôř çáβ Ʋïèωƨ ƭλáƭ ₥áƭçλ ƭλè δïƨƥℓá¥, "
 "úƨè 100. !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2556
+#: ..\..\Menu\Options.Designer.cs:2467
 msgid "0: no elevation, 1: 9cm max; 10: 18cm max"
 msgstr "[0: ñô èℓèƲáƭïôñ, 1: 9ç₥ ₥áж; 10: 18ç₥ ₥áж !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2194
-#: ..\..\..\Menu\Options.Designer.cs:2234
+#: ..\..\Menu\Options.Designer.cs:2191
+#: ..\..\Menu\Options.Designer.cs:2231
 msgid ""
 "0: no randomization, 1: moderate, 2: significant; 3: high (may be "
 "unrealistic)"
@@ -110,15 +105,15 @@ msgstr ""
 "[0: ñô řáñδô₥ïƺáƭïôñ, 1: ₥ôδèřáƭè, 2: ƨïϱñïƒïçáñƭ; 3: λïϱλ (₥á¥ βè "
 "úñřèáℓïƨƭïç) !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:917
+#: ..\..\Menu\Options.Designer.cs:914
 msgid "0x"
 msgstr "[0ж !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:979
+#: ..\..\Menu\Options.Designer.cs:976
 msgid "100%"
 msgstr "[100% !!!]"
 
-#: ..\..\..\Menu\OptionsKeyboard.cs:115
+#: ..\..\Menu\OptionsKeyboard.cs:121
 msgid ""
 "A listing of all keyboard commands and keys has been placed here:\n"
 "\n"
@@ -126,7 +121,7 @@ msgstr ""
 "[Â ℓïƨƭïñϱ ôƒ áℓℓ ƙè¥βôářδ çô₥₥áñδƨ áñδ ƙè¥ƨ λáƨ βèèñ ƥℓáçèδ λèřè:\n"
 "\n !!!]"
 
-#: ..\..\..\Menu\OptionsRailDriver.cs:272
+#: ..\..\Menu\OptionsRailDriver.cs:279
 msgid ""
 "A listing of all Raildriver button assignments has been placed here:\n"
 "\n"
@@ -134,182 +129,197 @@ msgstr ""
 "[Â ℓïƨƭïñϱ ôƒ áℓℓ RáïℓδřïƲèř βúƭƭôñ áƨƨïϱñ₥èñƭƨ λáƨ βèèñ ƥℓáçèδ λèřè:\n"
 "\n !!!]"
 
-#: ..\..\..\Menu\KeyInputEditControl.Designer.cs:55
-#: ..\..\..\Menu\RDButtonInputControl.Designer.cs:49
-#: ..\..\..\Menu\TextInputControl.Designer.cs:47
+#: ..\..\Menu\KeyInputEditControl.Designer.cs:55
+#: ..\..\Menu\RDButtonInputControl.Designer.cs:49
+#: ..\..\Menu\TextInputControl.Designer.cs:47
 msgid "Accept changes"
 msgstr "[Âççèƥƭ çλáñϱèƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:766
-#: ..\..\..\Menu\TestingForm.Designer.cs:235
+#: ..\..\Menu\MainForm.Designer.cs:766
+#: ..\..\Menu\ResumeForm.Recovery.cs:386
+#: ..\..\Menu\TestingForm.Designer.cs:235
 msgid "Activity"
 msgstr "[ÂçƭïƲïƭ¥ !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:876
+#: ..\..\Menu\MainForm.cs:947
 msgid "Activity Briefing"
 msgstr "[ÂçƭïƲïƭ¥ ßřïèƒïñϱ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1255
+#: ..\..\Menu\Options.Designer.cs:1231
 msgid "Activity Options"
 msgstr "[ÂçƭïƲïƭ¥ Óƥƭïôñƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2214
+#: ..\..\Menu\ResumeForm.Recovery.cs:56
+msgid "Activity or path"
+msgstr "[ÂçƭïƲïƭ¥ ôř ƥáƭλ !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:2211
 msgid "Activity randomization"
 msgstr "[ÂçƭïƲïƭ¥ řáñδô₥ïƺáƭïôñ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2204
+#: ..\..\Menu\Options.Designer.cs:2201
 msgid "Activity weather randomization"
 msgstr "[ÂçƭïƲïƭ¥ ωèáƭλèř řáñδô₥ïƺáƭïôñ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:602
+#: ..\..\Menu\MainForm.Designer.cs:602
 msgid "Activity:"
 msgstr "[ÂçƭïƲïƭ¥: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:873
+#: ..\..\Menu\MainForm.cs:944
 #, csharp-format
 msgid "Activity: {0}"
 msgstr "[ÂçƭïƲïƭ¥: {0} !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:195
+#: ..\..\Menu\TestingForm.Designer.cs:195
 msgid "ActivityFilePath"
 msgstr "[ÂçƭïƲïƭ¥FïℓèÞáƭλ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1900
+#: ..\..\Menu\Options.Designer.cs:1905
 msgid "Add..."
 msgstr "[Âδδ... !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2327
+#: ..\..\Menu\Options.Designer.cs:2261
 msgid "Adhesion factor correction:"
 msgstr "[Âδλèƨïôñ ƒáçƭôř çôřřèçƭïôñ: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2317
+#: ..\..\Menu\Options.Designer.cs:2251
 msgid "Adhesion factor random change:"
 msgstr "[Âδλèƨïôñ ƒáçƭôř řáñδô₥ çλáñϱè: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1328
+#: ..\..\Menu\Options.Designer.cs:1304
 msgid "Adhesion moving average filter size"
 msgstr "[Âδλèƨïôñ ₥ôƲïñϱ áƲèřáϱè ƒïℓƭèř ƨïƺè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1357
+#: ..\..\Menu\Options.Designer.cs:1333
 msgid "Advanced adhesion model"
 msgstr "[ÂδƲáñçèδ áδλèƨïôñ ₥ôδèℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:344
+#: ..\..\Menu\Options.Designer.cs:334
 msgid "Alerter in cab"
 msgstr "[Âℓèřƭèř ïñ çáβ !!!]"
 
-#: ..\..\..\Menu\Options.cs:494
+#: ..\..\Menu\Options.cs:522
 #, csharp-format
 msgid "All detail (+{0}%)"
 msgstr "[Âℓℓ δèƭáïℓ (+{0}%) !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.cs:56
+#: ..\..\Menu\ImportExportSaveForm.cs:43
 msgid "All files"
 msgstr "[Âℓℓ ƒïℓèƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:676
+#: ..\..\Menu\Options.Designer.cs:675
 msgid "Also in external views"
 msgstr "[Âℓƨô ïñ èжƭèřñáℓ Ʋïèωƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:970
+#: ..\..\Menu\Options.Designer.cs:967
 msgid "Ambient daylight brightness:"
 msgstr "[Â₥βïèñƭ δá¥ℓïϱλƭ βřïϱλƭñèƨƨ: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1232
+#: ..\..\Menu\Options.Designer.cs:1208
 msgid "At game start,"
 msgstr "[Âƭ ϱá₥è ƨƭářƭ, !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:705
+#: ..\..\Menu\Options.Designer.cs:704
 msgid "Audio"
 msgstr "[Âúδïô !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2489
+#: ..\..\Menu\Options.Designer.cs:2423
 msgid "Automatically tune settings to keep performance level"
 msgstr "[Âúƭô₥áƭïçáℓℓ¥ ƭúñè ƨèƭƭïñϱƨ ƭô ƙèèƥ ƥèřƒôř₥áñçè ℓèƲèℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2116
+#: ..\..\Menu\Options.Designer.cs:2121
 msgid "Available Update in this mode:"
 msgstr "[ÂƲáïℓáβℓè Ûƥδáƭè ïñ ƭλïƨ ₥ôδè: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:314
+#: ..\..\Menu\Options.Designer.cs:304
 msgid "Brake pipe charging rate (PSI/s)"
 msgstr "[ßřáƙè ƥïƥè çλářϱïñϱ řáƭè (Þ§Ì/ƨ) !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1347
+#: ..\..\Menu\Options.Designer.cs:1323
 msgid "Break couplers"
 msgstr "[ßřèáƙ çôúƥℓèřƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1478
+#: ..\..\Menu\Options.Designer.cs:1454
 msgid "Calibrate the lever position reading"
 msgstr "[Çáℓïβřáƭè ƭλè ℓèƲèř ƥôƨïƭïôñ řèáδïñϱ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1477
+#: ..\..\Menu\Options.Designer.cs:1453
 msgid "Calibration"
 msgstr "[Çáℓïβřáƭïôñ !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:82
-#: ..\..\..\Menu\Options.Designer.cs:334
+#: ..\..\Menu\TestingForm.Designer.cs:82
+#: ..\..\Menu\Options.Designer.cs:324
 msgid "Cancel"
 msgstr "[Çáñçèℓ !!!]"
 
-#: ..\..\..\Menu\KeyInputEditControl.Designer.cs:67
-#: ..\..\..\Menu\RDButtonInputControl.Designer.cs:60
-#: ..\..\..\Menu\TextInputControl.Designer.cs:59
+#: ..\..\Menu\KeyInputEditControl.Designer.cs:67
+#: ..\..\Menu\RDButtonInputControl.Designer.cs:60
+#: ..\..\Menu\TextInputControl.Designer.cs:59
 msgid "Cancel changes"
 msgstr "[Çáñçèℓ çλáñϱèƨ !!!]"
 
-#: ..\..\..\Menu\Options.cs:576
+#: ..\..\Menu\Options.cs:612
 #, csharp-format
 msgid ""
-"Cannot use content from any folder inside the Open Rails folder {0}\n"
+"Cannot use content from any folder inside the {0} folder {1}\n"
 "\n"
 msgstr ""
-"[Çáññôƭ úƨè çôñƭèñƭ ƒřô₥ áñ¥ ƒôℓδèř ïñƨïδè ƭλè Óƥèñ Ráïℓƨ ƒôℓδèř {0}\n"
+"[Çáññôƭ úƨè çôñƭèñƭ ƒřô₥ áñ¥ ƒôℓδèř ïñƨïδè ƭλè {0} ƒôℓδèř {1}\n"
 "\n !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1853
+#: ..\..\Menu\Options.Designer.cs:1858
 msgid "Change..."
 msgstr "[Çλáñϱè... !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1407
-#: ..\..\..\Menu\Options.Designer.cs:1454
+#: ..\..\Menu\Options.Designer.cs:1383
+#: ..\..\Menu\Options.Designer.cs:1430
 msgid "Check"
 msgstr "[Çλèçƙ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1408
+#: ..\..\Menu\Options.Designer.cs:1384
 msgid "Check for incorrect key assignments."
 msgstr "[Çλèçƙ ƒôř ïñçôřřèçƭ ƙè¥ áƨƨïϱñ₥èñƭƨ. !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:176
+#: ..\..\Menu\TestingForm.Designer.cs:176
 msgid "Clear sort"
 msgstr "[Çℓèář ƨôřƭ !!!]"
 
-#: ..\..\..\Menu\OptionsRailDriver.cs:186
+#: ..\..\Menu\OptionsRailDriver.cs:192
 msgid "Click to change this button"
 msgstr "[Çℓïçƙ ƭô çλáñϱè ƭλïƨ βúƭƭôñ !!!]"
 
-#: ..\..\..\Menu\OptionsKeyboard.cs:96
+#: ..\..\Menu\OptionsKeyboard.cs:101
 msgid "Click to change this key"
 msgstr "[Çℓïçƙ ƭô çλáñϱè ƭλïƨ ƙè¥ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:624
+#: ..\..\Menu\ResumeForm.Recovery.cs:57
+#: ..\..\Menu\ResumeForm.Designer.cs:644
+msgid "Consist"
+msgstr "[Çôñƨïƨƭ !!!]"
+
+#: ..\..\Menu\MainForm.Designer.cs:624
 msgid "Consist:"
 msgstr "[Çôñƨïƨƭ: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:906
+#: ..\..\Menu\MainForm.cs:978
 #, csharp-format
 msgid "Consist: {0}"
 msgstr "[Çôñƨïƨƭ: {0} !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1805
+#: ..\..\Menu\Options.Designer.cs:1782
 msgid "Content"
 msgstr "[Çôñƭèñƭ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:313
+#: ..\..\Menu\ResumeForm.Recovery.cs:53
+#: ..\..\Menu\ResumeForm.Designer.cs:624
+msgid "Content folder"
+msgstr "[Çôñƭèñƭ ƒôℓδèř !!!]"
+
+#: ..\..\Menu\MainForm.Designer.cs:313
 msgid "Content Folder:"
 msgstr "[Çôñƭèñƭ Fôℓδèř: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1818
+#: ..\..\Menu\Options.Designer.cs:1823
 msgid ""
 "Content folders contain the game content. Add each full and mini-route MSTS "
 "installation."
@@ -317,7 +327,11 @@ msgstr ""
 "[Çôñƭèñƭ ƒôℓδèřƨ çôñƭáïñ ƭλè ϱá₥è çôñƭèñƭ. Âδδ èáçλ ƒúℓℓ áñδ ₥ïñï-řôúƭè M§T§ "
 "ïñƨƭáℓℓáƭïôñ. !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2106
+#: ..\..\Menu\MainForm.cs:521
+msgid "Content import could not finish. Check the import log and try again."
+msgstr "[Çôñƭèñƭ ï₥ƥôřƭ çôúℓδ ñôƭ ƒïñïƨλ. Çλèçƙ ƭλè ï₥ƥôřƭ ℓôϱ áñδ ƭř¥ áϱáïñ. !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:2111
 msgid ""
 "Continously integrated updates from development process. These versions may "
 "contain serious defect, and not all features shows here may be merged into "
@@ -327,7 +341,7 @@ msgstr ""
 "çôñƭáïñ ƨèřïôúƨ δèƒèçƭ, áñδ ñôƭ áℓℓ ƒèáƭúřèƨ ƨλôωƨ λèřè ₥á¥ βè ₥èřϱèδ ïñƭô "
 "ƥúβℓïç řèℓèáƨèƨ.\r\n !!!]"
 
-#: ..\..\..\Menu\Options.cs:292
+#: ..\..\Menu\Options.cs:307
 msgid ""
 "Continue with conflicting button assignments?\n"
 "\n"
@@ -335,7 +349,7 @@ msgstr ""
 "[Çôñƭïñúè ωïƭλ çôñƒℓïçƭïñϱ βúƭƭôñ áƨƨïϱñ₥èñƭƨ?\n"
 "\n !!!]"
 
-#: ..\..\..\Menu\Options.cs:288
+#: ..\..\Menu\Options.cs:303
 msgid ""
 "Continue with conflicting key assignments?\n"
 "\n"
@@ -343,230 +357,308 @@ msgstr ""
 "[Çôñƭïñúè ωïƭλ çôñƒℓïçƭïñϱ ƙè¥ áƨƨïϱñ₥èñƭƨ?\n"
 "\n !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2243
+#: ..\..\Menu\Options.Designer.cs:2240
 msgid "Correct questionable braking parameters"
 msgstr "[Çôřřèçƭ 9úèƨƭïôñáβℓè βřáƙïñϱ ƥářá₥èƭèřƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:829
+#: ..\..\Menu\ImportExportSaveForm.cs:110
+msgid "Could not include the checkpoint replay. Export the save without it?"
+msgstr "[Çôúℓδ ñôƭ ïñçℓúδè ƭλè çλèçƙƥôïñƭ řèƥℓá¥. Éжƥôřƭ ƭλè ƨáƲè ωïƭλôúƭ ïƭ? !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:300
+msgid ""
+"Could not list saved checkpoints. You can still recover from the journal."
+msgstr ""
+"[Çôúℓδ ñôƭ ℓïƨƭ ƨáƲèδ çλèçƙƥôïñƭƨ. Ýôú çáñ ƨƭïℓℓ řèçôƲèř ƒřô₥ ƭλè Jôúřñáℓ. !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:168
+#, csharp-format
+msgid "Could not open the saved checkpoint '{0}'."
+msgstr "[Çôúℓδ ñôƭ ôƥèñ ƭλè ƨáƲèδ çλèçƙƥôïñƭ '{0}'. !!!]"
+
+#: ..\..\Menu\ResumeForm.cs:460
+msgid "Could not read the deleted saves. Check the log for details."
+msgstr "[Çôúℓδ ñôƭ řèáδ ƭλè δèℓèƭèδ ƨáƲèƨ. Çλèçƙ ƭλè ℓôϱ ƒôř δèƭáïℓƨ. !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:248
+msgid "Could not read the recovery folder. Check the log for details."
+msgstr "[Çôúℓδ ñôƭ řèáδ ƭλè řèçôƲèř¥ ƒôℓδèř. Çλèçƙ ƭλè ℓôϱ ƒôř δèƭáïℓƨ. !!!]"
+
+#: ..\..\Menu\MainForm.Designer.cs:829
 msgid "Create new profile"
 msgstr "[Çřèáƭè ñèω ƥřôƒïℓè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2027
+#: ..\..\Menu\Options.Designer.cs:2032
 msgid "Current Version:"
 msgstr "[Çúřřèñƭ Vèřƨïôñ: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1317
+#: ..\..\Menu\Options.Designer.cs:1293
 msgid "Curve dependent speed limit"
 msgstr "[ÇúřƲè δèƥèñδèñƭ ƨƥèèδ ℓï₥ïƭ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1612
+#: ..\..\Menu\Options.Designer.cs:1588
 msgid "Data logger"
 msgstr "[Ðáƭá ℓôϱϱèř !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:422
+#: ..\..\Menu\MainForm.Designer.cs:422
 msgid "Day:"
 msgstr "[Ðá¥: !!!]"
 
-#: ..\..\..\Menu\Options.cs:490
+#: ..\..\Menu\Options.cs:518
 #, csharp-format
 msgid "Default detail (+{0}%)"
 msgstr "[Ðèƒáúℓƭ δèƭáïℓ (+{0}%) !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2388
+#: ..\..\Menu\Options.Designer.cs:2322
 msgid "Default is 0%"
 msgstr "[Ðèƒáúℓƭ ïƨ 0% !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2419
+#: ..\..\Menu\Options.Designer.cs:2353
 msgid "Default is 10%"
 msgstr "[Ðèƒáúℓƭ ïƨ 10% !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1005
+#: ..\..\Menu\Options.Designer.cs:1002
 msgid "Default is 100%"
 msgstr "[Ðèƒáúℓƭ ïƨ 100% !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2435
+#: ..\..\Menu\Options.Designer.cs:2369
 msgid "Default is 130%"
 msgstr "[Ðèƒáúℓƭ ïƨ 130% !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1395
-#: ..\..\..\Menu\Options.Designer.cs:1465
+#: ..\..\Menu\Options.Designer.cs:1371
+#: ..\..\Menu\Options.Designer.cs:1441
 msgid "Defaults"
 msgstr "[Ðèƒáúℓƭƨ !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:207
+#: ..\..\Menu\TestingForm.Designer.cs:207
 msgid "DefaultSort"
 msgstr "[Ðèƒáúℓƭ§ôřƭ !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:131
-#: ..\..\..\Menu\Options.Designer.cs:1827
+#: ..\..\Menu\ResumeForm.Designer.cs:236
+#: ..\..\Menu\Options.Designer.cs:1832
 msgid "Delete"
 msgstr "[Ðèℓèƭè !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:166
+#: ..\..\Menu\ResumeForm.Designer.cs:271
 msgid "Delete all invalid saves"
 msgstr "[Ðèℓèƭè áℓℓ ïñƲáℓïδ ƨáƲèƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:849
+#: ..\..\Menu\MainForm.Designer.cs:849
 msgid "Delete selected profile"
 msgstr "[Ðèℓèƭè ƨèℓèçƭèδ ƥřôƒïℓè !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:132
+#: ..\..\Menu\ResumeForm.Designer.cs:237
 msgid "Deletes the currently selected save or saves."
 msgstr "[Ðèℓèƭèƨ ƭλè çúřřèñƭℓ¥ ƨèℓèçƭèδ ƨáƲè ôř ƨáƲèƨ. !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:153
+#: ..\..\Menu\TestingForm.Designer.cs:153
 msgid "Details"
 msgstr "[Ðèƭáïℓƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2054
+#: ..\..\Menu\Options.Designer.cs:2059
 msgid "Developer Test releases"
 msgstr "[ÐèƲèℓôƥèř Tèƨƭ řèℓèáƨèƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1241
+#: ..\..\Menu\Options.Designer.cs:1217
 msgid "Diesel - run engines"
 msgstr "[Ðïèƨèℓ - řúñ èñϱïñèƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:875
+#: ..\..\Menu\MainForm.cs:946
 msgid "Difficulty:"
 msgstr "[Ðïƒƒïçúℓƭ¥: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1970
+#: ..\..\Menu\Options.Designer.cs:1975
 msgid "Directory"
 msgstr "[Ðïřèçƭôř¥ !!!]"
 
-#: ..\..\..\Menu\Options.cs:475
+#: ..\..\Menu\Options.cs:502
 msgid "Disabled"
 msgstr "[Ðïƨáβℓèδ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1040
-#: ..\..\..\Menu\Options.Designer.cs:2479
+#: ..\..\Menu\Options.Designer.cs:1025
+msgid "Distance mountains Viewing distance (km)"
+msgstr "[Ðïƨƭáñçè ₥ôúñƭáïñƨ Vïèωïñϱ δïƨƭáñçè (ƙ₥) !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:1037
+#: ..\..\Menu\Options.Designer.cs:2413
 msgid "Distance to see mountains"
 msgstr "[Ðïƨƭáñçè ƭô ƨèè ₥ôúñƭáïñƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1050
-msgid "Distant mountains"
-msgstr "[Ðïƨƭáñƭ ₥ôúñƭáïñƨ !!!]"
-
-#: ..\..\..\Menu\MainForm.Designer.cs:490
+#: ..\..\Menu\MainForm.Designer.cs:490
 msgid "Documents ▼"
 msgstr "[Ðôçú₥èñƭƨ ▼ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:959
+#: ..\..\Menu\Options.Designer.cs:956
 msgid "Double overhead wires"
 msgstr "[Ðôúβℓè ôƲèřλèáδ ωïřèƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:839
+#: ..\..\Menu\ResumeForm.Recovery.cs:361
+msgid "Driving session unknown"
+msgstr "[ÐřïƲïñϱ ƨèƨƨïôñ úñƙñôωñ !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:362
+#, csharp-format
+msgid "Driving session: {0}"
+msgstr "[ÐřïƲïñϱ ƨèƨƨïôñ: {0} !!!]"
+
+#: ..\..\Menu\MainForm.Designer.cs:839
 msgid "Duplicate selected profile"
 msgstr "[Ðúƥℓïçáƭè ƨèℓèçƭèδ ƥřôƒïℓè !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:874
+#: ..\..\Menu\MainForm.cs:945
 msgid "Duration:"
 msgstr "[Ðúřáƭïôñ: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1178
+#: ..\..\Menu\Options.Designer.cs:1154
 msgid "Dynamic shadows"
 msgstr "[Ð¥ñá₥ïç ƨλáδôωƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2088
+#: ..\..\Menu\Options.cs:425
+msgid "Each content registration needs a name and a folder."
+msgstr "[Éáçλ çôñƭèñƭ řèϱïƨƭřáƭïôñ ñèèδƨ á ñá₥è áñδ á ƒôℓδèř. !!!]"
+
+#: ..\..\Menu\Options.cs:431
+#, csharp-format
+msgid ""
+"Each content registration needs a unique name and folder. Check the "
+"registration for {0}."
+msgstr ""
+"[Éáçλ çôñƭèñƭ řèϱïƨƭřáƭïôñ ñèèδƨ á úñï9úè ñá₥è áñδ ƒôℓδèř. Çλèçƙ ƭλè "
+"řèϱïƨƭřáƭïôñ ƒôř {0}. !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:2093
 msgid "Early access versions for testing in a wider community."
 msgstr "[Éářℓ¥ áççèƨƨ Ʋèřƨïôñƨ ƒôř ƭèƨƭïñϱ ïñ á ωïδèř çô₥₥úñïƭ¥. !!!]"
 
-#: ..\..\..\Menu\Options.cs:450
+#: ..\..\Menu\Options.cs:477
 msgid "Easy"
 msgstr "[Éáƨ¥ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1222
+#: ..\..\Menu\Options.Designer.cs:1198
 msgid "Electric - connect power"
 msgstr "[Éℓèçƭřïç - çôññèçƭ ƥôωèř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:608
+#: ..\..\Menu\Options.cs:116
+msgid "Enable recovery recording"
+msgstr "[Éñáβℓè řèçôƲèř¥ řèçôřδïñϱ !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:607
 msgid "Enable TCS scripts"
 msgstr "[Éñáβℓè TÇ§ ƨçřïƥƭƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:586
+#: ..\..\Menu\Options.Designer.cs:585
 msgid "Enable WebServer"
 msgstr "[Éñáβℓè Wèβ§èřƲèř !!!]"
 
-#: ..\..\..\Menu\ResumeForm.cs:195
+#: ..\..\Menu\ResumeForm.cs:265
 #, csharp-format
 msgid ""
 "Error: File '{0}' is invalid or corrupted.\n"
 msgstr ""
 "[Éřřôř: Fïℓè '{0}' ïƨ ïñƲáℓïδ ôř çôřřúƥƭèδ.\n !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:266
+#: ..\..\Menu\TestingForm.Designer.cs:266
 msgid "Errors"
 msgstr "[Éřřôřƨ !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:391
+#: ..\..\Menu\ResumeForm.Designer.cs:206
 msgid "Eval"
 msgstr "[ÉƲáℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1739
+#: ..\..\Menu\Options.Designer.cs:1715
 msgid "Evaluation"
 msgstr "[ÉƲáℓúáƭïôñ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2173
+#: ..\..\Menu\ResumeForm.Recovery.cs:61
+#: ..\..\Menu\ResumeForm.Designer.cs:747
+msgid "Exact Continue"
+msgstr "[Éжáçƭ Çôñƭïñúè !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:2170
 msgid "Experimental"
 msgstr "[Éжƥèřï₥èñƭáℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2578
+#: ..\..\Menu\Options.Designer.cs:2489
 msgid ""
 "Experimental features that may slow down the game, use at your own risk."
 msgstr ""
 "[Éжƥèřï₥èñƭáℓ ƒèáƭúřèƨ ƭλáƭ ₥á¥ ƨℓôω δôωñ ƭλè ϱá₥è, úƨè áƭ ¥ôúř ôωñ řïƨƙ. !!!]"
 
-#: ..\..\..\Menu\ResumeForm.cs:112
+#: ..\..\Menu\ResumeForm.Recovery.cs:388
+msgid "Explore"
+msgstr "[Éжƥℓôřè !!!]"
+
+#: ..\..\Menu\ResumeForm.cs:130
+#: ..\..\Menu\ResumeForm.Recovery.cs:387
 msgid "Explore in Activity Mode"
 msgstr "[Éжƥℓôřè ïñ ÂçƭïƲïƭ¥ Môδè !!!]"
 
-#: ..\..\..\Menu\ResumeForm.cs:111
+#: ..\..\Menu\ResumeForm.cs:129
 msgid "Explore Route"
 msgstr "[Éжƥℓôřè Rôúƭè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1383
-#: ..\..\..\Menu\Options.Designer.cs:1443
+#: ..\..\Menu\Options.Designer.cs:1359
+#: ..\..\Menu\Options.Designer.cs:1419
 msgid "Export"
 msgstr "[Éжƥôřƭ !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.Designer.cs:52
+#: ..\..\Menu\ImportExportSaveForm.Designer.cs:52
 msgid "Export to Save Pack"
 msgstr "[Éжƥôřƭ ƭô §áƲè Þáçƙ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:865
+#: ..\..\Menu\Options.Designer.cs:862
 msgid "Extend object maximum viewing distance to horizon"
 msgstr "[Éжƭèñδ ôβJèçƭ ₥áжï₥ú₥ Ʋïèωïñϱ δïƨƭáñçè ƭô λôřïƺôñ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1287
+#: ..\..\Menu\ResumeForm.Recovery.cs:52
+#: ..\..\Menu\ResumeForm.Designer.cs:592
+msgid "Filter by activity, path, or mode"
+msgstr "[Fïℓƭèř β¥ áçƭïƲïƭ¥, ƥáƭλ, ôř ₥ôδè !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:50
+#: ..\..\Menu\ResumeForm.Designer.cs:559
+msgid "Filter by content folder"
+msgstr "[Fïℓƭèř β¥ çôñƭèñƭ ƒôℓδèř !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:51
+#: ..\..\Menu\ResumeForm.Designer.cs:578
+msgid "Filter by route"
+msgstr "[Fïℓƭèř β¥ řôúƭè !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:1263
 msgid "Forced red at station stops"
 msgstr "[Fôřçèδ řèδ áƭ ƨƭáƭïôñ ƨƭôƥƨ !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:290
+#: ..\..\Menu\TestingForm.Designer.cs:290
 msgid "FPS"
 msgstr "[FÞ§ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:127
+#: ..\..\Menu\MainForm.Designer.cs:127
 msgid "Free Train Simulator"
 msgstr "[Fřèè Třáïñ §ï₥úℓáƭôř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1537
+#: ..\..\Menu\Options.Designer.cs:1513
 msgid "Full Range Throttle"
 msgstr "[Fúℓℓ Ráñϱè Tλřôƭƭℓè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:896
-msgid "FullScreen"
-msgstr "[Fúℓℓ§çřèèñ !!!]"
+#: ..\..\Menu\Options.Designer.cs:903
+msgid "Full screen using system screen resolution"
+msgstr "[Fúℓℓ ƨçřèèñ úƨïñϱ ƨ¥ƨƭè₥ ƨçřèèñ řèƨôℓúƭïôñ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2501
+#: ..\..\Menu\Options.Designer.cs:893
+msgid "FullScreen (scaled)"
+msgstr "[Fúℓℓ§çřèèñ (ƨçáℓèδ) !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:2435
 msgid "Gauge (mm)"
 msgstr "[Gáúϱè (₥₥) !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:414
+#: ..\..\Menu\Options.Designer.cs:405
 msgid "General"
 msgstr "[Gèñèřáℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1384
-#: ..\..\..\Menu\Options.Designer.cs:1444
+#: ..\..\Menu\Options.Designer.cs:1360
+#: ..\..\Menu\Options.Designer.cs:1420
 msgid ""
 "Generate a listing of your keyboard assignments.  \r\n"
 "The output is placed on your desktop."
@@ -574,151 +666,173 @@ msgstr ""
 "[Gèñèřáƭè á ℓïƨƭïñϱ ôƒ ¥ôúř ƙè¥βôářδ áƨƨïϱñ₥èñƭƨ.  \r\n"
 "Tλè ôúƭƥúƭ ïƨ ƥℓáçèδ ôñ ¥ôúř δèƨƙƭôƥ. !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1159
-msgid "Glass on in-game windows"
-msgstr "[Gℓáƨƨ ôñ ïñ-ϱá₥è ωïñδôωƨ !!!]"
-
-#: ..\..\..\Menu\Options.cs:460
+#: ..\..\Menu\Options.cs:487
 msgid "Good luck!"
 msgstr "[Gôôδ ℓúçƙ! !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:323
+#: ..\..\Menu\Options.Designer.cs:313
 msgid "Graduated release air brakes"
 msgstr "[Gřáδúáƭèδ řèℓèáƨè áïř βřáƙèƨ !!!]"
 
-#: ..\..\..\Menu\Options.cs:456
+#: ..\..\Menu\Options.cs:483
 msgid "Hard"
 msgstr "[Hářδ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:646
+#: ..\..\Menu\MainForm.Designer.cs:646
 msgid "Heading to:"
 msgstr "[Hèáδïñϱ ƭô: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:882
-#: ..\..\..\Menu\MainForm.cs:915
+#: ..\..\Menu\MainForm.cs:953
+#: ..\..\Menu\MainForm.cs:988
 #, csharp-format
 msgid "Heading to: {0}"
 msgstr "[Hèáδïñϱ ƭô: {0} !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:228
+#: ..\..\Menu\MainForm.Designer.cs:228
 msgid "Host:Port"
 msgstr "[Hôƨƭ:Þôřƭ !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.Designer.cs:100
+#: ..\..\Menu\ImportExportSaveForm.cs:55
+#, csharp-format
+msgid ""
+"Import a separate copy for route '{0}' in content folder '{1}'? Choose No to "
+"keep the pack's original folder association."
+msgstr ""
+"[Ì₥ƥôřƭ á ƨèƥářáƭè çôƥ¥ ƒôř řôúƭè '{0}' ïñ çôñƭèñƭ ƒôℓδèř '{1}'? Çλôôƨè Nô ƭô "
+"ƙèèƥ ƭλè ƥáçƙ'ƨ ôřïϱïñáℓ ƒôℓδèř áƨƨôçïáƭïôñ. !!!]"
+
+#: ..\..\Menu\ImportExportSaveForm.Designer.cs:100
 msgid "Import and export saved games"
 msgstr "[Ì₥ƥôřƭ áñδ èжƥôřƭ ƨáƲèδ ϱá₥èƨ !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.Designer.cs:63
+#: ..\..\Menu\ImportExportSaveForm.Designer.cs:63
 msgid "Import Save Pack"
 msgstr "[Ì₥ƥôřƭ §áƲè Þáçƙ !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:178
+#: ..\..\Menu\ResumeForm.Designer.cs:283
 msgid "Import/ export"
 msgstr "[Ì₥ƥôřƭ/ èжƥôřƭ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1844
+#: ..\..\Menu\Options.Designer.cs:1849
 msgid "Installation profile"
 msgstr "[Ìñƨƭáℓℓáƭïôñ ƥřôƒïℓè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1759
+#: ..\..\Menu\Options.Designer.cs:1735
 msgid "Interval (sec)"
 msgstr "[ÌñƭèřƲáℓ (ƨèç) !!!]"
 
-#: ..\..\..\Menu\TextInputControl.cs:61
+#: ..\..\Menu\TextInputControl.cs:61
 msgid "Invalid characters detected, please check!"
 msgstr "[ÌñƲáℓïδ çλářáçƭèřƨ δèƭèçƭèδ, ƥℓèáƨè çλèçƙ! !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:196
+#: ..\..\Menu\Options.cs:613
+msgid "Invalid content location"
+msgstr "[ÌñƲáℓïδ çôñƭèñƭ ℓôçáƭïôñ !!!]"
+
+#: ..\..\Menu\ResumeForm.Designer.cs:341
 msgid "Invalid saves"
 msgstr "[ÌñƲáℓïδ ƨáƲèƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1373
+#: ..\..\Menu\ResumeForm.Recovery.cs:401
+msgid "Journal recording"
+msgstr "[Jôúřñáℓ řèçôřδïñϱ !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:1349
 msgid "Keyboard"
 msgstr "[Kè¥βôářδ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:657
+#: ..\..\Menu\Options.Designer.cs:656
 msgid "Language"
 msgstr "[£áñϱúáϱè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1488
+#: ..\..\Menu\ResumeForm.Recovery.cs:58
+#: ..\..\Menu\ResumeForm.Designer.cs:649
+msgid "Last updated"
+msgstr "[£áƨƭ úƥδáƭèδ !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:1464
 msgid "Legend"
 msgstr "[£èϱèñδ !!!]"
 
-#: ..\..\..\Menu\Options.cs:488
+#: ..\..\Menu\Options.cs:516
 #, csharp-format
 msgid "Less detail (-{0}%)"
 msgstr "[£èƨƨ δèƭáïℓ (-{0}%) !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2184
-#: ..\..\..\Menu\Options.Designer.cs:2224
-#: ..\..\..\Menu\Options.Designer.cs:2546
+#: ..\..\Menu\Options.Designer.cs:2181
+#: ..\..\Menu\Options.Designer.cs:2221
+#: ..\..\Menu\Options.Designer.cs:2457
 msgid "Level"
 msgstr "[£èƲèℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2337
+#: ..\..\Menu\Options.Designer.cs:2271
 msgid "Level of detail bias:"
 msgstr "[£èƲèℓ ôƒ δèƭáïℓ βïáƨ: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2406
+#: ..\..\Menu\Options.Designer.cs:2340
 msgid "Level:"
 msgstr "[£èƲèℓ: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1455
-#: ..\..\..\Menu\Options.Designer.cs:1466
+#: ..\..\Menu\Options.Designer.cs:1431
+#: ..\..\Menu\Options.Designer.cs:1442
 msgid "Load the factory default button assignments."
 msgstr "[£ôáδ ƭλè ƒáçƭôř¥ δèƒáúℓƭ βúƭƭôñ áƨƨïϱñ₥èñƭƨ. !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1396
+#: ..\..\Menu\Options.Designer.cs:1372
 msgid "Load the factory default key assignments."
 msgstr "[£ôáδ ƭλè ƒáçƭôř¥ δèƒáúℓƭ ƙè¥ áƨƨïϱñ₥èñƭƨ. !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:278
+#: ..\..\Menu\TestingForm.Designer.cs:278
 msgid "Load Time"
 msgstr "[£ôáδ Tï₥è !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1265
+#: ..\..\Menu\ResumeForm.Recovery.cs:214
+msgid "Loading recovery sessions…"
+msgstr "[£ôáδïñϱ řèçôƲèř¥ ƨèƨƨïôñƨ… !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:1241
 msgid "Location-linked passing path processing"
 msgstr "[£ôçáƭïôñ-ℓïñƙèδ ƥáƨƨïñϱ ƥáƭλ ƥřôçèƨƨïñϱ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:613
+#: ..\..\Menu\MainForm.Designer.cs:613
 msgid "Locomotive:"
 msgstr "[£ôçô₥ôƭïƲè: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:869
-#: ..\..\..\Menu\MainForm.cs:909
+#: ..\..\Menu\MainForm.cs:940
+#: ..\..\Menu\MainForm.cs:981
 #, csharp-format
 msgid "Locomotive: {0}"
 msgstr "[£ôçô₥ôƭïƲè: {0} !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1664
+#: ..\..\Menu\Options.Designer.cs:1640
 msgid "Log miscellaneous data"
 msgstr "[£ôϱ ₥ïƨçèℓℓáñèôúƨ δáƭá !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1674
+#: ..\..\Menu\Options.Designer.cs:1650
 msgid "Log performance data"
 msgstr "[£ôϱ ƥèřƒôř₥áñçè δáƭá !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1704
+#: ..\..\Menu\Options.Designer.cs:1680
 msgid "Log physics data"
 msgstr "[£ôϱ ƥλ¥ƨïçƨ δáƭá !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1768
+#: ..\..\Menu\Options.Designer.cs:1744
 msgid "Log station stops"
 msgstr "[£ôϱ ƨƭáƭïôñ ƨƭôƥƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1714
+#: ..\..\Menu\Options.Designer.cs:1690
 msgid "Log Steam performance data"
 msgstr "[£ôϱ §ƭèá₥ ƥèřƒôř₥áñçè δáƭá !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1789
+#: ..\..\Menu\Options.Designer.cs:1765
 msgid "Log train speed"
 msgstr "[£ôϱ ƭřáïñ ƨƥèèδ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:146
+#: ..\..\Menu\MainForm.Designer.cs:146
 msgid "Logging"
 msgstr "[£ôϱϱïñϱ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:754
+#: ..\..\Menu\Options.Designer.cs:753
 msgid ""
 "Min 0 Max 100. Higher: louder sound\r\n"
 "\r\n"
@@ -726,137 +840,144 @@ msgstr ""
 "[Mïñ 0 Máж 100. Hïϱλèř: ℓôúδèř ƨôúñδ\r\n"
 "\r\n !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2523
-msgid "Minimum length (m)"
-msgstr "[Mïñï₥ú₥ ℓèñϱƭλ (₥) !!!]"
+#: ..\..\Menu\ResumeForm.Recovery.cs:55
+#: ..\..\Menu\ResumeForm.Designer.cs:634
+msgid "Mode"
+msgstr "[Môδè !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:502
+#: ..\..\Menu\MainForm.Designer.cs:502
 msgid "Mode:"
 msgstr "[Môδè: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:989
+#: ..\..\Menu\Options.Designer.cs:986
 msgid "Model instancing"
 msgstr "[Môδèℓ ïñƨƭáñçïñϱ !!!]"
 
-#: ..\..\..\Menu\Options.cs:492
+#: ..\..\Menu\Options.cs:520
 #, csharp-format
 msgid "More detail (+{0}%)"
 msgstr "[Môřè δèƭáïℓ (+{0}%) !!!]"
 
-#: ..\..\..\Menu\Options.cs:452
+#: ..\..\Menu\Options.cs:479
 msgid "MSTS Compatible"
 msgstr "[M§T§ Çô₥ƥáƭïβℓè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2456
+#: ..\..\Menu\Options.Designer.cs:2390
 msgid "MSTS environments"
 msgstr "[M§T§ èñƲïřôñ₥èñƭƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:267
-#: ..\..\..\Menu\ResumeForm.cs:122
+#: ..\..\Menu\MainForm.Designer.cs:267
+#: ..\..\Menu\ResumeForm.cs:139
 msgid "Multiplayer"
 msgstr "[Múℓƭïƥℓá¥èř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:928
+#: ..\..\Menu\Options.Designer.cs:925
 msgid "MultiSampling (Anti-Aliasing):"
 msgstr "[Múℓƭï§á₥ƥℓïñϱ (Âñƭï-Âℓïáƨïñϱ): !!!]"
 
-#: ..\..\..\Menu\Options.cs:665
-#: ..\..\..\Menu\Options.cs:692
-#: ..\..\..\Menu\Options.Designer.cs:2017
-#: ..\..\..\Menu\Options.Designer.cs:2126
+#: ..\..\Menu\Options.cs:713
+#: ..\..\Menu\Options.cs:740
+#: ..\..\Menu\Options.Designer.cs:2022
+#: ..\..\Menu\Options.Designer.cs:2131
 msgid "n/a"
 msgstr "[ñ/á !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1962
+#: ..\..\Menu\Options.Designer.cs:1967
 msgid "Name"
 msgstr "[Ná₥è !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1873
+#: ..\..\Menu\Options.Designer.cs:1878
 msgid "Name:"
 msgstr "[Ná₥è: !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:886
+#: ..\..\Menu\MainForm.Designer.cs:886
 msgid "News"
 msgstr "[Nèωƨ !!!]"
 
-#: ..\..\..\Menu\Options.cs:486
+#: ..\..\Menu\Options.cs:514
 #, csharp-format
 msgid "No detail (-{0}%)"
 msgstr "[Nô δèƭáïℓ (-{0}%) !!!]"
 
-#: ..\..\..\Menu\OptionsKeyboard.cs:124
-#: ..\..\..\Menu\OptionsRailDriver.cs:265
+#: ..\..\Menu\OptionsKeyboard.cs:130
+#: ..\..\Menu\OptionsRailDriver.cs:272
 msgid "No errors found."
 msgstr "[Nô èřřôřƨ ƒôúñδ. !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:257
-#: ..\..\..\Menu\MainForm.Designer.cs:870
+#: ..\..\Menu\ResumeForm.Recovery.cs:287
+msgid "No saved games or journal recordings were found."
+msgstr "[Nô ƨáƲèδ ϱá₥èƨ ôř Jôúřñáℓ řèçôřδïñϱƨ ωèřè ƒôúñδ. !!!]"
+
+#: ..\..\Menu\MainForm.Designer.cs:870
+#: ..\..\Menu\MainForm.cs:255
 msgid "No update available"
 msgstr "[Nô úƥδáƭè áƲáïℓáβℓè !!!]"
 
-#: ..\..\..\Menu\Options.cs:454
+#: ..\..\Menu\Options.cs:481
 msgid "Normal"
 msgstr "[Nôř₥áℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:292
+#: ..\..\Menu\Options.Designer.cs:282
 msgid "OK"
 msgstr "[ÓK !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:896
+#: ..\..\Menu\MainForm.Designer.cs:896
 msgid "Open Log file location"
 msgstr "[Óƥèñ £ôϱ ƒïℓè ℓôçáƭïôñ !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.Designer.cs:41
+#: ..\..\Menu\ImportExportSaveForm.Designer.cs:41
 msgid "Open Save Packs folder"
 msgstr "[Óƥèñ §áƲè Þáçƙƨ ƒôℓδèř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1276
+#: ..\..\Menu\Options.Designer.cs:1252
 msgid "Open/close doors in AI trains"
 msgstr "[Óƥèñ/çℓôƨè δôôřƨ ïñ ÂÌ ƭřáïñƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:156
+#: ..\..\Menu\MainForm.Designer.cs:156
 msgid "Options"
 msgstr "[Óƥƭïôñƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:619
+#: ..\..\Menu\Options.Designer.cs:618
 msgid "Other units"
 msgstr "[Óƭλèř úñïƭƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1188
+#: ..\..\Menu\Options.Designer.cs:1164
 msgid "Overhead wire"
 msgstr "[ÓƲèřλèáδ ωïřè !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:165
+#: ..\..\Menu\TestingForm.Designer.cs:165
 msgid "Override user settings when running tests"
 msgstr "[ÓƲèřřïδè úƨèř ƨèƭƭïñϱƨ ωλèñ řúññïñϱ ƭèƨƭƨ !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:255
+#: ..\..\Menu\TestingForm.Designer.cs:255
 msgid "Passed"
 msgstr "[Þáƨƨèδ !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:348
+#: ..\..\Menu\ResumeForm.Designer.cs:163
+#: ..\..\Menu\ResumeForm.Designer.cs:639
 msgid "Path"
 msgstr "[Þáƭλ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1882
+#: ..\..\Menu\Options.Designer.cs:1887
 msgid "Path:"
 msgstr "[Þáƭλ: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:880
-#: ..\..\..\Menu\MainForm.cs:915
+#: ..\..\Menu\MainForm.cs:951
+#: ..\..\Menu\MainForm.cs:988
 #, csharp-format
 msgid "Path: {0}"
 msgstr "[Þáƭλ: {0} !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:265
-msgid "Pause replay at end"
-msgstr "[Þáúƨè řèƥℓá¥ áƭ èñδ !!!]"
+#: ..\..\Menu\ResumeForm.cs:105
+#: ..\..\Menu\ResumeForm.Designer.cs:388
+msgid "Pause manual replay at end"
+msgstr "[Þáúƨè ₥áñúáℓ řèƥℓá¥ áƭ èñδ !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:277
+#: ..\..\Menu\ResumeForm.Designer.cs:400
 msgid "Pause seconds before end:"
 msgstr "[Þáúƨè ƨèçôñδƨ βèƒôřè èñδ: !!!]"
 
-#: ..\..\..\Menu\ModelConverterProgress.Designer.cs:56
+#: ..\..\Menu\ModelConverterProgress.Designer.cs:56
 msgid ""
 "Please wait while content folders are being analyzed.\r\n"
 "This may take a few minutes to complete."
@@ -864,27 +985,15 @@ msgstr ""
 "[Þℓèáƨè ωáïƭ ωλïℓè çôñƭèñƭ ƒôℓδèřƨ ářè βèïñϱ áñáℓ¥ƺèδ.\r\n"
 "Tλïƨ ₥á¥ ƭáƙè á ƒèω ₥ïñúƭèƨ ƭô çô₥ƥℓèƭè. !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:567
+#: ..\..\Menu\Options.Designer.cs:566
 msgid "Port Number"
 msgstr "[Þôřƭ Nú₥βèř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2296
-msgid "Precipitation box height (m)"
-msgstr "[Þřèçïƥïƭáƭïôñ βôж λèïϱλƭ (₥) !!!]"
-
-#: ..\..\..\Menu\Options.Designer.cs:2254
-msgid "Precipitation box length (m)"
-msgstr "[Þřèçïƥïƭáƭïôñ βôж ℓèñϱƭλ (₥) !!!]"
-
-#: ..\..\..\Menu\Options.Designer.cs:2275
-msgid "Precipitation box width (m)"
-msgstr "[Þřèçïƥïƭáƭïôñ βôж ωïδƭλ (₥) !!!]"
-
-#: ..\..\..\Menu\KeyInputEditControl.Designer.cs:78
+#: ..\..\Menu\KeyInputEditControl.Designer.cs:78
 msgid "Press any key"
 msgstr "[Þřèƨƨ áñ¥ ƙè¥ !!!]"
 
-#: ..\..\..\Menu\RDButtonInputControl.Designer.cs:71
+#: ..\..\Menu\RDButtonInputControl.Designer.cs:71
 msgid ""
 "Press any RailDriver button to Assign. Press Backspace to remove an "
 "assignment."
@@ -892,31 +1001,42 @@ msgstr ""
 "[Þřèƨƨ áñ¥ RáïℓÐřïƲèř βúƭƭôñ ƭô Âƨƨïϱñ. Þřèƨƨ ßáçƙƨƥáçè ƭô řè₥ôƲè áñ "
 "áƨƨïϱñ₥èñƭ. !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:629
+#: ..\..\Menu\Options.Designer.cs:628
 msgid "Pressure unit"
 msgstr "[Þřèƨƨúřè úñïƭ !!!]"
 
-#: ..\..\..\Menu\TextInputControl.Designer.cs:72
+#: ..\..\Menu\TextInputControl.Designer.cs:72
 msgid "Profile Name"
 msgstr "[Þřôƒïℓè Ná₥è !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:804
+#: ..\..\Menu\MainForm.Designer.cs:804
 msgid "Profile:"
 msgstr "[Þřôƒïℓè: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2065
+#: ..\..\Menu\ResumeForm.Recovery.cs:49
+#, csharp-format
+msgid ""
+"Profile: {0}. Browse saved games and journal recordings by driving session."
+msgstr ""
+"[Þřôƒïℓè: {0}. ßřôωƨè ƨáƲèδ ϱá₥èƨ áñδ Jôúřñáℓ řèçôřδïñϱƨ β¥ δřïƲïñϱ ƨèƨƨïôñ. !!!]"
+
+#: ..\..\Menu\ResumeForm.Designer.cs:549
+msgid "Profile: {0}. Select a session to recover."
+msgstr "[Þřôƒïℓè: {0}. §èℓèçƭ á ƨèƨƨïôñ ƭô řèçôƲèř. !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:2070
 msgid "Public pre-Releases"
 msgstr "[Þúβℓïç ƥřè-Rèℓèáƨèƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2078
+#: ..\..\Menu\Options.Designer.cs:2083
 msgid "Public Releases"
 msgstr "[Þúβℓïç Rèℓèáƨèƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1433
+#: ..\..\Menu\Options.Designer.cs:1409
 msgid "RailDriver"
 msgstr "[RáïℓÐřïƲèř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2097
+#: ..\..\Menu\Options.Designer.cs:2102
 msgid ""
 "Recommended for general use. Stabilized versions and final feature "
 "implementations."
@@ -924,144 +1044,214 @@ msgstr ""
 "[Rèçô₥₥èñδèδ ƒôř ϱèñèřáℓ úƨè. §ƭáβïℓïƺèδ Ʋèřƨïôñƨ áñδ ƒïñáℓ ƒèáƭúřè "
 "ï₥ƥℓè₥èñƭáƭïôñƨ. !!!]"
 
-#: ..\..\..\Menu\OptionsRailDriver.cs:247
+#: ..\..\Menu\ResumeForm.Recovery.cs:418
+#, csharp-format
+msgid "Recording profile: {0}. Activity start: {1:t} · {2} · {3}. Session: {4}"
+msgstr "[Rèçôřδïñϱ ƥřôƒïℓè: {0}. ÂçƭïƲïƭ¥ ƨƭářƭ: {1:t} · {2} · {3}. §èƨƨïôñ: {4} !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:422
+#, csharp-format
+msgid ""
+"Recording profile: {0}. Explore in Activity Mode start: {1:t} · {2} · {3}. "
+"Session: {4}"
+msgstr ""
+"[Rèçôřδïñϱ ƥřôƒïℓè: {0}. Éжƥℓôřè ïñ ÂçƭïƲïƭ¥ Môδè ƨƭářƭ: {1:t} · {2} · {3}. "
+"§èƨƨïôñ: {4} !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:426
+#, csharp-format
+msgid "Recording profile: {0}. Explore start: {1:t} · {2} · {3}. Session: {4}"
+msgstr "[Rèçôřδïñϱ ƥřôƒïℓè: {0}. Éжƥℓôřè ƨƭářƭ: {1:t} · {2} · {3}. §èƨƨïôñ: {4} !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:60
+#: ..\..\Menu\ResumeForm.Designer.cs:758
+msgid "Recover"
+msgstr "[RèçôƲèř !!!]"
+
+#: ..\..\Menu\ResumeForm.Designer.cs:506
+msgid "Recovery (preview)"
+msgstr "[RèçôƲèř¥ (ƥřèƲïèω) !!!]"
+
+#: ..\..\Menu\Options.cs:66
+msgid "Refresh All"
+msgstr "[Rèƒřèƨλ Âℓℓ !!!]"
+
+#: ..\..\Menu\Options.cs:65
+msgid "Refresh Selected Folder"
+msgstr "[Rèƒřèƨλ §èℓèçƭèδ Fôℓδèř !!!]"
+
+#: ..\..\Menu\OptionsRailDriver.cs:254
 msgid "Remove all custom button assignments?"
 msgstr "[Rè₥ôƲè áℓℓ çúƨƭô₥ βúƭƭôñ áƨƨïϱñ₥èñƭƨ? !!!]"
 
-#: ..\..\..\Menu\OptionsKeyboard.cs:104
+#: ..\..\Menu\OptionsKeyboard.cs:110
 msgid "Remove all custom key assignments?"
 msgstr "[Rè₥ôƲè áℓℓ çúƨƭô₥ ƙè¥ áƨƨïϱñ₥èñƭƨ? !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:240
+#: ..\..\Menu\ResumeForm.Designer.cs:296
 msgid "Replay from previous save"
 msgstr "[Rèƥℓá¥ ƒřô₥ ƥřèƲïôúƨ ƨáƲè !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:251
+#: ..\..\Menu\ResumeForm.Recovery.cs:147
+#: ..\..\Menu\ResumeForm.Designer.cs:323
 msgid "Replay from start"
 msgstr "[Rèƥℓá¥ ƒřô₥ ƨƭářƭ !!!]"
 
-#: ..\..\..\Menu\KeyInputEditControl.Designer.cs:91
-#: ..\..\..\Menu\RDButtonInputControl.Designer.cs:85
+#: ..\..\Menu\ResumeForm.Recovery.cs:107
+#: ..\..\Menu\ResumeForm.Recovery.cs:147
+#: ..\..\Menu\ResumeForm.Designer.cs:724
+msgid "Replay to checkpoint"
+msgstr "[Rèƥℓá¥ ƭô çλèçƙƥôïñƭ !!!]"
+
+#: ..\..\Menu\KeyInputEditControl.Designer.cs:91
+#: ..\..\Menu\RDButtonInputControl.Designer.cs:85
 msgid "Reset to default"
 msgstr "[Rèƨèƭ ƭô δèƒáúℓƭ !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:145
-#: ..\..\..\Menu\ResumeForm.Designer.cs:179
+#: ..\..\Menu\ResumeForm.Designer.cs:284
 msgid "Restores all saves deleted in this session."
 msgstr "[Rèƨƭôřèƨ áℓℓ ƨáƲèƨ δèℓèƭèδ ïñ ƭλïƨ ƨèƨƨïôñ. !!!]"
 
-#: ..\..\..\Menu\ResumeForm.cs:212
-#, csharp-format
+#: ..\..\Menu\ResumeForm.cs:110
+#: ..\..\Menu\ResumeForm.Designer.cs:250
 msgid ""
-"Restoring from a save made by version {0} of {1} may be incompatible with "
-"current version {2}.\n"
-"\n"
-"Please do not report any problems that may result.\n"
-"\n"
-"Continue?"
+"Restores deleted saves to their original folders without replacing existing "
+"files."
 msgstr ""
-"[Rèƨƭôřïñϱ ƒřô₥ á ƨáƲè ₥áδè β¥ Ʋèřƨïôñ {0} ôƒ {1} ₥á¥ βè ïñçô₥ƥáƭïβℓè ωïƭλ "
-"çúřřèñƭ Ʋèřƨïôñ {2}.\n"
-"\n"
-"Þℓèáƨè δô ñôƭ řèƥôřƭ áñ¥ ƥřôβℓè₥ƨ ƭλáƭ ₥á¥ řèƨúℓƭ.\n"
-"\n"
-"Çôñƭïñúè? !!!]"
+"[Rèƨƭôřèƨ δèℓèƭèδ ƨáƲèƨ ƭô ƭλèïř ôřïϱïñáℓ ƒôℓδèřƨ ωïƭλôúƭ řèƥℓáçïñϱ èжïƨƭïñϱ "
+"ƒïℓèƨ. !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:119
+#: ..\..\Menu\ResumeForm.Designer.cs:224
 msgid "Resume"
 msgstr "[Rèƨú₥è !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:167
+#: ..\..\Menu\ResumeForm.Recovery.cs:106
+#: ..\..\Menu\ResumeForm.Designer.cs:714
+msgid "Resume saved checkpoint"
+msgstr "[Rèƨú₥è ƨáƲèδ çλèçƙƥôïñƭ !!!]"
+
+#: ..\..\Menu\MainForm.Designer.cs:167
 msgid "Resume/ Replay..."
 msgstr "[Rèƨú₥è/ Rèƥℓá¥... !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:686
+#: ..\..\Menu\Options.Designer.cs:685
 msgid "Retainer valve on all cars"
 msgstr "[Rèƭáïñèř ƲáℓƲè ôñ áℓℓ çářƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1560
+#: ..\..\Menu\Options.Designer.cs:1536
 msgid "Reverse Auto Brake Direction"
 msgstr "[RèƲèřƨè Âúƭô ßřáƙè Ðïřèçƭïôñ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1549
+#: ..\..\Menu\Options.Designer.cs:1525
 msgid "Reverse Independent Brake Direction"
 msgstr "[RèƲèřƨè Ìñδèƥèñδèñƭ ßřáƙè Ðïřèçƭïôñ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1527
+#: ..\..\Menu\Options.Designer.cs:1503
 msgid "Reverse Levers"
 msgstr "[RèƲèřƨè £èƲèřƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1582
+#: ..\..\Menu\Options.Designer.cs:1558
 msgid "Reverse Reverser Direction"
 msgstr "[RèƲèřƨè RèƲèřƨèř Ðïřèçƭïôñ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1571
+#: ..\..\Menu\Options.Designer.cs:1547
 msgid "Reverse Throttle Direction"
 msgstr "[RèƲèřƨè Tλřôƭƭℓè Ðïřèçƭïôñ !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:226
+#: ..\..\Menu\ResumeForm.Recovery.cs:54
+#: ..\..\Menu\TestingForm.Designer.cs:226
+#: ..\..\Menu\ResumeForm.Designer.cs:629
 msgid "Route"
 msgstr "[Rôúƭè !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:208
+#: ..\..\Menu\MainForm.Designer.cs:208
 msgid "Route:"
 msgstr "[Rôúƭè: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:863
+#: ..\..\Menu\MainForm.cs:934
 #, csharp-format
 msgid "Route: {0}"
 msgstr "[Rôúƭè: {0} !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.cs:78
+#: ..\..\Menu\ImportExportSaveForm.cs:76
 #, csharp-format
 msgid "Save Pack '{0}' exported successfully."
 msgstr "[§áƲè Þáçƙ '{0}' èжƥôřƭèδ ƨúççèƨƨƒúℓℓ¥. !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.cs:67
+#: ..\..\Menu\ImportExportSaveForm.cs:67
 #, csharp-format
 msgid "Save Pack '{0}' imported successfully."
 msgstr "[§áƲè Þáçƙ '{0}' ï₥ƥôřƭèδ ƨúççèƨƨƒúℓℓ¥. !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.cs:105
+#: ..\..\Menu\ImportExportSaveForm.cs:182
 #, csharp-format
 msgid "Save Pack folder contains {0} save pack:"
 msgid_plural "Save Pack folder contains {0} save packs:"
 msgstr[0] "[§áƲè Þáçƙ ƒôℓδèř çôñƭáïñƨ {0} ƨáƲè ƥáçƙ: !!!]"
 msgstr[1] "[§áƲè Þáçƙ ƒôℓδèř çôñƭáïñƨ {0} ƨáƲè ƥáçƙƨ: !!!]"
 
-#: ..\..\..\Menu\ImportExportSaveForm.cs:56
+#: ..\..\Menu\ImportExportSaveForm.cs:163
+#, csharp-format
+msgid "Save pack transfer failed: {0}"
+msgstr "[§áƲè ƥáçƙ ƭřáñƨƒèř ƒáïℓèδ: {0} !!!]"
+
+#: ..\..\Menu\ImportExportSaveForm.cs:43
 msgid "Save Packs"
 msgstr "[§áƲè Þáçƙƨ !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:339
+#: ..\..\Menu\ResumeForm.Designer.cs:154
 msgid "Saved At"
 msgstr "[§áƲèδ Âƭ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:732
+#: ..\..\Menu\ResumeForm.Recovery.cs:105
+#: ..\..\Menu\ResumeForm.Designer.cs:694
+msgid "Saved checkpoints"
+msgstr "[§áƲèδ çλèçƙƥôïñƭƨ !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:341
+msgid "Saved games"
+msgstr "[§áƲèδ ϱá₥èƨ !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:46
+#: ..\..\Menu\ResumeForm.Designer.cs:485
+msgid "Saves and replays"
+msgstr "[§áƲèƨ áñδ řèƥℓá¥ƨ !!!]"
+
+#: ..\..\Menu\MainForm.Designer.cs:732
 msgid "Season:"
 msgstr "[§èáƨôñ: !!!]"
 
-#: ..\..\..\Menu\Options.cs:535
+#: ..\..\Menu\ResumeForm.Recovery.cs:48
+#: ..\..\Menu\ResumeForm.Designer.cs:495
+msgid "Select a route and scenario in the launcher to browse manual saves."
+msgstr "[§èℓèçƭ á řôúƭè áñδ ƨçèñářïô ïñ ƭλè ℓáúñçλèř ƭô βřôωƨè ₥áñúáℓ ƨáƲèƨ. !!!]"
+
+#: ..\..\Menu\Options.cs:572
 msgid "Select an installation profile (MSTS folder) to add:"
 msgstr "[§èℓèçƭ áñ ïñƨƭáℓℓáƭïôñ ƥřôƒïℓè (M§T§ ƒôℓδèř) ƭô áδδ: !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:819
+#: ..\..\Menu\MainForm.Designer.cs:819
 msgid "Selected profile"
 msgstr "[§èℓèçƭèδ ƥřôƒïℓè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1695
+#: ..\..\Menu\Options.Designer.cs:1671
 msgid "Separator"
 msgstr "[§èƥářáƭôř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:949
+#: ..\..\Menu\ResumeForm.Recovery.cs:416
+#, csharp-format
+msgid "Session details unavailable. Folder: {0}"
+msgstr "[§èƨƨïôñ δèƭáïℓƨ úñáƲáïℓáβℓè. Fôℓδèř: {0} !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:47
+msgid "Sessions and recovery"
+msgstr "[§èƨƨïôñƨ áñδ řèçôƲèř¥ !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:946
 msgid "Shadow for all shapes"
 msgstr "[§λáδôω ƒôř áℓℓ ƨλáƥèƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2535
-msgid "Shortest curve to have elevation"
-msgstr "[§λôřƭèƨƭ çúřƲè ƭô λáƲè èℓèƲáƭïôñ !!!]"
-
-#: ..\..\..\Menu\Options.Designer.cs:1489
+#: ..\..\Menu\Options.Designer.cs:1465
 msgid ""
 "Show a legend of RailDriver board with button and lever description. Press "
 "cancel to close again."
@@ -1069,115 +1259,151 @@ msgstr ""
 "[§λôω á ℓèϱèñδ ôƒ RáïℓÐřïƲèř βôářδ ωïƭλ βúƭƭôñ áñδ ℓèƲèř δèƨçřïƥƭïôñ. Þřèƨƨ "
 "çáñçèℓ ƭô çℓôƨè áϱáïñ. !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:355
+#: ..\..\Menu\Options.Designer.cs:345
 msgid "Show Control confirmations"
 msgstr "[§λôω Çôñƭřôℓ çôñƒïř₥áƭïôñƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2373
+#: ..\..\Menu\Options.Designer.cs:2307
 msgid "Show shape warnings"
 msgstr "[§λôω ƨλáƥè ωářñïñϱƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2446
+#: ..\..\Menu\Options.Designer.cs:2380
 msgid "Signal light glow"
 msgstr "[§ïϱñáℓ ℓïϱλƭ ϱℓôω !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1307
+#: ..\..\Menu\Options.Designer.cs:1283
 msgid "Simple Control and Physics"
 msgstr "[§ï₥ƥℓè Çôñƭřôℓ áñδ Þλ¥ƨïçƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1209
+#: ..\..\Menu\Options.Designer.cs:1185
 msgid "Simulation"
 msgstr "[§ï₥úℓáƭïôñ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:303
+#: ..\..\Menu\MainForm.Designer.cs:303
 msgid "Singleplayer"
 msgstr "[§ïñϱℓèƥℓá¥èř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:804
+#: ..\..\Menu\ResumeForm.cs:447
+msgid ""
+"Some deleted saves could not be restored. Existing files were not replaced. "
+"Check the log for details."
+msgstr ""
+"[§ô₥è δèℓèƭèδ ƨáƲèƨ çôúℓδ ñôƭ βè řèƨƭôřèδ. Éжïƨƭïñϱ ƒïℓèƨ ωèřè ñôƭ řèƥℓáçèδ. "
+"Çλèçƙ ƭλè ℓôϱ ƒôř δèƭáïℓƨ. !!!]"
+
+#: ..\..\Menu\ResumeForm.cs:448
+msgid ""
+"Some saves could not be deleted. Existing files were not replaced. Check the "
+"log for details."
+msgstr ""
+"[§ô₥è ƨáƲèƨ çôúℓδ ñôƭ βè δèℓèƭèδ. Éжïƨƭïñϱ ƒïℓèƨ ωèřè ñôƭ řèƥℓáçèδ. Çλèçƙ ƭλè "
+"ℓôϱ ƒôř δèƭáïℓƨ. !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:803
 msgid "Sound detail level"
 msgstr "[§ôúñδ δèƭáïℓ ℓèƲèℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:779
+#: ..\..\Menu\Options.Designer.cs:778
 msgid "Sound Volume 0-100"
 msgstr "[§ôúñδ Vôℓú₥è 0-100 !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:596
+#: ..\..\Menu\ResumeForm.Recovery.cs:59
+#: ..\..\Menu\ResumeForm.Designer.cs:652
+msgid "Source"
+msgstr "[§ôúřçè !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:595
 msgid "Speed control"
 msgstr "[§ƥèèδ çôñƭřôℓ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1643
+#: ..\..\Menu\Options.Designer.cs:1619
 msgid "Speed units"
 msgstr "[§ƥèèδ úñïƭƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:114
+#: ..\..\Menu\MainForm.Designer.cs:114
 msgid "Start"
 msgstr "[§ƭářƭ !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:915
+#: ..\..\Menu\MainForm.cs:988
 #, csharp-format
 msgid "Start at: {0}"
 msgstr "[§ƭářƭ áƭ: {0} !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1684
+#: ..\..\Menu\Options.Designer.cs:1660
 msgid "Start logging with the simulation start"
 msgstr "[§ƭářƭ ℓôϱϱïñϱ ωïƭλ ƭλè ƨï₥úℓáƭïôñ ƨƭářƭ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:288
+#: ..\..\Menu\MainForm.Designer.cs:288
 msgid "Start MP"
 msgstr "[§ƭářƭ MÞ !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:897
-#: ..\..\..\Menu\MainForm.cs:899
+#: ..\..\Menu\MainForm.cs:968
+#: ..\..\Menu\MainForm.cs:970
 #, csharp-format
 msgid "Start time: {0}"
 msgstr "[§ƭářƭ ƭï₥è: {0} !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:635
+#: ..\..\Menu\MainForm.Designer.cs:635
 msgid "Starting at:"
 msgstr "[§ƭářƭïñϱ áƭ: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:881
+#: ..\..\Menu\MainForm.cs:952
 #, csharp-format
 msgid "Starting at: {0}"
 msgstr "[§ƭářƭïñϱ áƭ: {0} !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1297
+#: ..\..\Menu\Options.Designer.cs:1273
 msgid "Steam - pre-heat boiler"
 msgstr "[§ƭèá₥ - ƥřè-λèáƭ βôïℓèř !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:94
+#: ..\..\Menu\TestingForm.Designer.cs:94
 msgid "Summary"
 msgstr "[§ú₥₥ář¥ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2566
+#: ..\..\Menu\Options.Designer.cs:2477
 msgid "Super-elevation"
 msgstr "[§úƥèř-èℓèƲáƭïôñ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2467
+#: ..\..\Menu\Options.Designer.cs:2401
 msgid "Target frame rate"
 msgstr "[Tářϱèƭ ƒřá₥è řáƭè !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:70
+#: ..\..\Menu\TestingForm.Designer.cs:70
 msgid "Test"
 msgstr "[Tèƨƭ !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:58
+#: ..\..\Menu\TestingForm.Designer.cs:58
 msgid "Test all"
 msgstr "[Tèƨƭ áℓℓ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:277
+#: ..\..\Menu\MainForm.Designer.cs:277
 msgid "Test Connection"
 msgstr "[Tèƨƭ Çôññèçƭïôñ !!!]"
 
-#: ..\..\..\Menu\TestingForm.Designer.cs:244
+#: ..\..\Menu\TestingForm.Designer.cs:244
 msgid "Tested"
 msgstr "[Tèƨƭèδ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:675
+#: ..\..\Menu\MainForm.Designer.cs:675
 msgid "Testing"
 msgstr "[Tèƨƭïñϱ !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:1145
+#: ..\..\Menu\ResumeForm.Recovery.cs:68
+msgid "The closed session or its original profile is no longer available."
+msgstr "[Tλè çℓôƨèδ ƨèƨƨïôñ ôř ïƭƨ ôřïϱïñáℓ ƥřôƒïℓè ïƨ ñô ℓôñϱèř áƲáïℓáβℓè. !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:187
+#, csharp-format
+msgid ""
+"The original recording profile is unknown or unavailable. Recover using the "
+"current profile '{0}' instead? Different simulator settings may change the "
+"recovered run."
+msgstr ""
+"[Tλè ôřïϱïñáℓ řèçôřδïñϱ ƥřôƒïℓè ïƨ úñƙñôωñ ôř úñáƲáïℓáβℓè. RèçôƲèř úƨïñϱ ƭλè "
+"çúřřèñƭ ƥřôƒïℓè '{0}' ïñƨƭèáδ? Ðïƒƒèřèñƭ ƨï₥úℓáƭôř ƨèƭƭïñϱƨ ₥á¥ çλáñϱè ƭλè "
+"řèçôƲèřèδ řúñ. !!!]"
+
+#: ..\..\Menu\MainForm.cs:1218
 #, csharp-format
 msgid ""
 "The update check failed due to an error:\n"
@@ -1188,7 +1414,7 @@ msgstr ""
 "\n"
 "{0} {1} !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:1155
+#: ..\..\Menu\MainForm.cs:1228
 #, csharp-format
 msgid ""
 "The update failed due to an error:\n"
@@ -1199,36 +1425,37 @@ msgstr ""
 "\n"
 "{0} {1} !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:372
+#: ..\..\Menu\ResumeForm.Designer.cs:187
 msgid "Tile"
 msgstr "[Tïℓè !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:361
+#: ..\..\Menu\ResumeForm.Designer.cs:176
 msgid "Time"
 msgstr "[Tï₥è !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:657
+#: ..\..\Menu\MainForm.Designer.cs:657
 msgid "Time:"
 msgstr "[Tï₥è: !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:753
+#: ..\..\Menu\MainForm.Designer.cs:753
+#: ..\..\Menu\ResumeForm.Recovery.cs:389
 msgid "Timetable"
 msgstr "[Tï₥èƭáβℓè !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:455
+#: ..\..\Menu\MainForm.Designer.cs:455
 msgid "Timetable set:"
 msgstr "[Tï₥èƭáβℓè ƨèƭ: !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:400
+#: ..\..\Menu\MainForm.Designer.cs:400
 msgid "Timetable:"
 msgstr "[Tï₥èƭáβℓè: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:892
+#: ..\..\Menu\MainForm.cs:963
 #, csharp-format
 msgid "Timetable: {0}"
 msgstr "[Tï₥èƭáβℓè: {0} !!!]"
 
-#: ..\..\..\Menu\ResumeForm.cs:203
+#: ..\..\Menu\ResumeForm.cs:273
 msgid ""
 "To prevent crashes and unexpected behaviour, saved states from older versions "
 "may be invalid and fail to restore.\n"
@@ -1236,64 +1463,80 @@ msgstr ""
 "[Tô ƥřèƲèñƭ çřáƨλèƨ áñδ úñèжƥèçƭèδ βèλáƲïôúř, ƨáƲèδ ƨƭáƭèƨ ƒřô₥ ôℓδèř Ʋèřƨïôñƨ "
 "₥á¥ βè ïñƲáℓïδ áñδ ƒáïℓ ƭô řèƨƭôřè.\n !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:177
+#: ..\..\Menu\MainForm.Designer.cs:177
 msgid "Tools ▼"
 msgstr "[Tôôℓƨ ▼ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:792
+#: ..\..\Menu\MainForm.Designer.cs:792
 msgid "toolStrip1"
 msgstr "[ƭôôℓ§ƭřïƥ1 !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:787
+#: ..\..\Menu\MainForm.cs:853
 #, csharp-format
 msgid "train path"
 msgid_plural "train paths"
 msgstr[0] "[ƭřáïñ ƥáƭλ !!!]"
 msgstr[1] "[ƭřáïñ ƥáƭλƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:765
+#: ..\..\Menu\MainForm.cs:831
 #, csharp-format
 msgid "train set"
 msgid_plural "train sets"
 msgstr[0] "[ƭřáïñ ƨèƭ !!!]"
 msgstr[1] "[ƭřáïñ ƨèƭƨ !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:378
+#: ..\..\Menu\MainForm.Designer.cs:378
 msgid "Train:"
 msgstr "[Třáïñ: !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:897
-#: ..\..\..\Menu\MainForm.cs:899
+#: ..\..\Menu\MainForm.cs:968
+#: ..\..\Menu\MainForm.cs:970
 #, csharp-format
 msgid "Train: {0}"
 msgstr "[Třáïñ: {0} !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:144
+#: ..\..\Menu\ResumeForm.Designer.cs:249
 msgid "Undelete"
 msgstr "[Ûñδèℓèƭè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2004
+#: ..\..\Menu\ResumeForm.Recovery.cs:419
+#: ..\..\Menu\ResumeForm.Recovery.cs:423
+#: ..\..\Menu\ResumeForm.Recovery.cs:427
+msgid "Unknown"
+msgstr "[Ûñƙñôωñ !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:338
+#: ..\..\Menu\ResumeForm.Recovery.cs:395
+msgid "Unknown content folder"
+msgstr "[Ûñƙñôωñ çôñƭèñƭ ƒôℓδèř !!!]"
+
+#: ..\..\Menu\ResumeForm.Recovery.cs:339
+#: ..\..\Menu\ResumeForm.Recovery.cs:396
+msgid "Unknown route"
+msgstr "[Ûñƙñôωñ řôúƭè !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:2009
 msgid "Update"
 msgstr "[Ûƥδáƭè !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:241
+#: ..\..\Menu\MainForm.cs:239
 msgid "Update check failed"
 msgstr "[Ûƥδáƭè çλèçƙ ƒáïℓèδ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:2044
+#: ..\..\Menu\Options.Designer.cs:2049
 msgid "Update mode"
 msgstr "[Ûƥδáƭè ₥ôδè !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:250
+#: ..\..\Menu\MainForm.cs:248
 #, csharp-format
 msgid "Update to {0}"
 msgstr "[Ûƥδáƭè ƭô {0} !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1993
+#: ..\..\Menu\Options.Designer.cs:1998
 msgid "Updater"
 msgstr "[Ûƥδáƭèř !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1655
+#: ..\..\Menu\Options.Designer.cs:1631
 msgid ""
 "Use data logger to record your simulation data (in-game command: F12).\r\n"
 "Please remember that the size of the dump file grows with the simulation "
@@ -1303,19 +1546,20 @@ msgstr ""
 "Þℓèáƨè řè₥è₥βèř ƭλáƭ ƭλè ƨïƺè ôƒ ƭλè δú₥ƥ ƒïℓè ϱřôωƨ ωïƭλ ƭλè ƨï₥úℓáƭïôñ "
 "ƭï₥è! !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:906
-msgid "Use native screen resolution for fullscreen"
-msgstr "[Ûƨè ñáƭïƲè ƨçřèèñ řèƨôℓúƭïôñ ƒôř ƒúℓℓƨçřèèñ !!!]"
+#: ..\..\Menu\ResumeForm.cs:106
+#: ..\..\Menu\ResumeForm.Designer.cs:312
+msgid "Use manual replay for this save"
+msgstr "[Ûƨè ₥áñúáℓ řèƥℓá¥ ƒôř ƭλïƨ ƨáƲè !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1538
+#: ..\..\Menu\Options.Designer.cs:1514
 msgid "Use the full range of the Throttle Lever. There will be no Auto Brake!"
 msgstr "[Ûƨè ƭλè ƒúℓℓ řáñϱè ôƒ ƭλè Tλřôƭƭℓè £èƲèř. Tλèřè ωïℓℓ βè ñô Âúƭô ßřáƙè! !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:239
+#: ..\..\Menu\MainForm.Designer.cs:239
 msgid "User name"
 msgstr "[Ûƨèř ñá₥è !!!]"
 
-#: ..\..\..\Menu\MainForm.cs:440
+#: ..\..\Menu\MainForm.cs:438
 msgid ""
 "User name must be 4-10 characters (chars, digits, _) long, cannot contain "
 "space, ', \" or - and must not start with a digit."
@@ -1323,65 +1567,71 @@ msgstr ""
 "[Ûƨèř ñá₥è ₥úƨƭ βè 4-10 çλářáçƭèřƨ (çλářƨ, δïϱïƭƨ, _) ℓôñϱ, çáññôƭ çôñƭáïñ "
 "ƨƥáçè, ', \" ôř - áñδ ₥úƨƭ ñôƭ ƨƭářƭ ωïƭλ á δïϱïƭ. !!!]"
 
-#: ..\..\..\Menu\ResumeForm.Designer.cs:381
+#: ..\..\Menu\ResumeForm.Designer.cs:196
 msgid "Valid"
 msgstr "[Váℓïδ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1724
+#: ..\..\Menu\Options.Designer.cs:1700
 msgid "Verbose ENG/WAG configuration messages"
 msgstr "[Vèřβôƨè ÉNG/WÂG çôñƒïϱúřáƭïôñ ₥èƨƨáϱèƨ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1017
+#: ..\..\Menu\Options.Designer.cs:1014
 msgid "Vertical sync"
 msgstr "[Vèřƭïçáℓ ƨ¥ñç !!!]"
 
-#: ..\..\..\Menu\Options.cs:448
+#: ..\..\Menu\Options.cs:475
 msgid "Very easy"
 msgstr "[Vèř¥ èáƨ¥ !!!]"
 
-#: ..\..\..\Menu\Options.cs:458
+#: ..\..\Menu\Options.cs:485
 msgid "Very Hard"
 msgstr "[Vèř¥ Hářδ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:855
+#: ..\..\Menu\Options.Designer.cs:852
 msgid "Video"
 msgstr "[Vïδèô !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1028
-msgid "Viewing distance (km)"
-msgstr "[Vïèωïñϱ δïƨƭáñçè (ƙ₥) !!!]"
-
-#: ..\..\..\Menu\Options.Designer.cs:1062
+#: ..\..\Menu\Options.Designer.cs:1048
 msgid "Viewing distance (m)"
 msgstr "[Vïèωïñϱ δïƨƭáñçè (₥) !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1104
+#: ..\..\Menu\Options.Designer.cs:1090
 msgid "Viewing vertical FOV"
 msgstr "[Vïèωïñϱ Ʋèřƭïçáℓ FÓV !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:356
+#: ..\..\Menu\MainForm.Designer.cs:356
 msgid "Weather File:"
 msgstr "[Wèáƭλèř Fïℓè: !!!]"
 
-#: ..\..\..\Menu\MainForm.Designer.cs:710
+#: ..\..\Menu\MainForm.Designer.cs:710
 msgid "Weather:"
 msgstr "[Wèáƭλèř: !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:884
+#: ..\..\Menu\ResumeForm.cs:107
+#: ..\..\Menu\ResumeForm.Designer.cs:297
+#: ..\..\Menu\ResumeForm.Designer.cs:324
+msgid ""
+"When both histories exist, right-click or press Shift+F10 to choose manual "
+"replay."
+msgstr ""
+"[Wλèñ βôƭλ λïƨƭôřïèƨ èжïƨƭ, řïϱλƭ-çℓïçƙ ôř ƥřèƨƨ §λïƒƭ+F10 ƭô çλôôƨè ₥áñúáℓ "
+"řèƥℓá¥. !!!]"
+
+#: ..\..\Menu\Options.Designer.cs:881
 msgid "Window"
 msgstr "[Wïñδôω !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1169
+#: ..\..\Menu\Options.Designer.cs:1145
 msgid ""
 "Window size or FullScreen resolution (type WIDTH x HEIGHT for custom size)"
 msgstr ""
 "[Wïñδôω ƨïƺè ôř Fúℓℓ§çřèèñ řèƨôℓúƭïôñ (ƭ¥ƥè WÌÐTH ж HÉÌGHT ƒôř çúƨƭô₥ ƨïƺè) !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1133
+#: ..\..\Menu\Options.Designer.cs:1119
 msgid "World object density"
 msgstr "[Wôřℓδ ôβJèçƭ δèñƨïƭ¥ !!!]"
 
-#: ..\..\..\Menu\Options.Designer.cs:1083
+#: ..\..\Menu\Options.Designer.cs:1069
 msgid "XXX"
 msgstr "[XXX !!!]"
 

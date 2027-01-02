@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Updater\n"
-"POT-Creation-Date: 2025-01-10 20:24:49+0100\n"
-"PO-Revision-Date: 2025-01-10 20:24:50+0100\n"
+"POT-Creation-Date: 2027-01-02 12:06:55+0100\n"
+"PO-Revision-Date: 2027-01-02 12:06:56+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -10,13 +10,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: GetText.NET Extractor\n"
 
-#: ..\..\..\Updater\UpdaterProgress.cs:136
-#: ..\..\..\Updater\UpdaterProgress.cs:163
+#: ..\..\Updater\UpdaterProgress.cs:138
+#: ..\..\Updater\UpdaterProgress.cs:165
 #, csharp-format
 msgid "Error: {0} {1}"
 msgstr ""
 
-#: ..\..\..\Updater\UpdaterProgress.Designer.cs:58
+#: ..\..\Updater\UpdaterProgress.Designer.cs:58
 msgid "Free Train Simulator Updater"
 msgstr ""
 

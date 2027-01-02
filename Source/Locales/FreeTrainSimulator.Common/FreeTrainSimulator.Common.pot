@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: FreeTrainSimulator.Common\n"
-"POT-Creation-Date: 2025-01-10 20:24:27+0100\n"
-"PO-Revision-Date: 2025-01-10 20:24:27+0100\n"
+"POT-Creation-Date: 2027-01-02 12:06:44+0100\n"
+"PO-Revision-Date: 2027-01-02 12:06:44+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -10,2268 +10,2344 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: GetText.NET Extractor\n"
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1188
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1220
 msgid "———"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:83
+#: ..\..\FreeTrainSimulator.Common\Input\RailDriverMap.cs:30
+#, csharp-format
+msgid "\"{0}\" and "
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Input\KeyboardMap.cs:238
+#, csharp-format
+msgid "{0} and {1} both match {2}"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Input\KeyboardMap.cs:206
+#, csharp-format
+msgid "{0} requires and is modified by Alt"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Input\KeyboardMap.cs:204
+#, csharp-format
+msgid "{0} requires and is modified by Control"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Input\KeyboardMap.cs:202
+#, csharp-format
+msgid "{0} requires and is modified by Shift"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:85
 msgid "°C"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:84
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:86
 msgid "°F"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1367
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1399
 msgid "1STW"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1331
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1363
 msgid "AIFR"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:821
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:853
 msgid "Apply"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1192
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1432
+msgid "Approach1"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1435
+msgid "Approach2"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1438
+msgid "Approach3"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1224
 msgid "Async"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1332
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1364
 msgid "AUTO"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:146
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:146
 msgid "Auto Brake Released"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:828
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:860
 msgid "Auto Signal"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:153
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:153
 msgid "Bail Off Disengaged (in Full position)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:151
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:151
 msgid "Bail Off Disengaged (in Released position)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:154
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:154
 msgid "Bail Off Engaged (in Full position)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:152
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:152
 msgid "Bail Off Engaged (in Released position)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:61
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:63
 msgid "bar"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1373
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1405
 msgid "BATT"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1365
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1397
 msgid "BC"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1360
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1392
 msgid "BDYN"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:79
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:81
 msgid "bhp"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1361
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1393
 msgid "BLOC"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:87
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:105
 msgid "Brake Cyl Press"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1327
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1359
 msgid "BRKP"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1359
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1391
 msgid "BTRN"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:82
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:84
 msgid "BTU"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:100
+#: ..\..\FreeTrainSimulator.Common\Input\RailDriverMap.cs:27
+#, csharp-format
+msgid ""
+"Button {0} is assigned to \r\n"
+"\t"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:100
 msgid "Camera Brakeman"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:126
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:126
 msgid "Camera Browse Backwards"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:127
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:127
 msgid "Camera Browse Forwards"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:88
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:88
 msgid "Camera Cab"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:118
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:118
 msgid "Camera Car First"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:119
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:119
 msgid "Camera Car Last"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:116
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:116
 msgid "Camera Car Next"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:117
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:117
 msgid "Camera Car Previous"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:89
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:89
 msgid "Camera Change Passenger Viewpoint"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:101
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:101
 msgid "Camera Free"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:94
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:94
 msgid "Camera Head Out Backward"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:93
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:93
 msgid "Camera Head Out Forward"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:121
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:121
 msgid "Camera Jump Back Player"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:122
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:122
 msgid "Camera Jump See Switch"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:120
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:120
 msgid "Camera Jumping Trains"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:104
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:104
 msgid "Camera Move Fast"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:105
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:105
 msgid "Camera Move Slow"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:95
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:95
 msgid "Camera Outside Front"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:96
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:96
 msgid "Camera Outside Rear"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:109
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:109
 msgid "Camera Pan (Rotate) Down"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:106
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:106
 msgid "Camera Pan (Rotate) Left"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:107
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:107
 msgid "Camera Pan (Rotate) Right"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:108
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:108
 msgid "Camera Pan (Rotate) Up"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:99
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:99
 msgid "Camera Passenger"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:102
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:102
 msgid "Camera Previous Free"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:103
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:103
 msgid "Camera Reset"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:115
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:115
 msgid "Camera Rotate (Pan) Down"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:112
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:112
 msgid "Camera Rotate (Pan) Left"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:113
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:113
 msgid "Camera Rotate (Pan) Right"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:114
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:114
 msgid "Camera Rotate (Pan) Up"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:125
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:125
 msgid "Camera Scroll Left"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:124
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:124
 msgid "Camera Scroll Right"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:98
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:98
 msgid "Camera SpecialTracksidePoint"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:90
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:90
 msgid "Camera Toggle 3D Cab"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:92
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:92
 msgid "Camera Toggle Letterbox Cab"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:91
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:91
 msgid "Camera Toggle Show Cab"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:97
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:97
 msgid "Camera Trackside"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:123
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:123
 msgid "Camera Vibrate"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:110
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:110
 msgid "Camera Zoom In (Move Z)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:111
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:111
 msgid "Camera Zoom Out (Move Z)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1378
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1410
 msgid "CCMA"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1337
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1369
 msgid "CCOK"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1376
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1408
 msgid "CCST"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1377
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1409
 msgid "CCTG"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1336
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1368
 msgid "CIRC"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:315
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1441
+msgid "Clear1"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1444
+msgid "Clear2"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:340
 msgid "coal"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:324
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:349
 msgid "container"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:227
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:227
 msgid "Control AI Fire Off"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:226
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:226
 msgid "Control AI Fire On"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:228
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:228
 msgid "Control AI Fire Reset"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:156
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:156
 msgid "Control Alerter"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:130
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:130
 msgid "Control Backwards"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:145
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:145
 msgid "Control Bail Off"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:173
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:173
 msgid "Control Battery Close"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:174
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:174
 msgid "Control Battery Open"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:163
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:163
 msgid "Control Bell"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:164
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:164
 msgid "Control Bell Toggle"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:195
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:195
 msgid "Control Blowdown Valve"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:197
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:197
 msgid "Control Blower Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:196
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:196
 msgid "Control Blower Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:154
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:154
 msgid "Control Brake Hose Connect"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:155
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:155
 msgid "Control Brake Hose Disconnect"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:142
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:142
 msgid "Control Brakeman Brake Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:141
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:141
 msgid "Control Brakeman Brake Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:225
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:225
 msgid "Control Cab Radio"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:180
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:180
 msgid "Control Circuit Breaker Closing Authorization"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:178
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:178
 msgid "Control Circuit Breaker Closing Order"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:179
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:179
 msgid "Control Circuit Breaker Opening Order"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:240
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:240
 msgid "Control Cruise Control Mode Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:239
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:239
 msgid "Control Cruise Control Mode Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:207
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:207
 msgid "Control Cylinder Cocks"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:213
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:213
 msgid "Control Cylinder Compound"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:201
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:201
 msgid "Control Damper Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:200
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:200
 msgid "Control Damper Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:186
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:186
 msgid "Control Diesel Helper"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:185
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:185
 msgid "Control Diesel Player"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:216
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:216
 msgid "Control Discrete Unload"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:165
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:165
 msgid "Control Door Left"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:166
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:166
 msgid "Control Door Right"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:248
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:248
 msgid "Control DP Brake"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:247
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:247
 msgid "Control DP Idle"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:250
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:250
 msgid "Control DP Less"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:249
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:249
 msgid "Control DP More"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:245
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:245
 msgid "Control DP Move To Back"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:244
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:244
 msgid "Control DP Move To Front"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:246
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:246
 msgid "Control DP Traction"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:144
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:144
 msgid "Control Dynamic Brake Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:143
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:143
 msgid "Control Dynamic Brake Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:184
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:184
 msgid "Control Electric Train Supply"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:157
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:157
 msgid "Control Emergency Push Button"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:140
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:140
 msgid "Control Engine Brake Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:139
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:139
 msgid "Control Engine Brake Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:158
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:158
 msgid "Control EOT Emergency Brake"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:206
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:206
 msgid "Control Fire Shovel Full"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:203
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:203
 msgid "Control Firebox Close"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:202
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:202
 msgid "Control Firebox Open"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:214
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:214
 msgid "Control Firing"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:205
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:205
 msgid "Control Firing Rate Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:204
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:204
 msgid "Control Firing Rate Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:129
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:129
 msgid "Control Forwards"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:135
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:135
 msgid "Control Gear Down"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:134
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:134
 msgid "Control Gear Up"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:221
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:221
 msgid "Control Generic Item 1"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:222
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:222
 msgid "Control Generic Item 2"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:147
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:147
 msgid "Control Handbrake Full"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:148
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:148
 msgid "Control Handbrake None"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:188
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:188
 msgid "Control Headlight Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:187
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:187
 msgid "Control Headlight Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:162
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:162
 msgid "Control Horn"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:218
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:218
 msgid "Control ImmediateRefill"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:146
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:146
 msgid "Control Initialize Brakes"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:191
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:191
 msgid "Control Injector 1"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:190
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:190
 msgid "Control Injector 1 Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:189
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:189
 msgid "Control Injector 1 Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:194
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:194
 msgid "Control Injector 2"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:193
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:193
 msgid "Control Injector 2 Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:192
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:192
 msgid "Control Injector 2 Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:209
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:209
 msgid "Control Large Ejector Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:208
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:208
 msgid "Control Large Ejector Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:168
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:168
 msgid "Control Light"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:175
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:175
 msgid "Control Master Key"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:167
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:167
 msgid "Control Mirror"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:85
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:103
 msgid "Control Mode"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:237
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:237
 msgid "Control Number Of Axles Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:236
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:236
 msgid "Control Number Of Axles Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:151
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:151
 msgid "Control Odometer Direction"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:149
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:149
 msgid "Control Odometer Distance Mode"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:150
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:150
 msgid "Control Odometer Reset"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:169
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:169
 msgid "Control Pantograph 1"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:170
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:170
 msgid "Control Pantograph 2"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:171
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:171
 msgid "Control Pantograph 3"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:172
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:172
 msgid "Control Pantograph 4"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:215
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:215
 msgid "Control Refill"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:238
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:238
 msgid "Control Restricted Speed Zone Active"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:153
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:153
 msgid "Control Retainers Off"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:152
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:152
 msgid "Control Retainers On"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:159
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:159
 msgid "Control Sander"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:160
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:160
 msgid "Control Sander Toggle"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:233
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:233
 msgid "Control Selected Speed Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:232
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:232
 msgid "Control Selected Speed Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:242
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:242
 msgid "Control Selected Speed To Zero"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:176
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:176
 msgid "Control Service Retention"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:177
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:177
 msgid "Control Service Retention Cancellation"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:211
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:211
 msgid "Control Small Ejector Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:210
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:210
 msgid "Control Small Ejector Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:235
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:235
 msgid "Control Speed Regulator Max Acceleration Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:234
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:234
 msgid "Control Speed Regulator Max Acceleration Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:231
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:231
 msgid "Control Speed Regulator Mode Descrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:230
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:230
 msgid "Control Speed Regulator Mode Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:199
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:199
 msgid "Control Steam Heat Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:198
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:198
 msgid "Control Steam Heat Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:223
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:223
 msgid "Control TCS Generic 1"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:224
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:224
 msgid "Control TCS Generic 2"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:132
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:132
 msgid "Control Throttle Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:131
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:131
 msgid "Control Throttle Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:133
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:133
 msgid "Control Throttle Zero"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:183
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:183
 msgid "Control Traction Cut-Off Relay Closing Authorization"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:181
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:181
 msgid "Control Traction Cut-Off Relay Closing Order"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:182
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:182
 msgid "Control Traction Cut-Off Relay Opening Order"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:137
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:137
 msgid "Control Train Brake Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:136
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:136
 msgid "Control Train Brake Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:138
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:138
 msgid "Control Train Brake Zero"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:241
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:241
 msgid "Control Train Type Change (Passenger/Cargo)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:219
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:219
 msgid "Control Turntable Clockwise"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:220
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:220
 msgid "Control Turntable Counterclockwise"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:212
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:212
 msgid "Control Vacuum Exhauster"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:217
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:217
 msgid "Control Water Scoop"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:161
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:161
 msgid "Control Wiper"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:166
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:166
 msgid "Cut Off Delta"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:75
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:75
 msgid "Debug Clock Backwards"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:74
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:74
 msgid "Debug Clock Forwards"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:78
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:78
 msgid "Debug Dump Keyboard Map"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:68
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:68
 msgid "Debug Fog Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:67
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:67
 msgid "Debug Fog Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:77
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:77
 msgid "Debug Lock Shadows"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:79
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:79
 msgid "Debug Log Render Frame"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:76
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:76
 msgid "Debug Logger"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:66
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:66
 msgid "Debug Overcast Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:65
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:65
 msgid "Debug Overcast Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:85
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:85
 msgid "Debug Physics Form"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:70
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:70
 msgid "Debug Precipitation Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:69
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:69
 msgid "Debug Precipitation Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:72
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:72
 msgid "Debug Precipitation Liquidity Decrease"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:71
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:71
 msgid "Debug Precipitation Liquidity Increase"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:82
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:82
 msgid "Debug Reset Wheel Slip"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:81
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:81
 msgid "Debug Signalling"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:84
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:84
 msgid "Debug Sound Form"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:63
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:63
 msgid "Debug Speed Down"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:64
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:64
 msgid "Debug Speed Reset"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:62
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:62
 msgid "Debug Speed Up"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:83
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:83
 msgid "Debug Toggle Advanced Adhesion"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:86
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:86
 msgid "Debug Toggle Confirmations"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:80
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:80
 msgid "Debug Tracks"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:73
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:73
 msgid "Debug Weather Change"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1340
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1372
 msgid "DERL"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1041
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1073
 msgid "Developer Builds"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:316
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:341
 msgid "diesel oil"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1338
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1370
 msgid "DIR"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:83
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:101
 msgid "Direction"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:52
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:52
 msgid "Display Car Labels"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:58
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:58
 msgid "Display Compass Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:60
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:60
 msgid "Display EOT List Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:41
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:41
 msgid "Display Help Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:43
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:43
 msgid "Display HUD"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:48
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:48
 msgid "Display HUD Next Loco"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:49
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:49
 msgid "Display HUD Previous Loco"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:47
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:47
 msgid "Display HUD Scroll Down"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:44
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:44
 msgid "Display HUD Scroll Left"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:45
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:45
 msgid "Display HUD Scroll Right"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:46
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:46
 msgid "Display HUD Scroll Up"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:51
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:51
 msgid "Display Multi Player Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:57
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:57
 msgid "Display Next Station Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:40
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:40
 msgid "Display Next Window Tab"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:53
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:53
 msgid "Display Station Labels"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:54
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:54
 msgid "Display Switch Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:42
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:42
 msgid "Display Track Monitor Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:56
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:56
 msgid "Display Train Dpu Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:50
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:50
 msgid "Display Train Driving Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:59
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:59
 msgid "Display Train List Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:55
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:55
 msgid "Display Train Operations Window"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:84
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:102
 msgid "Distance Travelled"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1341
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1373
 msgid "DOOR"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1339
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1371
 msgid "DRLC"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:88
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:106
 msgid "Dyn Brake %"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:144
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:144
 msgid "Dynamic Brake"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:145
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:145
 msgid "Dynamic Brake Setup"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:823
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:855
 msgid "Emergency"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:148
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:148
 msgid "Emergency Brake"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1582
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1651
 msgid "End Auth"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1576
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1645
 msgid "End Path"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1575
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1644
 msgid "End Trck"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1342
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1374
 msgid "ENGN"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1375
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1407
 msgid "EOTD"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1366
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1398
 msgid "EOTW"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1363
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1395
 msgid "ER"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:200
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:218
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:226
 msgid "Error"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1509
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1578
 msgid "Exhaust"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:831
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:863
 msgid "Explorer"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1343
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1375
 msgid "FIRE"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1314
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1346
 msgid "FLOW"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:311
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:336
 msgid "freight-coal"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:321
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:346
 msgid "freight-fuel"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:319
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:344
 msgid "freight-general"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:310
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:335
 msgid "freight-grain"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:312
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:337
 msgid "freight-gravel"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:320
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:345
 msgid "freight-livestock"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:322
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:347
 msgid "freight-milk"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:313
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:338
 msgid "freight-sand"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:52
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:54
 msgid "ft"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:55
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:57
 msgid "ft²"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:57
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:59
 msgid "ft³"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1345
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1377
 msgid "FUEL"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:147
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:147
 msgid "Full Auto Brake "
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:165
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:165
 msgid "Full Range Throttle"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:143
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:143
 msgid "Full Throttle"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:74
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:76
 msgid "g-uk"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:75
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:77
 msgid "g-us"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:37
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:37
 msgid "Game Autopilot Mode"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:27
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:27
 msgid "Game Change Cab"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:34
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:34
 msgid "Game Clear Signal Backward"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:33
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:33
 msgid "Game Clear Signal Forward"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:20
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:20
 msgid "Game External Controller (RailDriver)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:19
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:19
 msgid "Game Fullscreen"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:29
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:29
 msgid "Game Multi Player Dispatcher"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:30
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:30
 msgid "Game Multi Player Texting"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:17
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:17
 msgid "Game Pause"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:14
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:14
 msgid "Game Pause Menu"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:16
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:16
 msgid "Game Quit"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:28
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:28
 msgid "Game Request Control"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:32
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:32
 msgid "Game Reset Out Of Control Mode"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:36
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:36
 msgid "Game Reset Signal Backward"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:35
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:35
 msgid "Game Reset Signal Forward"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:15
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:15
 msgid "Game Save"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:18
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:18
 msgid "Game Screenshot"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:24
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:24
 msgid "Game Signal Picked"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:38
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:38
 msgid "Game Suspend Old Player"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:21
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:21
 msgid "Game Switch Ahead"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:22
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:22
 msgid "Game Switch Behind"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:31
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:31
 msgid "Game Switch Manual Mode"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:23
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:23
 msgid "Game Switch Picked"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:25
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:25
 msgid "Game Switch With Mouse"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:26
+#: ..\..\FreeTrainSimulator.Common\Input\UserCommand.cs:26
 msgid "Game Uncouple With Mouse"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1344
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1346
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1376
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1378
 msgid "GEAR"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:89
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:107
 msgid "Gear Setting"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1347
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1379
 msgid "GRAD"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1348
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1380
 msgid "GRAT"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1316
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1348
 msgid "GRUP"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:72
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:74
 msgid "h"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1510
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1579
 msgid "High Pressure"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:78
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:80
 msgid "hp"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:833
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:865
 msgid "Inactive"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:150
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:150
 msgid "Independent Brake Full"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:149
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:149
 msgid "Independent Brake Released"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:198
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:216
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:224
 msgid "Information"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:63
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:65
 msgid "inHg"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:16
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:16
 msgid "Key Down"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:12
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:12
 msgid "Key Pressed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:20
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:20
 msgid "Key Released"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:65
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:67
 msgid "kg"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:64
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:66
 msgid "kgf/cm²"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:80
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:82
 msgid "kJ"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:88
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:90
 msgid "klbf"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:49
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:51
 msgid "km"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:58
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:60
 msgid "km/h"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:86
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:88
 msgid "kN"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:60
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:62
 msgid "kPa"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:77
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:79
 msgid "kW"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:73
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:75
 msgid "L"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:820
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:852
 msgid "Lap"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:69
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:71
 msgid "lb"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:87
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:89
 msgid "lbf"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1335
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1367
 msgid "LEVL"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1315
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1347
 msgid "LOAD"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1328
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1360
 msgid "LOCS"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1580
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1649
 msgid "Loop"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1511
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1580
 msgid "Low Pressure"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:48
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:50
 msgid "m"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:54
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:56
 msgid "m²"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:56
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:58
 msgid "m³"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:323
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:348
 msgid "mail"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:830
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:862
 msgid "Manual"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1372
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1404
 msgid "MAST"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1579
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1648
 msgid "Max Dist"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:80
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:98
 msgid "Max. Speed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:201
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:219
 msgid "Message"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:51
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:53
 msgid "mi"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:71
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:73
 msgid "min"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:842
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:874
 msgid "Misalg Sw"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:81
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:83
 msgid "MJ"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:50
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:52
 msgid "mm"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:59
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:61
 msgid "mph"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1364
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1396
 msgid "MR"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:85
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:87
 msgid "N"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1583
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:98
+msgid "No"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1652
 msgid "No Path"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:829
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:861
 msgid "Node"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:309
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:334
 msgid "none"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:77
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:197
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:95
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:215
 msgid "None"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1356
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1388
 msgid "ODO"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:843
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:875
 msgid "Off Auth"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:844
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:876
 msgid "Off Path"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:847
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:879
 msgid "Off Track"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1317
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1349
 msgid "OILP"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:832
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:864
 msgid "OutOfControl"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1349
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1381
 msgid "PANT"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1318
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1350
 msgid "POWR"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1040
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1072
 msgid "Pre-Release"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1333
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1365
 msgid "PRES"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:62
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:64
 msgid "psi"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1350
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1382
 msgid "REGL"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:822
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:854
 msgid "Release"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1362
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1429
+msgid "Restricting"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1394
 msgid "RETN"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:163
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:163
 msgid "Reverse Auto Brake Direction"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:164
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:164
 msgid "Reverse Independent Brake Direction"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:161
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:161
 msgid "Reverse Reverser Direction"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:162
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:162
 msgid "Reverse Throttle Direction"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:141
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:141
 msgid "Reverser Full Forward"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:140
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:140
 msgid "Reverser Full Reversed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:139
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:139
 msgid "Reverser Neutral"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1321
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1353
 msgid "REVR"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1319
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1351
 msgid "RMT"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:155
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:155
 msgid "Rotary Switch 1-Position 1(OFF)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:156
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:156
 msgid "Rotary Switch 1-Position 2(SLOW)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:157
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:157
 msgid "Rotary Switch 1-Position 3(FULL)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:158
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:158
 msgid "Rotary Switch 2-Position 1(OFF)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:159
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:159
 msgid "Rotary Switch 2-Position 2(DIM)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:160
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:160
 msgid "Rotary Switch 2-Position 3(FULL)"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1351
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1383
 msgid "RPLY"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:76
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:78
 msgid "rpm"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1320
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1352
 msgid "RPM"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:70
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:72
 msgid "s"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:318
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:343
 msgid "sand"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1352
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1384
 msgid "SAND"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1581
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1650
 msgid "Signal"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:81
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:99
 msgid "SignalAspect"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:845
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:877
 msgid "Slip Path"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:846
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:878
 msgid "Slip Track"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:848
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:880
 msgid "Slip Turn"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1512
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1581
 msgid "Slow Direct"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:840
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:872
 msgid "SPAD"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:841
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:873
 msgid "SPAD-Rear"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1353
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1385
 msgid "SPED"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1039
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1071
 msgid "Stable Release"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1322
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1354
 msgid "STAT"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1354
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1386
 msgid "STEM"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1577
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1423
+msgid "Stop"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1426
+msgid "StopProceed"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1646
 msgid "Switch"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1190
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1222
 msgid "Sync"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:66
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:68
 msgid "t"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:67
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:69
 msgid "t-uk"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:68
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:70
 msgid "t-us"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1323
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1355
 msgid "TEMP"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1324
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1356
 msgid "THRO"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:86
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:104
 msgid "Throttle %"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Input\Enums.cs:142
+#: ..\..\FreeTrainSimulator.Common\Input\Enums.cs:142
 msgid "Throttle Idle"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:78
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:96
 msgid "Time"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1325
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1357
 msgid "TIME"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1326
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1371
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1358
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1403
 msgid "TRAC"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:82
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:100
 msgid "Track Elevation"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:79
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:97
 msgid "Train Speed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1578
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1647
 msgid "TrainAhd"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1370
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1402
 msgid "TSUP"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:834
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:866
 msgid "Turntable"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:849
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:881
 msgid "Undefined"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:835
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:867
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1447
 msgid "Unknown"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:199
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:217
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:225
 msgid "Warning"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:314
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:339
 msgid "water"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1334
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1366
 msgid "WATR"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1355
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1387
 msgid "WHEL"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:317
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:342
 msgid "wood"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\FormatStrings.cs:53
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:55
 msgid "yd"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:747
+#: ..\..\FreeTrainSimulator.Common\FormatStrings.cs:98
+msgid "Yes"
+msgstr ""
+
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:779
 msgctxt "Brake Controller"
 msgid "Apply"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:757
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:789
 msgctxt "Brake Controller"
 msgid "Cont. Service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:761
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:793
 msgctxt "Brake Controller"
 msgid "Emergency"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:788
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:820
 msgctxt "Brake Controller"
 msgid "Emergency Braking Push Button"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:804
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:836
 msgctxt "Brake Controller"
 msgid "EP Full Service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:802
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:834
 msgctxt "Brake Controller"
 msgid "EP Service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:749
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:781
 msgctxt "Brake Controller"
 msgid "EPApply"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:759
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:791
 msgctxt "Brake Controller"
 msgid "Full Service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:767
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:799
 msgctxt "Brake Controller"
 msgid "Hold"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:745
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:777
 msgctxt "Brake Controller"
 msgid "Lap"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:798
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:830
 msgctxt "Brake Controller"
 msgid "Manual Braking"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:765
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:797
 msgctxt "Brake Controller"
 msgid "Minimum Reduction"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:741
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:773
 msgctxt "Brake Controller"
 msgid "Neutral"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:800
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:832
 msgctxt "Brake Controller"
 msgid "Notch"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:786
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:818
 msgctxt "Brake Controller"
 msgid "Overcharge"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:737
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:769
 msgctxt "Brake Controller"
 msgid "Quick Release"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:735
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:767
 msgctxt "Brake Controller"
 msgid "Release"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:739
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:771
 msgctxt "Brake Controller"
 msgid "Running"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:743
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:775
 msgctxt "Brake Controller"
 msgid "Self Lap"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:751
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:753
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:783
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:785
 msgctxt "Brake Controller"
 msgid "Service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:806
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:838
 msgctxt "Brake Controller"
 msgid "Slow service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:810
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:842
 msgctxt "Brake Controller"
 msgid "SME Full service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:814
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:846
 msgctxt "Brake Controller"
 msgid "SME Release Start"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:812
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:844
 msgctxt "Brake Controller"
 msgid "SME Self Lap"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:808
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:840
 msgctxt "Brake Controller"
 msgid "SME service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:779
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:811
 msgctxt "Brake Controller"
 msgid "Straight Brake Apply"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:781
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:813
 msgctxt "Brake Controller"
 msgid "Straight Brake Apply All"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:783
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:815
 msgctxt "Brake Controller"
 msgid "Straight Brake Emergency"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:777
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:809
 msgctxt "Brake Controller"
 msgid "Straight Brake Lap"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:775
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:807
 msgctxt "Brake Controller"
 msgid "Straight Brake Release"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:773
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:805
 msgctxt "Brake Controller"
 msgid "Straight Brake Release Off"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:771
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:803
 msgctxt "Brake Controller"
 msgid "Straight Brake Release On"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:755
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:787
 msgctxt "Brake Controller"
 msgid "Suppression"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:790
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:822
 msgctxt "Brake Controller"
 msgid "TCS Emergency Braking"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:792
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:824
 msgctxt "Brake Controller"
 msgid "TCS Full Service Braking"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:796
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:828
 msgctxt "Brake Controller"
 msgid "Vac. Apply Cont.Service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:794
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:826
 msgctxt "Brake Controller"
 msgid "Vac. Cont. Service"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:665
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:697
 msgctxt "CircuitBreaker"
 msgid "Closed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:664
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:696
 msgctxt "CircuitBreaker"
 msgid "Closing"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:663
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:695
 msgctxt "CircuitBreaker"
 msgid "Open"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:662
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:694
 msgctxt "CircuitBreaker"
 msgid "Unavailable"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1071
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1103
 msgctxt "Difficulty"
 msgid "Easy"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1073
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1105
 msgctxt "Difficulty"
 msgid "Hard"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1072
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1104
 msgctxt "Difficulty"
 msgid "Medium"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:656
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:688
 msgctxt "Engine"
 msgid "Running"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:655
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:687
 msgctxt "Engine"
 msgid "Starting"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:653
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:685
 msgctxt "Engine"
 msgid "Stopped"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:654
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:686
 msgctxt "Engine"
 msgid "Stopping"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:652
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:684
 msgctxt "Engine"
 msgid "Unavailable"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:867
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:899
 msgctxt "EoT"
 msgid "2-way Armed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:866
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:898
 msgctxt "EoT"
 msgid "Arm Now"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:864
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:896
 msgctxt "EoT"
 msgid "Armed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:863
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:895
 msgctxt "EoT"
 msgid "Comm Test"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:862
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:894
 msgctxt "EoT"
 msgid "Disarmed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:865
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:897
 msgctxt "EoT"
 msgid "Local Test"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:47
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:65
 msgctxt "Measurement units Preference"
 msgid "Imperial UK"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:46
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:64
 msgctxt "Measurement units Preference"
 msgid "Imperial US"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:45
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:63
 msgctxt "Measurement units Preference"
 msgid "Metric"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:44
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:62
 msgctxt "Measurement units Preference"
 msgid "Player's location"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:43
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:61
 msgctxt "Measurement units Preference"
 msgid "Route"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:643
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:668
 msgctxt "Pantograph"
 msgid "Down"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:644
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:669
 msgctxt "Pantograph"
 msgid "Lowering"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:645
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:670
 msgctxt "Pantograph"
 msgid "Raising"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:642
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:667
 msgctxt "Pantograph"
 msgid "Unavailable"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:646
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:671
 msgctxt "Pantograph"
 msgid "Up"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:627
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:652
 msgctxt "PowerSupply"
 msgid "ControlCar"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:624
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:649
 msgctxt "PowerSupply"
 msgid "DieselElectric"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:623
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:648
 msgctxt "PowerSupply"
 msgid "DieselHydraulic"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:622
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:647
 msgctxt "PowerSupply"
 msgid "DieselMechanical"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:626
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:651
 msgctxt "PowerSupply"
 msgid "DualMode"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:625
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:650
 msgctxt "PowerSupply"
 msgid "Electric"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:634
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:659
 msgctxt "PowerSupply"
 msgid "Off"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:636
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:661
 msgctxt "PowerSupply"
 msgid "On"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:635
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:660
 msgctxt "PowerSupply"
 msgid "On ongoing"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:621
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:646
 msgctxt "PowerSupply"
 msgid "Steam"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:633
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:658
 msgctxt "PowerSupply"
 msgid "Unavailable"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:53
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:71
 msgctxt "Pressure units Preference"
 msgid "Automatic"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:55
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:73
 msgctxt "Pressure units Preference"
 msgid "bar"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:59
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:77
 msgctxt "Pressure units Preference"
 msgid "inHg"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:61
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:79
 msgctxt "Pressure units Preference"
 msgid "kgf/cm²"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:57
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:75
 msgctxt "Pressure units Preference"
 msgid "psi"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:11
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:29
 msgctxt "Reverser"
 msgid "Forward"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:10
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:28
 msgctxt "Reverser"
 msgid "N"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:9
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:27
 msgctxt "Reverser"
 msgid "Reverse"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:19
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:37
 msgctxt "Rotation"
 msgid "Clockwise"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:17
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:35
 msgctxt "Rotation"
 msgid "CounterClockwise"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:18
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:36
 msgctxt "Rotation"
 msgid "None"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1056
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1088
 msgctxt "Season"
 msgid "Autumn"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1054
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1086
 msgctxt "Season"
 msgid "Spring"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1055
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1087
 msgctxt "Season"
 msgid "Summer"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1057
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1089
 msgctxt "Season"
 msgid "Winter"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:34
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:52
 msgctxt "Separator"
 msgid "Comma"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:35
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:53
 msgctxt "Separator"
 msgid "Semicolon"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:37
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:55
 msgctxt "Separator"
 msgid "Space"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:36
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:54
 msgctxt "Separator"
 msgid "Tab"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:69
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:87
 msgctxt "Speed Unit Preference"
 msgid "km/h"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:68
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:86
 msgctxt "Speed Unit Preference"
 msgid "m/s"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:70
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:88
 msgctxt "Speed Unit Preference"
 msgid "mph"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:67
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:85
 msgctxt "Speed Unit Preference"
 msgid "Route"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:674
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:706
 msgctxt "TractionCutOffRelay"
 msgid "Closed"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:673
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:705
 msgctxt "TractionCutOffRelay"
 msgid "Closing"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:672
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:704
 msgctxt "TractionCutOffRelay"
 msgid "Open"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:671
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:703
 msgctxt "TractionCutOffRelay"
 msgid "Unavailable"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1063
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1095
 msgctxt "Weather"
 msgid "Clear"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1065
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1097
 msgctxt "Weather"
 msgid "Rain"
 msgstr ""
 
-#: ..\..\..\FreeTrainSimulator.Common\Enums.cs:1064
+#: ..\..\FreeTrainSimulator.Common\Enums.cs:1096
 msgctxt "Weather"
 msgid "Snow"
 msgstr ""
