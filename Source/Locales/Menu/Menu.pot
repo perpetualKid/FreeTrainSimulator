@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Menu\n"
-"POT-Creation-Date: 2027-01-02 11:38:36+0100\n"
-"PO-Revision-Date: 2027-01-02 11:38:36+0100\n"
+"POT-Creation-Date: 2027-01-02 13:50:00+0100\n"
+"PO-Revision-Date: 2027-01-02 13:50:00+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -10,7 +10,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: GetText.NET Extractor\n"
 
-#: ..\..\Menu\MainForm.cs:660
+#: ..\..\Menu\MainForm.cs:667
 msgid ":"
 msgstr ""
 
@@ -123,12 +123,12 @@ msgid "Accept changes"
 msgstr ""
 
 #: ..\..\Menu\MainForm.Designer.cs:766
-#: ..\..\Menu\ResumeForm.Recovery.cs:386
 #: ..\..\Menu\TestingForm.Designer.cs:235
+#: ..\..\Menu\ResumeForm.Recovery.cs:386
 msgid "Activity"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:947
+#: ..\..\Menu\MainForm.cs:954
 msgid "Activity Briefing"
 msgstr ""
 
@@ -152,7 +152,7 @@ msgstr ""
 msgid "Activity:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:944
+#: ..\..\Menu\MainForm.cs:951
 #, csharp-format
 msgid "Activity: {0}"
 msgstr ""
@@ -286,7 +286,7 @@ msgstr ""
 msgid "Consist:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:978
+#: ..\..\Menu\MainForm.cs:985
 #, csharp-format
 msgid "Consist: {0}"
 msgstr ""
@@ -300,6 +300,12 @@ msgstr ""
 msgid "Content folder"
 msgstr ""
 
+#: ..\..\Menu\MainForm.cs:524
+msgid ""
+"Content folder changes could not be saved. Check the log and enter the "
+"changes again in Options."
+msgstr ""
+
 #: ..\..\Menu\MainForm.Designer.cs:313
 msgid "Content Folder:"
 msgstr ""
@@ -310,8 +316,18 @@ msgid ""
 "installation."
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:521
-msgid "Content import could not finish. Check the import log and try again."
+#: ..\..\Menu\MainForm.cs:526
+msgid ""
+"Content import did not finish for all folders. Check the import log, re-enter "
+"any folder changes in Options, and use Refresh All to retry."
+msgstr ""
+
+#: ..\..\Menu\MainForm.cs:527
+#, csharp-format
+msgid ""
+"Content import did not finish for the requested folders: {0}. Check the "
+"import log, then retry the same selection or re-enter any folder changes in "
+"Options."
 msgstr ""
 
 #: ..\..\Menu\Options.Designer.cs:2111
@@ -438,7 +454,7 @@ msgstr ""
 msgid "Diesel - run engines"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:946
+#: ..\..\Menu\MainForm.cs:953
 msgid "Difficulty:"
 msgstr ""
 
@@ -480,7 +496,7 @@ msgstr ""
 msgid "Duplicate selected profile"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:945
+#: ..\..\Menu\MainForm.cs:952
 msgid "Duration:"
 msgstr ""
 
@@ -651,8 +667,8 @@ msgstr ""
 msgid "Heading to:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:953
-#: ..\..\Menu\MainForm.cs:988
+#: ..\..\Menu\MainForm.cs:960
+#: ..\..\Menu\MainForm.cs:995
 #, csharp-format
 msgid "Heading to: {0}"
 msgstr ""
@@ -765,8 +781,8 @@ msgstr ""
 msgid "Locomotive:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:940
-#: ..\..\Menu\MainForm.cs:981
+#: ..\..\Menu\MainForm.cs:947
+#: ..\..\Menu\MainForm.cs:988
 #, csharp-format
 msgid "Locomotive: {0}"
 msgstr ""
@@ -927,8 +943,8 @@ msgstr ""
 msgid "Path:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:951
-#: ..\..\Menu\MainForm.cs:988
+#: ..\..\Menu\MainForm.cs:958
+#: ..\..\Menu\MainForm.cs:995
 #, csharp-format
 msgid "Path: {0}"
 msgstr ""
@@ -1112,8 +1128,8 @@ msgstr ""
 msgid "Reverse Throttle Direction"
 msgstr ""
 
-#: ..\..\Menu\ResumeForm.Recovery.cs:54
 #: ..\..\Menu\TestingForm.Designer.cs:226
+#: ..\..\Menu\ResumeForm.Recovery.cs:54
 #: ..\..\Menu\ResumeForm.Designer.cs:629
 msgid "Route"
 msgstr ""
@@ -1122,7 +1138,7 @@ msgstr ""
 msgid "Route:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:934
+#: ..\..\Menu\MainForm.cs:941
 #, csharp-format
 msgid "Route: {0}"
 msgstr ""
@@ -1272,7 +1288,7 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:988
+#: ..\..\Menu\MainForm.cs:995
 #, csharp-format
 msgid "Start at: {0}"
 msgstr ""
@@ -1285,8 +1301,8 @@ msgstr ""
 msgid "Start MP"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:968
-#: ..\..\Menu\MainForm.cs:970
+#: ..\..\Menu\MainForm.cs:975
+#: ..\..\Menu\MainForm.cs:977
 #, csharp-format
 msgid "Start time: {0}"
 msgstr ""
@@ -1295,7 +1311,7 @@ msgstr ""
 msgid "Starting at:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:952
+#: ..\..\Menu\MainForm.cs:959
 #, csharp-format
 msgid "Starting at: {0}"
 msgstr ""
@@ -1348,7 +1364,7 @@ msgid ""
 "recovered run."
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:1218
+#: ..\..\Menu\MainForm.cs:1225
 #, csharp-format
 msgid ""
 "The update check failed due to an error:\n"
@@ -1356,7 +1372,7 @@ msgid ""
 "{0} {1}"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:1228
+#: ..\..\Menu\MainForm.cs:1235
 #, csharp-format
 msgid ""
 "The update failed due to an error:\n"
@@ -1389,7 +1405,7 @@ msgstr ""
 msgid "Timetable:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:963
+#: ..\..\Menu\MainForm.cs:970
 #, csharp-format
 msgid "Timetable: {0}"
 msgstr ""
@@ -1408,14 +1424,14 @@ msgstr ""
 msgid "toolStrip1"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:853
+#: ..\..\Menu\MainForm.cs:860
 #, csharp-format
 msgid "train path"
 msgid_plural "train paths"
 msgstr[0] ""
 msgstr[1] ""
 
-#: ..\..\Menu\MainForm.cs:831
+#: ..\..\Menu\MainForm.cs:838
 #, csharp-format
 msgid "train set"
 msgid_plural "train sets"
@@ -1426,8 +1442,8 @@ msgstr[1] ""
 msgid "Train:"
 msgstr ""
 
-#: ..\..\Menu\MainForm.cs:968
-#: ..\..\Menu\MainForm.cs:970
+#: ..\..\Menu\MainForm.cs:975
+#: ..\..\Menu\MainForm.cs:977
 #, csharp-format
 msgid "Train: {0}"
 msgstr ""

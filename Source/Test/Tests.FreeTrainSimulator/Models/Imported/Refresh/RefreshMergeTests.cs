@@ -90,10 +90,22 @@ namespace Tests.FreeTrainSimulator.Models.Imported.Refresh
                 Assert.IsTrue(File.Exists(secondImport));
                 Assert.AreSequenceEqual(firstBefore, await File.ReadAllBytesAsync(firstImport, token).ConfigureAwait(false));
 
+                byte[] secondBefore = await File.ReadAllBytesAsync(secondImport, token).ConfigureAwait(false);
+                second.WriteSource("Second updated", "Second", 21);
+                using (FileStream lockedImport = File.Open(firstImport, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    await Assert.ThrowsAsync<IOException>(() => ContentModelConverter.RefreshFolders([first.Folder], null, token)).ConfigureAwait(false);
+                }
+                Assert.AreSequenceEqual(firstBefore, await File.ReadAllBytesAsync(firstImport, token).ConfigureAwait(false));
+
+                await ContentModelConverter.RefreshFolders([first.Folder], null, token).ConfigureAwait(false);
+                Assert.AreEqual("First updated", MemoryPackSerializer.Deserialize<RouteModel>(await File.ReadAllBytesAsync(firstImport, token).ConfigureAwait(false)).Name);
+                Assert.AreSequenceEqual(secondBefore, await File.ReadAllBytesAsync(secondImport, token).ConfigureAwait(false));
+
                 File.Delete(secondImport);
                 await ContentModelConverter.RefreshFolders(registered.ContentFolders, null, token).ConfigureAwait(false);
                 Assert.AreEqual("First updated", MemoryPackSerializer.Deserialize<RouteModel>(await File.ReadAllBytesAsync(firstImport, token).ConfigureAwait(false)).Name);
-                Assert.IsTrue(File.Exists(secondImport));
+                Assert.AreEqual("Second updated", MemoryPackSerializer.Deserialize<RouteModel>(await File.ReadAllBytesAsync(secondImport, token).ConfigureAwait(false)).Name);
                 Assert.AreEqual("My route", (await RouteModelHandler.GetRoutes(first.Folder, token).ConfigureAwait(false)).Single().Name);
                 Assert.AreSequenceEqual(nativeBefore, await File.ReadAllBytesAsync(nativeFile, token).ConfigureAwait(false));
                 Assert.AreSequenceEqual(rootBefore, await File.ReadAllBytesAsync(rootFile, token).ConfigureAwait(false));

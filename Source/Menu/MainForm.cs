@@ -506,18 +506,27 @@ namespace FreeTrainSimulator.Menu
             Enabled = false;
             try
             {
+                bool savingRegistrations = false;
                 try
                 {
                     if (required || !targets.IsEmpty)
                         await ImportContent(configured, targets, required).ConfigureAwait(true);
                     if (!required && registrationsChanged)
+                    {
+                        savingRegistrations = true;
                         ContentModel = await configured.UpdateFolderRegistrations(CancellationToken.None).ConfigureAwait(true);
+                    }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or STFException)
                 {
                     LogContentImportFailed(ApplicationSession.GetLogger(typeof(MainForm)), error);
-                    MessageBox.Show(this, catalog.GetString("Content import could not finish. Check the import log and try again."),
-                        RuntimeInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    string message = savingRegistrations
+                        ? catalog.GetString("Content folder changes could not be saved. Check the log and enter the changes again in Options.")
+                        : required || refreshAll
+                            ? catalog.GetString("Content import did not finish for all folders. Check the import log, re-enter any folder changes in Options, and use Refresh All to retry.")
+                            : catalog.GetString("Content import did not finish for the requested folders: {0}. Check the import log, then retry the same selection or re-enter any folder changes in Options.",
+                                string.Join(", ", targets.Select(folder => folder.Name)));
+                    MessageBox.Show(this, message, RuntimeInfo.ProductName, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
 
                 SetupFoldersDropdown(ContentModel.ContentFolders);
@@ -1231,7 +1240,8 @@ namespace FreeTrainSimulator.Menu
 
         private void ToolStripButtonLogFolder_Click(object sender, EventArgs e)
         {
-            SystemInfo.OpenFolder(RuntimeInfo.SessionsFolder);
+            string sessionFolder = ApplicationSession.Current?.Folder;
+            SystemInfo.OpenFolder(Directory.Exists(sessionFolder) ? sessionFolder : RuntimeInfo.SessionsFolder);
         }
 
         #region setup profiles
