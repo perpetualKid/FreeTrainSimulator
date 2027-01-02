@@ -89,7 +89,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
         private volatile int displayedCommandThreadId;
 
         private ImmutableArray<PathModelHeader> cachedPaths = ImmutableArray<PathModelHeader>.Empty;
-        private readonly Dictionary<string, TransientPathDraft> transientPaths = new Dictionary<string, TransientPathDraft>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, PathModel> transientPaths = new Dictionary<string, PathModel>(StringComparer.OrdinalIgnoreCase);
         private string lastPathId;
         private int lastNodeCount = -1;
         private int snapshotVersion;
@@ -469,7 +469,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
                     return;
                 }
 
-                PathModelHeader path = transientPaths.TryGetValue(pathId, out TransientPathDraft transientPath)
+                PathModelHeader path = transientPaths.TryGetValue(pathId, out PathModel transientPath)
                     ? transientPath
                     : cachedPaths.FirstOrDefault(p => string.Equals(p.Id, pathId, StringComparison.OrdinalIgnoreCase));
                 if (path == null)
@@ -1316,7 +1316,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
 
         private ImmutableArray<TrainPathListRow> BuildPaths(PathModel currentPathModel)
         {
-            return BuildPathRows(cachedPaths, transientPaths.Values.Select(draft => draft.Model).ToImmutableArray(), currentPathModel,
+            return BuildPathRows(cachedPaths, transientPaths.Values.ToImmutableArray(), currentPathModel,
                 pathEditorAccessor()?.HasUnsavedChanges == true);
         }
 
@@ -1640,7 +1640,7 @@ namespace FreeTrainSimulator.Toolbox.ToolWindows
             if (currentModel == null || string.IsNullOrWhiteSpace(currentModel.Id))
                 return;
 
-            transientPaths[currentModel.Id] = pathEditor.CaptureTransientDraft(currentModel);
+            transientPaths[currentModel.Id] = currentModel;
         }
 
         private PathModel NormalizeTransientPathModel(PathModel pathModel)

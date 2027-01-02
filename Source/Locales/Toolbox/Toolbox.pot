@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Toolbox\n"
-"POT-Creation-Date: 2027-01-02 12:06:55+0100\n"
-"PO-Revision-Date: 2027-01-02 12:06:55+0100\n"
+"POT-Creation-Date: 2027-01-02 13:43:09+0100\n"
+"PO-Revision-Date: 2027-01-02 13:43:09+0100\n"
 "Last-Translator: \n"
 "Language-Team: \n"
 "MIME-Version: 1.0\n"
@@ -134,7 +134,7 @@ msgstr ""
 msgid "Accept candidate"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3454
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3453
 msgid "Accept or cancel the pending route candidate before editing the path."
 msgstr ""
 
@@ -144,10 +144,6 @@ msgstr ""
 
 #: ..\..\Toolbox\Enums.cs:39
 msgid "Accept Route Candidate"
-msgstr ""
-
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:108
-msgid "Accept the latest import as the baseline without changing path values?"
 msgstr ""
 
 #: ..\..\Toolbox\ViewModels\SettingsToolWindowViewModel.cs:171
@@ -168,7 +164,7 @@ msgid "Add Route Point Here"
 msgstr ""
 
 #: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1147
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2058
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2057
 msgid ""
 "Adding a passing branch must preserve the main route and every existing "
 "passing branch."
@@ -252,11 +248,6 @@ msgstr ""
 msgid "Cancel Placement"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:141
-#, csharp-format
-msgid "Cannot read the saved path, source baseline, or latest import: {0}"
-msgstr ""
-
 #: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:92
 msgid "Cars to keep"
 msgstr ""
@@ -284,7 +275,7 @@ msgstr ""
 msgid "Choose a supported wait operation."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3083
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3082
 msgid "Choose a track location for the passing-branch via."
 msgstr ""
 
@@ -304,7 +295,7 @@ msgid ""
 "ambiguous route legs."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2258
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2257
 msgid "Choose one passing-branch via on the track, preview it, then confirm."
 msgstr ""
 
@@ -542,7 +533,6 @@ msgstr ""
 msgid "Enable Logging"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:95
 #: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:79
 msgid "End"
 msgstr ""
@@ -610,13 +600,13 @@ msgstr ""
 msgid "Find Track Node by Index"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:1058
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2580
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3437
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:1057
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2579
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3436
 msgid "Finish or cancel the active path interaction before editing the path."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3637
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3587
 msgid "Finish or cancel the active path interaction before saving."
 msgstr ""
 
@@ -624,8 +614,8 @@ msgstr ""
 msgid "Finish or cancel the path combination before editing the path."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2619
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2683
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2618
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2682
 msgid ""
 "Finish or cancel the path combination before selecting a connecting route."
 msgstr ""
@@ -666,15 +656,15 @@ msgstr ""
 msgid "Graphics"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2543
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2542
 msgid "Guided passing branch created and resolved."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2557
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2556
 msgid "Guided passing-branch interaction canceled."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2487
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2486
 msgid ""
 "Guided passing-route candidate previewed; compatible remaining legs are "
 "previews only."
@@ -757,11 +747,6 @@ msgstr ""
 #: ..\..\Toolbox\ViewModels\TrainPathToolWindowViewModel.cs:469
 #, csharp-format
 msgid "Keep {0} rear cars and wait {1} s"
-msgstr ""
-
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:106
-#, csharp-format
-msgid "Keep native changes in: {0}."
 msgstr ""
 
 #: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:93
@@ -892,7 +877,6 @@ msgid ""
 "circuit consumer cannot preserve every leg."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:93
 #: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:77
 #: ..\..\Toolbox\Views\DebugToolView.xaml:25
 #: ..\..\Toolbox\Views\TrainPathToolView.xaml:206
@@ -1001,16 +985,6 @@ msgstr ""
 msgid "Only saved paths in the current route can be compared."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:38
-msgid "Open a saved native path before applying a source update."
-msgstr ""
-
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:111
-msgid ""
-"Open a saved native path with no pending edits before updating it from "
-"source."
-msgstr ""
-
 #: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:400
 msgid "Open or create a path to view its main-route chart."
 msgstr ""
@@ -1047,20 +1021,20 @@ msgstr ""
 msgid "Passing-branch preview resolved."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2455
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2454
 msgid ""
 "Passing-branch via confirmed; explicitly preview and accept every ambiguous "
 "leg."
 msgstr ""
 
 #: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1154
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3074
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3073
 msgid ""
 "Passing-branch via previewed; confirm this via or choose another track "
 "location."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2498
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2497
 msgid ""
 "Passing-route leg accepted; explicitly preview and accept the remaining leg."
 msgstr ""
@@ -1077,7 +1051,7 @@ msgstr ""
 
 #: ..\..\Toolbox\ToolboxSession.Combine.cs:37
 #: ..\..\Toolbox\ToolboxSession.Combine.cs:192
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2846
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2845
 msgid "Path combination canceled."
 msgstr ""
 
@@ -1118,7 +1092,7 @@ msgstr ""
 msgid "Path Details"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3433
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3432
 msgid "Path editing is unavailable after the editor has stopped."
 msgstr ""
 
@@ -1164,12 +1138,12 @@ msgstr ""
 msgid "Path reversed."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:219
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:177
 msgid ""
 "Path save was canceled. Your changes are still available; try saving again."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:204
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:162
 msgid "Path saved."
 msgstr ""
 
@@ -1221,10 +1195,6 @@ msgstr ""
 msgid "Platforms"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:96
-msgid "Player path"
-msgstr ""
-
 #: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:80
 msgid "Player Path"
 msgstr ""
@@ -1233,7 +1203,7 @@ msgstr ""
 msgid "Preview a current path orientation before accepting it."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2444
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2443
 msgid "Preview a valid passing-branch via before confirming it."
 msgstr ""
 
@@ -1519,11 +1489,11 @@ msgstr ""
 msgid "Select a later main-path node to rejoin the passing branch."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2245
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2244
 msgid "Select a later main-route node before placing a passing-branch via."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2016
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2015
 msgid ""
 "Select a main-route start with an available strictly separated rejoin; at "
 "most two passing branches can be authored."
@@ -1637,20 +1607,10 @@ msgstr ""
 msgid "Single blast"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:100
-#, csharp-format
-msgid "Source and native edits conflict in: {0}. No changes were applied."
-msgstr ""
-
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:133
-msgid "Source update saved."
-msgstr ""
-
 #: ..\..\Toolbox\Enums.cs:15
 msgid "Span another instance"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:94
 #: ..\..\Toolbox\Views\TrainPathToolView.xaml.cs:78
 msgid "Start"
 msgstr ""
@@ -1671,14 +1631,14 @@ msgstr ""
 msgid "Starting the map workspace..."
 msgstr ""
 
+#: ..\..\Toolbox\Views\PathChartToolView.xaml:140
 #: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:65
 #: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:86
-#: ..\..\Toolbox\Views\PathChartToolView.xaml:140
 msgid "Station"
 msgstr ""
 
-#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:51
 #: ..\..\Toolbox\Views\PathChartToolView.xaml:123
+#: ..\..\Toolbox\Views\RouteNavigationToolView.xaml:51
 msgid "Stations"
 msgstr ""
 
@@ -1723,11 +1683,6 @@ msgstr ""
 msgid "Technical details"
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:127
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3544
-msgid "The active route or path changed. Review the source update again."
-msgstr ""
-
 #: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:421
 msgid "The authored main path topology is not proven."
 msgstr ""
@@ -1754,20 +1709,16 @@ msgid ""
 "with the unchanged main route."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2302
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2307
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2529
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2301
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2306
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2528
 msgid "The guided passing-branch interaction is no longer current."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2463
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2467
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:2478
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2462
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2466
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:2477
 msgid "The guided passing-route candidate is no longer current."
-msgstr ""
-
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:60
-msgid "The latest import does not identify the same legacy path."
 msgstr ""
 
 #: ..\..\Toolbox\ViewModels\PathChartToolWindowViewModel.cs:423
@@ -1809,7 +1760,7 @@ msgid ""
 "the current action."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3241
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:3240
 msgid ""
 "The passing-branch preview could not be evaluated. Choose another track "
 "location to retry."
@@ -1820,7 +1771,7 @@ msgid ""
 "The path changed before the queued command ran; retry the current action."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:1404
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:1403
 msgid ""
 "The path changed while the route candidate was pending; the candidate was "
 "canceled."
@@ -1836,13 +1787,13 @@ msgid ""
 "branches."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:231
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:189
 msgid ""
 "The path could not be saved because access was denied. Your changes are still "
 "available; try saving again."
 msgstr ""
 
-#: ..\..\Toolbox\ToolboxSession.Persistence.cs:232
+#: ..\..\Toolbox\ToolboxSession.Persistence.cs:190
 msgid ""
 "The path could not be saved. Your changes are still available; try saving "
 "again."
@@ -1881,20 +1832,11 @@ msgid ""
 "permissions, then retry."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:54
-msgid ""
-"The saved path and source baseline do not identify the same legacy path."
-msgstr ""
-
 #: ..\..\Toolbox\ToolboxSession.Comparison.cs:109
 #: ..\..\Toolbox\ToolboxSession.Comparison.cs:117
 msgid ""
 "The saved path could not be loaded for comparison. Verify the native saved "
 "model and access permissions, then try again."
-msgstr ""
-
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:3531
-msgid "The saved path or source changed. Review the source update again."
 msgstr ""
 
 #: ..\..\Toolbox\ToolboxSession.cs:578
@@ -1927,15 +1869,6 @@ msgstr ""
 msgid "The selected profile no longer exists."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:64
-msgid "The source path has not changed since the last accepted import."
-msgstr ""
-
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:79
-msgid ""
-"The source traversal cannot be compared unambiguously on the loaded track."
-msgstr ""
-
 #: ..\..\Toolbox\ViewModels\ToolboxMenuViewModel.cs:63
 msgid "The Toolbox session has stopped."
 msgstr ""
@@ -1949,17 +1882,6 @@ msgstr ""
 #: ..\..\Toolbox\Dialogs\QuitDialog.xaml:22
 msgid ""
 "There are unsaved path changes. If you exit now, those changes will be lost."
-msgstr ""
-
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:67
-msgid ""
-"These source revisions cannot be compared safely because their captured data "
-"may differ."
-msgstr ""
-
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:47
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:51
-msgid "This path has no verified source baseline."
 msgstr ""
 
 #: ..\..\Toolbox\Views\ColumnFilterHeader.xaml:26
@@ -2016,10 +1938,6 @@ msgstr ""
 msgid "Train Path Window (Tab)"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:73
-msgid "Traversal, branches and operations"
-msgstr ""
-
 #: ..\..\Toolbox\ToolWindows\TrainPathToolWindow.cs:1194
 #, csharp-format
 msgid "Truncating after node {0} would invalidate the passing topology: {1}"
@@ -2072,11 +1990,6 @@ msgid ""
 "this event."
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathSourceUpdate.cs:109
-#, csharp-format
-msgid "Update from source: {0}. Apply and save?"
-msgstr ""
-
 #: ..\..\Toolbox\MainWindow.xaml.cs:235
 msgid "Use File > Open Route to load the last route or choose a route."
 msgstr ""
@@ -2120,7 +2033,7 @@ msgstr ""
 msgid "Wait (seconds)"
 msgstr ""
 
-#: ..\..\Toolbox\PathEditing\PathEditor.cs:1469
+#: ..\..\Toolbox\PathEditing\PathEditor.cs:1468
 msgid "Wait for the current save to finish before re-resolving the path."
 msgstr ""
 

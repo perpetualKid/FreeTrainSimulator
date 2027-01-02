@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Threading.Tasks;
 
 using FreeTrainSimulator.Common;
@@ -28,10 +27,9 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
     {
         [TestMethod]
         [Timeout(30000, CooperativeCancellation = true)]
-        [DataRow(false, false)]
-        [DataRow(true, false)]
-        [DataRow(true, true)]
-        public async Task WhenImportedPathIsSavedNativelyThenSourceProvenanceSurvives(bool saveAs, bool baselineConflict)
+        [DataRow(false)]
+        [DataRow(true)]
+        public async Task WhenImportedPathIsSavedNativelyThenSourceProvenanceSurvives(bool saveAs)
         {
             (SyntheticPathFixture fixture, RuntimeDataResolver runtime, PathModel source, _) = await CreateCompositionModelsAsync(4).ConfigureAwait(false);
             const string sourceTag = "MstsSourcePath";
@@ -58,8 +56,7 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                     Assert.IsTrue(editor.SetMetadataCommand("Unsaved draft", imported.Start, imported.End, imported.PlayerPath).Success);
                 }).ConfigureAwait(false);
                 await SelectAsync(null).ConfigureAwait(false);
-                await PathModelHandler.UpdatePath(imported with { Name = "Second imported revision" }, fixture.Route, TestContext.CancellationToken).ConfigureAwait(false);
-                await PathModelHandler.UpdatePath(imported with { Name = "Third imported revision" }, fixture.Route, TestContext.CancellationToken).ConfigureAwait(false);
+                await PathModelHandler.UpdatePath(imported with { Name = "Refreshed import" }, fixture.Route, TestContext.CancellationToken).ConfigureAwait(false);
                 await SelectAsync(imported.Id).ConfigureAwait(false);
                 Assert.AreEqual("Unsaved draft", scope.Session.ExistingPathEditor.TryCaptureCurrentPathModel().Name);
                 byte[] importedBytes = await File.ReadAllBytesAsync(importFile, TestContext.CancellationToken).ConfigureAwait(false);
@@ -68,25 +65,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 await scope.Host.OnOwnerAsync(() =>
                 {
                     TrainPathSaveState state = scope.Session.CaptureTrainPathSaveState();
-                    request = new TrainPathSaveRequest(state.PathDetails with { Id = targetId, Name = "Authored name" }, state.SourcePathId, baselineConflict);
+                    request = new TrainPathSaveRequest(state.PathDetails with { Id = targetId, Name = "Authored name" }, state.SourcePathId, false);
                 }).ConfigureAwait(false);
-                if (baselineConflict)
-                {
-                    PathModel previous = await PathModelHandler.UpdatePath(source with { Id = targetId, Name = "Existing native save" }, fixture.Route,
-                        TestContext.CancellationToken).ConfigureAwait(false);
-                    string previousFile = CompositionFile(previous);
-                    byte[] previousBytes = await File.ReadAllBytesAsync(previousFile, TestContext.CancellationToken).ConfigureAwait(false);
-                    string expectedDigest = Convert.ToHexString(SHA256.HashData(MemoryPackSerializer.Serialize(imported)));
-                    string conflictFile = BaselineFile(importFile, expectedDigest);
-                    Directory.CreateDirectory(Path.GetDirectoryName(conflictFile));
-                    byte[] corruptBytes = [1, 2, 3];
-                    await File.WriteAllBytesAsync(conflictFile, corruptBytes, TestContext.CancellationToken).ConfigureAwait(false);
-                    await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.SubmitTrainPathSaveAsync(request)).WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
-                    Assert.AreSequenceEqual(previousBytes, await File.ReadAllBytesAsync(previousFile, TestContext.CancellationToken).ConfigureAwait(false));
-                    Assert.AreSequenceEqual(corruptBytes, await File.ReadAllBytesAsync(conflictFile, TestContext.CancellationToken).ConfigureAwait(false));
-                    Assert.AreEqual("Unsaved draft", scope.Session.ExistingPathEditor.TryCaptureCurrentPathModel().Name);
-                    File.Delete(conflictFile);
-                }
                 await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.SubmitTrainPathSaveAsync(request)).WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
 
                 PathModel saved = await fixture.Route.PathModelUncached(targetId, TestContext.CancellationToken).ConfigureAwait(false);
@@ -95,20 +75,8 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 Assert.AreEqual(sourceName, saved.Tags[sourceTag]);
                 Assert.AreSequenceEqual(importedBytes, await File.ReadAllBytesAsync(importFile, TestContext.CancellationToken).ConfigureAwait(false));
 
-                string digest = saved.Tags[PathSourceBaseline.Tag];
-                string baselineFile = BaselineFile(importFile, digest);
-                byte[] baselineBytes = await File.ReadAllBytesAsync(baselineFile, TestContext.CancellationToken).ConfigureAwait(false);
-                Assert.AreEqual(digest, Convert.ToHexString(SHA256.HashData(baselineBytes)));
-                PathModel baseline = MemoryPackSerializer.Deserialize<PathModel>(baselineBytes);
-                Assert.AreEqual(imported.Id, baseline.Id);
-                Assert.AreEqual(imported.Name, baseline.Name);
-                Assert.AreEqual(imported.Version, baseline.Version);
-                Assert.AreSequenceEqual(imported.PathNodes, baseline.PathNodes);
-
-                File.Delete(baselineFile);
-                PathModel standalone = await fixture.Route.PathModelUncached(targetId, TestContext.CancellationToken).ConfigureAwait(false);
-                Assert.AreEqual("Authored name", standalone.Name);
-                Assert.AreEqual(digest, standalone.Tags[PathSourceBaseline.Tag]);
+                Assert.IsFalse(saved.Tags.ContainsKey("PathSourceBaseline"));
+                Assert.IsFalse(Directory.Exists(Path.Combine(Path.GetDirectoryName(importFile), "SourceBaselines")));
 
                 async Task SelectAsync(string id)
                 {
@@ -119,133 +87,6 @@ namespace Tests.FreeTrainSimulator.Toolbox.Hosting
                 }
             }
         }
-
-        [TestMethod]
-        [Timeout(30000, CooperativeCancellation = true)]
-        public async Task WhenApplyingSourceUpdatesThenLocalNameSurvivesAndBaselineAdvances()
-        {
-            (SyntheticPathFixture fixture, RuntimeDataResolver runtime, PathModel source, _) = await CreateCompositionModelsAsync(4).ConfigureAwait(false);
-            PathModel imported = await PathModelHandler.UpdatePath(source with
-            {
-                Id = "Source" + Guid.NewGuid().ToString("N"),
-                Imported = true,
-                Tags = ImmutableDictionary<string, string>.Empty.Add("MstsSourcePath", "OriginalLegacyPath"),
-                PathNodes = source.PathNodes.Select(static node => node with { NodeIndex = 0 }).ToImmutableArray(),
-            }, fixture.Route, TestContext.CancellationToken).ConfigureAwait(false);
-            string importFile = ModelFileResolver<PathModelHeader>.FilePath(imported) + FileNameExtensions.ImportedFile;
-            SessionScope scope = await SessionScope.StartAsync().ConfigureAwait(false);
-            await using (scope.ConfigureAwait(false))
-            {
-                await InitializeComparisonSessionAsync(scope, fixture, runtime, [imported], new ConcurrentQueue<Task>()).ConfigureAwait(false);
-                Assert.IsTrue(await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.LoadPathAsync(imported)).ConfigureAwait(false));
-                TrainPathSaveRequest request = null;
-                await scope.Host.OnOwnerAsync(() =>
-                {
-                    TrainPathSaveState state = scope.Session.CaptureTrainPathSaveState();
-                    request = new TrainPathSaveRequest(state.PathDetails with { Id = imported.Id + "Copy", Name = "Local name" }, state.SourcePathId, false);
-                }).ConfigureAwait(false);
-                await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.SubmitTrainPathSaveAsync(request)).ConfigureAwait(false);
-                PathModel native = await fixture.Route.PathModelUncached(request.PathDetails.Id, TestContext.CancellationToken).ConfigureAwait(false);
-                Assert.IsNotNull(native);
-                string nativeFile = CompositionFile(native);
-                string originalDigest = native.Tags[PathSourceBaseline.Tag];
-                byte[] originalBytes = await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false);
-
-                await RefreshAsync(imported with { Start = "Stale source" }).ConfigureAwait(false);
-                PathSourceUpdate stale = await PreviewAsync().ConfigureAwait(false);
-                Assert.IsNotNull(stale.Candidate, stale.Message);
-                await RefreshAsync(imported with { Start = "First source update" }).ConfigureAwait(false);
-                await ApplyAsync(stale).ConfigureAwait(false);
-                await AssertUnchangedAsync(originalBytes).ConfigureAwait(false);
-
-                PathSourceUpdate first = await PreviewAsync().ConfigureAwait(false);
-                Assert.IsNotNull(first.Candidate, first.Message);
-                string blockedBaseline = BaselineFile(importFile, first.IncomingDigest);
-                await File.WriteAllBytesAsync(blockedBaseline, [1, 2, 3], TestContext.CancellationToken).ConfigureAwait(false);
-                await Assert.ThrowsExactlyAsync<IOException>(() => ApplyAsync(first)).ConfigureAwait(false);
-                await AssertUnchangedAsync(originalBytes).ConfigureAwait(false);
-                File.Delete(blockedBaseline);
-
-                // Readers can still inspect the reviewed file, but Windows must refuse replacing it.
-                using (FileStream heldNative = File.Open(nativeFile, FileMode.Open, FileAccess.Read, FileShare.Read))
-                {
-                    await Assert.ThrowsExactlyAsync<IOException>(() => ApplyAsync(first)).ConfigureAwait(false);
-                    await AssertUnchangedAsync(originalBytes).ConfigureAwait(false);
-                }
-
-                // An editor reload must invalidate confirmation even if it opens the same saved ID.
-                Assert.IsTrue(await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.LoadPathAsync(null)).ConfigureAwait(false));
-                Assert.IsTrue(await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.LoadPathAsync(native)).ConfigureAwait(false));
-                Assert.Contains("active route or path changed", await ApplyAsync(first).ConfigureAwait(false));
-                await AssertUnchangedAsync(originalBytes).ConfigureAwait(false);
-
-                // Independently changing a non-merged native tag must invalidate the reviewed bytes too.
-                PathSourceUpdate beforeNativeWrite = await PreviewAsync().ConfigureAwait(false);
-                Assert.IsNotNull(beforeNativeWrite.Candidate, beforeNativeWrite.Message);
-                native = await PathModelHandler.UpdatePath(native with { Tags = native.Tags.Add("TestNativeTag", "Local annotation") }, fixture.Route, TestContext.CancellationToken).ConfigureAwait(false);
-                byte[] updatedNativeBytes = await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false);
-                Assert.Contains("saved path or source changed", await ApplyAsync(beforeNativeWrite).ConfigureAwait(false));
-                await AssertUnchangedAsync(updatedNativeBytes).ConfigureAwait(false);
-                Assert.IsTrue(await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.LoadPathAsync(native)).ConfigureAwait(false));
-
-                string digest = originalDigest;
-                foreach ((string label, int endpoint) in new[] { ("First source update", 55), ("Second source update", 60) })
-                {
-                    await RefreshAsync(WithEndpoint(imported with { Start = label }, endpoint, 0)).ConfigureAwait(false);
-                    PathSourceUpdate preview = await PreviewAsync().ConfigureAwait(false);
-                    Assert.IsNotNull(preview.Candidate, preview.Message);
-                    string result = await ApplyAsync(preview).ConfigureAwait(false);
-                    native = await fixture.Route.PathModelUncached(native.Id, TestContext.CancellationToken).ConfigureAwait(false);
-                    Assert.AreEqual(("Local name", label), (native.Name, native.Start), result);
-                    Assert.AreEqual("Local annotation", native.Tags["TestNativeTag"]);
-                    Assert.AreEqual(endpoint, native.PathNodes[^1].Location.Location.X);
-                    Assert.AreNotEqual(digest, native.Tags[PathSourceBaseline.Tag]);
-                    digest = native.Tags[PathSourceBaseline.Tag];
-                    Assert.AreEqual(preview.IncomingDigest, digest);
-                    Assert.AreSequenceEqual(await File.ReadAllBytesAsync(importFile, TestContext.CancellationToken).ConfigureAwait(false),
-                        await File.ReadAllBytesAsync(BaselineFile(importFile, digest), TestContext.CancellationToken).ConfigureAwait(false));
-                    await scope.Host.OnOwnerAsync(() =>
-                    {
-                        PathEditor editor = scope.Session.ExistingPathEditor;
-                        Assert.AreEqual(label, editor.TryCaptureCurrentPathModel().Start);
-                        Assert.IsFalse(editor.CanUndo);
-                    }).ConfigureAwait(false);
-                }
-
-                byte[] acceptedBytes = await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false);
-                await RefreshAsync(WithEndpoint(imported with { Start = "Second source update", Name = "Conflicting source name" }, 60, 0)).ConfigureAwait(false);
-                Assert.IsNull((await PreviewAsync().ConfigureAwait(false)).Candidate);
-                await AssertUnchangedAsync(acceptedBytes).ConfigureAwait(false);
-
-                native = await PathModelHandler.UpdatePath(WithEndpoint(native, 65, 4), fixture.Route, TestContext.CancellationToken).ConfigureAwait(false);
-                Assert.IsTrue(await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.LoadPathAsync(native)).ConfigureAwait(false));
-                acceptedBytes = await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false);
-                await RefreshAsync(WithEndpoint(imported with { Start = "Second source update" }, 70, 0)).ConfigureAwait(false);
-                PathSourceUpdate conflict = await PreviewAsync().ConfigureAwait(false);
-                Assert.IsNull(conflict.Candidate);
-                Assert.Contains("Traversal, branches and operations", conflict.Message);
-                await AssertUnchangedAsync(acceptedBytes).ConfigureAwait(false);
-                File.Delete(BaselineFile(importFile, digest));
-                Assert.IsNull((await PreviewAsync().ConfigureAwait(false)).Candidate);
-                await AssertUnchangedAsync(acceptedBytes).ConfigureAwait(false);
-                Assert.IsTrue(await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.LoadPathAsync(null)).ConfigureAwait(false));
-                Assert.IsTrue(await scope.Game.InvokeOnGameThreadAsync(() => scope.Session.LoadPathAsync(native)).ConfigureAwait(false));
-
-                static PathModel WithEndpoint(PathModel model, int x, int trackIndex) => model with
-                {
-                    PathNodes = model.PathNodes.SetItem(model.PathNodes.Length - 1, SyntheticPathFixture.Node(PathNodeType.End, trackIndex, x, 0, -1, -1)),
-                };
-
-                Task RefreshAsync(PathModel revision) => PathModelHandler.UpdatePath(revision, fixture.Route, TestContext.CancellationToken);
-                Task<PathSourceUpdate> PreviewAsync() => scope.Game.InvokeOnGameThreadAsync(scope.Session.PreviewPathSourceUpdateAsync);
-                Task<string> ApplyAsync(PathSourceUpdate preview) => scope.Game.InvokeOnGameThreadAsync(() => scope.Session.ApplyPathSourceUpdateAsync(preview));
-                async Task AssertUnchangedAsync(byte[] expected) => Assert.AreSequenceEqual(expected,
-                    await File.ReadAllBytesAsync(nativeFile, TestContext.CancellationToken).ConfigureAwait(false));
-            }
-        }
-
-        private static string BaselineFile(string importFile, string digest) =>
-            Path.Combine(Path.GetDirectoryName(importFile), "SourceBaselines", digest + ".path.baseline");
 
         [TestMethod]
         [Timeout(30000, CooperativeCancellation = true)]
