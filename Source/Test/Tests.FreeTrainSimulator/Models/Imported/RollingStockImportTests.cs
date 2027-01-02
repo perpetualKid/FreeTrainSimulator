@@ -29,15 +29,15 @@ namespace Tests.FreeTrainSimulator.Models.Imported
                 string stock = root.CreateSubdirectory(Path.Combine("Trains", "Trainset", "Fleet")).FullName;
                 string consist = Path.Combine(consists, "Local .con");
                 string wagon = Path.Combine(stock, "Box Car .wag");
-                File.WriteAllText(consist, """
+                await File.WriteAllTextAsync(consist, """
                     SIMISA@@@@@@@@@@JINX0D0t______
                     Train ( TrainCfg ( Old Name ( "Local" ) MaxVelocity ( 30 1 )
                         Wagon ( UiD ( 0 ) WagonData ( "Box Car " Fleet ) ) ) )
-                    """);
-                File.WriteAllText(wagon, """
+                    """).ConfigureAwait(false);
+                await File.WriteAllTextAsync(wagon, """
                     SIMISA@@@@@@@@@@JINX0D0t______
                     Wagon ( Box Name ( "Freight" ) Type ( Freight ) Mass ( 10t ) )
-                    """);
+                    """).ConfigureAwait(false);
                 if (hasCleanSource)
                 {
                     File.Copy(consist, Path.Combine(consists, "Local.con"));

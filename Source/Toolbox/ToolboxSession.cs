@@ -189,6 +189,9 @@ namespace FreeTrainSimulator.Toolbox
             compositionRequest?.Cancel();
             compositionRequest?.Dispose();
 
+            pathWriteGate?.Release();
+            pathWriteGate?.Dispose()
+                ;
             game.VerifySessionOwner();
             if (!StopAndDrainAsync().IsCompleted)
                 throw new InvalidOperationException("Drain the Toolbox session before disposing its resources.");
